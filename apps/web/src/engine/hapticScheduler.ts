@@ -324,6 +324,42 @@ export class HapticScheduler {
     return true;
   }
 
+  /**
+   * Raised Braille dome impact / cue pulse (strictly respects <= 15 Hz bridge safety).
+   * Full-power dot contacts (`intensity >= 0.92`) delegate to `fireOuterEdgeHit` so raised
+   * Blindenschrift dots deliver the unmistakable double-impact LRA thump with 28 ms
+   * inner/shoulder preemption; lighter cue levels scale down cleanly without competing.
+   */
+  fireBrailleDotPulse(intensity = 1.0, nowMs = performance.now()): boolean {
+    const safeIntensity = clampUnit(intensity, 1.0);
+    if (safeIntensity >= 0.92) {
+      return this.fireOuterEdgeHit(nowMs);
+    }
+    if (!this.canFireGlobal(nowMs)) {
+      return false;
+    }
+
+    const tier: TactileEdgeTier = safeIntensity >= 0.65 ? 'outer' : 'inner';
+    const sharpness = clampUnit(0.68 + 0.3 * safeIntensity, 0.85);
+    const durationMs = clampDurationMs(Math.round(14 + 34 * safeIntensity), 28);
+
+    this.lastFireMs = nowMs;
+    this.lastFireTier = tier;
+    this.lastFireIntensity = safeIntensity;
+
+    void this.plugin
+      .edgeTick({
+        intensity: safeIntensity,
+        sharpness,
+        durationMs,
+        tier,
+      })
+      .catch(() => undefined);
+
+    this.onEvent?.('edge', safeIntensity);
+    return true;
+  }
+
   resetOuterRidgeTracking(clientX?: number, clientY?: number): void {
     if (
       typeof clientX === 'number' &&

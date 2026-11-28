@@ -118,6 +118,8 @@ const PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC = 300;
 const FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC = 360;
 const PROMPT_LABEL_DWELL_MS = 55;
 const DETAIL_DWELL_MS = 800;
+const BRAILLE_STATIONARY_DWELL_MS = 900;
+const BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC = 28;
 
 const MATERIAL_SPEECH_LABELS: Record<AppLocale, Record<SurfaceMaterial, string>> = {
   en: {
@@ -363,57 +365,59 @@ export class TactileSessionController {
     this.bpm = plate.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM;
     this.cardiacPulseExplicitlyActive = false;
     this.semanticizer.build(svgEl, plate);
-    const extractedEdges = this.edgeIndex.build(svgEl, plate.viewBox, plate.livingAid.regions);
-    const outerElements = new Set<Element>();
-    let contourMinX = Number.POSITIVE_INFINITY;
-    let contourMinY = Number.POSITIVE_INFINITY;
-    let contourMaxX = Number.NEGATIVE_INFINITY;
-    let contourMaxY = Number.NEGATIVE_INFINITY;
-    for (const contour of extractedEdges.outerContours) {
-      if (contour.element) {
-        outerElements.add(contour.element);
+    if (!this.isBraillePlate(plate)) {
+      const extractedEdges = this.edgeIndex.build(svgEl, plate.viewBox, plate.livingAid.regions);
+      const outerElements = new Set<Element>();
+      let contourMinX = Number.POSITIVE_INFINITY;
+      let contourMinY = Number.POSITIVE_INFINITY;
+      let contourMaxX = Number.NEGATIVE_INFINITY;
+      let contourMaxY = Number.NEGATIVE_INFINITY;
+      for (const contour of extractedEdges.outerContours) {
+        if (contour.element) {
+          outerElements.add(contour.element);
+        }
+        if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
+        if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
+        if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
+        if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
       }
-      if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
-      if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
-      if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
-      if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
-    }
-    const innerElements = new Set<Element>();
-    for (const contour of extractedEdges.innerContours) {
-      if (contour.element) {
-        innerElements.add(contour.element);
+      const innerElements = new Set<Element>();
+      for (const contour of extractedEdges.innerContours) {
+        if (contour.element) {
+          innerElements.add(contour.element);
+        }
+        if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
+        if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
+        if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
+        if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
       }
-      if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
-      if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
-      if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
-      if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
+      const discardedElements = new Set<Element>(extractedEdges.discardedElements);
+      const preserveStructuredVisuals = plate.kind === 'map' || plate.kind === 'chart';
+      const fallbackContourBBox =
+        Number.isFinite(contourMinX) &&
+        Number.isFinite(contourMinY) &&
+        Number.isFinite(contourMaxX) &&
+        Number.isFinite(contourMaxY) &&
+        contourMaxX > contourMinX &&
+        contourMaxY > contourMinY
+          ? {
+              minX: contourMinX,
+              minY: contourMinY,
+              maxX: contourMaxX,
+              maxY: contourMaxY,
+            }
+          : null;
+      simplifySvgForTactileDisplay(svgEl, {
+        outerElements,
+        innerElements,
+        discardedElements,
+        preserveFills: preserveStructuredVisuals,
+        preserveText: preserveStructuredVisuals,
+        autoFrameViewBox: !plate.photoUrl,
+        frameMarginRatio: 0.05,
+        fallbackContourBBox,
+      });
     }
-    const discardedElements = new Set<Element>(extractedEdges.discardedElements);
-    const preserveStructuredVisuals = plate.kind === 'map' || plate.kind === 'chart';
-    const fallbackContourBBox =
-      Number.isFinite(contourMinX) &&
-      Number.isFinite(contourMinY) &&
-      Number.isFinite(contourMaxX) &&
-      Number.isFinite(contourMaxY) &&
-      contourMaxX > contourMinX &&
-      contourMaxY > contourMinY
-        ? {
-            minX: contourMinX,
-            minY: contourMinY,
-            maxX: contourMaxX,
-            maxY: contourMaxY,
-          }
-        : null;
-    simplifySvgForTactileDisplay(svgEl, {
-      outerElements,
-      innerElements,
-      discardedElements,
-      preserveFills: preserveStructuredVisuals,
-      preserveText: preserveStructuredVisuals,
-      autoFrameViewBox: !plate.photoUrl,
-      frameMarginRatio: 0.05,
-      fallbackContourBBox,
-    });
     this.cachedSvgRect = svgEl.getBoundingClientRect();
     this.svgRectDirty = false;
     this.recalibratePxPerMm(this.cachedSvgRect.width > 0 ? this.cachedSvgRect.width : undefined);
@@ -1045,6 +1049,36 @@ export class TactileSessionController {
   }
 
   /**
+   * Distinct Braille navigation earcon + haptic detent for stepping cells, spaces, and line breaks.
+   */
+  playBrailleCue(kind: 'next' | 'space' | 'newline', pan = 0): void {
+    if (this.disposed) {
+      return;
+    }
+    if (kind === 'next') {
+      this.haptics.fireBrailleDotPulse(0.55);
+    } else if (kind === 'space') {
+      this.haptics.fireEdgeTick(0.28, 0.35, 18, performance.now(), 'inner');
+    } else {
+      this.haptics.fireBrailleDotPulse(0.75);
+    }
+    if (this.hapticsOnly || this.muted) {
+      return;
+    }
+    if (this.audio.getContext()?.state === 'running') {
+      this.audio.playBrailleCue(kind, pan);
+      return;
+    }
+    void this.unlockAudio()
+      .then(() => {
+        if (!this.disposed && !this.hapticsOnly && !this.muted) {
+          this.audio.playBrailleCue(kind, pan);
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  /**
    * Blind-first generation indicator:
    * - Optional 0ms local Gradium start voice cue (`gen-start-1` / `gen-start-2`)
    * - Gentle 4.5s sonar heartbeat (automatically skipped while voice cues are speaking)
@@ -1257,6 +1291,56 @@ export class TactileSessionController {
     this.voiceCues.dispose();
     this.gradium.dispose();
     this.audio.dispose();
+  }
+
+  private isBraillePlate(plate: TactilePlate | null = this.plate): boolean {
+    return Boolean(plate && (plate.livingAid.mode === 'braille' || plate.kind === 'braille'));
+  }
+
+  private resolveBrailleCellRegionAtPoint(
+    svgPt: SvgPoint,
+    vb: SvgViewBox
+  ): SemanticRegion | null {
+    const regions =
+      this.plate?.livingAid.regions.filter((r) => r.role !== 'non_rendered') ?? [];
+    if (regions.length === 0) {
+      return null;
+    }
+    if (regions.length === 1) {
+      return regions.at(0) ?? null;
+    }
+    for (const region of regions) {
+      if (
+        svgPt.x >= region.bbox.minX &&
+        svgPt.x <= region.bbox.maxX &&
+        svgPt.y >= region.bbox.minY &&
+        svgPt.y <= region.bbox.maxY
+      ) {
+        return region;
+      }
+    }
+    let best: SemanticRegion | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    const clampedX = Math.min(vb.x + vb.width, Math.max(vb.x, svgPt.x));
+    for (const region of regions) {
+      const cx = Number.isFinite(region.centroid.x)
+        ? region.centroid.x
+        : (region.bbox.minX + region.bbox.maxX) * 0.5;
+      const dist = Math.abs(clampedX - cx);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = region;
+      }
+    }
+    return best;
+  }
+
+  private formatBrailleRegionSpeech(region: SemanticRegion, locale: AppLocale): string {
+    const label = this.getRegionLabel(region, locale).replace(/!+/g, '').trim();
+    if (label.length > 0) {
+      return ensureSentenceEnding(label);
+    }
+    return this.formatRegionDetailSpeech(region, locale, false);
   }
 
   private isSpeechSuppressed(): boolean {
@@ -1719,6 +1803,11 @@ export class TactileSessionController {
     this.lastSampleMs = nowMs;
     this.armMotionIdleTimer();
 
+    const isBrailleMode = this.isBraillePlate();
+    const isFrameDepth = this.tactileDepth === 'frame';
+    const isFlowDepth = this.tactileDepth === 'flow';
+    const isChartMode = this.plate.livingAid.mode === 'chart';
+
     const rect = this.getSvgRect();
     if (!rect) {
       return;
@@ -1727,7 +1816,11 @@ export class TactileSessionController {
     if (bezelEdge && bezelEdge !== this.lastBezelEdge) {
       this.lastBezelEdge = bezelEdge;
       if (!this.hapticsOnly && !this.muted) {
-        this.audio.playFrameBump(bezelEdge);
+        if (isBrailleMode && isFlowDepth && (bezelEdge === 'right' || bezelEdge === 'left')) {
+          this.audio.playBrailleCue('next', bezelEdge === 'right' ? 0.65 : -0.65);
+        } else {
+          this.audio.playFrameBump(bezelEdge);
+        }
       }
       this.haptics.fireEdgeTick(0.65, 0.5, 22, nowMs);
       this.callbacks.onFrameBump?.(bezelEdge);
@@ -1758,9 +1851,10 @@ export class TactileSessionController {
 
     const prevSvgPt = this.lastSvgPoint;
     const isIsolated = this.isolatedRegionId !== null;
-    const edgeHit = isIsolated
-      ? null
-      : this.edgeIndex.hitTest(svgPt, outerCorridorSvg, innerCorridorSvg, prevSvgPt);
+    const edgeHit =
+      isIsolated || isBrailleMode
+        ? null
+        : this.edgeIndex.hitTest(svgPt, outerCorridorSvg, innerCorridorSvg, prevSvgPt);
     const hit: RaisedInkHit = this.semanticizer.hitTest(svgPt, edgeRailSvg, prevSvgPt);
     this.lastSvgPoint = svgPt;
     this.lastHapticKind = 'none';
@@ -1780,14 +1874,12 @@ export class TactileSessionController {
     const velNorm = Math.min(1, velocity / 360);
     const isMoving =
       velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC && distPx >= 0.75;
-    const isFrameDepth = this.tactileDepth === 'frame';
-    const isFlowDepth = this.tactileDepth === 'flow';
-    const isChartMode = this.plate.livingAid.mode === 'chart';
 
     // Blend Marlon's 2-tier TactileEdgeIndex with true-ink TactileField coverage:
-    // - During Single-Part Stencil isolation, rely strictly on isolated TactileField so siblings stay 100% silent.
-    // - On full plate, combine TactileEdgeIndex (with anti-tunneling) + TactileField ridges beyond the 5-line cap.
-    const hasIndexedContours = !isIsolated && edgeHit !== null && this.edgeIndex.hasContours();
+    // - During Single-Part Stencil isolation or Braille reading, rely strictly on TactileField.
+    // - On full illustration plates, combine TactileEdgeIndex (with anti-tunneling) + TactileField ridges.
+    const hasIndexedContours =
+      !isIsolated && !isBrailleMode && edgeHit !== null && this.edgeIndex.hasContours();
     const fieldOuterRidge = !isFrameDepth && fieldRidgeZone === 'ridge' && fieldIsMajorWall;
     const fieldInnerRidge = !isFrameDepth && fieldRidgeZone === 'ridge' && !fieldIsMajorWall;
 
@@ -1806,6 +1898,24 @@ export class TactileSessionController {
     const activeTierResult: TactileEdgeTier | null =
       onOuterEdge || crossedOuter ? 'outer' : onInnerEdge || crossedInner ? 'inner' : null;
     const activeContourId = hasIndexedContours ? edgeHit.contourId : null;
+
+    // Anti-tunneling across adjacent Braille dots during rapid single-frame sweeps
+    let jumpedToNewBrailleDot = false;
+    if (
+      isBrailleMode &&
+      onOuterEdge &&
+      this.activeEdgeTier === 'outer' &&
+      prevSvgPt !== null &&
+      Math.hypot(svgPt.x - prevSvgPt.x, svgPt.y - prevSvgPt.y) > minVbDim * 0.09
+    ) {
+      const midHit = this.semanticizer.hitTest(
+        { x: (prevSvgPt.x + svgPt.x) * 0.5, y: (prevSvgPt.y + svgPt.y) * 0.5 },
+        edgeRailSvg
+      );
+      if (!midHit.onOuterEdge) {
+        jumpedToNewBrailleDot = true;
+      }
+    }
 
     // Sub-millimeter center proximity in [0, 1] combining exact TactileEdgeIndex segment distance
     // with TactileField's true-ink distance field so dead center hits 1.0 and smoothly tapers off
@@ -1856,10 +1966,14 @@ export class TactileSessionController {
     // 2. SILENT OPEN SPACE + CENTER-WEIGHTED 2-TIER RAISED-WIRE HAPTICS & Y-PITCHED SPATIAL TRACE
     // Continuous fill friction & region-texture vibration remain disabled so blank paper stays dead-silent.
     if (onOuterEdge || crossedOuter) {
-      if (this.activeEdgeTier !== 'outer') {
-        // Crossing INTO primary OUTER silhouette / major wall: HEAVY haptic thump + warm cello/wood knock
+      if (this.activeEdgeTier !== 'outer' || jumpedToNewBrailleDot) {
+        // Crossing INTO primary OUTER silhouette / major wall (or solid Braille dot dome)
         if (!this.hapticsOnly && !this.muted) {
-          this.audio.playOuterEdgeContact(1.0, pan);
+          if (isBrailleMode) {
+            this.audio.playRidgeCrossing(yNorm, pan, true, 1.0);
+          } else {
+            this.audio.playOuterEdgeContact(1.0, pan);
+          }
         }
         const outerHitFired = this.haptics.fireOuterEdgeHit(nowMs);
         this.pendingOuterEdgeHit = onOuterEdge && !outerHitFired;
@@ -1876,7 +1990,7 @@ export class TactileSessionController {
           this.haptics.resetRidgeStitch(clientX, clientY);
         }
       } else if (onOuterEdge && isMoving) {
-        // Gliding continuously ALONG outer contour: center-weighted crest-to-edge pulse gradient (<=15Hz)
+        // Gliding continuously ALONG outer contour / across solid Braille dome: center-weighted crest pulses (<=15Hz)
         const ridgeHapticFired = this.haptics.fireOuterRidgePulse(
           clientX,
           clientY,
@@ -1887,25 +2001,27 @@ export class TactileSessionController {
         if (ridgeHapticFired) {
           this.haptics.resetRidgeStitch(clientX, clientY);
         }
-        const ridgeSpacingPx = Math.max(
-          OUTER_RIDGE_MIN_SPACING_PX,
-          OUTER_RIDGE_AUDIO_SPACING_MM * this.cachedPxPerMm
-        );
-        const audioDist =
-          Number.isFinite(this.lastOuterAudioX) && Number.isFinite(this.lastOuterAudioY)
-            ? Math.hypot(clientX - this.lastOuterAudioX, clientY - this.lastOuterAudioY)
-            : ridgeSpacingPx;
-        if (
-          !this.hapticsOnly &&
-          !this.muted &&
-          (ridgeHapticFired ||
-            (audioDist >= ridgeSpacingPx &&
-              nowMs - this.lastOuterAudioMs >= OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS))
-        ) {
-          this.lastOuterAudioX = clientX;
-          this.lastOuterAudioY = clientY;
-          this.lastOuterAudioMs = nowMs;
-          this.audio.playOuterRidgePulse(velNorm, pan);
+        if (!isBrailleMode) {
+          const ridgeSpacingPx = Math.max(
+            OUTER_RIDGE_MIN_SPACING_PX,
+            OUTER_RIDGE_AUDIO_SPACING_MM * this.cachedPxPerMm
+          );
+          const audioDist =
+            Number.isFinite(this.lastOuterAudioX) && Number.isFinite(this.lastOuterAudioY)
+              ? Math.hypot(clientX - this.lastOuterAudioX, clientY - this.lastOuterAudioY)
+              : ridgeSpacingPx;
+          if (
+            !this.hapticsOnly &&
+            !this.muted &&
+            (ridgeHapticFired ||
+              (audioDist >= ridgeSpacingPx &&
+                nowMs - this.lastOuterAudioMs >= OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS))
+          ) {
+            this.lastOuterAudioX = clientX;
+            this.lastOuterAudioY = clientY;
+            this.lastOuterAudioMs = nowMs;
+            this.audio.playOuterRidgePulse(velNorm, pan);
+          }
         }
       }
       if (!this.hapticsOnly && !this.muted) {
@@ -1920,15 +2036,18 @@ export class TactileSessionController {
       this.activeEdgeTier = onOuterEdge ? 'outer' : null;
       this.activeEdgeContourId = onOuterEdge ? activeContourId : null;
     } else if (onInnerEdge || crossedInner) {
-      // Crossing an INNER structural line: center-weighted lighter haptic tick + lighter high tap + stitched glide
+      // Crossing an INNER structural line (or light empty Braille socket / cell divider)
       this.pendingOuterEdgeHit = false;
       const switchedInnerContour =
         activeContourId !== null && activeContourId !== this.activeEdgeContourId;
       if (this.activeEdgeTier !== 'inner' || switchedInnerContour) {
         if (!this.hapticsOnly && !this.muted) {
-          this.audio.playInnerEdgeTap(0.3, pan);
+          this.audio.playInnerEdgeTap(isBrailleMode ? 0.16 : 0.3, pan);
         }
-        this.haptics.fireInnerEdgeTick(nowMs, centerProximity);
+        this.haptics.fireInnerEdgeTick(
+          nowMs,
+          isBrailleMode ? Math.min(0.32, centerProximity) : centerProximity
+        );
         this.haptics.resetRidgeStitch(clientX, clientY);
       } else if (onInnerEdge && isMoving) {
         this.haptics.fireRidgeStitch(
@@ -1936,15 +2055,20 @@ export class TactileSessionController {
           clientY,
           false,
           nowMs,
-          centerProximity,
+          isBrailleMode ? Math.min(0.28, centerProximity) : centerProximity,
           this.cachedPxPerMm
         );
       }
       if (!this.hapticsOnly && !this.muted) {
-        const traceProx = hasFieldData
-          ? Math.max(0.55, fieldRidgeProximity)
-          : 0.8;
-        this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, false, true);
+        if (isBrailleMode) {
+          // Keep continuous Y-pitched trace silent on empty sockets so raised dots pop cleanly
+          this.audio.silenceRidgeTrace();
+        } else {
+          const traceProx = hasFieldData
+            ? Math.max(0.55, fieldRidgeProximity)
+            : 0.8;
+          this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, false, true);
+        }
       }
       this.haptics.resetOuterRidgeTracking();
       this.lastOuterAudioX = Number.NaN;
@@ -1954,7 +2078,7 @@ export class TactileSessionController {
     } else if (
       hasFieldData &&
       fieldRidgeZone === 'shoulder' &&
-      (!isFrameDepth || fieldIsMajorWall)
+      ((!isFrameDepth && !isBrailleMode) || fieldIsMajorWall)
     ) {
       // Ridge SHOULDER drop-off: tapering gentle whispers while moving (silent when stationary or < 0.08);
       // activeEdgeTier stays null so stepping from shoulder onto the crest still triggers the punchy crest lock-in.
@@ -2009,15 +2133,34 @@ export class TactileSessionController {
         usePlateStore.getState().setActiveRegion(null);
         this.callbacks.onRegionChange?.(null);
       }
+      if (isBrailleMode && triggerDoubleTapDetail && !this.hapticsOnly && !this.muted) {
+        const doubleTapRegion = hit.region ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb);
+        if (doubleTapRegion) {
+          this.cancelDwellTimers();
+          this.lastSpokenLabelRegionId = doubleTapRegion.id;
+          this.lastSpokenDetailRegionId = doubleTapRegion.id;
+          this.lastAnnouncedRegionId = doubleTapRegion.id;
+          this.lastRegionAnnounceMs = nowMs;
+          const locale = this.getCurrentLocale();
+          const spoken = this.formatBrailleRegionSpeech(doubleTapRegion, locale);
+          this.callbacks.onRegionSpeak?.(doubleTapRegion, 'detail');
+          void this.gradium.speak(spoken, locale, 'barge_in');
+        }
+      }
     } else {
       // 2b. Raised-Cutout Figure Step Transitions (blank paper <-> drawn figure)
-      if (insideDrawing !== this.wasInsideDrawing) {
-        if (!this.hapticsOnly && !this.muted) {
-          this.audio.playStepTransition(insideDrawing ? 'enter' : 'exit', pan);
+      const stepInside = isBrailleMode ? insideDrawing && fieldIsMajorWall : insideDrawing;
+      if (stepInside !== this.wasInsideDrawing) {
+        if (!isBrailleMode || !stepInside) {
+          if (!this.hapticsOnly && !this.muted) {
+            this.audio.playStepTransition(stepInside ? 'enter' : 'exit', pan);
+          }
+          if (!isBrailleMode) {
+            this.haptics.fireEdgeTick(0.32, 0.65, 9, nowMs, 'inner');
+          }
         }
-        this.haptics.fireEdgeTick(0.32, 0.65, 9, nowMs, 'inner');
       }
-      this.wasInsideDrawing = insideDrawing;
+      this.wasInsideDrawing = stepInside;
 
       // 3a. Acoustic Guitar / Plucked String crossings (always fire immediately even at high rake speed)
       if (hit.crossedStrings.length > 0) {
@@ -2093,18 +2236,31 @@ export class TactileSessionController {
         }
       }
 
-      if (triggerDoubleTapDetail && hit.region && !this.hapticsOnly && !this.muted) {
+      const doubleTapRegion = isBrailleMode
+        ? (hit.region ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb))
+        : hit.region;
+
+      if (triggerDoubleTapDetail && doubleTapRegion && !this.hapticsOnly && !this.muted) {
         this.cancelDwellTimers();
-        this.lastSpokenLabelRegionId = hit.region.id;
-        this.lastSpokenDetailRegionId = hit.region.id;
-        this.lastAnnouncedRegionId = hit.region.id;
+        this.lastSpokenLabelRegionId = doubleTapRegion.id;
+        this.lastSpokenDetailRegionId = doubleTapRegion.id;
+        this.lastAnnouncedRegionId = doubleTapRegion.id;
         this.lastRegionAnnounceMs = nowMs;
         const locale = this.getCurrentLocale();
-        const detail = this.formatRegionDetailSpeech(hit.region, locale);
-        this.callbacks.onRegionSpeak?.(hit.region, 'detail');
+        const detail = isBrailleMode
+          ? this.formatBrailleRegionSpeech(doubleTapRegion, locale)
+          : this.formatRegionDetailSpeech(doubleTapRegion, locale);
+        this.callbacks.onRegionSpeak?.(doubleTapRegion, 'detail');
         void this.gradium.speak(detail, locale, 'barge_in');
       } else if (hit.region && !this.hapticsOnly && !this.muted) {
-        if (velocity > FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC) {
+        if (isBrailleMode) {
+          // Anti-spoiler Braille gate: cancel dwell on any sweep; only allow calm 900 ms stationary dwell.
+          if (velocity > BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC) {
+            this.cancelDwellTimers();
+          } else {
+            this.scheduleRegionDwellSpeech(hit.region, velocity);
+          }
+        } else if (velocity > FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC) {
           // Fast sweep (> 360 px/s): ZERO TTS — sharp outer/inner haptics + raised-wire audio only
           this.cancelDwellTimers();
         } else {
@@ -2264,6 +2420,40 @@ export class TactileSessionController {
     const isExplicitLandmark =
       this.plate?.livingAid.regions.some((r) => r.id === regionId) ?? false;
     if (!isExplicitLandmark && regionId.startsWith('geom-')) {
+      return;
+    }
+
+    if (this.isBraillePlate()) {
+      // Anti-spoiler gate: NEVER schedule 55 ms auto-label speech while sweeping Braille dots.
+      // Speak cell label + dot numbers ONLY after a calm 900 ms stationary dwell (or double-tap).
+      if (
+        this.tier3Timer === null &&
+        this.lastSpokenDetailRegionId !== regionId &&
+        currentVelocityPxPerSec <= BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC
+      ) {
+        this.tier3Timer = window.setTimeout(() => {
+          this.tier3Timer = null;
+          if (
+            this.disposed ||
+            this.hapticsOnly ||
+            this.muted ||
+            this.tactileDepth === 'frame' ||
+            this.activePointerId === null ||
+            this.currentRegion?.id !== regionId ||
+            this.smoothVelocityPxPerSec > BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC
+          ) {
+            return;
+          }
+          this.lastSpokenLabelRegionId = regionId;
+          this.lastSpokenDetailRegionId = regionId;
+          this.lastAnnouncedRegionId = regionId;
+          this.lastRegionAnnounceMs = performance.now();
+          const locale = this.getCurrentLocale();
+          const spoken = this.formatBrailleRegionSpeech(region, locale);
+          this.callbacks.onRegionSpeak?.(region, 'detail');
+          void this.gradium.speak(spoken, locale, 'barge_in');
+        }, BRAILLE_STATIONARY_DWELL_MS);
+      }
       return;
     }
 
