@@ -305,7 +305,7 @@ export function CommonsPage({
           {loadError ? (
             <p
               role="alert"
-              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-alert-text)]"
+              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-alert-text)]"
             >
               {loadError}
             </p>

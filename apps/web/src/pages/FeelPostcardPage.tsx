@@ -284,7 +284,7 @@ export function FeelPostcardPage() {
     <AppShell hideChrome>
       <div className="min-h-dvh w-full bg-[var(--ft-deck-canvas)] text-[var(--ft-deck-ink)]">
         {/* Register B Running Deck Header */}
-        <header className="mx-auto flex max-w-[1013px] flex-wrap items-center justify-between gap-2 border-b-[var(--ft-hairline-width)] border-[var(--ft-deck-rule)] px-4 py-3 sm:px-6">
+        <header className="mx-auto flex max-w-[1013px] flex-wrap items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link href="/" aria-label="Fingertip" className="inline-flex items-center gap-2.5">
               <F13Mark className="h-auto w-[18px] text-[var(--ft-deck-ink)]" />
@@ -303,7 +303,7 @@ export function FeelPostcardPage() {
               type="button"
               aria-pressed={regionListMode}
               onClick={handleToggleRegionList}
-              className={`min-h-[44px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+              className={`min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
                 regionListMode
                   ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                   : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -314,20 +314,20 @@ export function FeelPostcardPage() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="min-h-[44px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {copy.displayBtn}
             </button>
             <button
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
-              className="min-h-[44px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {locale === 'en' ? 'DE' : 'EN'}
             </button>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="inline-flex min-h-[44px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {copy.navExplore}
             </Link>
@@ -353,7 +353,7 @@ export function FeelPostcardPage() {
 
               {/* Dedication Block (if attached) */}
               {plate.dedication?.text && (
-                <div className="border-t-[var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
+                <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
                   <p className="text-[14px] leading-[1.45] text-[var(--ft-deck-ink)]">
                     {plate.dedication.text}
                   </p>
@@ -370,7 +370,7 @@ export function FeelPostcardPage() {
                         plate.dedication?.language ?? locale
                       )
                     }
-                    className="mt-3 min-h-[44px] rounded-none border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="mt-3 min-h-[44px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.playDedication}
                   </button>
@@ -378,12 +378,12 @@ export function FeelPostcardPage() {
               )}
 
               {/* Primary + Secondary Action Controls */}
-              <div className="space-y-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
+              <div className="space-y-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
                 {exploring && (
                   <div
                     role="radiogroup"
                     aria-label={copy.modeLabel}
-                    className="grid grid-cols-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)]"
+                    className="grid grid-cols-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)]"
                   >
                     <button
                       type="button"
@@ -404,7 +404,7 @@ export function FeelPostcardPage() {
                       aria-checked={viewMode === 'photo'}
                       disabled={!resolvedPhotoUrl}
                       onClick={() => handleSelectViewMode('photo')}
-                      className={`min-h-[44px] border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 disabled:text-[var(--ft-muted)] ${
+                      className={`min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 disabled:text-[var(--ft-muted)] ${
                         viewMode === 'photo'
                           ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -417,7 +417,7 @@ export function FeelPostcardPage() {
                       role="radio"
                       aria-checked={viewMode === 'relief'}
                       onClick={() => handleSelectViewMode('relief')}
-                      className={`min-h-[44px] border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 ${
+                      className={`min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 ${
                         viewMode === 'relief'
                           ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -432,7 +432,7 @@ export function FeelPostcardPage() {
                   <button
                     type="button"
                     onClick={handlePrintA4}
-                    className="min-h-[48px] rounded-none border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.printA4}
                   </button>
@@ -440,7 +440,7 @@ export function FeelPostcardPage() {
                     <button
                       type="button"
                       onClick={handleOpenRelief}
-                      className="min-h-[48px] rounded-none border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                      className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                     >
                       {copy.reliefCta}
                     </button>
@@ -451,7 +451,7 @@ export function FeelPostcardPage() {
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
-                    className={`min-h-[48px] w-full rounded-none border-[var(--ft-hairline-width)] px-4 text-[12px] tracking-[0.24px] ${
+                    className={`min-h-[48px] w-full rounded-none border-[length:var(--ft-hairline-width)] px-4 text-[12px] tracking-[0.24px] ${
                       exploring
                         ? 'border-[var(--ft-deck-ink)] bg-[var(--ft-accent)] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]'
                         : 'border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]'
@@ -462,7 +462,7 @@ export function FeelPostcardPage() {
 
                   <Link
                     href="/"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-none border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.createNewCta}
                   </Link>
@@ -478,7 +478,7 @@ export function FeelPostcardPage() {
                   <p
                     role="status"
                     aria-live="polite"
-                    className="border-[var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[12px] text-[var(--ft-deck-ink)]"
+                    className="border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[12px] text-[var(--ft-deck-ink)]"
                   >
                     {copy.activeRegionPrefix}: {activeRegionLabel}
                   </p>
@@ -521,7 +521,7 @@ export function FeelPostcardPage() {
                       <button
                         type="button"
                         onClick={() => void handleFeelPlate()}
-                        className="mt-6 min-h-[48px] rounded-none border-[var(--ft-hairline-width)] border-[var(--ft-accent)] bg-[var(--ft-accent)] px-6 text-[13px] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+                        className="mt-6 min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-accent)] bg-[var(--ft-accent)] px-6 text-[13px] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
                       >
                         {copy.feelCta}
                       </button>
@@ -560,7 +560,7 @@ export function FeelPostcardPage() {
                 </div>
 
                 {/* Editorial Legend Pair below figure plate */}
-                <div className="mt-4 border-t-[var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-3">
+                <div className="mt-4 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-3">
                   <p className="text-[16px] font-normal leading-[1.25] text-[var(--ft-deck-ink)]">
                     {exploring ? plateTitle : copy.eyebrow}
                   </p>

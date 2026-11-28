@@ -146,7 +146,7 @@ const ALLOWED_SVG_ATTRS = new Set<string>([
 
 const INTERNAL_URL_REF_REGEX = /^url\(\s*#([A-Za-z_][A-Za-z0-9_.:-]{0,120})\s*\)$/i;
 const INTERNAL_HASH_REF_REGEX = /^#([A-Za-z_][A-Za-z0-9_.:-]{0,120})$/;
-const SANITIZED_ID_PREFIX_REGEX = /^ft_[^_]+_(.+)$/;
+const SANITIZED_ID_PREFIX_REGEX = /^ft_(?:pl_)?[^_]+_(.+)$/;
 
 const FORBIDDEN_ATTR_SUBSTRINGS: readonly string[] = [
   'javascript:',
