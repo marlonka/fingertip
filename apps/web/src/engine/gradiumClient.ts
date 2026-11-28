@@ -921,6 +921,26 @@ export class GradiumClient {
     }
 
     this.stopSpeech();
+    if (this.sttFlushResolve) {
+      const resolvePending = this.sttFlushResolve;
+      this.sttFlushResolve = null;
+      resolvePending();
+    }
+    if (this.sttWs) {
+      const staleWs = this.sttWs;
+      this.sttWs = null;
+      try {
+        staleWs.onopen = null;
+        staleWs.onmessage = null;
+        staleWs.onerror = null;
+        staleWs.onclose = null;
+        if (staleWs.readyState === WebSocket.OPEN || staleWs.readyState === WebSocket.CONNECTING) {
+          staleWs.close(1000, 'superseded');
+        }
+      } catch {
+        // Ignore close error.
+      }
+    }
     const sessionSeq = ++this.sttSessionSeq;
     this.sttActive = true;
     this.sttTokens = [];
@@ -1087,12 +1107,13 @@ export class GradiumClient {
               finish(null);
               return;
             }
+            this.sttWs = ws;
             const store = useVoiceStore.getState();
             store.setConnectionState(true, store.connectedTts);
             finish(ws);
             return;
           }
-          if (this.sttSessionSeq !== sessionSeq) {
+          if (this.disposed || this.sttWs !== ws) {
             return;
           }
           this.handleSttMessage(msg, ws);
@@ -1321,8 +1342,8 @@ export class GradiumClient {
       // Stop mic tracks immediately before waiting for flushed transcript.
       this.teardownSttAudio();
 
-      if (this.sttWs && this.sttWs.readyState === WebSocket.OPEN) {
-        const ws = this.sttWs;
+      const ws = this.sttWs;
+      if (ws && ws.readyState === WebSocket.OPEN) {
         await new Promise<void>((resolve) => {
           const timer = window.setTimeout(() => {
             this.sttFlushResolve = null;
@@ -1349,8 +1370,16 @@ export class GradiumClient {
         } catch {
           // Ignore close error.
         }
+      } else if (ws && ws.readyState === WebSocket.CONNECTING) {
+        try {
+          ws.close(1000, 'cancelled');
+        } catch {
+          // Ignore close error.
+        }
       }
-      this.sttWs = null;
+      if (this.sttWs === ws) {
+        this.sttWs = null;
+      }
 
       const finalTranscript =
         this.sttTokens.length > 0
