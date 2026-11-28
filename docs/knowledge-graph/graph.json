@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "564b8dd48ecce70c",
+  "graphDigest": "bafa46d55297bdd5",
   "counts": {
     "modules": 93,
     "endpoints": 25,
@@ -1605,8 +1605,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "663b950b1d1a1338",
-      "loc": 2029,
+      "sha256": "6c770a4f2e8e0966",
+      "loc": 2026,
       "exports": [
         {
           "name": "default",
@@ -2115,8 +2115,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "71c25177648b96dc",
-      "loc": 2388,
+      "sha256": "a349e7bca391e7b9",
+      "loc": 2382,
       "exports": [
         {
           "name": "buildTactileField",
@@ -2147,8 +2147,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "638fe0def598ea86",
-      "loc": 2568,
+      "sha256": "5249d9511b4c571f",
+      "loc": 2523,
       "exports": [
         {
           "name": "TactilePointerTelemetry",
@@ -7006,7 +7006,7 @@
       "symbols": [
         "*"
       ],
-      "line": 825
+      "line": 822
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",

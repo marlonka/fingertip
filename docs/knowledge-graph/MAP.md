@@ -2,7 +2,7 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `564b8dd48ecce70c` (schema `1.0.0`)
+- **Graph Digest:** `bafa46d55297bdd5` (schema `1.0.0`)
 - **Nodes:** 93 modules · 25 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
 - **Edges:** 611 total · **Diagnostics:** 13 errors, 0 warnings
 
@@ -169,7 +169,7 @@ flowchart LR
 | `apps/web/src/components/GesturesHelpModal.tsx` | `web-component` | 312 | 3 | 1 | 3 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 788 | 4 | 3 | 12 | 0 |
 | `apps/web/src/components/SharpQrCode.tsx` | `web-component` | 64 | 2 | 3 | 0 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2029 | 3 | 5 | 19 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2026 | 3 | 5 | 19 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2123 | 4 | 3 | 4 | 1 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 625 | 4 | 3 | 5 | 2 |
@@ -182,8 +182,8 @@ flowchart LR
 | `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 1915 | 9 | 4 | 4 | 0 |
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 976 | 5 | 5 | 7 | 2 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1804 | 2 | 2 | 4 | 0 |
-| `apps/web/src/engine/tactileField.ts` | `web-hot-path` | 2388 | 5 | 4 | 2 | 2 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2568 | 5 | 7 | 22 | 0 |
+| `apps/web/src/engine/tactileField.ts` | `web-hot-path` | 2382 | 5 | 4 | 2 | 2 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2523 | 5 | 7 | 22 | 0 |
 | `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 896 | 3 | 3 | 4 | 0 |
 | `apps/web/src/engine/voiceCues.ts` | `web-hot-path` | 345 | 3 | 2 | 3 | 0 |
 | `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
