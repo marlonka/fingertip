@@ -668,12 +668,12 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const heart = (await heartRes.json()) as TactilePlate;
     expect(heart.livingAid.mode).toBe('cardiac');
     expect(heart.livingAid.flowPaths).toHaveLength(3);
-    expect(heart.viewBox).toEqual({ x: 0, y: 0, width: 360, height: 580 });
+    expect(heart.viewBox).toEqual({ x: -189, y: -332, width: 387, height: 561 });
     expect(heart.photoUrl).toBe('/api/artifacts/plate-human-heart/photo');
     // Boot re-sanitization must stay idempotent (never double-prefix ft_human-heart_ft_human-heart_)
-    expect(heart.svg).toContain('id="ft_human-heart_outer_silhouette"');
-    expect(heart.svg).toContain('stroke-width="10"');
-    expect(heart.svg).toContain('stroke-width="3.5"');
+    expect(heart.svg).toContain('id="ft_human-heart_outer_0"');
+    expect(heart.svg).toContain('stroke-width="7.5"');
+    expect(heart.svg).toContain('stroke-width="3.4"');
     expect(heart.svg).not.toContain('<text');
     expect(heart.svg).not.toContain('ft_human-heart_ft_human-heart_');
 
@@ -746,7 +746,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       highlightRegionIds: string[];
     };
     expect(queryBody.highlightRegionIds).toContain('aorta_arch');
-    expect(queryBody.answer.toLowerCase()).toContain('aorta arch');
+    expect(queryBody.answer.toLowerCase()).toContain('aortic arch');
   });
 
   it('clones seeded human-heart on publish without mutating it, blocks unpublishing seeded plates, and serves PNG photo bytes', async () => {

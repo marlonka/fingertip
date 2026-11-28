@@ -14,22 +14,22 @@ import {
   type TactileHapticsPluginInterface,
 } from './nativeHapticsTypes';
 
-// 2-Tier Raised-Wire Tactile Calibration (Pixel 11 Pro LRA + Web vibrate fallback)
+// High-Power 2-Tier Raised-Wire Tactile Calibration (Pixel 11 Pro LRA + Web vibrate fallback)
 const OUTER_EDGE_HIT_INTENSITY = 1.0;
-const OUTER_EDGE_HIT_SHARPNESS = 0.95;
-const OUTER_EDGE_HIT_DURATION_MS = 38;
-const OUTER_PREEMPT_INNER_MIN_MS = 32;
+const OUTER_EDGE_HIT_SHARPNESS = 1.0;
+const OUTER_EDGE_HIT_DURATION_MS = 65;
+const OUTER_PREEMPT_INNER_MIN_MS = 28;
 
-const OUTER_RIDGE_SPACING_MM = 5.0;
-const OUTER_RIDGE_MIN_SPACING_PX = 14;
-const OUTER_RIDGE_PULSE_INTENSITY = 0.76;
-const OUTER_RIDGE_PULSE_SHARPNESS = 0.9;
-const OUTER_RIDGE_PULSE_DURATION_MS = 22;
+const OUTER_RIDGE_SPACING_MM = 3.6;
+const OUTER_RIDGE_MIN_SPACING_PX = 11;
+const OUTER_RIDGE_PULSE_INTENSITY = 0.82;
+const OUTER_RIDGE_PULSE_SHARPNESS = 0.95;
+const OUTER_RIDGE_PULSE_DURATION_MS = 36;
 
-const INNER_EDGE_TICK_INTENSITY = 0.3;
-const INNER_EDGE_TICK_SHARPNESS = 0.42;
-const INNER_EDGE_TICK_DURATION_MS = 10;
-const INNER_EDGE_COOLDOWN_MS = 95;
+const INNER_EDGE_TICK_INTENSITY = 0.44;
+const INNER_EDGE_TICK_SHARPNESS = 0.62;
+const INNER_EDGE_TICK_DURATION_MS = 26;
+const INNER_EDGE_COOLDOWN_MS = 75;
 
 const MATERIAL_SHARPNESS: Record<SurfaceMaterial, number> = {
   smooth: 0.18,

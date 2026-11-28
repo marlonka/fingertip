@@ -382,28 +382,28 @@ export class TactileAudioEngine {
       fundFilter.frequency.setValueAtTime(920, now);
       fundFilter.Q.setValueAtTime(1.6, now);
       fundGain.gain.setValueAtTime(0.0001, now);
-      fundGain.gain.linearRampToValueAtTime(0.36 * clamped, now + 0.003);
-      fundGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.118);
+      fundGain.gain.linearRampToValueAtTime(0.52 * clamped, now + 0.003);
+      fundGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
 
       // 2. Warm resonant 2nd harmonic shimmer (~432 Hz -> 392 Hz)
       const harmOsc = ctx.createOscillator();
       const harmGain = ctx.createGain();
       harmOsc.type = 'sine';
       harmOsc.frequency.setValueAtTime(432, now);
-      harmOsc.frequency.exponentialRampToValueAtTime(392, now + 0.085);
+      harmOsc.frequency.exponentialRampToValueAtTime(392, now + 0.095);
       harmGain.gain.setValueAtTime(0.0001, now);
-      harmGain.gain.linearRampToValueAtTime(0.14 * clamped, now + 0.003);
-      harmGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
+      harmGain.gain.linearRampToValueAtTime(0.2 * clamped, now + 0.003);
+      harmGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.098);
 
       // 3. Tactile low-end chassis thump (112 Hz -> 78 Hz)
       const thumpOsc = ctx.createOscillator();
       const thumpGain = ctx.createGain();
       thumpOsc.type = 'sine';
       thumpOsc.frequency.setValueAtTime(112, now);
-      thumpOsc.frequency.exponentialRampToValueAtTime(78, now + 0.056);
+      thumpOsc.frequency.exponentialRampToValueAtTime(78, now + 0.068);
       thumpGain.gain.setValueAtTime(0.0001, now);
-      thumpGain.gain.linearRampToValueAtTime(0.34 * clamped, now + 0.003);
-      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+      thumpGain.gain.linearRampToValueAtTime(0.48 * clamped, now + 0.003);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
 
       // 4. Crisp 14ms wooden boundary knock attack transient
       const knockOsc = ctx.createOscillator();
@@ -416,8 +416,8 @@ export class TactileAudioEngine {
       knockFilter.frequency.setValueAtTime(1140, now);
       knockFilter.Q.setValueAtTime(2.4, now);
       knockGain.gain.setValueAtTime(0.0001, now);
-      knockGain.gain.linearRampToValueAtTime(0.2 * clamped, now + 0.0015);
-      knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+      knockGain.gain.linearRampToValueAtTime(0.28 * clamped, now + 0.0015);
+      knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
 
       fundOsc.connect(fundFilter);
       fundFilter.connect(fundGain);

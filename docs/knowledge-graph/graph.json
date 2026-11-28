@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "1828318edff06ed1",
+  "graphDigest": "0e25f20d40e77d17",
   "counts": {
     "modules": 86,
     "endpoints": 24,
@@ -190,7 +190,7 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "49169ecca1993905",
+      "sha256": "6b74ca2cba21d49f",
       "loc": 969,
       "exports": [],
       "externalPackages": [
@@ -888,7 +888,7 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "4662e3eed94460d2",
+      "sha256": "6fe6cb60cf4379f5",
       "loc": 398,
       "exports": [
         {
@@ -1302,8 +1302,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "b7e5cad4b7d4ea12",
-      "loc": 454,
+      "sha256": "0d5fc1d145ca6f5a",
+      "loc": 476,
       "exports": [
         {
           "name": "AppPrimaryTab",
@@ -1526,8 +1526,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "84843e97dea6c2e9",
-      "loc": 1982,
+      "sha256": "098728be60e5eb71",
+      "loc": 2067,
       "exports": [
         {
           "name": "GradiumClient",
@@ -1550,7 +1550,7 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "43e2412653f64255",
+      "sha256": "52710a64a25c3e1b",
       "loc": 318,
       "exports": [
         {
@@ -1676,8 +1676,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "4731cd51d5313ad3",
-      "loc": 183,
+      "sha256": "da848563b260757d",
+      "loc": 188,
       "exports": [
         {
           "name": "TactileHapticsWeb",
@@ -1862,7 +1862,7 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "9183739ce7fbc048",
+      "sha256": "f4b00b9c177751da",
       "loc": 1915,
       "exports": [
         {
@@ -1946,7 +1946,7 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "b389cd584d16b99f",
+      "sha256": "3282f3b53b659af3",
       "loc": 1280,
       "exports": [
         {
@@ -1962,8 +1962,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "56609d6e43b18b59",
-      "loc": 1803,
+      "sha256": "ff5f0b5cc4a3a0a5",
+      "loc": 1812,
       "exports": [
         {
           "name": "TactilePointerTelemetry",
@@ -2221,8 +2221,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "8e97ea24bfc366fd",
-      "loc": 1073,
+      "sha256": "1346893d4c5a634a",
+      "loc": 1124,
       "exports": [
         {
           "name": "classifyVoiceIntent",
@@ -3802,8 +3802,8 @@
       "workspace": "tests",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "08c180fa007a13dc",
-      "loc": 992,
+      "sha256": "d7359010e201a149",
+      "loc": 1000,
       "exports": [],
       "externalPackages": [
         "@axe-core/playwright",
@@ -7562,7 +7562,7 @@
       "symbols": [
         "AppShell"
       ],
-      "line": 11
+      "line": 9
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7571,7 +7571,7 @@
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 12
+      "line": 10
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7580,7 +7580,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 17
+      "line": 15
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7592,7 +7592,7 @@
         "fetchPlateBySlug",
         "streamExplore"
       ],
-      "line": 18
+      "line": 16
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7601,7 +7601,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 24
+      "line": 22
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7610,7 +7610,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 25
+      "line": 23
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7619,7 +7619,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 26
+      "line": 24
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7628,7 +7628,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 27
+      "line": 25
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7638,7 +7638,7 @@
         "TactileSessionController",
         "TactileSpatialPin"
       ],
-      "line": 13
+      "line": 11
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7649,7 +7649,7 @@
         "ExploreSseEvent",
         "TactilePlate"
       ],
-      "line": 10
+      "line": 8
     },
     {
       "from": "apps/web/src/pages/FeelPostcardPage.tsx",

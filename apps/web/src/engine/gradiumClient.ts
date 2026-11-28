@@ -390,6 +390,10 @@ export class GradiumClient {
   private sttFlushSent = false;
   private sttHeardSpeech = false;
   private sttFlushId = 0;
+  private sttSpeechEnergyFrames = 0;
+  private sttSilenceAfterSpeechMs = 0;
+  private sttAutoTurnTriggered = false;
+  private autoTurnEndCb: (() => void) | null = null;
   private fallbackRecognition: SpeechRecognitionLike | null = null;
   private fallbackTranscript = '';
 
@@ -401,6 +405,10 @@ export class GradiumClient {
     this.audioCtxProvider = audioCtxProvider;
     this.audioOutputProvider = audioOutputProvider;
     this.callbacks = callbacks;
+  }
+
+  setAutoTurnEndCallback(cb: (() => void) | null): void {
+    this.autoTurnEndCb = cb;
   }
 
   private getOrCreateAudioContextSync(): AudioContext | null {
@@ -1487,12 +1495,18 @@ export class GradiumClient {
     }
   }
 
-  async startHoldToAsk(locale: AppLocale, keywords?: readonly string[]): Promise<void> {
+  async startHoldToAsk(
+    locale: AppLocale,
+    keywords?: readonly string[],
+    options?: { bargeIn?: boolean }
+  ): Promise<void> {
     if (this.sttActive || this.disposed) {
       return;
     }
 
-    this.stopSpeech();
+    if (options?.bargeIn !== false) {
+      this.stopSpeech();
+    }
     if (this.sttFlushResolve) {
       const resolvePending = this.sttFlushResolve;
       this.sttFlushResolve = null;
@@ -1526,6 +1540,9 @@ export class GradiumClient {
     this.sttMediaStopPromise = null;
     this.sttFlushSent = false;
     this.sttHeardSpeech = false;
+    this.sttSpeechEnergyFrames = 0;
+    this.sttSilenceAfterSpeechMs = 0;
+    this.sttAutoTurnTriggered = false;
     this.fallbackTranscript = '';
     useVoiceStore.getState().setListening(true);
     useVoiceStore.getState().setTranscript('');
@@ -1638,6 +1655,15 @@ export class GradiumClient {
               if (!data || data.type !== 'pcm' || !data.buffer) {
                 return;
               }
+
+              // Anti-echo guard: ignore microphone frames while Fingertip is speaking aloud
+              // so the always-on mic never hears or transcribes its own TTS voice.
+              if (useVoiceStore.getState().speaking) {
+                this.sttSpeechEnergyFrames = 0;
+                this.sttSilenceAfterSpeechMs = 0;
+                return;
+              }
+
               const rawInt16 = new Int16Array(data.buffer);
               const pcm = negotiated.needsResample
                 ? resampleInt16Linear(
@@ -1647,8 +1673,53 @@ export class GradiumClient {
                   )
                 : rawInt16;
 
-              // Always retain a bounded PCM copy for guaranteed REST WAV fallback
-              if (this.sttRecordedPcmSamples < MAX_RECORDED_PCM_SAMPLES) {
+              // Lightweight PCM RMS speech/silence turn detector (~80ms chunks) for hands-free turns
+              let sumSq = 0;
+              for (let i = 0; i < pcm.length; i += 1) {
+                const sample = (pcm[i] ?? 0) / 32768;
+                sumSq += sample * sample;
+              }
+              const rms = pcm.length > 0 ? Math.sqrt(sumSq / pcm.length) : 0;
+              const frameMs =
+                negotiated.targetRate > 0 ? (pcm.length / negotiated.targetRate) * 1000 : 80;
+
+              if (rms >= 0.018) {
+                this.sttSpeechEnergyFrames += 1;
+                this.sttSilenceAfterSpeechMs = 0;
+                if (this.sttSpeechEnergyFrames >= 3) {
+                  this.sttHeardSpeech = true;
+                }
+              } else if (this.sttHeardSpeech) {
+                if (rms < 0.012) {
+                  this.sttSilenceAfterSpeechMs += frameMs;
+                  if (
+                    this.sttSilenceAfterSpeechMs >= 1_150 &&
+                    !this.sttAutoTurnTriggered &&
+                    this.autoTurnEndCb
+                  ) {
+                    this.sttAutoTurnTriggered = true;
+                    this.autoTurnEndCb();
+                  }
+                }
+              } else {
+                this.sttSpeechEnergyFrames = 0;
+              }
+
+              // Keep a rolling ~1.1s pre-roll buffer while idle so memory stays flat during long
+              // tactile exploration and the user's opening syllable is never clipped.
+              if (!this.sttHeardSpeech) {
+                this.sttRecordedPcmChunks.push(pcm);
+                this.sttRecordedPcmSamples += pcm.length;
+                while (this.sttRecordedPcmChunks.length > 14) {
+                  const dropped = this.sttRecordedPcmChunks.shift();
+                  if (dropped) {
+                    this.sttRecordedPcmSamples = Math.max(
+                      0,
+                      this.sttRecordedPcmSamples - dropped.length
+                    );
+                  }
+                }
+              } else if (this.sttRecordedPcmSamples < MAX_RECORDED_PCM_SAMPLES) {
                 this.sttRecordedPcmChunks.push(pcm);
                 this.sttRecordedPcmSamples += pcm.length;
               }
@@ -1855,7 +1926,12 @@ export class GradiumClient {
       }
       cleanupStream();
       if (this.isSttSessionCurrent(sessionSeq)) {
-        this.startWebSpeechRecognitionFallback(locale);
+        const started = this.startWebSpeechRecognitionFallback(locale);
+        if (!started) {
+          this.sttActive = false;
+          useVoiceStore.getState().setListening(false);
+          this.callbacks.onMicStateChange?.(false);
+        }
       }
     }
   }
@@ -1913,12 +1989,16 @@ export class GradiumClient {
     if (type === 'flushed' || type === 'end_of_stream') {
       this.sttFlushResolve?.();
       this.sttFlushResolve = null;
+      if (this.sttHeardSpeech && !this.sttAutoTurnTriggered && this.autoTurnEndCb) {
+        this.sttAutoTurnTriggered = true;
+        this.autoTurnEndCb();
+      }
     }
   }
 
-  private startWebSpeechRecognitionFallback(locale: AppLocale): void {
+  private startWebSpeechRecognitionFallback(locale: AppLocale): boolean {
     if (typeof window === 'undefined' || this.disposed || !this.sttActive) {
-      return;
+      return false;
     }
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
@@ -1926,7 +2006,7 @@ export class GradiumClient {
     };
     const Ctor = win.SpeechRecognition ?? win.webkitSpeechRecognition;
     if (!Ctor) {
-      return;
+      return false;
     }
     try {
       const rec = new Ctor();
@@ -1935,8 +2015,12 @@ export class GradiumClient {
       rec.interimResults = true;
       rec.onresult = (ev) => {
         const pieces: string[] = [];
+        let sawFinal = false;
         for (let i = 0; i < ev.results.length; i += 1) {
           const res = ev.results[i];
+          if (res?.isFinal) {
+            sawFinal = true;
+          }
           const alt = res?.item(0);
           if (alt?.transcript) {
             pieces.push(alt.transcript.trim());
@@ -1944,13 +2028,19 @@ export class GradiumClient {
         }
         this.fallbackTranscript = pieces.filter(Boolean).join(' ').trim();
         useVoiceStore.getState().setTranscript(this.fallbackTranscript);
-        this.callbacks.onTranscript?.(this.fallbackTranscript, false);
+        this.callbacks.onTranscript?.(this.fallbackTranscript, sawFinal);
+        if (sawFinal && this.fallbackTranscript.length > 0 && !this.sttAutoTurnTriggered && this.autoTurnEndCb) {
+          this.sttAutoTurnTriggered = true;
+          this.autoTurnEndCb();
+        }
       };
       rec.onerror = () => undefined;
       rec.start();
       this.fallbackRecognition = rec;
+      return true;
     } catch {
       this.fallbackRecognition = null;
+      return false;
     }
   }
 

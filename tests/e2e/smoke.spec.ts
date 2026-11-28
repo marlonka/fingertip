@@ -342,32 +342,32 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
         await expect.soft(page.locator('[data-ft-narration-strip="true"]')).toHaveCount(0);
       }
 
-      // 4. Voice-first blind canvas invariants on /: >80% full-height SVG stage + single bottom Voice Agent bar
+      // 4. Voice-first hands-free blind canvas invariants on /: >88% pure SVG stage, zero bottom speech button, 4px live hairline
       if (route === '/') {
-        const voiceBar = page.locator('[data-voice-agent-bar="true"]');
-        await expect.soft(voiceBar).toBeVisible();
-        await expect.soft(voiceBar).toHaveText('Tap or hold to speak');
+        await expect.soft(page.locator('[data-voice-agent-bar="true"]')).toHaveCount(0);
+        const voiceIndicator = page.locator('[data-voice-agent-indicator="true"]');
+        await expect.soft(voiceIndicator).toBeVisible();
 
         const stageAudit = await page.evaluate(() => {
           const stage = document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
-          const bar = document.querySelector<HTMLElement>('[data-voice-agent-bar="true"]');
+          const indicator = document.querySelector<HTMLElement>('[data-voice-agent-indicator="true"]');
           const stageRect = stage?.getBoundingClientRect() ?? null;
-          const barRect = bar?.getBoundingClientRect() ?? null;
+          const indicatorRect = indicator?.getBoundingClientRect() ?? null;
           return {
             viewportHeight: window.innerHeight,
             stageHeight: stageRect?.height ?? 0,
             stageRatio: stageRect ? stageRect.height / Math.max(1, window.innerHeight) : 0,
-            barHeight: barRect?.height ?? 0,
+            indicatorHeight: indicatorRect?.height ?? 0,
           };
         });
 
         expect
           .soft(
             stageAudit.stageRatio,
-            `tactile SVG stage must occupy >80% of viewport height on / (got ${(stageAudit.stageRatio * 100).toFixed(1)}%)`
+            `tactile SVG stage must occupy >88% of viewport height on / (got ${(stageAudit.stageRatio * 100).toFixed(1)}%)`
           )
-          .toBeGreaterThan(0.8);
-        expect.soft(stageAudit.barHeight, 'Voice Agent bar height on /').toBeGreaterThanOrEqual(80);
+          .toBeGreaterThan(0.88);
+        expect.soft(stageAudit.indicatorHeight, 'Always-on voice hairline height on /').toBeLessThanOrEqual(8);
 
         // Zero removed toolbar/prompt clutter visible on /
         await expect.soft(page.getByRole('radiogroup', { name: /Tactile depth layer/i })).toHaveCount(0);
@@ -375,6 +375,7 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
         await expect.soft(page.getByRole('button', { name: 'Region list' })).toHaveCount(0);
         expect.soft(domAudit.visibleText).not.toMatch(/\b01\s*Frame\b/i);
         expect.soft(domAudit.visibleText).not.toMatch(/Describe a diagram/i);
+        expect.soft(domAudit.visibleText).not.toMatch(/Tap or hold to speak/i);
         expect.soft(domAudit.visibleText).not.toMatch(/1\.0x/);
       }
 
@@ -444,6 +445,14 @@ test.describe('F13 Signature Light Lock, Menu Drawer & Voice Settings Parity', (
         href
       );
     }
+
+    // Always-on hands-free microphone is enabled by default and cleanly toggleable inside Menu
+    const alwaysOnMicBtn = menuDialog.getByRole('button', {
+      name: 'Always-on microphone: On',
+      exact: true,
+    });
+    await expect(alwaysOnMicBtn).toBeVisible();
+    await expect(alwaysOnMicBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Open Voice settings from Menu -> no dark theme radios or screen curtain toggle, passes WCAG
     await menuDialog.getByRole('button', { name: 'Voice settings', exact: true }).click();
@@ -802,18 +811,18 @@ test.describe('WCAG 1.4.4 / 1.4.10 Reflow, Viral Routes & Keynote Stage Parity',
 
     await assertReflowAt200PercentZoom(page, '/ (f13-signature)', { minBodyFontPx: 28 });
 
-    const voiceBar = page.locator('[data-voice-agent-bar="true"]');
-    const voiceBarMetrics = await voiceBar.evaluate((el) => {
+    const voiceIndicator = page.locator('[data-voice-agent-indicator="true"]');
+    const indicatorMetrics = await voiceIndicator.evaluate((el) => {
       const rect = el.getBoundingClientRect();
       return {
         x: rect.x,
         right: rect.x + rect.width,
-        fontPx: Number.parseFloat(window.getComputedStyle(el).fontSize),
+        height: rect.height,
       };
     });
-    expect(voiceBarMetrics.x).toBeGreaterThanOrEqual(0);
-    expect(voiceBarMetrics.right, 'Voice bar clipped off-viewport at 200% zoom').toBeLessThanOrEqual(391);
-    expect(voiceBarMetrics.fontPx).toBeGreaterThanOrEqual(28);
+    expect(indicatorMetrics.x).toBeGreaterThanOrEqual(0);
+    expect(indicatorMetrics.right, 'Voice hairline clipped off-viewport at 200% zoom').toBeLessThanOrEqual(391);
+    expect(indicatorMetrics.height).toBeLessThanOrEqual(8);
 
     // 2. Viral & utility routes reflow cleanly at 200% zoom
     for (const route of ['/commons', '/feel/human-heart', '/experience', '/download'] as const) {

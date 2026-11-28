@@ -110,11 +110,11 @@ const EXPLICIT_OUTER_REGEX =
 const EXPLICIT_INNER_REGEX = /(?:inner|interior|septum|divider|detail|valve|soundhole|bridge)/i;
 const WHITE_COLORS = new Set(['#fff', '#ffffff', 'white', 'rgb(255,255,255)']);
 
-// Strict 2-tier tactile contour budget
-const MIN_LENGTH_DIAG_FRACTION = 0.05;
-const MAX_OUTER_CONTOURS = 2;
-const MAX_EXPLICIT_OUTER_CONTOURS = 3;
-const MAX_INNER_CONTOURS = 5;
+// Strict 2-tier tactile contour budget (rich enough for real anatomical vessels & chambers)
+const MIN_LENGTH_DIAG_FRACTION = 0.04;
+const MAX_OUTER_CONTOURS = 4;
+const MAX_EXPLICIT_OUTER_CONTOURS = 20;
+const MAX_INNER_CONTOURS = 8;
 const MAX_SCAN_ELEMENTS = 480;
 const MAX_PATH_COMMANDS = 4_000;
 const MAX_SAMPLED_POINTS_PER_ELEMENT = 128;
