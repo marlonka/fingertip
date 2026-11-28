@@ -27,21 +27,21 @@ Canonical registry of every Google DeepMind Gemini model, SDK version, API surfa
 | Method | Exact Call Site | Thinking Level & Purpose |
 | --- | --- | --- |
 | `GeminiTriadService.runNeonWithHydrogenFallback` | `apps/server/src/services/gemini.ts:1435` (declared `:1402`) | Primary `v1Client.interactions.create({ model: GEMINI_MODELS.NEON, ... })` dispatcher with automatic 403/paid-tier fallback to `gemini-4-hydrogen`. |
-| `GeminiTriadService.segmentScenePolygons` | Declared `:1625` -> invokes helper `:1756` | `thinking_level: 'low'`. Produces 1:1 true-geometry `[0..1000]` polygon SVGs with `hazard_hot`, `hazard_spill`, and `touch_button` tagging (no generative redrawing on tabletop/stove hazard scenes). |
-| `GeminiTriadService.compileEspressoPrompt` | Declared `:1837` -> invokes helper `:1934` | `thinking_level: 'low'`. Enforces the F13 Espresso reference-image routing split: Lane 3a (`espresso_ref` drawing + short object caption) vs. Lane 3b (`espresso_diagram` text-only transcription for textbooks/charts/maps). |
-| `GeminiTriadService.bindLivingAidSpec` | Declared `:2005` -> invokes helper `:2186` | `thinking_level: 'medium'`. Zero-rasterizer grounding strictly on optional aligned `1024x1024` PNG + `< 15 KB` `[0..1000]` cluster JSON (never raw 1 MB SVG) to emit validated `LivingAidSpec`, open-cubic Bézier `flowPaths`, `strings`, and `comparisonMarkers`. |
+| `GeminiTriadService.segmentScenePolygons` | Declared `:1625` -> invokes helper `:1756` | `thinking_level: 'low'`. Wraps text+image in `v1` `{ type: 'user_input', content: [...] }` step; produces 1:1 true-geometry `[0..1000]` polygon SVGs with `hazard_hot`, `hazard_spill`, and `touch_button` tagging (no generative redrawing on tabletop/stove hazard scenes). |
+| `GeminiTriadService.compileEspressoPrompt` | Declared `:1842` -> invokes helper `:1939` | `thinking_level: 'low'`. Wraps multimodal blocks in `v1` `user_input` step; enforces the F13 Espresso reference-image routing split: Lane 3a (`espresso_ref` drawing + short object caption) vs. Lane 3b (`espresso_diagram` text-only transcription for textbooks/charts/maps). |
+| `GeminiTriadService.bindLivingAidSpec` | Declared `:2010` -> invokes helper `:2191` | `thinking_level: 'medium'`. Wraps cluster JSON + optional aligned `1024x1024` PNG in `v1` `user_input` step (never raw 1 MB SVG) to emit validated `LivingAidSpec`, open-cubic Bézier `flowPaths`, `strings`, and `comparisonMarkers`. |
 
 ### 3. `gemini-4-hydrogen` (`v1` Interactions API — Low-Latency Voice, Q&A, Tools & Maps)
 
 | Method | Exact Call Site | Thinking Level & Purpose |
 | --- | --- | --- |
 | `GeminiTriadService.runNeonWithHydrogenFallback` (fallback) | `apps/server/src/services/gemini.ts:1451` | `thinking_level: 'low' \| 'medium'`. Automatic fallback when `gemini-4-neon` returns HTTP `403` / `PERMISSION_DENIED`. |
-| `GeminiTriadService.rephraseRejectedEspressoPrompt` | `apps/server/src/services/gemini.ts:1979` (declared `:1971`) | `thinking_level: 'low'`. Single auto-rephrase retry when text-only F13 Espresso returns `422 unsupported_request`. |
-| `GeminiTriadService.answerVoiceDirect` | `apps/server/src/services/gemini.ts:2234` (declared `:2207`) | `thinking_level: 'low'`. Lane 1 `<1s` direct spoken answer + Braille layout offer when pure speech beats generating an SVG. |
-| `GeminiTriadService.answerFingerQuery` | `apps/server/src/services/gemini.ts:2372` (declared `:2282`) | `thinking_level: 'low'`. Touch-anchored Q&A with structured JSON output (`answer`, `highlightRegionIds`, `bpmOverride`, `isolateRegionId`), always re-passing `system_instruction` and `generation_config` (without `tools`) on `previous_interaction_id`. |
-| `GeminiTriadService.streamFingerQuery` | `apps/server/src/services/gemini.ts:2443` (declared `:2425`) | `thinking_level: 'low'`, `stream: true`. Low-TTFT streaming text deltas for real-time Gradium TTS narration, re-passing `system_instruction` and `generation_config` (without `tools`). |
-| `GeminiTriadService.routeVoiceTurn` | `apps/server/src/services/gemini.ts:2509` (declared `:2479`) | `thinking_level: 'low'`. 7-tool bilingual voice router (`VOICE_AGENT_TOOLS` at `:191-341`), re-passing `system_instruction`, `tools`, and `generation_config` on `previous_interaction_id`. |
-| `GeminiTriadService.planPrewalkMap` | `apps/server/src/services/gemini.ts:2601` (declared `:2563`) | `thinking_level: 'low'`. Native `tools: [{ type: 'google_maps', latitude, longitude }]` grounding for pre-walk cognitive maps with validated `https://` `MapsGroundingChunk` citations and untranslated `"Google Maps"` attribution. |
+| `GeminiTriadService.rephraseRejectedEspressoPrompt` | `apps/server/src/services/gemini.ts:1984` (declared `:1976`) | `thinking_level: 'low'`. Single auto-rephrase retry when text-only F13 Espresso returns `422 unsupported_request`. |
+| `GeminiTriadService.answerVoiceDirect` | `apps/server/src/services/gemini.ts:2239` (declared `:2212`) | `thinking_level: 'low'`. Lane 1 `<1s` direct spoken answer + Braille layout offer when pure speech beats generating an SVG. |
+| `GeminiTriadService.answerFingerQuery` | `apps/server/src/services/gemini.ts:2377` (declared `:2287`) | `thinking_level: 'low'`. Touch-anchored Q&A with structured JSON output (`answer`, `highlightRegionIds`, `bpmOverride`, `isolateRegionId`), always re-passing `system_instruction` and `generation_config` (without `tools`) on `previous_interaction_id`. |
+| `GeminiTriadService.streamFingerQuery` | `apps/server/src/services/gemini.ts:2448` (declared `:2430`) | `thinking_level: 'low'`, `stream: true`. Low-TTFT streaming text deltas for real-time Gradium TTS narration, re-passing `system_instruction` and `generation_config` (without `tools`). |
+| `GeminiTriadService.routeVoiceTurn` | `apps/server/src/services/gemini.ts:2514` (declared `:2484`) | `thinking_level: 'low'`. 7-tool bilingual voice router (`VOICE_AGENT_TOOLS` at `:191-341`), re-passing `system_instruction`, `tools`, and `generation_config` on `previous_interaction_id`. |
+| `GeminiTriadService.planPrewalkMap` | `apps/server/src/services/gemini.ts:2606` (declared `:2568`) | `thinking_level: 'low'`. Native `tools: [{ type: 'google_maps', latitude, longitude }]` grounding for pre-walk cognitive maps with validated `https://` `MapsGroundingChunk` citations and untranslated `"Google Maps"` attribution. |
 
 ---
 
@@ -52,12 +52,12 @@ Canonical registry of every Google DeepMind Gemini model, SDK version, API surfa
    - Untrusted text is never concatenated into `system_instruction`.
 2. **Opaque `capture_id` Tool Boundary (Zero Raw Base64 in LLM Tool Args):**
    - Camera frames uploaded to `/api/lens/analyze` are magic-byte verified (`PNG`/`JPEG`/`WebP` `<= 5 MB`) and stored server-side under an opaque `cap_<random>` identifier (`apps/server/src/db/artifactStore.ts:470-519`).
-   - All camera-capable tools in `VOICE_AGENT_TOOLS` (`apps/server/src/services/gemini.ts:191-341`) accept strictly `capture_id` (validated against `captureIdSchema` via `VOICE_TOOL_ARG_SCHEMAS` at `:343-412`, enforced at `:2528-2548`), never raw base64 image data.
+   - All camera-capable tools in `VOICE_AGENT_TOOLS` (`apps/server/src/services/gemini.ts:191-341`) accept strictly `capture_id` (validated against `captureIdSchema` via `VOICE_TOOL_ARG_SCHEMAS` at `:343-412`, enforced at `:2533-2553`), never raw base64 image data.
 3. **Strict Output Validation (Treat Model Output as Untrusted):**
    - All generated SVGs pass through the 6-layer `saxes` XML allowlist sanitizer (`apps/server/src/security/svgSanitizer.ts`) before storage or client delivery.
    - All `flowPaths` pass `isValidOpenCubicFlowPath` (`apps/server/src/services/gemini.ts:1188`, rejecting closed `Z` paths and non-cubic commands).
    - All citations, comparison markers, and `google_maps` place URLs pass `httpsUrlSchema` (`apps/server/src/services/gemini.ts:1147`, `:1279`), rejecting `http:`, `javascript:`, and `data:` schemes.
-   - All tool calls emitted by `routeVoiceTurn` are checked against the closed 7-tool strict Zod schema allowlist (`VOICE_TOOL_ARG_SCHEMAS` at `:343-412`, enforced at `:2522-2549`).
+   - All tool calls emitted by `routeVoiceTurn` are checked against the closed 7-tool strict Zod schema allowlist (`VOICE_TOOL_ARG_SCHEMAS` at `:343-412`, enforced at `:2527-2554`).
 4. **Zero Deprecated Models or Legacy SDK Calls:**
    - Zero occurrences of `@google/generative-ai`, `generateContent`, `gemini-1.5-*`, `gemini-2.0-*`, or `gemini-2.5-*`.
    - Zero forbidden Gemini 4 parameters (`temperature`, `top_p`, `top_k`, `thinking_budget`, or `thinking_level: "minimal"`).

@@ -1755,12 +1755,17 @@ export class GeminiTriadService {
     try {
       const { outputText } = await this.runNeonWithHydrogenFallback({
         input: [
-          { type: 'text', text: userText },
           {
-            type: 'image',
-            data: params.base64,
-            mime_type: params.mimeType,
-            resolution: 'medium',
+            type: 'user_input',
+            content: [
+              { type: 'text', text: userText },
+              {
+                type: 'image',
+                data: params.base64,
+                mime_type: params.mimeType,
+                resolution: 'medium',
+              },
+            ],
           },
         ],
         systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON conforming to the schema. Keep coordinates accurate to the photo.`,
@@ -1932,7 +1937,7 @@ export class GeminiTriadService {
 
     try {
       const { outputText } = await this.runNeonWithHydrogenFallback({
-        input: blocks,
+        input: [{ type: 'user_input', content: blocks }],
         systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON only.`,
         thinkingLevel: 'low',
         responseFormatSchema: schema,
@@ -2184,7 +2189,7 @@ export class GeminiTriadService {
 
     try {
       const { outputText } = await this.runNeonWithHydrogenFallback({
-        input: blocks,
+        input: [{ type: 'user_input', content: blocks }],
         systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON conforming to the LivingAidSpec schema.`,
         thinkingLevel: 'medium',
         responseFormatSchema: livingAidSchema,
