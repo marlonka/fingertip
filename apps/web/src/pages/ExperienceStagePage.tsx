@@ -12,6 +12,7 @@ import { encode as encodeQr } from 'uqr';
 import {
   F13_BRAND_SEED,
   TACTILE_CONSTANTS,
+  type AppLocale,
   type ExperiencePhase,
   type HapticTelemetryKind,
   type StageHandSample,
@@ -58,6 +59,48 @@ const PHASE_LIST: readonly ExperiencePhase[] = [
   'reveal_reality',
   'complete',
 ];
+
+const PHASE_LABELS: Record<AppLocale, Record<ExperiencePhase, string>> = {
+  en: {
+    lobby: 'Lobby',
+    dark_explore: 'Dark explore',
+    reveal_reality: 'Reveal',
+    complete: 'Complete',
+  },
+  de: {
+    lobby: 'Lobby',
+    dark_explore: 'Dunkel erkunden',
+    reveal_reality: 'Enthüllung',
+    complete: 'Abgeschlossen',
+  },
+};
+
+function getStageCopy(locale: AppLocale) {
+  if (locale === 'de') {
+    return {
+      hostSecretLabel: 'Host-Schlüssel',
+      hostSecretPlaceholder: 'Host-Schlüssel',
+      hostSecretRejected: 'Host-Schlüssel abgelehnt.',
+      hostSecretRetry: 'Prüfe den Host-Schlüssel und verbinde erneut.',
+      socketOpenError:
+        'Stage-Verbindung konnte nicht geöffnet werden. Verbindung prüfen und erneut versuchen.',
+      socketInterrupted:
+        'Stage-WebSocket unterbrochen. Mit dem Host-Schlüssel erneut verbinden.',
+      phaseHeaderLabel: 'Phase',
+      phaseAriaLabel: 'Bühnenphase',
+    };
+  }
+  return {
+    hostSecretLabel: 'Host secret',
+    hostSecretPlaceholder: 'Host secret',
+    hostSecretRejected: 'Host secret rejected.',
+    hostSecretRetry: 'Verify the host secret and reconnect.',
+    socketOpenError: 'Stage socket could not open. Check the server connection and retry.',
+    socketInterrupted: 'Stage WebSocket interrupted. Reconnect with your host secret.',
+    phaseHeaderLabel: 'Phase',
+    phaseAriaLabel: 'Stage phase',
+  };
+}
 
 const NARRATION_PRESETS = [
   'Scan the plate. Keep your phone silent. Tap Ready and close your eyes for twenty seconds.',
@@ -337,7 +380,10 @@ function StageQrCode({ url }: { url: string }) {
 }
 
 export function ExperienceStagePage() {
+  const locale = useA11yStore((state) => state.locale);
   const reducedMotion = useA11yStore((state) => state.reducedMotion);
+  const phaseLabels = PHASE_LABELS[locale];
+  const stageCopy = useMemo(() => getStageCopy(locale), [locale]);
   const tokenInputId = useId();
   const plateSelectId = useId();
   const narrationInputId = useId();
@@ -439,7 +485,7 @@ export function ExperienceStagePage() {
         ws = new WebSocket(getWsUrl('/ws/stage'));
       } catch {
         setAuthStatus('disconnected');
-        setAuthError('Stage socket could not open. Check the server connection and retry.');
+        setAuthError(stageCopy.socketOpenError);
         return;
       }
       wsRef.current = ws;
@@ -469,7 +515,7 @@ export function ExperienceStagePage() {
         } else if (parsed.type === 'auth_error') {
           setAuthStatus('disconnected');
           setAuthError(
-            `${parsed.message || 'Host secret rejected.'} Verify STAGE_HOST_SECRET and reconnect.`
+            `${parsed.message || stageCopy.hostSecretRejected} ${stageCopy.hostSecretRetry}`
           );
           ws.close();
         } else if (parsed.type === 'constellation_tick') {
@@ -545,10 +591,16 @@ export function ExperienceStagePage() {
       };
 
       ws.onerror = () => {
-        setAuthError('Stage WebSocket interrupted. Reconnect with your host secret.');
+        setAuthError(stageCopy.socketInterrupted);
       };
     },
-    [hostSecret]
+    [
+      hostSecret,
+      stageCopy.hostSecretRejected,
+      stageCopy.hostSecretRetry,
+      stageCopy.socketInterrupted,
+      stageCopy.socketOpenError,
+    ]
   );
 
   useEffect(() => {
@@ -970,8 +1022,12 @@ export function ExperienceStagePage() {
 
         <div className="flex items-center gap-6 text-[13px] tabular-nums">
           <span>
-            <span className={isReveal ? 'text-[#434843]' : 'text-[#8C8C8C]'}>Phase </span>
-            <span className={isReveal ? 'text-[#20231F]' : 'text-[#FFCF22]'}>{phase}</span>
+            <span className={isReveal ? 'text-[#434843]' : 'text-[#8C8C8C]'}>
+              {stageCopy.phaseHeaderLabel}{' '}
+            </span>
+            <span className={isReveal ? 'text-[#20231F]' : 'text-[#FFCF22]'}>
+              {phaseLabels[phase]}
+            </span>
           </span>
           <span>
             <span className={isReveal ? 'text-[#434843]' : 'text-[#8C8C8C]'}>Hands </span>
@@ -1129,14 +1185,14 @@ export function ExperienceStagePage() {
             {authStatus !== 'authenticated' ? (
               <form onSubmit={handleHostConnect} className="flex items-stretch">
                 <label htmlFor={tokenInputId} className="sr-only">
-                  Stage host secret
+                  {stageCopy.hostSecretLabel}
                 </label>
                 <input
                   id={tokenInputId}
                   type="password"
                   value={hostSecret}
                   onChange={(e) => setHostSecret(e.target.value)}
-                  placeholder="STAGE_HOST_SECRET"
+                  placeholder={stageCopy.hostSecretPlaceholder}
                   className="h-[38px] w-[180px] rounded-none border-[0.5px] border-r-0 border-[#595959] bg-[#191919] px-2.5 text-[12px] text-[#FFFFFF] placeholder:text-[#8C8C8C] focus:border-[#FFCF22]"
                 />
                 <button
@@ -1161,7 +1217,11 @@ export function ExperienceStagePage() {
             )}
 
             {/* Phase Selector */}
-            <div role="radiogroup" aria-label="Stage phase" className="inline-flex border-[0.5px] border-[#595959]">
+            <div
+              role="radiogroup"
+              aria-label={stageCopy.phaseAriaLabel}
+              className="inline-flex border-[0.5px] border-[#595959]"
+            >
               {PHASE_LIST.map((item, index) => (
                 <button
                   key={item}
@@ -1177,7 +1237,7 @@ export function ExperienceStagePage() {
                       : 'bg-[#222222] text-[#FFFFFF] hover:bg-[#303030]'
                   }`}
                 >
-                  {item}
+                  {phaseLabels[item]}
                 </button>
               ))}
             </div>

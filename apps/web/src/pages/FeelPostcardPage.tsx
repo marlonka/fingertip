@@ -227,6 +227,12 @@ export function FeelPostcardPage() {
     if (nextMode === 'relief' && latestPointerNormRef.current) {
       setPointerNorm(latestPointerNormRef.current);
     }
+    if (nextMode === 'photo') {
+      const a11y = useA11yStore.getState();
+      if (a11y.vectorPhotoBlend === 0) {
+        a11y.setVectorPhotoBlend(50);
+      }
+    }
     setViewMode(nextMode);
   }, []);
 
@@ -383,7 +389,7 @@ export function FeelPostcardPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid gap-2 ${exploring ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   <button
                     type="button"
                     onClick={handlePrintA4}
@@ -391,13 +397,15 @@ export function FeelPostcardPage() {
                   >
                     {copy.printA4}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenRelief}
-                    className="min-h-[48px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
-                  >
-                    {copy.reliefCta}
-                  </button>
+                  {!exploring && (
+                    <button
+                      type="button"
+                      onClick={handleOpenRelief}
+                      className="min-h-[48px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+                    >
+                      {copy.reliefCta}
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2">
