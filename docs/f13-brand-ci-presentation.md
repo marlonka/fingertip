@@ -480,4 +480,4 @@ flowchart TB
 4. **Honest Non-Streaming Espresso UX:** Because Espresso returns a single complete SVG (`stream: true` returns `400`), use F13's `cap-draw` drafting grid + live tabular stopwatch (`0.00 s` → `4.12 s done`) + hairline pipeline strip (`01 - Analyze` → `02 - Ground` → `03 - Espresso` → `04 - Sanitize`).
 
 > [!TIP]
-> **Ready to implement?** Open **[`docs/f13-website-design.md`](./f13-website-design.md)** for drop-in `:root` CSS, Tailwind v4 `@theme` config, verbatim SVG asset markup, every website & app component spec, interactive grid/motion code, and the 1:1 QA parity checklist.
+> **Ready to implement?** Open **[`docs/f13-website-design.md`](./f13-website-design.md)** for drop-in `:root` CSS, Tailwind v4 `@theme` config, verbatim SVG asset markup, every website & app component spec, interactive grid/motion code, and the 1:1 QA parity checklist. For the full corpus-backed F13 verbal audit, Fingertip copywriting playbook, ear-first Gradium speech grammar, Gemini voice prompt rules, and EN/DE parity tables, see **[`docs/f13-brand-voice.md`](./f13-brand-voice.md)**.
