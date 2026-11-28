@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "507861c0d348f2f8",
+  "graphDigest": "9ff8c17a9d483fdc",
   "counts": {
-    "modules": 78,
+    "modules": 81,
     "endpoints": 20,
     "wsChannels": 3,
-    "envVars": 18,
+    "envVars": 17,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 456,
+    "edges": 491,
     "errors": 14,
     "warnings": 0
   },
@@ -186,17 +186,13 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "3eeb22f6fcfca593",
-      "loc": 634,
+      "sha256": "55c5b1b837ad4066",
+      "loc": 897,
       "exports": [],
       "externalPackages": [
         "node:crypto",
-        "node:fs",
         "node:http",
         "node:net",
-        "node:os",
-        "node:path",
-        "node:url",
         "vitest",
         "ws"
       ]
@@ -221,8 +217,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "7c2c0d3d989b355d",
-      "loc": 258,
+      "sha256": "f3b8dfadb0554f55",
+      "loc": 260,
       "exports": [
         {
           "name": "computeJudgeCookieToken",
@@ -270,9 +266,13 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "fedeb31206f37bd0",
-      "loc": 196,
+      "sha256": "a3aff2e112319e85",
+      "loc": 193,
       "exports": [
+        {
+          "name": "DEFAULT_TRUST_PROXY_CIDRS",
+          "kind": "const"
+        },
         {
           "name": "loadConfig",
           "kind": "function"
@@ -300,8 +300,8 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "f62f2ff1879838a6",
-      "loc": 428,
+      "sha256": "36b9665b4d54e4c6",
+      "loc": 501,
       "exports": [
         {
           "name": "ArtifactStore",
@@ -358,8 +358,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "6144edd124de359f",
-      "loc": 627,
+      "sha256": "16736d4fa0007e82",
+      "loc": 681,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -396,8 +396,8 @@
       "workspace": "server",
       "layer": "server-lib",
       "isEntrypoint": false,
-      "sha256": "da6e0b1bad93725e",
-      "loc": 165,
+      "sha256": "9c5a108f06c22e68",
+      "loc": 175,
       "exports": [
         {
           "name": "AppError",
@@ -412,11 +412,11 @@
           "kind": "function"
         },
         {
-          "name": "isAppError",
+          "name": "clampErrorStatus",
           "kind": "function"
         },
         {
-          "name": "notFoundError",
+          "name": "forbiddenError",
           "kind": "function"
         },
         {
@@ -425,10 +425,6 @@
         },
         {
           "name": "rateLimitError",
-          "kind": "function"
-        },
-        {
-          "name": "sendProblem",
           "kind": "function"
         },
         {
@@ -453,7 +449,7 @@
         }
       ],
       "externalPackages": [
-        "hono"
+        "hono/utils/http-status"
       ]
     },
     {
@@ -537,6 +533,32 @@
       ]
     },
     {
+      "id": "apps/server/src/lib/pathGuards.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "bd6bca4c7adf59bc",
+      "loc": 41,
+      "exports": [
+        {
+          "name": "extractRawPathname",
+          "kind": "function"
+        },
+        {
+          "name": "hasSuspiciousRawPath",
+          "kind": "function"
+        },
+        {
+          "name": "validateSafeRouteIdentifier",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "zod"
+      ]
+    },
+    {
       "id": "apps/server/src/lib/singleFlight.ts",
       "kind": "module",
       "workspace": "server",
@@ -558,8 +580,8 @@
       "workspace": "server",
       "layer": "server-middleware",
       "isEntrypoint": false,
-      "sha256": "6ce319847804f79d",
-      "loc": 418,
+      "sha256": "b6d93290c6ea5b6e",
+      "loc": 383,
       "exports": [
         {
           "name": "escapeHtml",
@@ -590,8 +612,8 @@
       "workspace": "server",
       "layer": "server-middleware",
       "isEntrypoint": false,
-      "sha256": "449ba16101cd2b8e",
-      "loc": 306,
+      "sha256": "e6ae2a59184cc665",
+      "loc": 300,
       "exports": [
         {
           "name": "createRateLimitMiddleware",
@@ -625,8 +647,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "459461368724793b",
-      "loc": 258,
+      "sha256": "e780b33ea787feb7",
+      "loc": 218,
       "exports": [
         {
           "name": "ArtifactsLogger",
@@ -657,8 +679,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "5f665370f87cd268",
-      "loc": 187,
+      "sha256": "6dd777a85b7679f8",
+      "loc": 164,
       "exports": [
         {
           "name": "CommonsListFilter",
@@ -685,8 +707,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "b05a2a1e32b7bb19",
-      "loc": 481,
+      "sha256": "606992e8d34ded9a",
+      "loc": 489,
       "exports": [
         {
           "name": "buildSafeSlug",
@@ -739,8 +761,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "0dd492ec37371a16",
-      "loc": 379,
+      "sha256": "a9a4686312c53130",
+      "loc": 397,
       "exports": [
         {
           "name": "LensRouteDeps",
@@ -772,7 +794,7 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "fca5628fae048cd0",
+      "sha256": "7e37efa6af9623c4",
       "loc": 188,
       "exports": [
         {
@@ -902,8 +924,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "10a46447fe9c28d8",
-      "loc": 2374,
+      "sha256": "8a7f5e55af2a0c11",
+      "loc": 2486,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1175,8 +1197,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": true,
-      "sha256": "2d6a0774b154bc9d",
-      "loc": 287,
+      "sha256": "3de0cfaba54a0e42",
+      "loc": 297,
       "exports": [
         {
           "name": "App",
@@ -1306,8 +1328,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "8ee2c79c777b8a27",
-      "loc": 958,
+      "sha256": "d42c4b38e805a614",
+      "loc": 848,
       "exports": [
         {
           "name": "JudgeUnlockModal",
@@ -1337,8 +1359,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "de9ae2e9c3a4cc54",
-      "loc": 1483,
+      "sha256": "a2544614e70fd6b0",
+      "loc": 1402,
       "exports": [
         {
           "name": "default",
@@ -1395,8 +1417,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "601977c6bbbb6b46",
-      "loc": 1051,
+      "sha256": "bd55cbbb73247c84",
+      "loc": 1290,
       "exports": [
         {
           "name": "GradiumClient",
@@ -1607,8 +1629,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "57ba2c92cd42c5e3",
-      "loc": 685,
+      "sha256": "d879fab9613f1a47",
+      "loc": 652,
       "exports": [
         {
           "name": "computeVisibilityPolygon",
@@ -1634,13 +1656,93 @@
       "externalPackages": []
     },
     {
+      "id": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "a1907440cedf42b3",
+      "loc": 441,
+      "exports": [
+        {
+          "name": "buildPathIdToRegionMap",
+          "kind": "function"
+        },
+        {
+          "name": "collectSvgElementCandidateIds",
+          "kind": "function"
+        },
+        {
+          "name": "createEmptyFallbackSvg",
+          "kind": "function"
+        },
+        {
+          "name": "isSvgElementNonRendered",
+          "kind": "function"
+        },
+        {
+          "name": "MAX_SVG_CLONE_DEPTH",
+          "kind": "const"
+        },
+        {
+          "name": "NON_RENDERED_SVG_TAGS",
+          "kind": "const"
+        },
+        {
+          "name": "ParseAllowlistedSvgOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "parseAndCloneAllowlistedSvg",
+          "kind": "function"
+        },
+        {
+          "name": "resolveSvgElementRegionId",
+          "kind": "function"
+        },
+        {
+          "name": "stripSanitizedSvgIdPrefix",
+          "kind": "function"
+        },
+        {
+          "name": "SVG_NS",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "b865ee9054060aea",
+      "loc": 244,
+      "exports": [
+        {
+          "name": "ExtractSvgPath2dOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "extractSvgPath2dPrimitives",
+          "kind": "function"
+        },
+        {
+          "name": "SvgPath2dPrimitive",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
       "id": "apps/web/src/engine/svgSemanticizer.ts",
       "kind": "module",
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "945b1a888902ac57",
-      "loc": 757,
+      "sha256": "02ad6d3f36fbfbcd",
+      "loc": 725,
       "exports": [
         {
           "name": "clientPointToSvgPoint",
@@ -1673,8 +1775,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "7c11e79403eb711f",
-      "loc": 885,
+      "sha256": "c97d3445c8648e0e",
+      "loc": 910,
       "exports": [
         {
           "name": "setSafariAudioSessionType",
@@ -1693,8 +1795,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "6bf43072fe8ffd3a",
-      "loc": 1110,
+      "sha256": "9dbb6157ddf359bc",
+      "loc": 1164,
       "exports": [
         {
           "name": "SpeechVerbosity",
@@ -1733,8 +1835,8 @@
       "workspace": "web",
       "layer": "web-3d-lazy",
       "isEntrypoint": false,
-      "sha256": "b36c20ec040fedc5",
-      "loc": 816,
+      "sha256": "c62f474e3085f1be",
+      "loc": 869,
       "exports": [
         {
           "name": "default",
@@ -1761,8 +1863,8 @@
       "workspace": "web",
       "layer": "web-export",
       "isEntrypoint": false,
-      "sha256": "0124ec57a8656019",
-      "loc": 1288,
+      "sha256": "e095feebab6183b2",
+      "loc": 1048,
       "exports": [
         {
           "name": "downloadWonderReel",
@@ -1791,8 +1893,8 @@
       "workspace": "web",
       "layer": "web-export",
       "isEntrypoint": false,
-      "sha256": "15a43c9d12dedd66",
-      "loc": 331,
+      "sha256": "4a0cf0bc3705863b",
+      "loc": 302,
       "exports": [
         {
           "name": "downloadPlateStl",
@@ -1865,8 +1967,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "104461a1f7d95f33",
-      "loc": 341,
+      "sha256": "8f5d4f86778c569f",
+      "loc": 375,
       "exports": [
         {
           "name": "CommonsPage",
@@ -1916,8 +2018,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "71a92b1836e5f720",
-      "loc": 640,
+      "sha256": "b3c4474a9c234078",
+      "loc": 650,
       "exports": [
         {
           "name": "default",
@@ -1939,8 +2041,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "452b58eb95e5a10f",
-      "loc": 1245,
+      "sha256": "db1ae39f3f3f17f8",
+      "loc": 1040,
       "exports": [
         {
           "name": "default",
@@ -1962,8 +2064,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "70b2421ed6855839",
-      "loc": 1056,
+      "sha256": "305a9fb2cf88f4c0",
+      "loc": 1341,
       "exports": [
         {
           "name": "CorePageProps",
@@ -1988,8 +2090,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "d71ca59064065348",
-      "loc": 511,
+      "sha256": "3183e31b4c4954df",
+      "loc": 550,
       "exports": [
         {
           "name": "default",
@@ -2011,8 +2113,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "d921232ba5ef591c",
-      "loc": 463,
+      "sha256": "aaf6c99bef2e95bd",
+      "loc": 559,
       "exports": [
         {
           "name": "default",
@@ -2033,8 +2135,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "4764875b86f41980",
-      "loc": 386,
+      "sha256": "4ecada2be5a30f9f",
+      "loc": 542,
       "exports": [
         {
           "name": "default",
@@ -2079,8 +2181,8 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "1bf3ae77de4d9d7b",
-      "loc": 505,
+      "sha256": "3b3a14ef1c3dd8b3",
+      "loc": 519,
       "exports": [
         {
           "name": "analyzeLens",
@@ -2522,12 +2624,6 @@
       "id": "env:NODE_ENV",
       "kind": "env_var",
       "name": "NODE_ENV",
-      "classification": "server-config"
-    },
-    {
-      "id": "env:PHOTOS_DIR",
-      "kind": "env_var",
-      "name": "PHOTOS_DIR",
       "classification": "server-config"
     },
     {
@@ -3215,7 +3311,8 @@
       "method": "GET",
       "path": "/api/artifacts/:param",
       "rawPaths": [
-        "/api/artifacts/:id"
+        "/api/artifacts/:id",
+        "/api/artifacts/:param"
       ],
       "registered": true
     },
@@ -3225,7 +3322,8 @@
       "method": "GET",
       "path": "/api/artifacts/:param/photo",
       "rawPaths": [
-        "/api/artifacts/:id/photo"
+        "/api/artifacts/:id/photo",
+        "/api/artifacts/:param/photo"
       ],
       "registered": true
     },
@@ -3443,8 +3541,8 @@
       "workspace": "tests",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "f8c08febbe13313e",
-      "loc": 495,
+      "sha256": "86c6d92166fc99d0",
+      "loc": 692,
       "exports": [],
       "externalPackages": [
         "@axe-core/playwright",
@@ -3512,62 +3610,86 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "model:espresso",
-      "line": 96
+      "line": 90
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "api.gradium.ai",
-      "line": 304
+      "line": 209
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:GET /api/artifacts/:param",
+      "kind": "CALLS_ROUTE",
+      "line": 732
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:GET /api/artifacts/:param/photo",
+      "kind": "CALLS_ROUTE",
+      "line": 742
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 186
+      "line": 174
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons/human-heart",
       "kind": "CALLS_ROUTE",
-      "line": 684
+      "line": 664
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /feel/secret-sub-card",
       "kind": "CALLS_ROUTE",
-      "line": 481
+      "line": 484
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/artifacts/publish",
+      "kind": "CALLS_ROUTE",
+      "line": 686
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 270
+      "line": 273
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/explore",
       "kind": "CALLS_ROUTE",
-      "line": 325
+      "line": 328
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 374
+      "line": 377
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 407
+      "line": 410
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/maps/prewalk",
+      "kind": "CALLS_ROUTE",
+      "line": 786
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/voice/token",
       "kind": "CALLS_ROUTE",
-      "line": 218
+      "line": 221
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -3579,13 +3701,13 @@
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 518
+      "line": 521
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:wss://api.gradium.ai",
       "kind": "HANDLES_WS",
-      "line": 304
+      "line": 209
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -3594,7 +3716,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 19
+      "line": 17
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -3603,14 +3725,33 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 20
+      "line": 18
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "apps/server/src/lib/errors.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "AppError",
         "unprocessableEntityError"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/lib/httpClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SafeHttpClient"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "resolveClientIp"
       ],
       "line": 21
     },
@@ -3648,7 +3789,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 20
+      "line": 18
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -3677,13 +3818,15 @@
       "symbols": [
         "ExploreSseEvent",
         "LensAnalyzeResponse",
+        "MapsPrewalkResponse",
         "PlateSummary",
         "ProblemDetails",
+        "PublishArtifactResponse",
         "StageServerMessage",
         "TactilePlate",
         "VoiceTokenResponse"
       ],
-      "line": 10
+      "line": 6
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -3707,6 +3850,21 @@
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/lib/httpClient.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/artifacts.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
       "to": "apps/server/src/routes/commons.ts",
       "kind": "TESTS"
     },
@@ -3718,6 +3876,11 @@
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "apps/server/src/routes/lens.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/maps.ts",
       "kind": "TESTS"
     },
     {
@@ -3785,6 +3948,16 @@
     },
     {
       "from": "apps/server/src/app.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "clampErrorStatus",
+        "toProblemDetails"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/app.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -3809,59 +3982,59 @@
       "to": "env:NODE_ENV",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 103
+      "line": 130
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "REGISTERS_ROUTE",
-      "line": 175
+      "line": 203
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /healthz",
       "kind": "REGISTERS_ROUTE",
-      "line": 148
+      "line": 176
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /readyz",
       "kind": "REGISTERS_ROUTE",
-      "line": 156
+      "line": 184
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "REGISTERS_ROUTE",
-      "line": 182
+      "line": 210
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "ESPRESSO_BASE_URL",
-      "line": 212
+      "line": 208
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
       "detail": "GEMINI_API_KEY",
-      "line": 215
+      "line": 211
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "GRADIUM_API_KEY",
-      "line": 214
+      "line": 210
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:tavily",
       "kind": "CALLS_PARTNER",
       "detail": "TAVILY_API_KEY",
-      "line": 216
+      "line": 212
     },
     {
       "from": "apps/server/src/config.ts",
@@ -3882,14 +4055,14 @@
       "to": "env:ESPRESSO_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 213
+      "line": 209
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:ESPRESSO_BASE_URL",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 212
+      "line": 208
     },
     {
       "from": "apps/server/src/config.ts",
@@ -3903,14 +4076,14 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 215
+      "line": 211
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:GRADIUM_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 214
+      "line": 210
     },
     {
       "from": "apps/server/src/config.ts",
@@ -3924,14 +4097,14 @@
       "to": "env:JUDGE_PASSCODE",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 211
+      "line": 207
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:LOG_LEVEL",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 217
+      "line": 213
     },
     {
       "from": "apps/server/src/config.ts",
@@ -3939,13 +4112,6 @@
       "kind": "READS_ENV",
       "source": "env-helper",
       "line": 164
-    },
-    {
-      "from": "apps/server/src/config.ts",
-      "to": "env:PHOTOS_DIR",
-      "kind": "READS_ENV",
-      "source": "env-helper",
-      "line": 190
     },
     {
       "from": "apps/server/src/config.ts",
@@ -3959,35 +4125,36 @@
       "to": "env:STAGE_HOST_SECRET",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 210
+      "line": 206
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:TAVILY_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 216
+      "line": 212
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:TRUST_PROXY_CIDRS",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 196
+      "line": 193
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:WEB_DIST_DIR",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 193
+      "line": 190
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "apps/server/src/lib/errors.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "badRequestError"
+        "badRequestError",
+        "forbiddenError"
       ],
       "line": 20
     },
@@ -4037,21 +4204,21 @@
       "to": "table:captures",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 423
+      "line": 504
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "table:photos",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 334
+      "line": 415
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "table:plates",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 175
+      "line": 200
     },
     {
       "from": "apps/server/src/db/sqlite.ts",
@@ -4332,154 +4499,145 @@
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.json",
       "kind": "LOADS_ASSET",
-      "line": 84
+      "line": 143
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.png",
       "kind": "LOADS_ASSET",
-      "line": 86
+      "line": 145
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.json",
       "kind": "LOADS_ASSET",
-      "line": 91
+      "line": 150
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.png",
       "kind": "LOADS_ASSET",
-      "line": 93
+      "line": 152
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-tv-tower.json",
       "kind": "LOADS_ASSET",
-      "line": 112
+      "line": 171
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-tv-tower.png",
       "kind": "LOADS_ASSET",
-      "line": 114
+      "line": 173
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/brandenburg-gate.json",
       "kind": "LOADS_ASSET",
-      "line": 105
+      "line": 164
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/brandenburg-gate.png",
       "kind": "LOADS_ASSET",
-      "line": 107
+      "line": 166
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/dna-double-helix.json",
       "kind": "LOADS_ASSET",
-      "line": 140
+      "line": 199
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/dna-double-helix.png",
       "kind": "LOADS_ASSET",
-      "line": 142
+      "line": 201
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/espresso-machine.json",
       "kind": "LOADS_ASSET",
-      "line": 133
+      "line": 192
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/espresso-machine.png",
       "kind": "LOADS_ASSET",
-      "line": 135
+      "line": 194
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/germany-map.json",
       "kind": "LOADS_ASSET",
-      "line": 154
+      "line": 213
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/germany-map.png",
       "kind": "LOADS_ASSET",
-      "line": 156
+      "line": 215
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.json",
       "kind": "LOADS_ASSET",
-      "line": 77
+      "line": 136
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.png",
       "kind": "LOADS_ASSET",
-      "line": 79
+      "line": 138
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/plant-cell.json",
       "kind": "LOADS_ASSET",
-      "line": 119
+      "line": 178
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/plant-cell.png",
       "kind": "LOADS_ASSET",
-      "line": 121
+      "line": 180
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.json",
       "kind": "LOADS_ASSET",
-      "line": 98
+      "line": 157
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.png",
       "kind": "LOADS_ASSET",
-      "line": 100
+      "line": 159
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/solar-system.json",
       "kind": "LOADS_ASSET",
-      "line": 126
+      "line": 185
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/solar-system.png",
       "kind": "LOADS_ASSET",
-      "line": 128
+      "line": 187
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/water-cycle.json",
       "kind": "LOADS_ASSET",
-      "line": 147
+      "line": 206
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/water-cycle.png",
       "kind": "LOADS_ASSET",
-      "line": 149
-    },
-    {
-      "from": "apps/server/src/lib/errors.ts",
-      "to": "apps/server/src/app.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "problemResponse"
-      ],
-      "line": 3
+      "line": 208
     },
     {
       "from": "apps/server/src/lib/errors.ts",
@@ -4495,7 +4653,7 @@
       "to": "env:NODE_ENV",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 51
+      "line": 68
     },
     {
       "from": "apps/server/src/lib/espressoQueue.ts",
@@ -4546,6 +4704,16 @@
     },
     {
       "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "apps/server/src/lib/pathGuards.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "hasSuspiciousRawPath",
+        "validateSafeRouteIdentifier"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -4567,19 +4735,19 @@
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /commons/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 421
+      "line": 383
     },
     {
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /feel/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 384
+      "line": 346
     },
     {
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /index.html",
       "kind": "REGISTERS_ROUTE",
-      "line": 350
+      "line": 312
     },
     {
       "from": "apps/server/src/middleware/rateLimit.ts",
@@ -4591,19 +4759,47 @@
       "line": 3
     },
     {
+      "from": "apps/server/src/middleware/rateLimit.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "DEFAULT_TRUST_PROXY_CIDRS"
+      ],
+      "line": 4
+    },
+    {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "apps/server/src/app.ts",
       "kind": "IMPORTS",
       "symbols": [
         "problemResponse"
       ],
-      "line": 12
+      "line": 13
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "apps/server/src/lib/pathGuards.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "validateSafeRouteIdentifier"
+      ],
+      "line": 15
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "detectImageMagicBytes",
         "plateIdSchema",
         "publishArtifactRequestSchema"
       ],
@@ -4625,19 +4821,19 @@
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 193
+      "line": 141
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:GET /api/artifacts/:param/photo",
       "kind": "REGISTERS_ROUTE",
-      "line": 128
+      "line": 76
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "REGISTERS_ROUTE",
-      "line": 223
+      "line": 171
     },
     {
       "from": "apps/server/src/routes/commons.ts",
@@ -4647,6 +4843,15 @@
         "problemResponse"
       ],
       "line": 13
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "apps/server/src/lib/pathGuards.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "validateSafeRouteIdentifier"
+      ],
+      "line": 14
     },
     {
       "from": "apps/server/src/routes/commons.ts",
@@ -4675,13 +4880,13 @@
       "from": "apps/server/src/routes/commons.ts",
       "to": "route:GET /api/commons",
       "kind": "REGISTERS_ROUTE",
-      "line": 141
+      "line": 115
     },
     {
       "from": "apps/server/src/routes/commons.ts",
       "to": "route:GET /api/commons/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 176
+      "line": 150
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -4694,12 +4899,22 @@
     },
     {
       "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError",
+        "clampErrorStatus"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS",
       "symbols": [
         "inferPlateCategory"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -4719,7 +4934,7 @@
         "ClusterHint",
         "GeminiTriadService"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -4728,7 +4943,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 24
+      "line": 25
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -4750,13 +4965,13 @@
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore",
       "kind": "REGISTERS_ROUTE",
-      "line": 178
+      "line": 188
     },
     {
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore/query",
       "kind": "REGISTERS_ROUTE",
-      "line": 459
+      "line": 469
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -4843,7 +5058,7 @@
       "from": "apps/server/src/routes/lens.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "REGISTERS_ROUTE",
-      "line": 240
+      "line": 258
     },
     {
       "from": "apps/server/src/routes/maps.ts",
@@ -5091,6 +5306,16 @@
     },
     {
       "from": "apps/server/src/services/gemini.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError",
+        "upstreamError"
+      ],
+      "line": 39
+    },
+    {
+      "from": "apps/server/src/services/gemini.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -5100,10 +5325,12 @@
         "captureIdSchema",
         "chartComparisonMarkerSchema",
         "chartLutPointSchema",
+        "espressoLanguageSchema",
         "flowPathSpecSchema",
         "httpsUrlSchema",
         "isValidOpenCubicFlowPath",
         "livingAidSpecSchema",
+        "plateIdSchema",
         "semanticRegionSchema",
         "stringInstrumentSpecSchema"
       ],
@@ -5142,7 +5369,7 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 1320
+      "line": 1387
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -5488,6 +5715,15 @@
     },
     {
       "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "parseAndCloneAllowlistedSvg"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
       "to": "apps/web/src/export/replayExporter.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -5570,7 +5806,7 @@
       "symbols": [
         "*"
       ],
-      "line": 620
+      "line": 503
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5579,7 +5815,7 @@
       "symbols": [
         "*"
       ],
-      "line": 40
+      "line": 45
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5588,7 +5824,7 @@
       "symbols": [
         "F13FiducialDots"
       ],
-      "line": 38
+      "line": 43
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5599,6 +5835,17 @@
         "renderRaycastShadowCanvas"
       ],
       "line": 26
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SVG_NS",
+        "createEmptyFallbackSvg",
+        "parseAndCloneAllowlistedSvg"
+      ],
+      "line": 32
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5616,7 +5863,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 32
+      "line": 37
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5625,7 +5872,7 @@
       "symbols": [
         "resolveAssetUrl"
       ],
-      "line": 33
+      "line": 38
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5634,7 +5881,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 34
+      "line": 39
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5643,7 +5890,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 35
+      "line": 40
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5652,7 +5899,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 36
+      "line": 41
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5661,7 +5908,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 37
+      "line": 42
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5700,7 +5947,7 @@
       "symbols": [
         "TactileDepthLayer"
       ],
-      "line": 35
+      "line": 40
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5774,7 +6021,7 @@
       "from": "apps/web/src/engine/gradiumClient.ts",
       "to": "asset:/worklets/tactile-friction.js",
       "kind": "LOADS_ASSET",
-      "line": 33
+      "line": 34
     },
     {
       "from": "apps/web/src/engine/hapticScheduler.ts",
@@ -5933,6 +6180,15 @@
     },
     {
       "from": "apps/web/src/engine/raycastShadow.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "isSvgElementNonRendered"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/raycastShadow.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -5947,6 +6203,36 @@
       "symbols": [
         "SvgPoint",
         "SvgViewBox"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/svgDomUtils.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion",
+        "SvgViewBox"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildPathIdToRegionMap",
+        "isSvgElementNonRendered",
+        "resolveSvgElementRegionId"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion"
       ],
       "line": 1
     },
@@ -5967,6 +6253,15 @@
         "computeClockBearing"
       ],
       "line": 12
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "isSvgElementNonRendered"
+      ],
+      "line": 13
     },
     {
       "from": "apps/web/src/engine/svgSemanticizer.ts",
@@ -6156,6 +6451,18 @@
     },
     {
       "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildPathIdToRegionMap",
+        "collectSvgElementCandidateIds",
+        "isSvgElementNonRendered",
+        "stripSanitizedSvgIdPrefix"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -6168,9 +6475,19 @@
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "SemanticRegion",
         "SvgPoint"
       ],
       "line": 5
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
+      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "extractSvgPath2dPrimitives"
+      ],
+      "line": 7
     },
     {
       "from": "apps/web/src/export/replayExporter.ts",
@@ -6179,7 +6496,7 @@
       "symbols": [
         "resolveAssetUrl"
       ],
-      "line": 7
+      "line": 11
     },
     {
       "from": "apps/web/src/export/replayExporter.ts",
@@ -6192,12 +6509,21 @@
     },
     {
       "from": "apps/web/src/export/replayExporter.ts",
+      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgPath2dPrimitive"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
       "to": "apps/web/src/state/plateStore.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "WonderTracePoint"
       ],
-      "line": 8
+      "line": 12
     },
     {
       "from": "apps/web/src/export/replayExporter.ts",
@@ -6208,6 +6534,15 @@
         "TactilePlate"
       ],
       "line": 2
+    },
+    {
+      "from": "apps/web/src/export/stlExporter.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "isSvgElementNonRendered"
+      ],
+      "line": 3
     },
     {
       "from": "apps/web/src/export/stlExporter.ts",
@@ -6461,7 +6796,7 @@
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
       "to": "ws:/ws/stage",
       "kind": "CONNECTS_WS",
-      "line": 485
+      "line": 270
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6470,7 +6805,7 @@
       "symbols": [
         "*"
       ],
-      "line": 28
+      "line": 29
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6480,7 +6815,16 @@
         "F13FiducialDots",
         "F13Mark"
       ],
-      "line": 26
+      "line": 27
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "extractSvgPath2dPrimitives"
+      ],
+      "line": 23
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6491,7 +6835,7 @@
         "getWsUrl",
         "resolveAssetUrl"
       ],
-      "line": 23
+      "line": 24
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6500,7 +6844,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 24
+      "line": 25
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6509,7 +6853,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 25
+      "line": 26
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6543,7 +6887,7 @@
       "symbols": [
         "AppShell"
       ],
-      "line": 19
+      "line": 21
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6552,7 +6896,25 @@
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 20
+      "line": 22
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sortRegionsPerceptually"
+      ],
+      "line": 23
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
+      "line": 29
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6564,7 +6926,16 @@
         "fetchPlateBySlug",
         "streamExplore"
       ],
-      "line": 25
+      "line": 30
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/platform/hardwareKeys.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "subscribeHardwareActions"
+      ],
+      "line": 36
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6573,7 +6944,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 31
+      "line": 37
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6582,7 +6953,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 32
+      "line": 38
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6591,7 +6962,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 33
+      "line": 39
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6601,7 +6972,7 @@
         "ESPRESSO_LANGUAGES",
         "TACTILE_CONSTANTS"
       ],
-      "line": 11
+      "line": 13
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6609,9 +6980,10 @@
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "TactilePointerTelemetry",
-        "TactileSessionController"
+        "TactileSessionController",
+        "TactileSpatialPin"
       ],
-      "line": 21
+      "line": 24
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -6623,7 +6995,7 @@
         "SemanticRegion",
         "TactilePlate"
       ],
-      "line": 11
+      "line": 13
     },
     {
       "from": "apps/web/src/pages/FeelPostcardPage.tsx",
@@ -6758,6 +7130,15 @@
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
       "to": "apps/web/src/platform/apiClient.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -6765,7 +7146,7 @@
         "analyzeLens",
         "upgradeLens"
       ],
-      "line": 14
+      "line": 15
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6775,7 +7156,16 @@
         "captureFromCameraOrFile",
         "resizeImageFileToDataUrl"
       ],
-      "line": 19
+      "line": 20
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/platform/hardwareKeys.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "subscribeHardwareActions"
+      ],
+      "line": 25
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6784,7 +7174,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 24
+      "line": 26
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6793,7 +7183,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 25
+      "line": 27
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6802,7 +7192,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 26
+      "line": 28
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6820,7 +7210,7 @@
       "symbols": [
         "CorePageProps"
       ],
-      "line": 27
+      "line": 29
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6829,7 +7219,7 @@
       "symbols": [
         "CapturedPhoto"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -6860,13 +7250,22 @@
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
       "to": "apps/web/src/platform/apiClient.ts",
       "kind": "IMPORTS",
       "symbols": [
         "ApiProblemError",
         "fetchMapsPrewalk"
       ],
-      "line": 15
+      "line": 16
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6875,7 +7274,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 16
+      "line": 17
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6884,7 +7283,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6893,7 +7292,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6911,14 +7310,16 @@
       "symbols": [
         "CorePageProps"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "MapsPrewalkResponse"
+        "AppLocale",
+        "MapsPrewalkResponse",
+        "TransitAlert"
       ],
       "line": 11
     },
@@ -6935,31 +7336,31 @@
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 497
+      "line": 503
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "CALLS_ROUTE",
-      "line": 532
+      "line": 546
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 479
+      "line": 482
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 521
+      "line": 535
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 536
+      "line": 550
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
@@ -7453,6 +7854,12 @@
       "to": "asset:/plates/water-cycle.json",
       "kind": "LOADS_ASSET",
       "line": 50
+    },
+    {
+      "from": "tests/e2e/smoke.spec.ts",
+      "to": "asset:/plates/human-heart.json",
+      "kind": "LOADS_ASSET",
+      "line": 705
     }
   ],
   "diagnostics": [
@@ -7599,22 +8006,6 @@
       "relatedIds": [
         "apps/server/src/index.ts"
       ]
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/artifacts.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/maps.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
     }
   ]
 }

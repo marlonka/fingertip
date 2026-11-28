@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `507861c0d348f2f8` (schema `1.0.0`)
-- **Nodes:** 78 modules · 20 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
-- **Edges:** 456 total · **Diagnostics:** 14 errors, 0 warnings
+- **Graph Digest:** `9ff8c17a9d483fdc` (schema `1.0.0`)
+- **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
+- **Edges:** 491 total · **Diagnostics:** 14 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -13,7 +13,7 @@ flowchart LR
   L_script["script (1)"]
   L_server_bootstrap["server-bootstrap (3)"]
   L_server_db["server-db (2)"]
-  L_server_lib["server-lib (5)"]
+  L_server_lib["server-lib (6)"]
   L_server_middleware["server-middleware (2)"]
   L_server_route["server-route (6)"]
   L_server_security["server-security (1)"]
@@ -27,7 +27,7 @@ flowchart LR
   L_web_config["web-config (2)"]
   L_web_engine_contract["web-engine-contract (1)"]
   L_web_export["web-export (3)"]
-  L_web_hot_path["web-hot-path (11)"]
+  L_web_hot_path["web-hot-path (13)"]
   L_web_page["web-page (10)"]
   L_web_platform["web-platform (4)"]
   X_http["HTTP Endpoints (20)"]
@@ -53,9 +53,11 @@ flowchart LR
   L_server_lib --> L_server_bootstrap
   L_server_lib --> L_shared_contract
   L_server_middleware --> L_server_bootstrap
+  L_server_middleware --> L_server_lib
   L_server_middleware --> L_shared_contract
   L_server_middleware -->|registers| X_http
   L_server_route --> L_server_bootstrap
+  L_server_route --> L_server_lib
   L_server_route --> L_server_service
   L_server_route --> L_shared_contract
   L_server_route -->|registers| X_http
@@ -70,6 +72,7 @@ flowchart LR
   L_shared_contract --> X_partners
   L_test --> L_server_bootstrap
   L_test --> L_server_lib
+  L_test --> L_server_middleware
   L_test --> L_server_security
   L_test --> L_server_service
   L_test --> L_server_ws
@@ -78,6 +81,7 @@ flowchart LR
   L_test -->|calls| X_http
   L_test -->|ws| X_ws
   L_web_3d_lazy --> L_shared_contract
+  L_web_3d_lazy --> L_web_hot_path
   L_web_cold_state --> L_shared_contract
   L_web_component --> L_shared_contract
   L_web_component --> L_web_3d_lazy
@@ -88,6 +92,7 @@ flowchart LR
   L_web_engine_contract --> L_shared_contract
   L_web_export --> L_shared_contract
   L_web_export --> L_web_cold_state
+  L_web_export --> L_web_hot_path
   L_web_export --> L_web_platform
   L_web_hot_path --> L_shared_contract
   L_web_hot_path --> L_web_cold_state
@@ -112,68 +117,71 @@ flowchart LR
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `apps/server/__tests__/decisionGate.test.ts` | `test` | 155 | 0 | 0 | 2 | 0 |
-| `apps/server/__tests__/routes.test.ts` | `test` | 634 | 0 | 0 | 10 | 0 |
+| `apps/server/__tests__/routes.test.ts` | `test` | 897 | 0 | 0 | 12 | 0 |
 | `apps/server/__tests__/svgSanitizer.test.ts` | `test` | 269 | 0 | 0 | 2 | 0 |
-| `apps/server/src/app.ts` | `server-bootstrap` | 258 | 8 | 12 | 2 | 1 |
-| `apps/server/src/config.ts` | `server-bootstrap` | 196 | 4 | 4 | 0 | 1 |
-| `apps/server/src/db/artifactStore.ts` | `server-db` | 428 | 5 | 1 | 4 | 0 |
+| `apps/server/src/app.ts` | `server-bootstrap` | 260 | 8 | 11 | 3 | 1 |
+| `apps/server/src/config.ts` | `server-bootstrap` | 193 | 5 | 5 | 0 | 1 |
+| `apps/server/src/db/artifactStore.ts` | `server-db` | 501 | 5 | 1 | 4 | 0 |
 | `apps/server/src/db/sqlite.ts` | `server-db` | 111 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 627 | 5 | 2 | 27 | 1 |
-| `apps/server/src/lib/errors.ts` | `server-lib` | 165 | 13 | 7 | 2 | 2 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 681 | 5 | 2 | 27 | 1 |
+| `apps/server/src/lib/errors.ts` | `server-lib` | 175 | 12 | 11 | 1 | 2 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 72 | 2 | 1 | 2 | 0 |
-| `apps/server/src/lib/httpClient.ts` | `server-lib` | 241 | 5 | 1 | 1 | 0 |
+| `apps/server/src/lib/httpClient.ts` | `server-lib` | 241 | 5 | 2 | 1 | 1 |
 | `apps/server/src/lib/logger.ts` | `server-lib` | 35 | 3 | 3 | 1 | 0 |
+| `apps/server/src/lib/pathGuards.ts` | `server-lib` | 41 | 3 | 3 | 0 | 0 |
 | `apps/server/src/lib/singleFlight.ts` | `server-lib` | 24 | 1 | 1 | 0 | 0 |
-| `apps/server/src/middleware/ogMeta.ts` | `server-middleware` | 418 | 4 | 1 | 3 | 0 |
-| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 306 | 5 | 1 | 1 | 0 |
-| `apps/server/src/routes/artifacts.ts` | `server-route` | 258 | 4 | 1 | 3 | 0 |
-| `apps/server/src/routes/commons.ts` | `server-route` | 187 | 3 | 1 | 3 | 1 |
-| `apps/server/src/routes/explore.ts` | `server-route` | 481 | 9 | 7 | 6 | 1 |
-| `apps/server/src/routes/lens.ts` | `server-route` | 379 | 4 | 1 | 7 | 1 |
-| `apps/server/src/routes/maps.ts` | `server-route` | 188 | 2 | 1 | 7 | 0 |
+| `apps/server/src/middleware/ogMeta.ts` | `server-middleware` | 383 | 4 | 1 | 4 | 0 |
+| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 300 | 5 | 2 | 2 | 1 |
+| `apps/server/src/routes/artifacts.ts` | `server-route` | 218 | 4 | 1 | 5 | 1 |
+| `apps/server/src/routes/commons.ts` | `server-route` | 164 | 3 | 1 | 4 | 1 |
+| `apps/server/src/routes/explore.ts` | `server-route` | 489 | 9 | 7 | 7 | 1 |
+| `apps/server/src/routes/lens.ts` | `server-route` | 397 | 4 | 1 | 7 | 1 |
+| `apps/server/src/routes/maps.ts` | `server-route` | 188 | 2 | 1 | 7 | 1 |
 | `apps/server/src/routes/voice.ts` | `server-route` | 95 | 2 | 1 | 6 | 1 |
 | `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1487 | 6 | 3 | 3 | 1 |
 | `apps/server/src/services/espresso.ts` | `server-service` | 362 | 7 | 2 | 7 | 1 |
-| `apps/server/src/services/gemini.ts` | `server-service` | 2374 | 21 | 9 | 2 | 2 |
+| `apps/server/src/services/gemini.ts` | `server-service` | 2486 | 21 | 9 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 327 | 13 | 4 | 2 | 1 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 400 | 6 | 4 | 2 | 1 |
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 763 | 6 | 3 | 3 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 257 | 0 | 0 | 0 | 0 |
-| `apps/web/src/App.tsx` | `web-page` | 287 | 2 | 1 | 14 | 0 |
+| `apps/web/src/App.tsx` | `web-page` | 297 | 2 | 1 | 14 | 0 |
 | `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 537 | 3 | 1 | 5 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 437 | 4 | 5 | 6 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 135 | 9 | 7 | 0 | 0 |
-| `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 958 | 4 | 3 | 8 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1483 | 3 | 5 | 16 | 0 |
+| `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 848 | 4 | 3 | 9 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1402 | 3 | 5 | 17 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
-| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1051 | 3 | 2 | 4 | 0 |
+| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1290 | 3 | 2 | 4 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 166 | 2 | 1 | 5 | 0 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 102 | 7 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 85 | 11 | 8 | 1 | 0 |
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 174 | 1 | 1 | 2 | 0 |
 | `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 158 | 10 | 4 | 2 | 0 |
-| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 685 | 5 | 2 | 2 | 0 |
-| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 757 | 5 | 2 | 3 | 0 |
-| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 885 | 2 | 1 | 4 | 0 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1110 | 7 | 7 | 13 | 0 |
-| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 816 | 3 | 3 | 2 | 0 |
-| `apps/web/src/export/replayExporter.ts` | `web-export` | 1288 | 4 | 2 | 4 | 0 |
-| `apps/web/src/export/stlExporter.ts` | `web-export` | 331 | 4 | 1 | 2 | 0 |
+| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 652 | 5 | 2 | 3 | 0 |
+| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 441 | 11 | 7 | 1 | 0 |
+| `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 244 | 3 | 3 | 2 | 0 |
+| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 725 | 5 | 3 | 4 | 0 |
+| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 910 | 2 | 1 | 4 | 0 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1164 | 7 | 7 | 13 | 0 |
+| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 869 | 3 | 3 | 3 | 0 |
+| `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
+| `apps/web/src/export/stlExporter.ts` | `web-export` | 302 | 4 | 1 | 3 | 0 |
 | `apps/web/src/export/swellPaperCompiler.ts` | `web-export` | 921 | 4 | 3 | 2 | 0 |
 | `apps/web/src/main.tsx` | `web-page` | 13 | 0 | 0 | 1 | 0 |
-| `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 341 | 3 | 1 | 7 | 0 |
+| `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 375 | 3 | 1 | 7 | 0 |
 | `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 339 | 2 | 1 | 2 | 0 |
-| `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 640 | 2 | 1 | 11 | 0 |
-| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1245 | 2 | 1 | 7 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1056 | 3 | 4 | 9 | 0 |
-| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 511 | 2 | 1 | 12 | 0 |
-| `apps/web/src/pages/LensPage.tsx` | `web-page` | 463 | 2 | 1 | 11 | 0 |
-| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 386 | 2 | 1 | 9 | 0 |
-| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 3 | 1 | 0 |
-| `apps/web/src/platform/apiClient.ts` | `web-platform` | 505 | 15 | 12 | 2 | 0 |
+| `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 650 | 2 | 1 | 11 | 0 |
+| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1040 | 2 | 1 | 8 | 0 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1341 | 3 | 4 | 12 | 0 |
+| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 550 | 2 | 1 | 12 | 0 |
+| `apps/web/src/pages/LensPage.tsx` | `web-page` | 559 | 2 | 1 | 13 | 0 |
+| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 542 | 2 | 1 | 10 | 0 |
+| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 6 | 1 | 0 |
+| `apps/web/src/platform/apiClient.ts` | `web-platform` | 519 | 15 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
-| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 126 | 3 | 2 | 0 | 0 |
+| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 126 | 3 | 4 | 0 | 0 |
 | `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 325 | 4 | 16 | 2 | 0 |
 | `apps/web/src/state/plateStore.ts` | `web-cold-state` | 801 | 4 | 16 | 2 | 0 |
 | `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 7 | 0 | 0 |
@@ -184,19 +192,19 @@ flowchart LR
 | `packages/shared/src/brandTokens.ts` | `shared-contract` | 253 | 4 | 3 | 0 | 0 |
 | `packages/shared/src/constants.ts` | `shared-contract` | 142 | 12 | 4 | 0 | 0 |
 | `packages/shared/src/fourier.ts` | `shared-contract` | 299 | 11 | 1 | 1 | 0 |
-| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 89 | 6 | 4 |
+| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 91 | 6 | 4 |
 | `packages/shared/src/schemas.ts` | `shared-contract` | 409 | 42 | 1 | 2 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 415 | 46 | 2 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
-| `tests/e2e/smoke.spec.ts` | `test` | 495 | 0 | 0 | 0 | 0 |
+| `tests/e2e/smoke.spec.ts` | `test` | 692 | 0 | 0 | 0 | 0 |
 
 ## 3. Cross-Boundary Surface
 
 ### HTTP Endpoints
 | Endpoint | Registered By | Called By |
 | --- | --- | --- |
-| `GET /api/artifacts/:param` | `apps/server/src/routes/artifacts.ts` | `apps/web/src/platform/apiClient.ts` |
-| `GET /api/artifacts/:param/photo` | `apps/server/src/routes/artifacts.ts` | _none_ |
+| `GET /api/artifacts/:param` | `apps/server/src/routes/artifacts.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
+| `GET /api/artifacts/:param/photo` | `apps/server/src/routes/artifacts.ts` | `apps/server/__tests__/routes.test.ts` |
 | `GET /api/auth/judge-status` | `apps/server/src/app.ts` | `apps/web/src/platform/apiClient.ts` |
 | `GET /api/commons` | `apps/server/src/routes/commons.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `GET /api/commons/:param` | `apps/server/src/routes/commons.ts` | _none_ |
@@ -207,13 +215,13 @@ flowchart LR
 | `GET /healthz` | `apps/server/src/app.ts` | _none_ |
 | `GET /index.html` | `apps/server/src/middleware/ogMeta.ts` | _none_ |
 | `GET /readyz` | `apps/server/src/app.ts` | _none_ |
-| `POST /api/artifacts/publish` | `apps/server/src/routes/artifacts.ts` | `apps/web/src/platform/apiClient.ts` |
+| `POST /api/artifacts/publish` | `apps/server/src/routes/artifacts.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/auth/judge-unlock` | `apps/server/src/app.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/explore` | `apps/server/src/routes/explore.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/explore/query` | `apps/server/src/routes/explore.ts` | `apps/web/src/platform/apiClient.ts` |
 | `POST /api/lens/analyze` | `apps/server/src/routes/lens.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/lens/upgrade` | `apps/server/src/routes/lens.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
-| `POST /api/maps/prewalk` | `apps/server/src/routes/maps.ts` | `apps/web/src/platform/apiClient.ts` |
+| `POST /api/maps/prewalk` | `apps/server/src/routes/maps.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/voice/token` | `apps/server/src/routes/voice.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 
 ### Environment Variables
@@ -230,7 +238,6 @@ flowchart LR
 | `JUDGE_PASSCODE` | `server-secret` | `apps/server/src/config.ts` |
 | `LOG_LEVEL` | `server-config` | `apps/server/src/config.ts` |
 | `NODE_ENV` | `server-config` | `apps/server/src/app.ts`, `apps/server/src/config.ts`, `apps/server/src/lib/errors.ts` |
-| `PHOTOS_DIR` | `server-config` | `apps/server/src/config.ts` |
 | `PORT` | `server-config` | `apps/server/src/config.ts` |
 | `STAGE_HOST_SECRET` | `server-secret` | `apps/server/src/config.ts` |
 | `TAVILY_API_KEY` | `server-secret` | `apps/server/src/config.ts`, `apps/server/src/services/tavily.ts` |
@@ -294,5 +301,3 @@ flowchart LR
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/renewable-chart.png` | Referenced public asset "/plates/renewable-chart.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/solar-system.png` | Referenced public asset "/plates/solar-system.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/water-cycle.png` | Referenced public asset "/plates/water-cycle.png" does not exist under apps/web/public/. |
-| **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/routes/artifacts.ts` | Security/core node (server-route) has 0 incoming TESTS edges. |
-| **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/routes/maps.ts` | Security/core node (server-route) has 0 incoming TESTS edges. |
