@@ -1801,6 +1801,44 @@ export class TactileSessionController {
       onOuterEdge || crossedOuter ? 'outer' : onInnerEdge || crossedInner ? 'inner' : null;
     const activeContourId = hasIndexedContours ? edgeHit.contourId : null;
 
+    // Sub-millimeter center proximity in [0, 1] combining exact TactileEdgeIndex segment distance
+    // with TactileField's true-ink distance field so dead center hits 1.0 and smoothly tapers off
+    // across edge -> shoulder -> silent blank paper with zero corridor-boundary stair-stepping.
+    const computeIndexedProximity = (distanceSvg: number, corridorSvg: number): number => {
+      if (!Number.isFinite(distanceSvg) || corridorSvg <= 1e-4) {
+        return 0;
+      }
+      return Math.max(0, Math.min(1, 1 - distanceSvg / corridorSvg));
+    };
+
+    let centerProximity = fieldRidgeProximity;
+    if (onOuterEdge) {
+      if (hasIndexedContours && edgeHit.onOuterEdge) {
+        const indexedOuterProx = computeIndexedProximity(edgeHit.outerDistanceSvg, outerCorridorSvg);
+        centerProximity = hasFieldData
+          ? Math.max(indexedOuterProx, fieldRidgeProximity)
+          : indexedOuterProx;
+      } else if (!hasFieldData) {
+        centerProximity = 1;
+      }
+    } else if (onInnerEdge) {
+      if (hasIndexedContours && edgeHit.onInnerEdge) {
+        const indexedInnerProx = computeIndexedProximity(edgeHit.innerDistanceSvg, innerCorridorSvg);
+        centerProximity = hasFieldData
+          ? Math.max(indexedInnerProx, fieldRidgeProximity)
+          : indexedInnerProx;
+      } else if (!hasFieldData) {
+        centerProximity = 0.85;
+      }
+    } else if (crossedInner) {
+      const crossedInnerProx = hasIndexedContours
+        ? computeIndexedProximity(edgeHit.innerDistanceSvg, innerCorridorSvg)
+        : 0;
+      centerProximity = hasFieldData
+        ? Math.max(crossedInnerProx, fieldRidgeProximity)
+        : crossedInnerProx;
+    }
+
     // 1. Chart Ruler Ticks (0%, 25%, 50%, 75%, 100%) across all depth layers on chart plates
     if (isChartMode) {
       this.processChartRulerTicks(svgPt.x, xNorm, pan, nowMs);
@@ -1809,7 +1847,7 @@ export class TactileSessionController {
       }
     }
 
-    // 2. SILENT OPEN SPACE + SHARP 2-TIER RAISED-WIRE HAPTICS & Y-PITCHED SPATIAL TRACE
+    // 2. SILENT OPEN SPACE + CENTER-WEIGHTED 2-TIER RAISED-WIRE HAPTICS & Y-PITCHED SPATIAL TRACE
     // Continuous fill friction & region-texture vibration remain disabled so blank paper stays dead-silent.
     if (onOuterEdge || crossedOuter) {
       if (this.activeEdgeTier !== 'outer') {
@@ -1824,13 +1862,17 @@ export class TactileSessionController {
         this.lastOuterAudioY = clientY;
         this.lastOuterAudioMs = nowMs;
       } else if (onOuterEdge && isMoving) {
-        // Gliding continuously ALONG outer contour: rhythmic ~5mm ridge micro-pulses (<=15Hz)
+        // Gliding continuously ALONG outer contour: center-weighted crest-to-edge pulse gradient (<=15Hz)
         const ridgeHapticFired = this.haptics.fireOuterRidgePulse(
           clientX,
           clientY,
           this.cachedPxPerMm,
-          nowMs
+          nowMs,
+          centerProximity
         );
+        if (ridgeHapticFired) {
+          this.haptics.resetRidgeStitch(clientX, clientY);
+        }
         const ridgeSpacingPx = Math.max(
           OUTER_RIDGE_MIN_SPACING_PX,
           OUTER_RIDGE_AUDIO_SPACING_MM * this.cachedPxPerMm
@@ -1861,17 +1903,24 @@ export class TactileSessionController {
       this.activeEdgeTier = onOuterEdge ? 'outer' : null;
       this.activeEdgeContourId = onOuterEdge ? activeContourId : null;
     } else if (onInnerEdge || crossedInner) {
-      // Crossing an INNER structural line: GENTLE ~3x softer haptic tick + lighter high tap + stitched glide
+      // Crossing an INNER structural line: center-weighted lighter haptic tick + lighter high tap + stitched glide
       const switchedInnerContour =
         activeContourId !== null && activeContourId !== this.activeEdgeContourId;
       if (this.activeEdgeTier !== 'inner' || switchedInnerContour) {
         if (!this.hapticsOnly && !this.muted) {
           this.audio.playInnerEdgeTap(0.3, pan);
         }
-        this.haptics.fireInnerEdgeTick(nowMs);
+        this.haptics.fireInnerEdgeTick(nowMs, centerProximity);
         this.haptics.resetRidgeStitch(clientX, clientY);
       } else if (onInnerEdge && isMoving) {
-        this.haptics.fireRidgeStitch(clientX, clientY, false, nowMs);
+        this.haptics.fireRidgeStitch(
+          clientX,
+          clientY,
+          false,
+          nowMs,
+          centerProximity,
+          this.cachedPxPerMm
+        );
       }
       if (!this.hapticsOnly && !this.muted) {
         const traceProx = hasFieldData
@@ -1889,11 +1938,23 @@ export class TactileSessionController {
       fieldRidgeZone === 'shoulder' &&
       (!isFrameDepth || fieldIsMajorWall)
     ) {
-      // Ridge SHOULDER roll-off: zero haptic buzz so peak stays razor-crisp; soft Y-pitched audio warns before losing line
+      // Ridge SHOULDER drop-off: tapering gentle whispers while moving (silent when stationary or < 0.08);
+      // activeEdgeTier stays null so stepping from shoulder onto the crest still triggers the punchy crest lock-in.
       this.activeEdgeTier = null;
       this.activeEdgeContourId = null;
       this.haptics.resetOuterRidgeTracking();
-      this.haptics.resetRidgeStitch();
+      if (isMoving && fieldRidgeProximity >= 0.08) {
+        this.haptics.fireRidgeStitch(
+          clientX,
+          clientY,
+          fieldIsMajorWall,
+          nowMs,
+          fieldRidgeProximity,
+          this.cachedPxPerMm
+        );
+      } else if (fieldRidgeProximity < 0.08) {
+        this.haptics.resetRidgeStitch();
+      }
       this.lastOuterAudioX = Number.NaN;
       this.lastOuterAudioY = Number.NaN;
       if (!this.hapticsOnly && !this.muted) {
