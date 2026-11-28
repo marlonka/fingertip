@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { encode as encodeQr } from 'uqr';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { useA11yStore } from '../state/a11yStore';
-import { F13FiducialDots, F13Mark } from '../components/F13Icons';
+import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
 
 const APK_RELEASE_URL =
   'https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk';
@@ -197,7 +197,7 @@ export function DownloadApkPage() {
             aria-label="Fingertip"
             className="flex min-h-[48px] w-[56px] shrink-0 items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:w-[72px]"
           >
-            <F13Mark className="h-auto w-[28px] text-[var(--ft-fg)] sm:w-[35px]" />
+            <FingertipMark className="h-[28px] w-auto text-[var(--ft-fg)] sm:h-[34px]" />
           </Link>
 
           <div className="flex min-h-[48px] min-w-[140px] flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 sm:px-4">
@@ -361,7 +361,7 @@ export function DownloadApkPage() {
         {/* Utility Footer */}
         <footer className="flex flex-wrap items-center justify-between gap-4 px-[16px] py-4 md:px-10">
           <div className="flex items-center gap-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
-            <F13Mark className="h-auto w-[15px] shrink-0 text-[var(--ft-fg)]" />
+            <FingertipMark className="h-[18px] w-auto shrink-0 text-[var(--ft-fg)]" />
             <span>Fingertip</span>
           </div>
           <nav

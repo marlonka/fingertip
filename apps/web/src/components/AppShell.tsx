@@ -6,7 +6,7 @@ import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
-import { F13Mark } from './F13Icons';
+import { FingertipMark } from './F13Icons';
 
 export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
 
@@ -296,7 +296,7 @@ export function AppShell({
               aria-label="Fingertip home"
               className="flex min-h-[48px] min-w-[48px] items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[var(--ft-fg)]"
             >
-              <F13Mark width={22} height={13.52} />
+              <FingertipMark width={18} height={22} />
             </Link>
             <div className="flex min-h-[48px] items-center gap-2 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.875rem] leading-[1.35] tracking-[0.24px]">
               <span className="font-medium text-[var(--ft-fg)]">Fingertip</span>

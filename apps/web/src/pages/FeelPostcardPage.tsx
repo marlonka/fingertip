@@ -15,7 +15,7 @@ import type {
   TactileSessionController,
 } from '../engine/TactileSessionController';
 import { AppShell } from '../components/AppShell';
-import { F13FiducialDots, F13Mark } from '../components/F13Icons';
+import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import { ShareFabricateModal } from '../components/ShareFabricateModal';
 import { downloadSwellPaperSvg } from '../export/swellPaperCompiler';
@@ -343,7 +343,7 @@ export function FeelPostcardPage() {
               aria-label="Fingertip"
               className="inline-flex min-h-[48px] items-center gap-2.5 text-[var(--ft-deck-ink)]"
             >
-              <F13Mark className="h-auto w-[18px] shrink-0 text-[var(--ft-deck-ink)]" />
+              <FingertipMark className="h-[22px] w-auto shrink-0 text-[var(--ft-deck-ink)]" />
               <span className="text-[0.875rem] font-normal leading-[1.35] tracking-[0.2px] text-[var(--ft-deck-ink)]">
                 Fingertip
               </span>
@@ -393,10 +393,10 @@ export function FeelPostcardPage() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-[1013px] px-[12px] py-5 sm:px-6 sm:py-8">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
-            {/* Left Column — Editorial Title, Dedication & Controls */}
-            <section className="flex min-w-0 flex-col justify-between space-y-6">
+        <div className="mx-auto max-w-[1013px] px-[12px] py-3 sm:px-6 sm:py-6">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
+            {/* Editorial Title, Dedication & Controls (below tactile tray on mobile so blind users touch immediately) */}
+            <section className="order-2 flex min-w-0 flex-col justify-between space-y-5 lg:order-1">
               <div className="min-w-0">
                 <h1 className="break-words text-[1.5rem] font-normal leading-[1.08] tracking-[-0.02em] text-[var(--ft-deck-ink)] sm:text-[2.25rem]">
                   {exploring ? plateTitle : copy.inviteHeading}
@@ -543,10 +543,10 @@ export function FeelPostcardPage() {
               </div>
             </section>
 
-            {/* Right Column — Register B Borderless Specimen Tray */}
+            {/* Right Column — Register B Borderless Specimen Tray (first on mobile for zero-scroll tactile access) */}
             <section
               aria-label={plateTitle}
-              className="relative min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-tray)] p-[12px] sm:p-8"
+              className="order-1 relative min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-tray)] p-[12px] sm:p-8 lg:order-2"
             >
               {/* 4 Inner Registration Fiducial Dots */}
               <F13FiducialDots variant="inner" />
