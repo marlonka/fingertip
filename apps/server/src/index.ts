@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, type ServerType } from '@hono/node-server';
 import type { Context, Hono } from 'hono';
@@ -63,97 +63,156 @@ export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
   readonly seedPlatesDir?: string | null;
 }
 
-const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
-const SAFE_PLATE_JSON_FILE_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]\.json$/;
-
-function resolveDefaultPlatesDirs(webDistDir: string): string[] {
-  const candidates = [
-    resolve(webDistDir, 'plates'),
-    resolve(CURRENT_DIR, '..', '..', '..', 'web', 'public', 'plates'),
-  ];
-  const unique: string[] = [];
-  for (const dir of candidates) {
-    if (!unique.includes(dir)) {
-      unique.push(dir);
-    }
-  }
-  return unique;
+interface StaticSeedPlateAsset {
+  readonly slug: string;
+  readonly distJsonUrl: URL;
+  readonly publicJsonUrl: URL;
+  readonly distPngUrl: URL;
+  readonly publicPngUrl: URL;
 }
 
-function hydrateSeededPlatesFromDisk(
-  artifactStore: ArtifactStore,
-  dirs: readonly string[],
-  logger: Logger
-): number {
+const STATIC_SEED_PLATES: readonly StaticSeedPlateAsset[] = [
+  {
+    slug: 'human-heart',
+    distJsonUrl: new URL('../../../web/dist/plates/human-heart.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/human-heart.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/human-heart.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/human-heart.png', import.meta.url),
+  },
+  {
+    slug: 'acoustic-guitar',
+    distJsonUrl: new URL('../../../web/dist/plates/acoustic-guitar.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/acoustic-guitar.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/acoustic-guitar.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/acoustic-guitar.png', import.meta.url),
+  },
+  {
+    slug: 'berlin-mitte',
+    distJsonUrl: new URL('../../../web/dist/plates/berlin-mitte.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/berlin-mitte.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/berlin-mitte.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/berlin-mitte.png', import.meta.url),
+  },
+  {
+    slug: 'renewable-chart',
+    distJsonUrl: new URL('../../../web/dist/plates/renewable-chart.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/renewable-chart.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/renewable-chart.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/renewable-chart.png', import.meta.url),
+  },
+  {
+    slug: 'brandenburg-gate',
+    distJsonUrl: new URL('../../../web/dist/plates/brandenburg-gate.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/brandenburg-gate.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/brandenburg-gate.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/brandenburg-gate.png', import.meta.url),
+  },
+  {
+    slug: 'berlin-tv-tower',
+    distJsonUrl: new URL('../../../web/dist/plates/berlin-tv-tower.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/berlin-tv-tower.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/berlin-tv-tower.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/berlin-tv-tower.png', import.meta.url),
+  },
+  {
+    slug: 'plant-cell',
+    distJsonUrl: new URL('../../../web/dist/plates/plant-cell.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/plant-cell.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/plant-cell.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/plant-cell.png', import.meta.url),
+  },
+  {
+    slug: 'solar-system',
+    distJsonUrl: new URL('../../../web/dist/plates/solar-system.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/solar-system.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/solar-system.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/solar-system.png', import.meta.url),
+  },
+  {
+    slug: 'espresso-machine',
+    distJsonUrl: new URL('../../../web/dist/plates/espresso-machine.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/espresso-machine.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/espresso-machine.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/espresso-machine.png', import.meta.url),
+  },
+  {
+    slug: 'dna-double-helix',
+    distJsonUrl: new URL('../../../web/dist/plates/dna-double-helix.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/dna-double-helix.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/dna-double-helix.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/dna-double-helix.png', import.meta.url),
+  },
+  {
+    slug: 'water-cycle',
+    distJsonUrl: new URL('../../../web/dist/plates/water-cycle.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/water-cycle.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/water-cycle.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/water-cycle.png', import.meta.url),
+  },
+  {
+    slug: 'germany-map',
+    distJsonUrl: new URL('../../../web/dist/plates/germany-map.json', import.meta.url),
+    publicJsonUrl: new URL('../../../web/public/plates/germany-map.json', import.meta.url),
+    distPngUrl: new URL('../../../web/dist/plates/germany-map.png', import.meta.url),
+    publicPngUrl: new URL('../../../web/public/plates/germany-map.png', import.meta.url),
+  },
+];
+
+function hydrateSeededPlatesFromDisk(artifactStore: ArtifactStore, logger: Logger): number {
   let loaded = 0;
-  for (const dir of dirs) {
-    const root = resolve(dir);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Server-owned plates directory canonicalized via path.resolve.
-    if (!existsSync(root)) {
+  for (const asset of STATIC_SEED_PLATES) {
+    if (artifactStore.getPlateBySlug(asset.slug)) {
       continue;
     }
-    const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`;
-    let entries: string[];
-    try {
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Server-owned plates directory canonicalized via path.resolve.
-      entries = readdirSync(root);
-    } catch {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+    const hasDistJson = existsSync(asset.distJsonUrl);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+    const hasPublicJson = !hasDistJson && existsSync(asset.publicJsonUrl);
+    const jsonUrl = hasDistJson ? asset.distJsonUrl : hasPublicJson ? asset.publicJsonUrl : null;
+    if (!jsonUrl) {
       continue;
     }
 
-    for (const fileName of entries) {
-      if (!SAFE_PLATE_JSON_FILE_RE.test(fileName)) {
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+      const raw = readFileSync(jsonUrl, 'utf8');
+      const parsed = JSON.parse(raw) as TactilePlate;
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.slug !== 'string') {
         continue;
       }
-      const filePath = resolve(root, fileName);
-      if (!filePath.startsWith(rootPrefix)) {
+      if (!plateSlugSchema.safeParse(parsed.slug).success) {
         continue;
       }
-      try {
-        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
-        const raw = readFileSync(filePath, 'utf8');
-        const parsed = JSON.parse(raw) as TactilePlate;
-        if (!parsed || typeof parsed !== 'object' || typeof parsed.slug !== 'string') {
-          continue;
-        }
-        if (!plateSlugSchema.safeParse(parsed.slug).success) {
-          continue;
-        }
-        if (artifactStore.getPlateBySlug(parsed.slug)) {
-          continue;
-        }
-        // Re-sanitize seeded SVG defensively on boot before persisting
-        const sanitized = sanitizeSvg(parsed.svg, { diagramId: parsed.slug });
-        let photoSha256: string | null = null;
-        const pngPath = resolve(root, `${parsed.slug}.png`);
-        if (pngPath.startsWith(rootPrefix)) {
-          // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
-          if (existsSync(pngPath)) {
-            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
-            const pngBuf = readFileSync(pngPath);
-            const pngBytes = new Uint8Array(pngBuf.buffer, pngBuf.byteOffset, pngBuf.byteLength);
-            const savedPhoto = artifactStore.savePhotoBytes(pngBytes, parsed.id);
-            photoSha256 = savedPhoto.sha256;
-          }
-        }
-        artifactStore.savePlate(
-          {
-            ...parsed,
-            svg: sanitized.svg,
-            viewBox: sanitized.viewBox,
-            photoUrl: photoSha256 ? `/api/artifacts/${parsed.id}/photo` : parsed.photoUrl,
-            isPublic: true,
-            isSeeded: true,
-          },
-          { photoSha256 }
-        );
-        loaded += 1;
-      } catch (err) {
-        logger.warn({ err, fileName }, 'Skipped malformed seeded plate JSON');
+
+      const sanitized = sanitizeSvg(parsed.svg, { diagramId: parsed.slug });
+      let photoSha256: string | null = null;
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+      const hasDistPng = existsSync(asset.distPngUrl);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+      const hasPublicPng = !hasDistPng && existsSync(asset.publicPngUrl);
+      const pngUrl = hasDistPng ? asset.distPngUrl : hasPublicPng ? asset.publicPngUrl : null;
+      if (pngUrl) {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+        const pngBuf = readFileSync(pngUrl);
+        const pngBytes = new Uint8Array(pngBuf.buffer, pngBuf.byteOffset, pngBuf.byteLength);
+        const savedPhoto = artifactStore.savePhotoBytes(pngBytes, parsed.id);
+        photoSha256 = savedPhoto.sha256;
       }
-    }
-    if (loaded > 0) {
-      break;
+
+      artifactStore.savePlate(
+        {
+          ...parsed,
+          svg: sanitized.svg,
+          viewBox: sanitized.viewBox,
+          photoUrl: photoSha256 ? `/api/artifacts/${parsed.id}/photo` : parsed.photoUrl,
+          isPublic: true,
+          isSeeded: true,
+        },
+        { photoSha256 }
+      );
+      loaded += 1;
+    } catch (err) {
+      logger.warn({ err, slug: asset.slug }, 'Skipped malformed seeded plate JSON');
     }
   }
   return loaded;
@@ -199,11 +258,7 @@ export function createBackendCoreRuntime(
   const artifactStore = new ArtifactStore(sqliteStore, config.photosDir);
 
   if (options.seedPlatesDir !== null) {
-    const dirs =
-      options.seedPlatesDir !== undefined
-        ? [options.seedPlatesDir]
-        : resolveDefaultPlatesDirs(config.webDistDir);
-    const hydrated = hydrateSeededPlatesFromDisk(artifactStore, dirs, logger);
+    const hydrated = hydrateSeededPlatesFromDisk(artifactStore, logger);
     if (hydrated > 0) {
       logger.info({ hydrated }, 'Hydrated pre-baked offline Commons plates into SQLite');
     }

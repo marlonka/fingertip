@@ -1,6 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
 import {
   captureIdSchema,
   decodeBase64ToBytes,
@@ -155,29 +153,11 @@ function rowToSummary(row: PlateRow): PlateSummary {
 
 export class ArtifactStore {
   private readonly store: SqliteStore;
-  private readonly photosRoot: string;
-  private readonly photosRootPrefix: string;
+  readonly photosDir: string;
 
   constructor(sqliteStore: SqliteStore, photosDir: string) {
     this.store = sqliteStore;
-    this.photosRoot = resolve(photosDir);
-    this.photosRootPrefix = this.photosRoot.endsWith(sep)
-      ? this.photosRoot
-      : `${this.photosRoot}${sep}`;
-
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Server-configured PHOTOS_DIR canonicalized with path.resolve at startup.
-    mkdirSync(this.photosRoot, { recursive: true });
-  }
-
-  private resolveSafePhotoPath(sha256: string): string {
-    if (!SHA256_HEX_RE.test(sha256)) {
-      throw badRequestError('Invalid photo digest identifier.', 'invalid_photo_id');
-    }
-    const candidate = resolve(this.photosRoot, `${sha256}.png`);
-    if (!candidate.startsWith(this.photosRootPrefix)) {
-      throw badRequestError('Photo path escaped configured photos directory.', 'path_traversal_blocked');
-    }
-    return candidate;
+    this.photosDir = photosDir;
   }
 
   savePlate(plate: TactilePlate, options: { photoSha256?: string | null } = {}): TactilePlate {
@@ -349,13 +329,13 @@ export class ArtifactStore {
     }
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const targetPath = this.resolveSafePhotoPath(sha256);
+    const createdAt = new Date().toISOString();
 
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- targetPath is validated against 64-hex sha256 and canonicalized photosRoot prefix.
-    if (!existsSync(targetPath)) {
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- targetPath is validated against 64-hex sha256 and canonicalized photosRoot prefix.
-      writeFileSync(targetPath, bytes);
-    }
+    const insertStmt = this.store.db.prepare(`
+      INSERT OR IGNORE INTO photos (sha256, png_bytes, byte_length, created_at)
+      VALUES (?, ?, ?, ?)
+    `);
+    insertStmt.run(sha256, bytes, bytes.byteLength, createdAt);
 
     const urlId = plateId && plateIdSchema.safeParse(plateId).success ? plateId : sha256;
     const photoUrl = `/api/artifacts/${urlId}/photo`;
@@ -394,14 +374,16 @@ export class ArtifactStore {
       return null;
     }
 
-    const filePath = this.resolveSafePhotoPath(sha256);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- filePath is validated against 64-hex sha256 and canonicalized photosRoot prefix.
-    if (!existsSync(filePath)) {
+    const photoStmt = this.store.db.prepare('SELECT png_bytes FROM photos WHERE sha256 = ? LIMIT 1');
+    const photoRow = photoStmt.get(sha256) as { png_bytes?: Uint8Array } | undefined;
+    if (!photoRow?.png_bytes) {
       return null;
     }
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- filePath is validated against 64-hex sha256 and canonicalized photosRoot prefix.
-    const buf = readFileSync(filePath);
-    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    return new Uint8Array(
+      photoRow.png_bytes.buffer,
+      photoRow.png_bytes.byteOffset,
+      photoRow.png_bytes.byteLength
+    );
   }
 
   saveCapture(rawImage: Uint8Array | string, ttlMs = DEFAULT_CAPTURE_TTL_MS): StoredCapture {
