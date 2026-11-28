@@ -1,28 +1,59 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type JSX } from 'react';
-import { App as CapApp } from '@capacitor/app';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { F13_BRAND_SEED } from '@fingertip/shared';
-import { AccessibilityDrawer } from './components/AccessibilityDrawer';
-import { AppShell } from './components/AppShell';
-import { ExplorePage } from './pages/ExplorePage';
-import { LensPage } from './pages/LensPage';
-import { MapsPage } from './pages/MapsPage';
-import { CommonsPage } from './pages/CommonsPage';
 import { getJudgeStatus } from './platform/apiClient';
-import { isNativeCapacitor } from './platform/cameraBridge';
 import { useA11yStore } from './state/a11yStore';
-import { usePlateStore } from './state/plateStore';
 
+const ExplorePage = lazy(() => import('./pages/ExplorePage'));
+const LensPage = lazy(() => import('./pages/LensPage'));
+const MapsPage = lazy(() => import('./pages/MapsPage'));
+const CommonsPage = lazy(() => import('./pages/CommonsPage'));
 const FeelPostcardPage = lazy(() => import('./pages/FeelPostcardPage'));
 const ExperiencePhonePage = lazy(() => import('./pages/ExperiencePhonePage'));
 const ExperienceStagePage = lazy(() => import('./pages/ExperienceStagePage'));
 const DownloadApkPage = lazy(() => import('./pages/DownloadApkPage'));
-const LazyShareFabricateModal = lazy(() =>
-  import('./components/ShareFabricateModal').then((m) => ({ default: m.ShareFabricateModal }))
-);
+const LazyAccessibilityDrawer = lazy(() => import('./components/AccessibilityDrawer'));
+const LazyExportModalGate = lazy(async () => {
+  const [{ ShareFabricateModal }, { usePlateStore }] = await Promise.all([
+    import('./components/ShareFabricateModal'),
+    import('./state/plateStore'),
+  ]);
+  return {
+    default: function ExportModalGate({
+      open,
+      onClose,
+    }: {
+      open: boolean;
+      onClose: () => void;
+    }): JSX.Element | null {
+      const currentPlate = usePlateStore((s) => s.currentPlate);
+      const traceLog = usePlateStore((s) => s.traceLog);
+      if (!open || !currentPlate) {
+        return null;
+      }
+      return (
+        <ShareFabricateModal
+          open={open}
+          plate={currentPlate}
+          traceLog={traceLog}
+          onClose={onClose}
+        />
+      );
+    },
+  };
+});
 const LazyJudgeUnlockModal = lazy(() =>
   import('./components/ShareFabricateModal').then((m) => ({ default: m.JudgeUnlockModal }))
 );
+
+function isNativeCapacitorRuntime(): boolean {
+  try {
+    const cap = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
 
 const ALLOWED_DEEP_LINK_PREFIXES = [
   '/explore',
@@ -89,8 +120,8 @@ function RouteFallback(): JSX.Element {
 function NotFoundRoute(): JSX.Element {
   const locale = useA11yStore((s) => s.locale);
   return (
-    <AppShell>
-      <div className="mx-auto flex max-w-[560px] flex-col items-start gap-3 p-6">
+    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--ft-bg)] p-6 text-[var(--ft-fg)]">
+      <div className="flex w-full max-w-[560px] flex-col items-start gap-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-6">
         <h1 className="text-[24px] font-normal">
           {locale === 'de' ? 'Seite nicht gefunden.' : 'Page not found.'}
         </h1>
@@ -106,7 +137,7 @@ function NotFoundRoute(): JSX.Element {
           {locale === 'de' ? 'Zurück zu Erkunden' : 'Open Explore'}
         </Link>
       </div>
-    </AppShell>
+    </main>
   );
 }
 
@@ -120,9 +151,6 @@ export function App(): JSX.Element {
   const drawerOpen = useA11yStore((s) => s.drawerOpen);
   const setDrawerOpen = useA11yStore((s) => s.setDrawerOpen);
   const setJudgeStatus = useA11yStore((s) => s.setJudgeStatus);
-
-  const currentPlate = usePlateStore((s) => s.currentPlate);
-  const traceLog = usePlateStore((s) => s.traceLog);
 
   // Sync theme, lang, theme-color meta, and route document title
   useEffect(() => {
@@ -153,55 +181,59 @@ export function App(): JSX.Element {
     };
   }, [setJudgeStatus]);
 
-  // Capacitor 8 native deep-link & Android hardware back-button handler
+  // Capacitor 8 native deep-link & Android hardware back-button handler (lazy-loaded only on native)
   useEffect(() => {
-    if (!isNativeCapacitor()) return;
+    if (!isNativeCapacitorRuntime()) return;
 
     let disposed = false;
     let urlListener: { remove: () => Promise<void> } | null = null;
     let backListener: { remove: () => Promise<void> } | null = null;
 
-    void CapApp.addListener('appUrlOpen', (event) => {
-      const target = sanitizeDeepLinkPath(event.url);
-      if (target) {
-        navigate(target);
-      }
-    }).then((handle) => {
-      if (disposed) {
-        void handle.remove();
-      } else {
-        urlListener = handle;
-      }
-    });
+    void import('@capacitor/app').then(({ App: CapApp }) => {
+      if (disposed) return;
 
-    void CapApp.addListener('backButton', ({ canGoBack }) => {
-      if (useA11yStore.getState().drawerOpen) {
-        useA11yStore.getState().setDrawerOpen(false);
-        return;
-      }
-      if (exportOpen) {
-        setExportOpen(false);
-        return;
-      }
-      if (judgeModalOpen) {
-        setJudgeModalOpen(false);
-        return;
-      }
-      if (canGoBack && window.location.pathname !== '/' && window.location.pathname !== '/explore') {
-        window.history.back();
-        return;
-      }
-      if (window.location.pathname !== '/explore' && window.location.pathname !== '/') {
-        navigate('/explore');
-        return;
-      }
-      void CapApp.exitApp();
-    }).then((handle) => {
-      if (disposed) {
-        void handle.remove();
-      } else {
-        backListener = handle;
-      }
+      void CapApp.addListener('appUrlOpen', (event) => {
+        const target = sanitizeDeepLinkPath(event.url);
+        if (target) {
+          navigate(target);
+        }
+      }).then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          urlListener = handle;
+        }
+      });
+
+      void CapApp.addListener('backButton', ({ canGoBack }) => {
+        if (useA11yStore.getState().drawerOpen) {
+          useA11yStore.getState().setDrawerOpen(false);
+          return;
+        }
+        if (exportOpen) {
+          setExportOpen(false);
+          return;
+        }
+        if (judgeModalOpen) {
+          setJudgeModalOpen(false);
+          return;
+        }
+        if (canGoBack && window.location.pathname !== '/' && window.location.pathname !== '/explore') {
+          window.history.back();
+          return;
+        }
+        if (window.location.pathname !== '/explore' && window.location.pathname !== '/') {
+          navigate('/explore');
+          return;
+        }
+        void CapApp.exitApp();
+      }).then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          backListener = handle;
+        }
+      });
     });
 
     return () => {
@@ -233,6 +265,15 @@ export function App(): JSX.Element {
           <Route path="/commons">
             {() => <CommonsPage onOpenExport={openExport} onOpenJudgeUnlock={openJudge} />}
           </Route>
+          <Route path="/commons/:slug">
+            {(params) => (
+              <CommonsPage
+                initialSlug={params.slug}
+                onOpenExport={openExport}
+                onOpenJudgeUnlock={openJudge}
+              />
+            )}
+          </Route>
           <Route path="/feel/:id" component={FeelPostcardPage} />
           <Route path="/experience" component={ExperiencePhonePage} />
           <Route path="/stage" component={ExperienceStagePage} />
@@ -241,16 +282,15 @@ export function App(): JSX.Element {
         </Switch>
       </Suspense>
 
-      <AccessibilityDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
-
-      {exportOpen && currentPlate ? (
+      {drawerOpen ? (
         <Suspense fallback={null}>
-          <LazyShareFabricateModal
-            open={exportOpen}
-            plate={currentPlate}
-            traceLog={traceLog}
-            onClose={() => setExportOpen(false)}
-          />
+          <LazyAccessibilityDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+        </Suspense>
+      ) : null}
+
+      {exportOpen ? (
+        <Suspense fallback={null}>
+          <LazyExportModalGate open={exportOpen} onClose={() => setExportOpen(false)} />
         </Suspense>
       ) : null}
 

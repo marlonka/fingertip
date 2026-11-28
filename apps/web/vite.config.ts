@@ -27,6 +27,13 @@ export default defineConfig({
     sourcemap: false,
     cssCodeSplit: true,
     rolldownOptions: {
+      treeshake: {
+        moduleSideEffects: (id) =>
+          !id.includes('/packages/shared/') &&
+          !id.includes('\\packages\\shared\\') &&
+          !id.includes('/node_modules/zod/') &&
+          !id.includes('\\node_modules\\zod\\'),
+      },
       output: {
         codeSplitting: {
           groups: [
