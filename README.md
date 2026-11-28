@@ -97,8 +97,8 @@ See [SECURITY.md](./SECURITY.md) for our full security policy and vulnerability 
 
 ## Team — Ship Happens
 
-- **Florian Kohlhase** (Captain)
-- **Marlon Kaulich**
+- **Florian Kohlhase** ([@flo-kohl](https://github.com/flo-kohl)) — Captain
+- **Marlon Kaulich** ([@marlonka](https://github.com/marlonka))
 
 Built in Berlin at the **Big Berlin Hackathon** (TECH EUROPE, Nov 28–29, 2026).
 
