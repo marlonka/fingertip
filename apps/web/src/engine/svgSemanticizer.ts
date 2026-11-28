@@ -704,10 +704,6 @@ export class SvgSemanticizer {
     });
   }
 
-  getViewBox(): SvgViewBox {
-    return this.viewBox;
-  }
-
   getRegionById(regionId: string): SemanticRegion | null {
     return this.regionById.get(regionId) ?? null;
   }

@@ -119,13 +119,21 @@ function bytesToBase64(bytes: Uint8Array): string {
   return globalThis.btoa(binary);
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function base64ToUint8Array(base64: string): Uint8Array {
-  const binary = globalThis.atob(base64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out.fill(binary.charCodeAt(i), i, i + 1);
+  try {
+    const binary = globalThis.atob(base64);
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      out.fill(binary.charCodeAt(i), i, i + 1);
+    }
+    return out;
+  } catch {
+    return new Uint8Array(0);
   }
-  return out;
 }
 
 function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number): {
@@ -164,6 +172,11 @@ function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number)
 
 function buildWsUrlWithToken(tokenResp: VoiceTokenResponse): string {
   const parsed = new URL(tokenResp.wsUrl);
+  if (parsed.protocol !== 'wss:' || parsed.hostname !== 'api.gradium.ai') {
+    throw new Error(
+      `Rejected unexpected Gradium WebSocket endpoint: ${parsed.protocol}//${parsed.hostname}`
+    );
+  }
   if (tokenResp.token && tokenResp.token.trim().length > 0 && !parsed.searchParams.has('token')) {
     parsed.searchParams.set('token', tokenResp.token);
   }
@@ -529,7 +542,12 @@ export class GradiumClient {
       }
 
       const voiceId = resolveVoiceId(locale, tokenResp.voiceId);
-      const wsUrl = buildWsUrlWithToken(tokenResp);
+      let wsUrl: string;
+      try {
+        wsUrl = buildWsUrlWithToken(tokenResp);
+      } catch {
+        return false;
+      }
 
       const paddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
 
@@ -586,12 +604,16 @@ export class GradiumClient {
           if (typeof event.data !== 'string') {
             return;
           }
-          let msg: Record<string, unknown>;
+          let parsed: unknown;
           try {
-            msg = JSON.parse(event.data) as Record<string, unknown>;
+            parsed = JSON.parse(event.data);
           } catch {
             return;
           }
+          if (!isPlainRecord(parsed)) {
+            return;
+          }
+          const msg = parsed;
 
           const type = msg.type;
           if (type === 'ready') {
@@ -605,7 +627,12 @@ export class GradiumClient {
               finish(false);
               return;
             }
-            if (typeof msg.sample_rate === 'number' && msg.sample_rate >= 8_000) {
+            if (
+              typeof msg.sample_rate === 'number' &&
+              Number.isFinite(msg.sample_rate) &&
+              msg.sample_rate >= 8_000 &&
+              msg.sample_rate <= 96_000
+            ) {
               this.ttsSampleRate = msg.sample_rate;
             } else {
               this.ttsSampleRate = 24_000;
@@ -669,6 +696,9 @@ export class GradiumClient {
 
     if (type === 'audio' && typeof msg.audio === 'string') {
       const bytes = base64ToUint8Array(msg.audio);
+      if (bytes.byteLength === 0) {
+        return;
+      }
       const decoded = decodePcm16OrWavToFloat32(bytes, this.ttsSampleRate);
       if (reqId) {
         const pending = this.pendingCacheChunks.get(reqId);
@@ -684,8 +714,14 @@ export class GradiumClient {
 
     if (type === 'text' && typeof msg.text === 'string') {
       const word = msg.text.trim();
-      const startS = typeof msg.start_s === 'number' ? msg.start_s : 0;
-      const stopS = typeof msg.stop_s === 'number' ? msg.stop_s : startS + 0.18;
+      const rawStartS =
+        typeof msg.start_s === 'number' && Number.isFinite(msg.start_s) ? msg.start_s : 0;
+      const startS = Math.max(0, Math.min(3_600, rawStartS));
+      const rawStopS =
+        typeof msg.stop_s === 'number' && Number.isFinite(msg.stop_s)
+          ? msg.stop_s
+          : startS + 0.18;
+      const stopS = Math.max(startS, Math.min(3_600, rawStopS));
       if (word.length > 0) {
         const timing: WordTiming = { word, startS, stopS };
         if (reqId) {
@@ -1095,12 +1131,16 @@ export class GradiumClient {
           if (typeof event.data !== 'string') {
             return;
           }
-          let msg: Record<string, unknown>;
+          let parsed: unknown;
           try {
-            msg = JSON.parse(event.data) as Record<string, unknown>;
+            parsed = JSON.parse(event.data);
           } catch {
             return;
           }
+          if (!isPlainRecord(parsed)) {
+            return;
+          }
+          const msg = parsed;
           if (msg.type === 'ready') {
             window.clearTimeout(timer);
             if (!this.isSttSessionCurrent(sessionSeq)) {
@@ -1233,15 +1273,24 @@ export class GradiumClient {
 
     // Semantic VAD turn-taking check (horizon_s: 2.0, inactivity_prob > 0.72 -> flush)
     if (type === 'step' && this.sttHeardSpeech && !this.sttFlushSent) {
-      const vadList = Array.isArray(msg.vad)
-        ? (msg.vad as Array<Record<string, unknown>>)
+      const vadList: readonly unknown[] = Array.isArray(msg.vad)
+        ? msg.vad
         : Array.isArray(msg.steps)
-          ? (msg.steps as Array<Record<string, unknown>>)
+          ? msg.steps
           : [];
 
       for (const entry of vadList) {
-        const horizon = typeof entry.horizon_s === 'number' ? entry.horizon_s : -1;
-        const inactivity = typeof entry.inactivity_prob === 'number' ? entry.inactivity_prob : 0;
+        if (!isPlainRecord(entry)) {
+          continue;
+        }
+        const horizon =
+          typeof entry.horizon_s === 'number' && Number.isFinite(entry.horizon_s)
+            ? entry.horizon_s
+            : -1;
+        const inactivity =
+          typeof entry.inactivity_prob === 'number' && Number.isFinite(entry.inactivity_prob)
+            ? entry.inactivity_prob
+            : 0;
         if (
           Math.abs(horizon - GRADIUM_CONSTANTS.VAD_HORIZON_S) <= 0.35 &&
           inactivity > GRADIUM_CONSTANTS.VAD_INACTIVITY_THRESHOLD

@@ -63,20 +63,12 @@ export class HapticScheduler {
   private lastTextureX = Number.NaN;
   private lastTextureY = Number.NaN;
   private lastHazardMs = 0;
-  private enabled = true;
 
   constructor(plugin?: TactileHapticsPluginInterface, onEvent?: HapticEventListener) {
     this.plugin = plugin ?? nativeHaptics;
     this.onEvent = onEvent;
     const hzInterval = Math.ceil(1_000 / TACTILE_CONSTANTS.HAPTIC_MAX_HZ);
     this.minGlobalIntervalMs = Math.max(TACTILE_CONSTANTS.HAPTIC_MIN_LOCKOUT_MS, hzInterval);
-  }
-
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
-    if (!enabled) {
-      this.stop();
-    }
   }
 
   getCapabilities(): Promise<HapticCapabilities> {
@@ -87,7 +79,7 @@ export class HapticScheduler {
     if (isWebVibrateBlockedByActivation()) {
       return false;
     }
-    return this.enabled && nowMs - this.lastFireMs >= this.minGlobalIntervalMs;
+    return nowMs - this.lastFireMs >= this.minGlobalIntervalMs;
   }
 
   fireEdgeTick(intensity = 0.85, sharpness = 0.85, durationMs = 16, nowMs = performance.now()): boolean {

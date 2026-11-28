@@ -7,10 +7,12 @@ import {
   type SemanticRegion,
   type SvgPoint,
 } from '@fingertip/shared';
+import { useA11yStore } from '../state/a11yStore';
 import {
   buildPathIdToRegionMap,
   collectSvgElementCandidateIds,
   isSvgElementNonRendered,
+  serializeAllowlistedSvg,
   stripSanitizedSvgIdPrefix,
 } from './svgDomUtils';
 
@@ -234,14 +236,15 @@ function disposeArtwork(runtime: ReliefRuntime): void {
 function buildSvgReliefMeshes(runtime: ReliefRuntime, svgMarkup: string): void {
   disposeArtwork(runtime);
 
-  if (!svgMarkup.trim()) {
+  const safeMarkup = serializeAllowlistedSvg(svgMarkup);
+  if (!safeMarkup) {
     return;
   }
 
   let parsed;
   try {
     const loader = new SVGLoader();
-    parsed = loader.parse(svgMarkup);
+    parsed = loader.parse(safeMarkup);
   } catch {
     return;
   }
@@ -933,14 +936,28 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     }
   };
 
+  const locale = useA11yStore((s) => s.locale);
+
   const containerSurface =
     variant === 'stage-dark'
-      ? 'bg-[#222222] text-[#FFFFFF] border-[#595959]'
-      : 'bg-[#EFF0ED] text-[#20231F] border-[#8C8C8C]';
+      ? 'bg-[var(--ft-surface-espresso)] text-[var(--ft-espresso-ink)] border-[var(--ft-hairline)]'
+      : 'bg-[var(--ft-deck-tray)] text-[var(--ft-deck-ink)] border-[var(--ft-hairline)]';
+
+  const fallbackEyebrow =
+    locale === 'de' ? '3D-Relief · WebGL nicht verfügbar' : '3D relief · WebGL unavailable';
+  const fallbackBody =
+    locale === 'de'
+      ? '3D-Vorschau in diesem Browser nicht verfügbar. STL-Platte oder Schwellpapier exportieren.'
+      : '3D preview unavailable in this browser. Export the STL plaque or swell paper file.';
+  const canvasAriaLabel =
+    locale === 'de'
+      ? 'Taktile 3D-Reliefvorschau. Ziehen oder Pfeiltasten zum Drehen. R setzt die Ansicht zurück.'
+      : '3D tactile relief preview. Drag or use arrow keys to orbit. Press R to reset view.';
 
   return (
     <div
       ref={containerRef}
+      data-curtain-hide="true"
       className={`relative h-full w-full overflow-hidden border-[length:var(--ft-hairline-width)] select-none ${containerSurface} ${className}`.trim()}
     >
       {webglUnavailable ? (
@@ -949,25 +966,24 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
           className="flex h-full w-full flex-col items-start justify-between gap-3 p-6 font-normal"
         >
           <span className="text-[0.75rem] leading-[1.35] tracking-[0.02em] opacity-75">
-            3D sculptural relief · WebGL unavailable
+            {fallbackEyebrow}
           </span>
           <p className="max-w-sm break-words text-[length:var(--ft-min-body-size)] leading-[1.35]">
-            Hardware 3D preview is unavailable in this browser context. Export the tactile STL
-            plaque or DIN 32976 swell paper file to fabricate this plate.
+            {fallbackBody}
           </p>
         </div>
       ) : (
         <canvas
           ref={canvasRef}
           tabIndex={0}
-          aria-label="3D tactile architectural relief preview. Drag or use arrow keys to orbit. Press R to reset view."
+          aria-label={canvasAriaLabel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
           onWheel={handleWheel}
           onKeyDown={handleKeyDown}
-          className="absolute inset-0 block h-full w-full cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FFCF22]"
+          className="absolute inset-0 block h-full w-full cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ft-focus-inner)]"
         />
       )}
     </div>

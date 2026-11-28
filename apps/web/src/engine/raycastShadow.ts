@@ -531,17 +531,6 @@ function computeVisibilityPolygonInternal(
   return polygon;
 }
 
-export function computeVisibilityPolygon(
-  origin: SvgPoint,
-  segments: readonly RaycastSegment[],
-  bounds: SvgViewBox,
-  radius?: number
-): SvgPoint[] {
-  const defaultRadius = Math.hypot(bounds.width, bounds.height) * 0.45;
-  const resolvedRadius = radius !== undefined && radius > 0 ? radius : defaultRadius;
-  return computeVisibilityPolygonInternal(origin, segments, bounds, resolvedRadius, 48);
-}
-
 export function renderRaycastShadowCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,

@@ -242,31 +242,90 @@ export function computePxPerMm(deviceShortEdgeMm: number): number {
   return shortPx / safeMm;
 }
 
-/**
- * Zoom-compensated magnetic edge rail half-width in SVG units
- * (keeps the physical 2.0 mm corridor invariant under 1x–8x viewBox zoom).
- */
-export function computeEdgeRailHalfWidthSvg(
-  svgRectWidth: number,
-  activeViewBoxWidth: number,
-  deviceShortEdgeMm: number
-): number {
-  const pxPerMm = computePxPerMm(deviceShortEdgeMm);
-  const safeRectW = Math.max(1, svgRectWidth);
-  const safeVbW = Math.max(1, activeViewBoxWidth);
-  return TACTILE_CONSTANTS.EDGE_RAIL_HALF_WIDTH_MM * pxPerMm * (safeVbW / safeRectW);
+const CLOCK_BEARING_EXACT_REGEX = /^(1[0-2]|[1-9])\s*(?:o['\u2019\-\s]?clock|uhr)$/i;
+const CLOCK_BEARING_CENTER_REGEX = /^(?:center|centre|mitte)$/i;
+const CLOCK_BEARING_INLINE_REGEX = /\b(1[0-2]|[1-9])\s*o['\u2019\-\s]clock\b/gi;
+const LEADING_LABEL_DELIMITERS = new Set(['.', ':', ',', '-', '\u2013', '\u2014']);
+
+function ensureSpokenSentenceEnding(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  const last = trimmed.at(-1);
+  if (last === '.' || last === '?') {
+    return trimmed;
+  }
+  return `${trimmed}.`;
 }
 
 /**
- * Zoom-compensated active line-tracing width (Palani, Fink & Giudice 4.0 mm) in SVG units.
+ * Normalizes and localizes clock-face bearing cues (`"11 o clock"`, `"11 o'clock"`,
+ * `"11 o-clock"`, `"11 Uhr"`, `"center"`, `"Mitte"`) for clean EN/DE speech.
  */
-export function computeOpenStrokeTraceWidthSvg(
-  svgRectWidth: number,
-  activeViewBoxWidth: number,
-  deviceShortEdgeMm: number
-): number {
-  const pxPerMm = computePxPerMm(deviceShortEdgeMm);
-  const safeRectW = Math.max(1, svgRectWidth);
-  const safeVbW = Math.max(1, activeViewBoxWidth);
-  return TACTILE_CONSTANTS.OPEN_STROKE_TRACE_WIDTH_MM * pxPerMm * (safeVbW / safeRectW);
+export function localizeClockBearing(
+  bearing: string | undefined,
+  locale: AppLocale
+): string | undefined {
+  const trimmed = bearing?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (CLOCK_BEARING_CENTER_REGEX.test(trimmed)) {
+    return locale === 'de' ? 'Mitte' : 'center';
+  }
+  const exactMatch = CLOCK_BEARING_EXACT_REGEX.exec(trimmed);
+  if (exactMatch?.[1]) {
+    return locale === 'de' ? `${exactMatch[1]} Uhr` : `${exactMatch[1]} o'clock`;
+  }
+  return trimmed.replace(CLOCK_BEARING_INLINE_REGEX, (_full, hour: string) =>
+    locale === 'de' ? `${hour} Uhr` : `${hour} o'clock`
+  );
+}
+
+/**
+ * Formats crisp non-stuttering region speech by stripping any duplicate leading `label`
+ * (case-insensitive, followed by optional `[.:,–—-]` + whitespace) from `desc` and
+ * localizing any optional `bearingCue`.
+ */
+export function formatRegionSpokenText(
+  label: string,
+  desc: string,
+  locale: AppLocale,
+  bearingCue?: string
+): string {
+  const cleanLabel = sanitizeCalloutLabel(label);
+  let cleanDesc = desc.replace(/!+/g, '.').trim();
+
+  if (cleanLabel.length > 0 && cleanDesc.toLowerCase().startsWith(cleanLabel.toLowerCase())) {
+    const remainder = cleanDesc.slice(cleanLabel.length);
+    if (remainder.length === 0) {
+      cleanDesc = '';
+    } else {
+      const firstChar = remainder.charAt(0);
+      if (LEADING_LABEL_DELIMITERS.has(firstChar)) {
+        cleanDesc = remainder.slice(1).trimStart();
+      } else if (/\s/.test(firstChar)) {
+        const afterSpace = remainder.trimStart();
+        if (afterSpace.length > 0 && LEADING_LABEL_DELIMITERS.has(afterSpace.charAt(0))) {
+          cleanDesc = afterSpace.slice(1).trimStart();
+        } else {
+          cleanDesc = afterSpace;
+        }
+      }
+    }
+  }
+
+  const localizedBearing = localizeClockBearing(bearingCue, locale);
+  const parts: string[] = [];
+  if (cleanLabel.length > 0) {
+    parts.push(ensureSpokenSentenceEnding(cleanLabel));
+  }
+  if (localizedBearing) {
+    parts.push(ensureSpokenSentenceEnding(localizedBearing));
+  }
+  if (cleanDesc.length > 0) {
+    parts.push(ensureSpokenSentenceEnding(cleanDesc));
+  }
+  return parts.join(' ');
 }

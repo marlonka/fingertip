@@ -1,6 +1,6 @@
 import type { BufferGeometry, Shape } from 'three';
 import { compileBrailleCells, TACTILE_CONSTANTS, type TactilePlate } from '@fingertip/shared';
-import { isSvgElementNonRendered } from '../engine/svgDomUtils';
+import { isSvgElementNonRendered, serializeAllowlistedSvg } from '../engine/svgDomUtils';
 
 export interface StlExportOptions {
   plaqueWidthMm?: number;
@@ -149,11 +149,19 @@ export async function exportPlateToStl(
     jointGeo.rotateX(Math.PI * 0.5);
     geometries.push(jointGeo);
 
-    const loader = new SVGLoader();
-    const parsed = loader.parse(plate.svg);
+    const safeSvg = serializeAllowlistedSvg(plate.svg, { fallbackViewBox: plate.viewBox });
+    let parsed: ReturnType<InstanceType<typeof SVGLoader>['parse']> | null = null;
+    if (safeSvg) {
+      try {
+        const loader = new SVGLoader();
+        parsed = loader.parse(safeSvg);
+      } catch {
+        parsed = null;
+      }
+    }
     let ribCount = 0;
 
-    for (const shapePath of parsed.paths) {
+    for (const shapePath of parsed?.paths ?? []) {
       const userData = shapePath.userData as
         | { node?: Element; style?: { fill?: string } }
         | undefined;
