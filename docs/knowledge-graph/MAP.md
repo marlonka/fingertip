@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `2ef1d0fe91187636` (schema `1.0.0`)
-- **Nodes:** 71 modules · 18 HTTP endpoints · 2 WS channels · 18 env vars · 4 partners · 2 DB tables · 1 static assets
-- **Edges:** 356 total · **Diagnostics:** 0 errors, 0 warnings
+- **Graph Digest:** `fde79ed2cb00bade` (schema `1.0.0`)
+- **Nodes:** 71 modules · 18 HTTP endpoints · 2 WS channels · 18 env vars · 4 partners · 3 DB tables · 25 static assets
+- **Edges:** 382 total · **Diagnostics:** 24 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -32,7 +32,7 @@ flowchart LR
   X_http["HTTP Endpoints (18)"]
   X_ws["WebSocket Channels (2)"]
   X_partners["External Partners (4)"]
-  X_db["SQLite Tables (2)"]
+  X_db["SQLite Tables (3)"]
   L_server_bootstrap --> L_server_db
   L_server_bootstrap --> L_server_lib
   L_server_bootstrap --> L_server_middleware
@@ -104,9 +104,9 @@ flowchart LR
 | `apps/server/__tests__/svgSanitizer.test.ts` | `test` | 269 | 0 | 0 | 2 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 257 | 8 | 12 | 2 | 0 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 196 | 4 | 3 | 0 | 0 |
-| `apps/server/src/db/artifactStore.ts` | `server-db` | 444 | 5 | 1 | 4 | 0 |
-| `apps/server/src/db/sqlite.ts` | `server-db` | 105 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 574 | 5 | 0 | 27 | 0 |
+| `apps/server/src/db/artifactStore.ts` | `server-db` | 428 | 5 | 1 | 4 | 0 |
+| `apps/server/src/db/sqlite.ts` | `server-db` | 111 | 2 | 2 | 0 | 0 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 627 | 5 | 0 | 27 | 0 |
 | `apps/server/src/lib/errors.ts` | `server-lib` | 165 | 13 | 6 | 2 | 1 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 72 | 2 | 1 | 2 | 0 |
 | `apps/server/src/lib/httpClient.ts` | `server-lib` | 241 | 5 | 1 | 1 | 0 |
@@ -237,6 +237,7 @@ flowchart LR
 | Table | Touched By |
 | --- | --- |
 | `captures` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
+| `photos` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 | `plates` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 
 ## 4. End-to-End Flows & Architectural Invariants (`contracts.json`)
@@ -259,6 +260,30 @@ flowchart LR
 
 | Severity | Code | Node | Message |
 | --- | --- | --- | --- |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/acoustic-guitar.json` | Referenced public asset "/plates/acoustic-guitar.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/acoustic-guitar.png` | Referenced public asset "/plates/acoustic-guitar.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-mitte.json` | Referenced public asset "/plates/berlin-mitte.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-mitte.png` | Referenced public asset "/plates/berlin-mitte.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-tv-tower.json` | Referenced public asset "/plates/berlin-tv-tower.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-tv-tower.png` | Referenced public asset "/plates/berlin-tv-tower.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/brandenburg-gate.json` | Referenced public asset "/plates/brandenburg-gate.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/brandenburg-gate.png` | Referenced public asset "/plates/brandenburg-gate.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/dna-double-helix.json` | Referenced public asset "/plates/dna-double-helix.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/dna-double-helix.png` | Referenced public asset "/plates/dna-double-helix.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/espresso-machine.json` | Referenced public asset "/plates/espresso-machine.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/espresso-machine.png` | Referenced public asset "/plates/espresso-machine.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/germany-map.json` | Referenced public asset "/plates/germany-map.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/germany-map.png` | Referenced public asset "/plates/germany-map.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/human-heart.json` | Referenced public asset "/plates/human-heart.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/human-heart.png` | Referenced public asset "/plates/human-heart.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/plant-cell.json` | Referenced public asset "/plates/plant-cell.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/plant-cell.png` | Referenced public asset "/plates/plant-cell.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/renewable-chart.json` | Referenced public asset "/plates/renewable-chart.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/renewable-chart.png` | Referenced public asset "/plates/renewable-chart.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/solar-system.json` | Referenced public asset "/plates/solar-system.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/solar-system.png` | Referenced public asset "/plates/solar-system.png" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/water-cycle.json` | Referenced public asset "/plates/water-cycle.json" does not exist under apps/web/public/. |
+| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/water-cycle.png` | Referenced public asset "/plates/water-cycle.png" does not exist under apps/web/public/. |
 | **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/app.ts` | Security/core node (server-bootstrap) has 0 incoming TESTS edges. |
 | **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/config.ts` | Security/core node (server-bootstrap) has 0 incoming TESTS edges. |
 | **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/index.ts` | Security/core node (server-bootstrap) has 0 incoming TESTS edges. |

@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "2ef1d0fe91187636",
+  "graphDigest": "fde79ed2cb00bade",
   "counts": {
     "modules": 71,
     "endpoints": 18,
     "wsChannels": 2,
     "envVars": 18,
     "partners": 4,
-    "dbTables": 2,
-    "assets": 1,
-    "edges": 356,
-    "errors": 0,
+    "dbTables": 3,
+    "assets": 25,
+    "edges": 382,
+    "errors": 24,
     "warnings": 0
   },
   "workspaces": [
@@ -265,8 +265,8 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "eca3e5d196cbb5f5",
-      "loc": 444,
+      "sha256": "f62f2ff1879838a6",
+      "loc": 428,
       "exports": [
         {
           "name": "ArtifactStore",
@@ -290,9 +290,7 @@
         }
       ],
       "externalPackages": [
-        "node:crypto",
-        "node:fs",
-        "node:path"
+        "node:crypto"
       ]
     },
     {
@@ -301,8 +299,8 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "2d6f40cef0f77136",
-      "loc": 105,
+      "sha256": "656d0a838ee9201d",
+      "loc": 111,
       "exports": [
         {
           "name": "SqliteStore",
@@ -325,8 +323,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "041645eba447248c",
-      "loc": 574,
+      "sha256": "4fce7e0f6029c995",
+      "loc": 627,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -2190,6 +2188,150 @@
       ]
     },
     {
+      "id": "asset:/plates/acoustic-guitar.json",
+      "kind": "asset",
+      "path": "/plates/acoustic-guitar.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/acoustic-guitar.png",
+      "kind": "asset",
+      "path": "/plates/acoustic-guitar.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/berlin-mitte.json",
+      "kind": "asset",
+      "path": "/plates/berlin-mitte.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/berlin-mitte.png",
+      "kind": "asset",
+      "path": "/plates/berlin-mitte.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/berlin-tv-tower.json",
+      "kind": "asset",
+      "path": "/plates/berlin-tv-tower.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/berlin-tv-tower.png",
+      "kind": "asset",
+      "path": "/plates/berlin-tv-tower.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/brandenburg-gate.json",
+      "kind": "asset",
+      "path": "/plates/brandenburg-gate.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/brandenburg-gate.png",
+      "kind": "asset",
+      "path": "/plates/brandenburg-gate.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/dna-double-helix.json",
+      "kind": "asset",
+      "path": "/plates/dna-double-helix.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/dna-double-helix.png",
+      "kind": "asset",
+      "path": "/plates/dna-double-helix.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/espresso-machine.json",
+      "kind": "asset",
+      "path": "/plates/espresso-machine.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/espresso-machine.png",
+      "kind": "asset",
+      "path": "/plates/espresso-machine.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/germany-map.json",
+      "kind": "asset",
+      "path": "/plates/germany-map.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/germany-map.png",
+      "kind": "asset",
+      "path": "/plates/germany-map.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/human-heart.json",
+      "kind": "asset",
+      "path": "/plates/human-heart.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/human-heart.png",
+      "kind": "asset",
+      "path": "/plates/human-heart.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/plant-cell.json",
+      "kind": "asset",
+      "path": "/plates/plant-cell.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/plant-cell.png",
+      "kind": "asset",
+      "path": "/plates/plant-cell.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/renewable-chart.json",
+      "kind": "asset",
+      "path": "/plates/renewable-chart.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/renewable-chart.png",
+      "kind": "asset",
+      "path": "/plates/renewable-chart.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/solar-system.json",
+      "kind": "asset",
+      "path": "/plates/solar-system.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/solar-system.png",
+      "kind": "asset",
+      "path": "/plates/solar-system.png",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/water-cycle.json",
+      "kind": "asset",
+      "path": "/plates/water-cycle.json",
+      "exists": false
+    },
+    {
+      "id": "asset:/plates/water-cycle.png",
+      "kind": "asset",
+      "path": "/plates/water-cycle.png",
+      "exists": false
+    },
+    {
       "id": "asset:/worklets/tactile-friction.js",
       "kind": "asset",
       "path": "/worklets/tactile-friction.js",
@@ -3118,6 +3260,11 @@
       "name": "captures"
     },
     {
+      "id": "table:photos",
+      "kind": "db_table",
+      "name": "photos"
+    },
+    {
       "id": "table:plates",
       "kind": "db_table",
       "name": "plates"
@@ -3368,7 +3515,7 @@
       "symbols": [
         "badRequestError"
       ],
-      "line": 22
+      "line": 20
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
@@ -3381,7 +3528,7 @@
         "plateIdSchema",
         "plateSlugSchema"
       ],
-      "line": 4
+      "line": 2
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
@@ -3390,7 +3537,7 @@
       "symbols": [
         "SqliteStore"
       ],
-      "line": 23
+      "line": 21
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
@@ -3409,25 +3556,39 @@
         "TransitAlert",
         "VerifiedCitation"
       ],
-      "line": 4
+      "line": 2
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "table:captures",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 441
+      "line": 423
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "table:photos",
+      "kind": "TOUCHES_TABLE",
+      "op": "INSERT",
+      "line": 334
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "table:plates",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 195
+      "line": 175
     },
     {
       "from": "apps/server/src/db/sqlite.ts",
       "to": "table:captures",
+      "kind": "TOUCHES_TABLE",
+      "op": "CREATE",
+      "line": 15
+    },
+    {
+      "from": "apps/server/src/db/sqlite.ts",
+      "to": "table:photos",
       "kind": "TOUCHES_TABLE",
       "op": "CREATE",
       "line": 15
@@ -3692,6 +3853,150 @@
         "TactilePlate"
       ],
       "line": 6
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/acoustic-guitar.json",
+      "kind": "LOADS_ASSET",
+      "line": 84
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/acoustic-guitar.png",
+      "kind": "LOADS_ASSET",
+      "line": 86
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/berlin-mitte.json",
+      "kind": "LOADS_ASSET",
+      "line": 91
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/berlin-mitte.png",
+      "kind": "LOADS_ASSET",
+      "line": 93
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/berlin-tv-tower.json",
+      "kind": "LOADS_ASSET",
+      "line": 112
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/berlin-tv-tower.png",
+      "kind": "LOADS_ASSET",
+      "line": 114
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/brandenburg-gate.json",
+      "kind": "LOADS_ASSET",
+      "line": 105
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/brandenburg-gate.png",
+      "kind": "LOADS_ASSET",
+      "line": 107
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/dna-double-helix.json",
+      "kind": "LOADS_ASSET",
+      "line": 140
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/dna-double-helix.png",
+      "kind": "LOADS_ASSET",
+      "line": 142
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/espresso-machine.json",
+      "kind": "LOADS_ASSET",
+      "line": 133
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/espresso-machine.png",
+      "kind": "LOADS_ASSET",
+      "line": 135
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/germany-map.json",
+      "kind": "LOADS_ASSET",
+      "line": 154
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/germany-map.png",
+      "kind": "LOADS_ASSET",
+      "line": 156
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/human-heart.json",
+      "kind": "LOADS_ASSET",
+      "line": 77
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/human-heart.png",
+      "kind": "LOADS_ASSET",
+      "line": 79
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/plant-cell.json",
+      "kind": "LOADS_ASSET",
+      "line": 119
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/plant-cell.png",
+      "kind": "LOADS_ASSET",
+      "line": 121
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/renewable-chart.json",
+      "kind": "LOADS_ASSET",
+      "line": 98
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/renewable-chart.png",
+      "kind": "LOADS_ASSET",
+      "line": 100
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/solar-system.json",
+      "kind": "LOADS_ASSET",
+      "line": 126
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/solar-system.png",
+      "kind": "LOADS_ASSET",
+      "line": 128
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/water-cycle.json",
+      "kind": "LOADS_ASSET",
+      "line": 147
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "asset:/plates/water-cycle.png",
+      "kind": "LOADS_ASSET",
+      "line": 149
     },
     {
       "from": "apps/server/src/lib/errors.ts",
@@ -6405,6 +6710,246 @@
     }
   ],
   "diagnostics": [
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/acoustic-guitar.json",
+      "message": "Referenced public asset \"/plates/acoustic-guitar.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/acoustic-guitar.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/acoustic-guitar.png",
+      "message": "Referenced public asset \"/plates/acoustic-guitar.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/acoustic-guitar.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/berlin-mitte.json",
+      "message": "Referenced public asset \"/plates/berlin-mitte.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/berlin-mitte.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/berlin-mitte.png",
+      "message": "Referenced public asset \"/plates/berlin-mitte.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/berlin-mitte.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/berlin-tv-tower.json",
+      "message": "Referenced public asset \"/plates/berlin-tv-tower.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/berlin-tv-tower.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/berlin-tv-tower.png",
+      "message": "Referenced public asset \"/plates/berlin-tv-tower.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/berlin-tv-tower.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/brandenburg-gate.json",
+      "message": "Referenced public asset \"/plates/brandenburg-gate.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/brandenburg-gate.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/brandenburg-gate.png",
+      "message": "Referenced public asset \"/plates/brandenburg-gate.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/brandenburg-gate.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/dna-double-helix.json",
+      "message": "Referenced public asset \"/plates/dna-double-helix.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/dna-double-helix.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/dna-double-helix.png",
+      "message": "Referenced public asset \"/plates/dna-double-helix.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/dna-double-helix.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/espresso-machine.json",
+      "message": "Referenced public asset \"/plates/espresso-machine.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/espresso-machine.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/espresso-machine.png",
+      "message": "Referenced public asset \"/plates/espresso-machine.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/espresso-machine.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/germany-map.json",
+      "message": "Referenced public asset \"/plates/germany-map.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/germany-map.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/germany-map.png",
+      "message": "Referenced public asset \"/plates/germany-map.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/germany-map.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/human-heart.json",
+      "message": "Referenced public asset \"/plates/human-heart.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/human-heart.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/human-heart.png",
+      "message": "Referenced public asset \"/plates/human-heart.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/human-heart.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/plant-cell.json",
+      "message": "Referenced public asset \"/plates/plant-cell.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/plant-cell.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/plant-cell.png",
+      "message": "Referenced public asset \"/plates/plant-cell.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/plant-cell.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/renewable-chart.json",
+      "message": "Referenced public asset \"/plates/renewable-chart.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/renewable-chart.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/renewable-chart.png",
+      "message": "Referenced public asset \"/plates/renewable-chart.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/renewable-chart.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/solar-system.json",
+      "message": "Referenced public asset \"/plates/solar-system.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/solar-system.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/solar-system.png",
+      "message": "Referenced public asset \"/plates/solar-system.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/solar-system.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/water-cycle.json",
+      "message": "Referenced public asset \"/plates/water-cycle.json\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/water-cycle.json or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "MISSING_STATIC_ASSET",
+      "nodeId": "asset:/plates/water-cycle.png",
+      "message": "Referenced public asset \"/plates/water-cycle.png\" does not exist under apps/web/public/.",
+      "fixHint": "Create apps/web/public/plates/water-cycle.png or fix the asset URL in apps/server/src/index.ts.",
+      "relatedIds": [
+        "apps/server/src/index.ts"
+      ]
+    },
     {
       "severity": "INFO",
       "code": "UNTESTED_CRITICAL_NODE",
