@@ -1,0 +1,1103 @@
+import {
+  GRADIUM_CONSTANTS,
+  type AppLocale,
+  type VoiceTokenResponse,
+} from '@fingertip/shared';
+import { fetchVoiceToken } from '../platform/apiClient';
+import { useVoiceStore } from '../state/voiceStore';
+
+export interface WordTiming {
+  readonly word: string;
+  readonly startS: number;
+  readonly stopS: number;
+}
+
+export interface GradiumClientCallbacks {
+  readonly onSpeakingChange?: (speaking: boolean) => void;
+  readonly onWord?: (timing: WordTiming) => void;
+  readonly onTranscript?: (text: string, isFinal: boolean) => void;
+  readonly onMicStateChange?: (active: boolean) => void;
+}
+
+interface CachedTtsEntry {
+  readonly chunks: Float32Array[];
+  readonly sampleRate: number;
+  readonly words: WordTiming[];
+}
+
+type GradiumPcmFormat = 'pcm_48000' | 'pcm_44100' | 'pcm_24000' | 'pcm_16000';
+
+const MAX_TTS_LRU_ENTRIES = 64;
+const MAX_CACHEABLE_LABEL_CHARS = 48;
+const TTS_ROTATE_MS = GRADIUM_CONSTANTS.TTS_ROTATE_SECONDS * 1_000;
+const WORKLET_URL = '/worklets/tactile-friction.js';
+
+function resolveVoiceId(locale: AppLocale, tokenVoiceId?: string): string {
+  if (tokenVoiceId && tokenVoiceId.trim().length > 0) {
+    return tokenVoiceId.trim();
+  }
+  return locale === 'de' ? GRADIUM_CONSTANTS.VOICES.dePrimary : GRADIUM_CONSTANTS.VOICES.enPrimary;
+}
+
+function negotiateSttPcmFormat(actualSampleRate: number): {
+  format: GradiumPcmFormat;
+  targetRate: number;
+  needsResample: boolean;
+} {
+  if (actualSampleRate === 48_000) {
+    return { format: 'pcm_48000', targetRate: 48_000, needsResample: false };
+  }
+  if (actualSampleRate === 44_100) {
+    return { format: 'pcm_44100', targetRate: 44_100, needsResample: false };
+  }
+  if (actualSampleRate === 24_000) {
+    return { format: 'pcm_24000', targetRate: 24_000, needsResample: false };
+  }
+  if (actualSampleRate === 16_000) {
+    return { format: 'pcm_16000', targetRate: 16_000, needsResample: false };
+  }
+  return { format: 'pcm_24000', targetRate: 24_000, needsResample: true };
+}
+
+function resampleInt16Linear(input: Int16Array, fromRate: number, toRate: number): Int16Array {
+  if (fromRate === toRate || input.length === 0) {
+    return input;
+  }
+  const ratio = fromRate / toRate;
+  const outLength = Math.max(1, Math.round(input.length / ratio));
+  const out = new Int16Array(outLength);
+  for (let i = 0; i < outLength; i += 1) {
+    const srcPos = i * ratio;
+    const idx0 = Math.floor(srcPos);
+    const idx1 = Math.min(input.length - 1, idx0 + 1);
+    const frac = srcPos - idx0;
+    const s0 = input.at(idx0) ?? 0;
+    const s1 = input.at(idx1) ?? s0;
+    out.fill(Math.round(s0 + (s1 - s0) * frac), i, i + 1);
+  }
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x4000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(bytes.length, i + chunkSize));
+    let piece = '';
+    for (let j = 0; j < sub.length; j += 1) {
+      piece += String.fromCharCode(sub.at(j) ?? 0);
+    }
+    binary += piece;
+  }
+  return globalThis.btoa(binary);
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = globalThis.atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out.fill(binary.charCodeAt(i), i, i + 1);
+  }
+  return out;
+}
+
+function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number): {
+  samples: Float32Array;
+  sampleRate: number;
+} {
+  let offset = 0;
+  let sampleRate = defaultSampleRate;
+
+  // Detect optional RIFF/WAVE header (44+ bytes)
+  if (
+    bytes.byteLength > 44 &&
+    bytes.at(0) === 0x52 &&
+    bytes.at(1) === 0x49 &&
+    bytes.at(2) === 0x46 &&
+    bytes.at(3) === 0x46
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const parsedRate = view.getUint32(24, true);
+    if (parsedRate >= 8_000 && parsedRate <= 96_000) {
+      sampleRate = parsedRate;
+    }
+    offset = 44;
+  }
+
+  const byteCount = bytes.byteLength - offset;
+  const sampleCount = Math.floor(byteCount / 2);
+  const view = new DataView(bytes.buffer, bytes.byteOffset + offset, sampleCount * 2);
+  const samples = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i += 1) {
+    const s = view.getInt16(i * 2, true);
+    samples.fill(s / 32768, i, i + 1);
+  }
+  return { samples, sampleRate };
+}
+
+function buildWsUrlWithToken(tokenResp: VoiceTokenResponse): string {
+  const parsed = new URL(tokenResp.wsUrl);
+  if (tokenResp.token && tokenResp.token.trim().length > 0 && !parsed.searchParams.has('token')) {
+    parsed.searchParams.set('token', tokenResp.token);
+  }
+  return parsed.toString();
+}
+
+function sanitizeKeywords(keywords?: readonly string[]): string[] {
+  if (!keywords || keywords.length === 0) {
+    return [];
+  }
+  const unique = new Set<string>();
+  for (const raw of keywords) {
+    for (const token of raw.trim().split(/\s+/)) {
+      const clean = token.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9-]/g, '');
+      if (clean.length >= 2 && clean.length <= 28) {
+        unique.add(clean);
+      }
+      if (unique.size >= 32) {
+        return Array.from(unique);
+      }
+    }
+  }
+  return Array.from(unique);
+}
+
+interface SpeechRecognitionAlternativeLike {
+  readonly transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  readonly isFinal: boolean;
+  readonly length: number;
+  item(index: number): SpeechRecognitionAlternativeLike;
+  [index: number]: SpeechRecognitionAlternativeLike | undefined;
+}
+
+interface SpeechRecognitionEventLike {
+  readonly results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+/**
+ * Bilingual (DE/EN) Gradium Realtime TTS + STT WebSocket client with:
+ * - Server-minted short-lived token via POST /api/voice/token (zero client secrets)
+ * - Dynamic ctx.sampleRate STT negotiation (pcm_48000/44100/24000/16000) + hardware AEC
+ * - Semantic VAD (horizon_s: 2.0, inactivity_prob > 0.72 -> flush -> flushed)
+ * - TTS json_config placement (padding_bonus: -0.8, rewrite_rules), close_ws_on_eos: false
+ * - <flush> barge-in, inFlightReqIds <= 2, 240s proactive WS rotation, Tier-2 LRU cache
+ * - Word-level start_s/stop_s contour sync + graceful Web Speech API offline fallback
+ */
+export class GradiumClient {
+  private readonly callbacks: GradiumClientCallbacks;
+  private audioCtxProvider: () => AudioContext | null;
+  private audioOutputProvider: () => AudioNode | null;
+
+  private ttsWs: WebSocket | null = null;
+  private ttsLocale: AppLocale | null = null;
+  private ttsVoiceId = '';
+  private ttsConnectedAtMs = 0;
+  private ttsSampleRate = 24_000;
+  private ttsReqCounter = 0;
+  private currentTtsReqId: string | null = null;
+  private readonly inFlightReqIds = new Set<string>();
+  private readonly ttsLruCache = new Map<string, CachedTtsEntry>();
+  private readonly pendingCacheChunks = new Map<string, { key: string; chunks: Float32Array[]; words: WordTiming[]; sampleRate: number }>();
+
+  private activeSources: AudioBufferSourceNode[] = [];
+  private scheduledEndTime = 0;
+  private activePlaybackStartTime = 0;
+  private wordTimers: number[] = [];
+  private muted = false;
+  private disposed = false;
+
+  // STT session state
+  private sttActive = false;
+  private sttWs: WebSocket | null = null;
+  private sttStream: MediaStream | null = null;
+  private sttSource: MediaStreamAudioSourceNode | null = null;
+  private sttWorklet: AudioWorkletNode | null = null;
+  private sttTokens: string[] = [];
+  private sttFlushResolve: (() => void) | null = null;
+  private sttFlushSent = false;
+  private sttHeardSpeech = false;
+  private sttFlushId = 0;
+  private fallbackRecognition: SpeechRecognitionLike | null = null;
+  private fallbackTranscript = '';
+
+  constructor(
+    audioCtxProvider: () => AudioContext | null,
+    audioOutputProvider: () => AudioNode | null,
+    callbacks: GradiumClientCallbacks = {}
+  ) {
+    this.audioCtxProvider = audioCtxProvider;
+    this.audioOutputProvider = audioOutputProvider;
+    this.callbacks = callbacks;
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    useVoiceStore.getState().setMuted(muted);
+    if (muted) {
+      this.stopSpeech();
+    }
+  }
+
+  private getLru(key: string): CachedTtsEntry | undefined {
+    const found = this.ttsLruCache.get(key);
+    if (!found) {
+      return undefined;
+    }
+    this.ttsLruCache.delete(key);
+    this.ttsLruCache.set(key, found);
+    return found;
+  }
+
+  private setLru(key: string, entry: CachedTtsEntry): void {
+    if (this.ttsLruCache.has(key)) {
+      this.ttsLruCache.delete(key);
+    } else if (this.ttsLruCache.size >= MAX_TTS_LRU_ENTRIES) {
+      const oldest = this.ttsLruCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.ttsLruCache.delete(oldest);
+      }
+    }
+    this.ttsLruCache.set(key, entry);
+  }
+
+  private clearWordTimers(): void {
+    for (const id of this.wordTimers) {
+      window.clearTimeout(id);
+    }
+    this.wordTimers = [];
+  }
+
+  private stopScheduledAudio(): void {
+    this.clearWordTimers();
+    for (const src of this.activeSources) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // Ignore already-stopped source.
+      }
+    }
+    this.activeSources = [];
+    this.scheduledEndTime = 0;
+    this.activePlaybackStartTime = 0;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech synthesis cancel error.
+      }
+    }
+    useVoiceStore.getState().setSpeaking(false);
+    useVoiceStore.getState().setActiveWord('');
+    this.callbacks.onSpeakingChange?.(false);
+  }
+
+  private schedulePcmChunk(samples: Float32Array, sampleRate: number): void {
+    const ctx = this.audioCtxProvider();
+    if (!ctx || samples.length === 0 || this.muted) {
+      return;
+    }
+    const output = this.audioOutputProvider() ?? ctx.destination;
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(new Float32Array(samples), 0);
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(output);
+
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.008, this.scheduledEndTime);
+    if (this.activeSources.length === 0) {
+      this.activePlaybackStartTime = startAt;
+      useVoiceStore.getState().setSpeaking(true);
+      this.callbacks.onSpeakingChange?.(true);
+    }
+    this.scheduledEndTime = startAt + buffer.duration;
+    this.activeSources.push(source);
+
+    source.onended = () => {
+      source.disconnect();
+      this.activeSources = this.activeSources.filter((item) => item !== source);
+      if (this.activeSources.length === 0) {
+        useVoiceStore.getState().setSpeaking(false);
+        useVoiceStore.getState().setActiveWord('');
+        this.callbacks.onSpeakingChange?.(false);
+      }
+    };
+
+    source.start(startAt);
+  }
+
+  private scheduleWordCallback(timing: WordTiming): void {
+    const ctx = this.audioCtxProvider();
+    const delayMs =
+      ctx && this.activePlaybackStartTime > 0
+        ? Math.max(0, Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000))
+        : Math.max(0, Math.round(timing.startS * 1000));
+
+    const timerId = window.setTimeout(() => {
+      if (this.disposed || this.muted) {
+        return;
+      }
+      useVoiceStore.getState().setActiveWord(timing.word);
+      this.callbacks.onWord?.(timing);
+    }, delayMs);
+    this.wordTimers.push(timerId);
+  }
+
+  private closeTtsSocket(): void {
+    if (this.ttsWs) {
+      try {
+        this.ttsWs.onopen = null;
+        this.ttsWs.onmessage = null;
+        this.ttsWs.onerror = null;
+        this.ttsWs.onclose = null;
+        if (this.ttsWs.readyState === WebSocket.OPEN || this.ttsWs.readyState === WebSocket.CONNECTING) {
+          this.ttsWs.close(1000, 'rotate');
+        }
+      } catch {
+        // Ignore close error.
+      }
+      this.ttsWs = null;
+    }
+    this.inFlightReqIds.clear();
+    this.pendingCacheChunks.clear();
+    this.ttsConnectedAtMs = 0;
+    const store = useVoiceStore.getState();
+    store.setConnectionState(store.connectedAsr, false);
+  }
+
+  private async ensureTtsSocket(locale: AppLocale, pronunciationId?: string): Promise<boolean> {
+    const now = Date.now();
+    const expired = this.ttsConnectedAtMs > 0 && now - this.ttsConnectedAtMs >= TTS_ROTATE_MS;
+    const localeChanged = this.ttsLocale !== null && this.ttsLocale !== locale;
+
+    if (
+      this.ttsWs &&
+      this.ttsWs.readyState === WebSocket.OPEN &&
+      !expired &&
+      !localeChanged
+    ) {
+      return true;
+    }
+
+    if (this.ttsWs) {
+      this.closeTtsSocket();
+    }
+
+    let tokenResp: VoiceTokenResponse;
+    try {
+      tokenResp = await fetchVoiceToken({ channel: 'tts', language: locale });
+    } catch {
+      return false;
+    }
+
+    const voiceId = resolveVoiceId(locale, tokenResp.voiceId);
+    const wsUrl = buildWsUrlWithToken(tokenResp);
+
+    const opened = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean): void => {
+        if (!settled) {
+          settled = true;
+          resolve(ok);
+        }
+      };
+
+      const ws = new WebSocket(wsUrl);
+      const timer = window.setTimeout(() => {
+        try {
+          ws.close();
+        } catch {
+          // Ignore close error.
+        }
+        finish(false);
+      }, 6_000);
+
+      ws.onopen = () => {
+        const cleanPronunciationId = pronunciationId?.trim();
+        const setupPayload: Record<string, unknown> = {
+          type: 'setup',
+          model_name: 'default',
+          voice_id: voiceId,
+          output_format: 'pcm_24000',
+          close_ws_on_eos: false,
+          json_config: {
+            padding_bonus: GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS,
+            rewrite_rules: locale,
+          },
+        };
+        // Omit pronunciation_id unless strictly non-empty (sending "" or null triggers 422).
+        if (cleanPronunciationId && cleanPronunciationId.length > 0) {
+          setupPayload.pronunciation_id = cleanPronunciationId;
+        }
+        ws.send(JSON.stringify(setupPayload));
+      };
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') {
+          return;
+        }
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(event.data) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+
+        const type = msg.type;
+        if (type === 'ready') {
+          window.clearTimeout(timer);
+          if (typeof msg.sample_rate === 'number' && msg.sample_rate >= 8_000) {
+            this.ttsSampleRate = msg.sample_rate;
+          } else {
+            this.ttsSampleRate = 24_000;
+          }
+          this.ttsWs = ws;
+          this.ttsLocale = locale;
+          this.ttsVoiceId = voiceId;
+          this.ttsConnectedAtMs = Date.now();
+          const store = useVoiceStore.getState();
+          store.setConnectionState(store.connectedAsr, true);
+          finish(true);
+          return;
+        }
+
+        this.handleTtsMessage(msg);
+      };
+
+      ws.onerror = () => {
+        window.clearTimeout(timer);
+        finish(false);
+      };
+
+      ws.onclose = () => {
+        window.clearTimeout(timer);
+        if (this.ttsWs === ws) {
+          this.ttsWs = null;
+          this.inFlightReqIds.clear();
+          const store = useVoiceStore.getState();
+          store.setConnectionState(store.connectedAsr, false);
+        }
+        finish(false);
+      };
+    });
+
+    return opened;
+  }
+
+  private handleTtsMessage(msg: Record<string, unknown>): void {
+    const type = msg.type;
+    const reqId = typeof msg.client_req_id === 'string' ? msg.client_req_id : this.currentTtsReqId;
+    const isCurrent = reqId === null || reqId === this.currentTtsReqId;
+
+    if (type === 'audio' && typeof msg.audio === 'string') {
+      const bytes = base64ToUint8Array(msg.audio);
+      const decoded = decodePcm16OrWavToFloat32(bytes, this.ttsSampleRate);
+      if (reqId) {
+        const pending = this.pendingCacheChunks.get(reqId);
+        if (pending) {
+          pending.chunks.push(decoded.samples);
+        }
+      }
+      if (isCurrent) {
+        this.schedulePcmChunk(decoded.samples, decoded.sampleRate);
+      }
+      return;
+    }
+
+    if (type === 'text' && typeof msg.text === 'string') {
+      const word = msg.text.trim();
+      const startS = typeof msg.start_s === 'number' ? msg.start_s : 0;
+      const stopS = typeof msg.stop_s === 'number' ? msg.stop_s : startS + 0.18;
+      if (word.length > 0) {
+        const timing: WordTiming = { word, startS, stopS };
+        if (reqId) {
+          const pending = this.pendingCacheChunks.get(reqId);
+          if (pending) {
+            pending.words.push(timing);
+          }
+        }
+        if (isCurrent) {
+          this.scheduleWordCallback(timing);
+        }
+      }
+      return;
+    }
+
+    if (type === 'end_of_stream' || type === 'error') {
+      if (reqId) {
+        this.inFlightReqIds.delete(reqId);
+        const pending = this.pendingCacheChunks.get(reqId);
+        this.pendingCacheChunks.delete(reqId);
+        if (type === 'end_of_stream' && pending && pending.chunks.length > 0) {
+          this.setLru(pending.key, {
+            chunks: pending.chunks,
+            sampleRate: pending.sampleRate,
+            words: pending.words,
+          });
+        }
+      }
+    }
+  }
+
+  private speakViaWebSpeechFallback(
+    text: string,
+    locale: AppLocale,
+    priority: 'barge_in' | 'queue'
+  ): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || this.muted) {
+      return Promise.resolve();
+    }
+
+    return new Promise<void>((resolve) => {
+      try {
+        if (priority === 'barge_in') {
+          window.speechSynthesis.cancel();
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = locale === 'de' ? 'de-DE' : 'en-US';
+        utterance.rate = 1.04;
+        utterance.onstart = () => {
+          useVoiceStore.getState().setSpeaking(true);
+          this.callbacks.onSpeakingChange?.(true);
+        };
+        utterance.onboundary = (event) => {
+          const slice = text.slice(event.charIndex).split(/\s+/).at(0)?.trim() ?? '';
+          if (slice.length > 0) {
+            useVoiceStore.getState().setActiveWord(slice);
+            this.callbacks.onWord?.({
+              word: slice,
+              startS: (event.elapsedTime || 0) / 1000,
+              stopS: (event.elapsedTime || 0) / 1000 + 0.2,
+            });
+          }
+        };
+        utterance.onend = () => {
+          useVoiceStore.getState().setSpeaking(false);
+          useVoiceStore.getState().setActiveWord('');
+          this.callbacks.onSpeakingChange?.(false);
+          resolve();
+        };
+        utterance.onerror = () => {
+          useVoiceStore.getState().setSpeaking(false);
+          this.callbacks.onSpeakingChange?.(false);
+          resolve();
+        };
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async speak(
+    rawText: string,
+    locale: AppLocale,
+    priority: 'barge_in' | 'queue' = 'barge_in'
+  ): Promise<void> {
+    const text = rawText.trim();
+    if (text.length === 0 || this.muted || this.disposed) {
+      return;
+    }
+
+    useVoiceStore.getState().setLastSpokenText(text);
+
+    if (priority === 'barge_in') {
+      this.stopScheduledAudio();
+      // Gracefully end previous logical TTS request so server stops synthesizing.
+      if (this.currentTtsReqId && this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
+        try {
+          this.ttsWs.send(
+            JSON.stringify({
+              type: 'end_of_stream',
+              client_req_id: this.currentTtsReqId,
+            })
+          );
+        } catch {
+          // Ignore send failure on closing socket.
+        }
+        this.inFlightReqIds.delete(this.currentTtsReqId);
+      }
+    }
+
+    const voiceKey = `${locale}:${resolveVoiceId(locale, this.ttsVoiceId)}:${text}`;
+    if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
+      const cached = this.getLru(voiceKey);
+      if (cached) {
+        for (const chunk of cached.chunks) {
+          this.schedulePcmChunk(chunk, cached.sampleRate);
+        }
+        for (const word of cached.words) {
+          this.scheduleWordCallback(word);
+        }
+        return;
+      }
+    }
+
+    const connected = await this.ensureTtsSocket(locale);
+    if (!connected || !this.ttsWs || this.ttsWs.readyState !== WebSocket.OPEN) {
+      await this.speakViaWebSpeechFallback(text, locale, priority);
+      return;
+    }
+
+    // Enforce concurrency cap: inFlightReqIds <= 2
+    if (this.inFlightReqIds.size >= GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS) {
+      for (const staleId of this.inFlightReqIds) {
+        try {
+          this.ttsWs.send(JSON.stringify({ type: 'end_of_stream', client_req_id: staleId }));
+        } catch {
+          // Ignore send failure.
+        }
+        this.inFlightReqIds.delete(staleId);
+        if (this.inFlightReqIds.size < GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS) {
+          break;
+        }
+      }
+    }
+
+    this.ttsReqCounter += 1;
+    const reqId = `ft-tts-${String(this.ttsReqCounter)}`;
+    this.currentTtsReqId = reqId;
+    this.inFlightReqIds.add(reqId);
+
+    if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
+      this.pendingCacheChunks.set(reqId, {
+        key: `${locale}:${this.ttsVoiceId}:${text}`,
+        chunks: [],
+        words: [],
+        sampleRate: this.ttsSampleRate,
+      });
+    }
+
+    try {
+      this.ttsWs.send(
+        JSON.stringify({
+          type: 'text',
+          client_req_id: reqId,
+          text: `${text} <flush>`,
+        })
+      );
+      this.ttsWs.send(
+        JSON.stringify({
+          type: 'end_of_stream',
+          client_req_id: reqId,
+        })
+      );
+    } catch {
+      this.inFlightReqIds.delete(reqId);
+      await this.speakViaWebSpeechFallback(text, locale, priority);
+    }
+  }
+
+  stopSpeech(): void {
+    if (this.currentTtsReqId && this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
+      try {
+        this.ttsWs.send(
+          JSON.stringify({
+            type: 'end_of_stream',
+            client_req_id: this.currentTtsReqId,
+          })
+        );
+      } catch {
+        // Ignore send error.
+      }
+      this.inFlightReqIds.delete(this.currentTtsReqId);
+    }
+    this.currentTtsReqId = null;
+    this.stopScheduledAudio();
+  }
+
+  async startHoldToAsk(locale: AppLocale, keywords?: readonly string[]): Promise<void> {
+    if (this.sttActive || this.disposed) {
+      return;
+    }
+
+    this.stopSpeech();
+    this.sttActive = true;
+    this.sttTokens = [];
+    this.sttFlushSent = false;
+    this.sttHeardSpeech = false;
+    this.fallbackTranscript = '';
+    useVoiceStore.getState().setListening(true);
+    useVoiceStore.getState().setTranscript('');
+    this.callbacks.onMicStateChange?.(true);
+
+    // Try Gradium Realtime STT WebSocket first
+    let tokenResp: VoiceTokenResponse | null = null;
+    try {
+      tokenResp = await fetchVoiceToken({ channel: 'asr', language: locale });
+    } catch {
+      tokenResp = null;
+    }
+
+    if (!tokenResp || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      this.startWebSpeechRecognitionFallback(locale);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        video: false,
+      });
+
+      if (!this.sttActive) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+        return;
+      }
+
+      this.sttStream = stream;
+      const ctx = this.audioCtxProvider();
+      if (!ctx) {
+        throw new Error('AudioContext unavailable');
+      }
+
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+
+      const negotiated = negotiateSttPcmFormat(ctx.sampleRate);
+      const cleanKeywords = sanitizeKeywords(keywords);
+      const wsUrl = buildWsUrlWithToken(tokenResp);
+
+      const wsReady = await new Promise<WebSocket | null>((resolve) => {
+        let settled = false;
+        const finish = (sock: WebSocket | null): void => {
+          if (!settled) {
+            settled = true;
+            resolve(sock);
+          }
+        };
+
+        const ws = new WebSocket(wsUrl);
+        const timer = window.setTimeout(() => {
+          try {
+            ws.close();
+          } catch {
+            // Ignore close error.
+          }
+          finish(null);
+        }, 5_000);
+
+        ws.onopen = () => {
+          const jsonConfig: Record<string, unknown> = {
+            language: locale,
+            delay_in_frames: GRADIUM_CONSTANTS.STT_DELAY_FRAMES,
+          };
+          if (cleanKeywords.length > 0) {
+            jsonConfig.keywords = {
+              words: cleanKeywords,
+              boost: 3,
+            };
+          }
+          ws.send(
+            JSON.stringify({
+              type: 'setup',
+              model_name: 'default',
+              input_format: negotiated.format,
+              json_config: jsonConfig,
+            })
+          );
+        };
+
+        ws.onmessage = (event) => {
+          if (typeof event.data !== 'string') {
+            return;
+          }
+          let msg: Record<string, unknown>;
+          try {
+            msg = JSON.parse(event.data) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+          if (msg.type === 'ready') {
+            window.clearTimeout(timer);
+            const store = useVoiceStore.getState();
+            store.setConnectionState(true, store.connectedTts);
+            finish(ws);
+            return;
+          }
+          this.handleSttMessage(msg, ws);
+        };
+
+        ws.onerror = () => {
+          window.clearTimeout(timer);
+          finish(null);
+        };
+        ws.onclose = () => {
+          window.clearTimeout(timer);
+          const store = useVoiceStore.getState();
+          store.setConnectionState(false, store.connectedTts);
+          finish(null);
+        };
+      });
+
+      if (!wsReady || !this.sttActive) {
+        this.teardownSttAudio();
+        if (this.sttActive) {
+          this.startWebSpeechRecognitionFallback(locale);
+        }
+        return;
+      }
+
+      this.sttWs = wsReady;
+
+      // Ensure static worklet is loaded (CSP worker-src 'self')
+      if (ctx.audioWorklet) {
+        try {
+          await ctx.audioWorklet.addModule(WORKLET_URL);
+        } catch {
+          // Worklet module may already be loaded.
+        }
+      }
+
+      const source = ctx.createMediaStreamSource(stream);
+      this.sttSource = source;
+
+      if (ctx.audioWorklet) {
+        const worklet = new AudioWorkletNode(ctx, 'gradium-pcm-capture-processor', {
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
+          processorOptions: { chunkMs: 80 },
+        });
+        worklet.port.onmessage = (event: MessageEvent<{ type?: string; buffer?: ArrayBuffer; sampleRate?: number }>) => {
+          if (!this.sttActive || !this.sttWs || this.sttWs.readyState !== WebSocket.OPEN) {
+            return;
+          }
+          const data = event.data;
+          if (!data || data.type !== 'pcm' || !data.buffer) {
+            return;
+          }
+          const rawInt16 = new Int16Array(data.buffer);
+          const pcm = negotiated.needsResample
+            ? resampleInt16Linear(rawInt16, data.sampleRate ?? ctx.sampleRate, negotiated.targetRate)
+            : rawInt16;
+          const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+          this.sttWs.send(
+            JSON.stringify({
+              type: 'audio',
+              audio: bytesToBase64(bytes),
+            })
+          );
+        };
+        source.connect(worklet);
+        this.sttWorklet = worklet;
+      }
+    } catch {
+      this.teardownSttAudio();
+      if (this.sttActive) {
+        this.startWebSpeechRecognitionFallback(locale);
+      }
+    }
+  }
+
+  private handleSttMessage(msg: Record<string, unknown>, ws: WebSocket): void {
+    const type = msg.type;
+    if (type === 'text' && typeof msg.text === 'string') {
+      const token = msg.text.trim();
+      if (token.length > 0) {
+        this.sttHeardSpeech = true;
+        this.sttTokens.push(token);
+        const joined = this.sttTokens.join(' ');
+        useVoiceStore.getState().setTranscript(joined);
+        this.callbacks.onTranscript?.(joined, false);
+      }
+      return;
+    }
+
+    // Semantic VAD turn-taking check (horizon_s: 2.0, inactivity_prob > 0.72 -> flush)
+    if (type === 'step' && this.sttHeardSpeech && !this.sttFlushSent) {
+      const vadList = Array.isArray(msg.vad)
+        ? (msg.vad as Array<Record<string, unknown>>)
+        : Array.isArray(msg.steps)
+          ? (msg.steps as Array<Record<string, unknown>>)
+          : [];
+
+      for (const entry of vadList) {
+        const horizon = typeof entry.horizon_s === 'number' ? entry.horizon_s : -1;
+        const inactivity = typeof entry.inactivity_prob === 'number' ? entry.inactivity_prob : 0;
+        if (
+          Math.abs(horizon - GRADIUM_CONSTANTS.VAD_HORIZON_S) <= 0.35 &&
+          inactivity > GRADIUM_CONSTANTS.VAD_INACTIVITY_THRESHOLD
+        ) {
+          this.sttFlushSent = true;
+          this.sttFlushId += 1;
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'flush', flush_id: this.sttFlushId }));
+          }
+          break;
+        }
+      }
+      return;
+    }
+
+    if (type === 'flushed' || type === 'end_of_stream') {
+      this.sttFlushResolve?.();
+      this.sttFlushResolve = null;
+    }
+  }
+
+  private startWebSpeechRecognitionFallback(locale: AppLocale): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const Ctor = win.SpeechRecognition ?? win.webkitSpeechRecognition;
+    if (!Ctor) {
+      return;
+    }
+    try {
+      const rec = new Ctor();
+      rec.lang = locale === 'de' ? 'de-DE' : 'en-US';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (ev) => {
+        const pieces: string[] = [];
+        for (let i = 0; i < ev.results.length; i += 1) {
+          const res = ev.results[i];
+          const alt = res?.item(0);
+          if (alt?.transcript) {
+            pieces.push(alt.transcript.trim());
+          }
+        }
+        this.fallbackTranscript = pieces.filter(Boolean).join(' ').trim();
+        useVoiceStore.getState().setTranscript(this.fallbackTranscript);
+        this.callbacks.onTranscript?.(this.fallbackTranscript, false);
+      };
+      rec.onerror = () => undefined;
+      rec.start();
+      this.fallbackRecognition = rec;
+    } catch {
+      this.fallbackRecognition = null;
+    }
+  }
+
+  private teardownSttAudio(): void {
+    if (this.sttWorklet) {
+      try {
+        this.sttWorklet.port.postMessage({ type: 'stop' });
+        this.sttWorklet.disconnect();
+      } catch {
+        // Ignore worklet stop error.
+      }
+      this.sttWorklet = null;
+    }
+    if (this.sttSource) {
+      try {
+        this.sttSource.disconnect();
+      } catch {
+        // Ignore disconnect error.
+      }
+      this.sttSource = null;
+    }
+    if (this.sttStream) {
+      for (const track of this.sttStream.getTracks()) {
+        track.stop();
+      }
+      this.sttStream = null;
+    }
+  }
+
+  async stopHoldToAsk(): Promise<string> {
+    if (!this.sttActive) {
+      return '';
+    }
+    this.sttActive = false;
+
+    try {
+      if (this.fallbackRecognition) {
+        try {
+          this.fallbackRecognition.stop();
+        } catch {
+          // Ignore fallback stop error.
+        }
+        this.fallbackRecognition = null;
+      }
+
+      // Stop mic tracks immediately before waiting for flushed transcript.
+      this.teardownSttAudio();
+
+      if (this.sttWs && this.sttWs.readyState === WebSocket.OPEN) {
+        const ws = this.sttWs;
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(() => {
+            this.sttFlushResolve = null;
+            resolve();
+          }, 900);
+          this.sttFlushResolve = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          try {
+            if (!this.sttFlushSent) {
+              this.sttFlushSent = true;
+              this.sttFlushId += 1;
+              ws.send(JSON.stringify({ type: 'flush', flush_id: this.sttFlushId }));
+            }
+            ws.send(JSON.stringify({ type: 'end_of_stream' }));
+          } catch {
+            window.clearTimeout(timer);
+            resolve();
+          }
+        });
+        try {
+          ws.close(1000, 'done');
+        } catch {
+          // Ignore close error.
+        }
+      }
+      this.sttWs = null;
+
+      const finalTranscript =
+        this.sttTokens.length > 0
+          ? this.sttTokens.join(' ').trim()
+          : this.fallbackTranscript.trim();
+
+      useVoiceStore.getState().setTranscript(finalTranscript);
+      this.callbacks.onTranscript?.(finalTranscript, true);
+      return finalTranscript;
+    } finally {
+      useVoiceStore.getState().setListening(false);
+      const store = useVoiceStore.getState();
+      store.setConnectionState(false, store.connectedTts);
+      // Restore iOS Safari audioSession back to 'playback' loudspeaker immediately!
+      this.callbacks.onMicStateChange?.(false);
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopSpeech();
+    if (this.sttActive) {
+      void this.stopHoldToAsk();
+    }
+    this.closeTtsSocket();
+    this.ttsLruCache.clear();
+  }
+}
