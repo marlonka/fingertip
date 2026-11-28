@@ -88,6 +88,30 @@ def _is_pointer_inside(widget: tk.Widget, event: tk.Event) -> bool:  # type: ign
     return False
 
 
+def _pin_window_topmost_win32(root: tk.Tk) -> None:
+    """Force WS_EX_TOPMOST via Win32 SetWindowPos without stealing focus on Windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        wid = root.winfo_id()
+        hwnd = user32.GetParent(wid) or wid
+        hwnd_topmost = ctypes.c_void_p(-1)
+        swp_flags = 0x0001 | 0x0002 | 0x0010 | 0x0040  # NOSIZE | NOMOVE | NOACTIVATE | SHOWWINDOW
+        user32.SetWindowPos.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_uint,
+        ]
+        user32.SetWindowPos(ctypes.c_void_p(hwnd), hwnd_topmost, 0, 0, 0, 0, swp_flags)
+    except (AttributeError, OSError, tk.TclError, ValueError):
+        pass
+
+
 def _get_work_area(root: tk.Tk) -> tuple[int, int, int, int]:
     """Return usable desktop work area (left, top, right, bottom) accounting for Windows taskbar."""
     screen_w = root.winfo_screenwidth()
@@ -653,6 +677,24 @@ class GitWatcherWidget:
         x = max(work_left + 8, min(work_right - w - 8, x))
         y = max(work_top + 4, min(work_bottom - h - 4, y))
         self.root.geometry(f"{w}x{h}+{x}+{y}")
+        self._assert_topmost()
+
+    def _assert_topmost(self) -> None:
+        try:
+            self.root.attributes("-topmost", True)
+            self.root.lift()
+        except tk.TclError:
+            pass
+        _pin_window_topmost_win32(self.root)
+
+    def _topmost_heartbeat(self) -> None:
+        if self._shutdown_called or self._stop_event.is_set():
+            return
+        self._assert_topmost()
+        try:
+            self.root.after(1500, self._topmost_heartbeat)
+        except tk.TclError:
+            pass
 
     def _sync_allowed_for_current_status(self) -> bool:
         if self._status is None:
@@ -1092,6 +1134,8 @@ class GitWatcherWidget:
         worker.start()
 
         self.root.after(120, self._drain_queue)
+        if sys.platform == "win32":
+            self.root.after(250, self._topmost_heartbeat)
         if self.smoke_test_ms is not None and self.smoke_test_ms > 0:
             self.root.after(self.smoke_test_ms, self.shutdown)
 
