@@ -341,16 +341,20 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     setSpatialPin(pin);
   }, []);
 
-  // Hydrate initial plate immediately (offline fallback first, then live upgrade)
+  // Hydrate initial plate immediately (offline fallback first, then live upgrade without cancelling on state set)
   useEffect(() => {
-    if (currentPlate) return;
-    const fallback = getFallbackPlate('human-heart');
-    setPlate(fallback);
+    const existing = usePlateStore.getState().currentPlate;
+    if (!existing) {
+      setPlate(getFallbackPlate('human-heart'));
+    } else if (existing.id !== 'plate-human-heart') {
+      return;
+    }
 
     let cancelled = false;
     void fetchPlateBySlug('human-heart')
       .then((livePlate) => {
-        if (!cancelled && !usePlateStore.getState().currentPlate?.id.startsWith('live-')) {
+        const latest = usePlateStore.getState().currentPlate;
+        if (!cancelled && (!latest || latest.id === 'plate-human-heart')) {
           setPlate(livePlate);
         }
       })
@@ -361,7 +365,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     return () => {
       cancelled = true;
     };
-  }, [currentPlate, getFallbackPlate, setPlate]);
+  }, [getFallbackPlate, setPlate]);
 
   // Clear any stale spatial pin when switching to a different plate
   const currentPlateId = currentPlate?.id ?? null;
