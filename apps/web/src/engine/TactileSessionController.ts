@@ -10,7 +10,11 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { announceToAT } from '../platform/a11yAnnouncer';
-import { useA11yStore } from '../state/a11yStore';
+import {
+  useA11yStore,
+  type SpeechVerbosity,
+  type TactileDepthLayer,
+} from '../state/a11yStore';
 import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { GradiumClient, type WordTiming } from './gradiumClient';
@@ -23,6 +27,8 @@ import {
   detectBezelEdge,
   formatAroundMeCallout,
   formatCompassHint,
+  formatRegionSpokenText,
+  localizeClockBearing,
   type FrameEdge,
 } from './orientationAids';
 import {
@@ -32,9 +38,6 @@ import {
   sortRegionsPerceptually,
 } from './svgSemanticizer';
 import { TactileAudioEngine } from './tactileAudio';
-
-export type SpeechVerbosity = 'concise' | 'detailed';
-export type TactileDepthLayer = 'frame' | 'regions' | 'flow';
 
 export interface TactileSpatialPin {
   readonly xNorm: number;
@@ -559,10 +562,6 @@ export class TactileSessionController {
     }
   }
 
-  getPxPerMm(): number {
-    return this.cachedPxPerMm;
-  }
-
   async speakText(
     text: string,
     locale: AppLocale,
@@ -839,6 +838,7 @@ export class TactileSessionController {
    * Gradium + Web Speech, and continuous friction/timbre, then plays a subtle 28ms ack.
    */
   silenceAll(): void {
+    this.lastTapMs = 0;
     this.stopGuidedTour();
     this.compassTargetId = null;
     this.cancelDwellTimers();
@@ -864,15 +864,17 @@ export class TactileSessionController {
     if (this.disposed || this.isSpeechSuppressed()) {
       return;
     }
-    if (this.audio.getContext()) {
+    if (this.audio.getContext()?.state === 'running') {
       this.audio.playShutterClick();
       return;
     }
-    void this.unlockAudio().then(() => {
-      if (!this.disposed && !this.isSpeechSuppressed()) {
-        this.audio.playShutterClick();
-      }
-    });
+    void this.unlockAudio()
+      .then(() => {
+        if (!this.disposed && !this.isSpeechSuppressed()) {
+          this.audio.playShutterClick();
+        }
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -897,21 +899,23 @@ export class TactileSessionController {
       }
       const step = this.progressPulseStep;
       this.progressPulseStep += 1;
-      if (this.audio.getContext()) {
+      if (this.audio.getContext()?.state === 'running') {
         this.audio.playProgressPulse(step);
       } else {
-        void this.unlockAudio().then(() => {
-          if (
-            !this.disposed &&
-            this.progressPulseTimer !== null &&
-            !this.hapticsOnly &&
-            !this.muted &&
-            !useVoiceStore.getState().muted &&
-            (typeof document === 'undefined' || document.visibilityState === 'visible')
-          ) {
-            this.audio.playProgressPulse(step);
-          }
-        });
+        void this.unlockAudio()
+          .then(() => {
+            if (
+              !this.disposed &&
+              this.progressPulseTimer !== null &&
+              !this.hapticsOnly &&
+              !this.muted &&
+              !useVoiceStore.getState().muted &&
+              (typeof document === 'undefined' || document.visibilityState === 'visible')
+            ) {
+              this.audio.playProgressPulse(step);
+            }
+          })
+          .catch(() => undefined);
       }
     };
 
@@ -958,17 +962,6 @@ export class TactileSessionController {
   async stopHoldToAsk(): Promise<string> {
     this.holdToAskSeq += 1;
     return this.gradium.stopHoldToAsk();
-  }
-
-  getTraceLog(): readonly WonderTracePoint[] {
-    return this.traceLog;
-  }
-
-  clearTraceLog(): void {
-    this.traceLog = [];
-    this.traceStartMs = 0;
-    this.lastTracePushMs = 0;
-    usePlateStore.getState().clearTraceLog();
   }
 
   getCompassHint(targetRegionId: string, currentPoint?: SvgPoint): string {
@@ -1052,15 +1045,17 @@ export class TactileSessionController {
     if (this.disposed || this.isSpeechSuppressed()) {
       return;
     }
-    if (this.audio.getContext()) {
+    if (this.audio.getContext()?.state === 'running') {
       this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
       return;
     }
-    void this.unlockAudio().then(() => {
-      if (!this.disposed && !this.isSpeechSuppressed()) {
-        this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
-      }
-    });
+    void this.unlockAudio()
+      .then(() => {
+        if (!this.disposed && !this.isSpeechSuppressed()) {
+          this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
+        }
+      })
+      .catch(() => undefined);
   }
 
   private getRegionClockBearingLabel(
@@ -1079,7 +1074,9 @@ export class TactileSessionController {
       }
       return locale === 'de' ? bearing.labelDe : bearing.labelEn;
     }
-    return region.clockBearing?.trim() || (locale === 'de' ? 'Mitte' : 'center');
+    return (
+      localizeClockBearing(region.clockBearing, locale) ?? (locale === 'de' ? 'Mitte' : 'center')
+    );
   }
 
   private formatGuidedTourStepSpeech(
@@ -1087,32 +1084,28 @@ export class TactileSessionController {
     vb: SvgViewBox,
     locale: AppLocale
   ): string {
-    const label = this.getRegionLabel(region, locale).replace(/!+/g, '').replace(/\.+$/g, '').trim();
+    const label = this.getRegionLabel(region, locale);
     const bearingLabel = this.getRegionClockBearingLabel(region, vb, locale);
     const rawDetail =
       this.verbosity === 'detailed'
-        ? this.formatRegionDetailSpeech(region, locale)
+        ? this.formatRegionDetailSpeech(region, locale, false)
         : this.getRegionDescription(region, locale);
-    let trimmedDetail = rawDetail.replace(/!+/g, '.').trim();
 
-    if (label.length > 0 && trimmedDetail.toLowerCase().startsWith(label.toLowerCase())) {
-      const afterLabel = trimmedDetail.slice(label.length).trimStart();
-      if (afterLabel.startsWith('.') || afterLabel.startsWith(':') || afterLabel.startsWith(',')) {
-        trimmedDetail = afterLabel.slice(1).trimStart();
-      }
+    if (this.verbosity === 'detailed') {
+      return formatRegionSpokenText(label, rawDetail, locale, bearingLabel);
     }
 
-    if (this.verbosity === 'concise' && trimmedDetail.length > 0) {
-      const firstSentenceEnd = trimmedDetail.indexOf('.');
-      if (firstSentenceEnd > 0 && firstSentenceEnd < trimmedDetail.length - 1) {
-        trimmedDetail = trimmedDetail.slice(0, firstSentenceEnd + 1).trim();
-      }
+    const labelPrefix = formatRegionSpokenText(label, '', locale);
+    const normalized = formatRegionSpokenText(label, rawDetail, locale);
+    let body =
+      labelPrefix.length > 0 && normalized.startsWith(labelPrefix)
+        ? normalized.slice(labelPrefix.length).trimStart()
+        : normalized;
+    const firstSentenceEnd = body.indexOf('.');
+    if (firstSentenceEnd > 0 && firstSentenceEnd < body.length - 1) {
+      body = body.slice(0, firstSentenceEnd + 1).trim();
     }
-
-    const detailSentence = ensureSentenceEnding(trimmedDetail);
-    return detailSentence.length > 0
-      ? `${label}, ${bearingLabel}. ${detailSentence}`
-      : `${label}, ${bearingLabel}.`;
+    return formatRegionSpokenText(label, body, locale, bearingLabel);
   }
 
   private getCurrentLocale(): AppLocale {
@@ -1127,28 +1120,45 @@ export class TactileSessionController {
     return locale === 'de' ? (region.descriptionDe ?? region.description) : region.description;
   }
 
-  private formatRegionDetailSpeech(region: SemanticRegion, locale: AppLocale): string {
-    const base = ensureSentenceEnding(this.getRegionDescription(region, locale));
+  private formatRegionDetailSpeech(
+    region: SemanticRegion,
+    locale: AppLocale,
+    includeBearing = true
+  ): string {
+    const label = this.getRegionLabel(region, locale);
+    const rawDesc = this.getRegionDescription(region, locale);
     if (this.verbosity === 'concise') {
-      return base;
+      return formatRegionSpokenText(label, rawDesc, locale);
     }
+
+    const rawDescLower = rawDesc.toLowerCase();
+    const neighbor = region.neighborHint
+      ? (localizeClockBearing(region.neighborHint, locale) ?? region.neighborHint.trim())
+      : '';
+    const bearing = includeBearing ? localizeClockBearing(region.clockBearing, locale) : undefined;
+    const useBearingCue =
+      !neighbor &&
+      bearing !== undefined &&
+      !rawDescLower.includes(bearing.toLowerCase());
 
     const parts: string[] = [];
-    if (base.length > 0) {
-      parts.push(base);
+    const primary = formatRegionSpokenText(
+      label,
+      rawDesc,
+      locale,
+      useBearingCue ? bearing : undefined
+    );
+    if (primary.length > 0) {
+      parts.push(primary);
     }
-    const baseLower = base.toLowerCase();
+    const primaryLower = primary.toLowerCase();
 
-    const neighbor = region.neighborHint?.trim() ?? '';
-    const bearing = region.clockBearing?.trim() ?? '';
-    if (neighbor.length > 0 && !baseLower.includes(neighbor.toLowerCase())) {
+    if (neighbor.length > 0 && !primaryLower.includes(neighbor.toLowerCase())) {
       parts.push(ensureSentenceEnding(neighbor));
-    } else if (bearing.length > 0 && !baseLower.includes(bearing.toLowerCase())) {
-      parts.push(ensureSentenceEnding(bearing));
     }
 
     const materialLabel = MATERIAL_SPEECH_LABELS[locale][region.material];
-    if (materialLabel && !baseLower.includes(materialLabel.toLowerCase())) {
+    if (materialLabel && !primaryLower.includes(materialLabel.toLowerCase())) {
       parts.push(
         locale === 'de' ? `Oberfläche: ${materialLabel}.` : `Surface: ${materialLabel}.`
       );
@@ -1321,7 +1331,7 @@ export class TactileSessionController {
       // Synthetic or unsupported pointer capture.
     }
 
-    void this.unlockAudio();
+    void this.unlockAudio().catch(() => undefined);
 
     const now = performance.now();
     this.lastClientX = event.clientX;

@@ -51,7 +51,7 @@ interface AudioSessionNavigator extends Navigator {
   };
 }
 
-export function setSafariAudioSessionType(type: 'playback' | 'play-and-record'): void {
+function setSafariAudioSessionType(type: 'playback' | 'play-and-record'): void {
   if (typeof navigator === 'undefined') {
     return;
   }
@@ -107,8 +107,68 @@ export class TactileAudioEngine {
     return this.masterGain;
   }
 
-  isWorkletLoaded(): boolean {
-    return this.workletLoaded;
+  private ensureContext(): AudioContext | null {
+    if (this.ctx) {
+      return this.ctx;
+    }
+    if (this.disposed || typeof window === 'undefined') {
+      return null;
+    }
+    const AudioCtxCtor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtxCtor) {
+      return null;
+    }
+    try {
+      const ctx = new AudioCtxCtor({ latencyHint: 'interactive' });
+
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.12;
+
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = this.muted ? 0 : 0.92;
+
+      const synthBus = ctx.createGain();
+      synthBus.gain.value = this.ducked ? VOICE_DUCK_GAIN : 1;
+
+      synthBus.connect(masterGain);
+      masterGain.connect(compressor);
+      compressor.connect(ctx.destination);
+
+      this.ctx = ctx;
+      this.compressor = compressor;
+      this.masterGain = masterGain;
+      this.synthBus = synthBus;
+      this.fourierSynth = new FourierTimbreSynth(ctx, synthBus);
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  private createPannedDest(
+    ctx: AudioContext,
+    synthBus: GainNode,
+    pan: number,
+    atTime?: number
+  ): AudioNode {
+    if (typeof ctx.createStereoPanner !== 'function') {
+      return synthBus;
+    }
+    const panner = ctx.createStereoPanner();
+    const clampedPan = Number.isFinite(pan) ? Math.min(0.85, Math.max(-0.85, pan)) : 0;
+    if (atTime !== undefined) {
+      panner.pan.setValueAtTime(clampedPan, atTime);
+    } else {
+      panner.pan.value = clampedPan;
+    }
+    panner.connect(synthBus);
+    return panner;
   }
 
   async unlock(): Promise<AudioContext | null> {
@@ -119,41 +179,14 @@ export class TactileAudioEngine {
     // iOS Safari loudspeaker guard: default to 'playback' on first user tap.
     setSafariAudioSessionType('playback');
 
-    if (!this.ctx) {
-      const AudioCtxCtor =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtxCtor) {
-        return null;
-      }
-      this.ctx = new AudioCtxCtor({ latencyHint: 'interactive' });
-
-      const compressor = this.ctx.createDynamicsCompressor();
-      compressor.threshold.value = -10;
-      compressor.knee.value = 12;
-      compressor.ratio.value = 6;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.12;
-
-      const masterGain = this.ctx.createGain();
-      masterGain.gain.value = this.muted ? 0 : 0.92;
-
-      const synthBus = this.ctx.createGain();
-      synthBus.gain.value = this.ducked ? VOICE_DUCK_GAIN : 1;
-
-      synthBus.connect(masterGain);
-      masterGain.connect(compressor);
-      compressor.connect(this.ctx.destination);
-
-      this.compressor = compressor;
-      this.masterGain = masterGain;
-      this.synthBus = synthBus;
-      this.fourierSynth = new FourierTimbreSynth(this.ctx, synthBus);
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      return null;
     }
 
-    if (this.ctx.state === 'suspended') {
+    if (ctx.state === 'suspended') {
       try {
-        await this.ctx.resume();
+        await ctx.resume();
       } catch {
         // Resume may still require a direct user gesture.
       }
@@ -186,16 +219,9 @@ export class TactileAudioEngine {
           outputChannelCount: [2],
         });
 
-        if (typeof this.ctx.createStereoPanner === 'function') {
-          const panner = this.ctx.createStereoPanner();
-          panner.pan.value = 0;
-          node.connect(panner);
-          panner.connect(this.synthBus);
-          this.frictionPanner = panner;
-        } else {
-          node.connect(this.synthBus);
-          this.frictionPanner = null;
-        }
+        const dest = this.createPannedDest(this.ctx, this.synthBus, 0);
+        node.connect(dest);
+        this.frictionPanner = dest !== this.synthBus ? (dest as StereoPannerNode) : null;
 
         this.frictionNode = node;
         this.workletLoaded = true;
@@ -303,15 +329,8 @@ export class TactileAudioEngine {
     thumpGain.gain.linearRampToValueAtTime(0.32 * clamped, now + 0.003);
     thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
 
-    const dest: AudioNode =
-      typeof this.ctx.createStereoPanner === 'function'
-        ? (() => {
-            const p = this.ctx!.createStereoPanner();
-            p.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
-            p.connect(this.synthBus!);
-            return p;
-          })()
-        : this.synthBus;
+    const synthBus = this.synthBus;
+    const dest = this.createPannedDest(this.ctx, synthBus, pan, now);
 
     tickOsc.connect(tickFilter);
     tickFilter.connect(tickGain);
@@ -325,7 +344,7 @@ export class TactileAudioEngine {
       tickGain.disconnect();
       thumpOsc.disconnect();
       thumpGain.disconnect();
-      if (dest !== this.synthBus) {
+      if (dest !== synthBus) {
         dest.disconnect();
       }
     };
@@ -415,28 +434,19 @@ export class TactileAudioEngine {
     gain.gain.setValueAtTime(level, now);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
 
+    const synthBus = this.synthBus;
+    const dest = this.createPannedDest(this.ctx, synthBus, pan, now);
     src.connect(bodyFilter);
     bodyFilter.connect(gain);
-
-    if (typeof this.ctx.createStereoPanner === 'function') {
-      const panner = this.ctx.createStereoPanner();
-      panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
-      gain.connect(panner);
-      panner.connect(this.synthBus);
-      src.onended = () => {
-        src.disconnect();
-        bodyFilter.disconnect();
-        gain.disconnect();
-        panner.disconnect();
-      };
-    } else {
-      gain.connect(this.synthBus);
-      src.onended = () => {
-        src.disconnect();
-        bodyFilter.disconnect();
-        gain.disconnect();
-      };
-    }
+    gain.connect(dest);
+    src.onended = () => {
+      src.disconnect();
+      bodyFilter.disconnect();
+      gain.disconnect();
+      if (dest !== synthBus) {
+        dest.disconnect();
+      }
+    };
 
     src.start(now);
   }
@@ -498,15 +508,9 @@ export class TactileAudioEngine {
       harmOsc.connect(harmGain);
       harmGain.connect(gain);
 
-      if (typeof this.ctx.createStereoPanner === 'function') {
-        const panner = this.ctx.createStereoPanner();
-        panner.pan.value = 0;
-        gain.connect(panner);
-        panner.connect(this.synthBus);
-        this.chartPanner = panner;
-      } else {
-        gain.connect(this.synthBus);
-      }
+      const dest = this.createPannedDest(this.ctx, this.synthBus, 0);
+      gain.connect(dest);
+      this.chartPanner = dest !== this.synthBus ? (dest as StereoPannerNode) : null;
 
       osc.start();
       harmOsc.start();
@@ -591,24 +595,17 @@ export class TactileAudioEngine {
     gain.gain.linearRampToValueAtTime(0.11 + prox * 0.07, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
 
+    const synthBus = this.synthBus;
+    const dest = this.createPannedDest(this.ctx, synthBus, pan, now);
     osc.connect(gain);
-    if (typeof this.ctx.createStereoPanner === 'function') {
-      const panner = this.ctx.createStereoPanner();
-      panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
-      gain.connect(panner);
-      panner.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-        panner.disconnect();
-      };
-    } else {
-      gain.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-    }
+    gain.connect(dest);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+      if (dest !== synthBus) {
+        dest.disconnect();
+      }
+    };
     osc.start(now);
     osc.stop(now + 0.075);
   }
@@ -632,24 +629,17 @@ export class TactileAudioEngine {
     gain.gain.linearRampToValueAtTime(0.28, now + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
 
+    const synthBus = this.synthBus;
+    const dest = this.createPannedDest(this.ctx, synthBus, pan, now);
     osc.connect(gain);
-    if (typeof this.ctx.createStereoPanner === 'function') {
-      const panner = this.ctx.createStereoPanner();
-      panner.pan.setValueAtTime(pan, now);
-      gain.connect(panner);
-      panner.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-        panner.disconnect();
-      };
-    } else {
-      gain.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-    }
+    gain.connect(dest);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+      if (dest !== synthBus) {
+        dest.disconnect();
+      }
+    };
     osc.start(now);
     osc.stop(now + 0.075);
   }
@@ -658,6 +648,7 @@ export class TactileAudioEngine {
     if (!this.ctx || !this.synthBus || this.muted) {
       return;
     }
+    const synthBus = this.synthBus;
     const now = this.ctx.currentTime;
     const pulses = severity === 'hot' ? [0, 0.09] : [0];
     for (const offset of pulses) {
@@ -673,59 +664,21 @@ export class TactileAudioEngine {
       lp.type = 'lowpass';
       lp.frequency.setValueAtTime(1100, now + offset);
 
+      const dest = this.createPannedDest(this.ctx, synthBus, pan, now + offset);
       osc.connect(lp);
       lp.connect(gain);
-      if (typeof this.ctx.createStereoPanner === 'function') {
-        const panner = this.ctx.createStereoPanner();
-        panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now + offset);
-        gain.connect(panner);
-        panner.connect(this.synthBus);
-        osc.onended = () => {
-          osc.disconnect();
-          lp.disconnect();
-          gain.disconnect();
-          panner.disconnect();
-        };
-      } else {
-        gain.connect(this.synthBus);
-        osc.onended = () => {
-          osc.disconnect();
-          lp.disconnect();
-          gain.disconnect();
-        };
-      }
+      gain.connect(dest);
+      osc.onended = () => {
+        osc.disconnect();
+        lp.disconnect();
+        gain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
       osc.start(now + offset);
       osc.stop(now + offset + 0.07);
     }
-  }
-
-  playReadyChime(): void {
-    if (!this.ctx || !this.synthBus || this.muted) {
-      return;
-    }
-    const now = this.ctx.currentTime;
-    const notes = [440, 659.25];
-    notes.forEach((hz, idx) => {
-      if (!this.ctx || !this.synthBus) {
-        return;
-      }
-      const start = now + idx * 0.085;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(hz, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.14, start + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
-      osc.connect(gain);
-      gain.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-      osc.start(start);
-      osc.stop(start + 0.24);
-    });
   }
 
   /**
@@ -739,7 +692,6 @@ export class TactileAudioEngine {
     const ctx = this.ctx;
     const synthBus = this.synthBus;
     const now = ctx.currentTime;
-    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
     const notes: ReadonlyArray<{ hz: number; offset: number; dur: number }> = [
       { hz: 523.25, offset: 0, dur: 0.07 },
       { hz: 659.25, offset: 0.07, dur: 0.095 },
@@ -765,15 +717,7 @@ export class TactileAudioEngine {
       malletGain.gain.linearRampToValueAtTime(0.032, start + 0.002);
       malletGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.018);
 
-      const dest: AudioNode =
-        typeof ctx.createStereoPanner === 'function'
-          ? (() => {
-              const p = ctx.createStereoPanner();
-              p.pan.setValueAtTime(clampedPan, start);
-              p.connect(synthBus);
-              return p;
-            })()
-          : synthBus;
+      const dest = this.createPannedDest(ctx, synthBus, pan, start);
 
       bodyOsc.connect(bodyGain);
       bodyGain.connect(dest);
@@ -808,7 +752,6 @@ export class TactileAudioEngine {
     const ctx = this.ctx;
     const synthBus = this.synthBus;
     const now = ctx.currentTime;
-    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
 
     const fundOsc = ctx.createOscillator();
     const fundGain = ctx.createGain();
@@ -827,15 +770,7 @@ export class TactileAudioEngine {
     octGain.gain.linearRampToValueAtTime(0.08, now + 0.005);
     octGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
 
-    const dest: AudioNode =
-      typeof ctx.createStereoPanner === 'function'
-        ? (() => {
-            const p = ctx.createStereoPanner();
-            p.pan.setValueAtTime(clampedPan, now);
-            p.connect(synthBus);
-            return p;
-          })()
-        : synthBus;
+    const dest = this.createPannedDest(ctx, synthBus, pan, now);
 
     fundOsc.connect(fundGain);
     fundGain.connect(dest);
@@ -869,17 +804,8 @@ export class TactileAudioEngine {
     const ctx = this.ctx;
     const synthBus = this.synthBus;
     const now = ctx.currentTime;
-    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
 
-    const dest: AudioNode =
-      typeof ctx.createStereoPanner === 'function'
-        ? (() => {
-            const p = ctx.createStereoPanner();
-            p.pan.setValueAtTime(clampedPan, now);
-            p.connect(synthBus);
-            return p;
-          })()
-        : synthBus;
+    const dest = this.createPannedDest(ctx, synthBus, pan, now);
 
     if (kind === 'quarter') {
       const osc = ctx.createOscillator();
@@ -959,20 +885,11 @@ export class TactileAudioEngine {
       const ctx = this.ctx;
       const synthBus = this.synthBus;
       const now = ctx.currentTime;
-      const clampedPan = Number.isFinite(pan) ? Math.min(0.85, Math.max(-0.85, pan)) : 0;
       const clampedY = Number.isFinite(yNorm) ? Math.min(1, Math.max(0, yNorm)) : 0.5;
       const noteIndex = Math.round((1 - clampedY) * (SPATIAL_BEACON_PENTATONIC_HZ.length - 1));
       const freqHz = SPATIAL_BEACON_PENTATONIC_HZ[noteIndex] ?? 440;
 
-      const dest: AudioNode =
-        typeof ctx.createStereoPanner === 'function'
-          ? (() => {
-              const p = ctx.createStereoPanner();
-              p.pan.setValueAtTime(clampedPan, now);
-              p.connect(synthBus);
-              return p;
-            })()
-          : synthBus;
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
 
       const bodyOsc = ctx.createOscillator();
       const bodyGain = ctx.createGain();

@@ -3,6 +3,10 @@ import type { SemanticRegion, SvgViewBox } from '@fingertip/shared';
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const MAX_SVG_CLONE_DEPTH = 32;
+export const MAX_SVG_MARKUP_CHARS = 1_500_000;
+export const MAX_SVG_CLONE_ELEMENTS = 5_000;
+
+const FORBIDDEN_XML_DECL_REGEX = /<!(?:DOCTYPE|ENTITY)\b/i;
 
 /**
  * SVG container and metadata elements whose descendants are not directly rendered
@@ -211,6 +215,51 @@ function hasForbiddenAttrValue(lowered: string): boolean {
   return false;
 }
 
+function stripAsciiControlChars(value: string): string {
+  let cleaned = '';
+  let lastStart = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      if (i > lastStart) {
+        cleaned += value.slice(lastStart, i);
+      }
+      lastStart = i + 1;
+    }
+  }
+  if (lastStart === 0) {
+    return value;
+  }
+  if (lastStart < value.length) {
+    cleaned += value.slice(lastStart);
+  }
+  return cleaned;
+}
+
+function sanitizeAttrValueControlChars(value: string): string {
+  let cleaned = '';
+  let lastStart = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      if (i > lastStart) {
+        cleaned += value.slice(lastStart, i);
+      }
+      if (code === 0x09 || code === 0x0a || code === 0x0d) {
+        cleaned += ' ';
+      }
+      lastStart = i + 1;
+    }
+  }
+  if (lastStart === 0) {
+    return value;
+  }
+  if (lastStart < value.length) {
+    cleaned += value.slice(lastStart);
+  }
+  return cleaned;
+}
+
 function resolveSafeSvgAttribute(
   tagLower: string,
   attrName: string,
@@ -221,7 +270,8 @@ function resolveSafeSvgAttribute(
     return null;
   }
 
-  const trimmed = rawValue.trim();
+  const strippedForCheck = stripAsciiControlChars(rawValue);
+  const trimmed = strippedForCheck.trim();
   const lowered = trimmed.toLowerCase();
   if (hasForbiddenAttrValue(lowered)) {
     return null;
@@ -243,17 +293,19 @@ function resolveSafeSvgAttribute(
     return INTERNAL_URL_REF_REGEX.test(trimmed) ? { name: attrName, value: trimmed } : null;
   }
 
-  return { name: attrName, value: rawValue };
+  return { name: attrName, value: sanitizeAttrValueControlChars(rawValue) };
 }
 
 function cloneAllowlistedSvgNode(
   source: Element,
   targetDoc: Document,
+  state: { count: number },
   depth = 0
 ): Element | null {
-  if (depth > MAX_SVG_CLONE_DEPTH) {
+  if (depth > MAX_SVG_CLONE_DEPTH || state.count >= MAX_SVG_CLONE_ELEMENTS) {
     return null;
   }
+  state.count += 1;
   const localLower = source.localName.toLowerCase();
   if (!ALLOWED_SVG_TAGS.has(localLower)) {
     return null;
@@ -272,12 +324,15 @@ function cloneAllowlistedSvgNode(
   }
 
   for (let i = 0; i < source.childNodes.length; i += 1) {
+    if (state.count >= MAX_SVG_CLONE_ELEMENTS) {
+      break;
+    }
     const child = source.childNodes.item(i);
     if (!child) {
       continue;
     }
     if (child.nodeType === Node.ELEMENT_NODE) {
-      const cloned = cloneAllowlistedSvgNode(child as Element, targetDoc, depth + 1);
+      const cloned = cloneAllowlistedSvgNode(child as Element, targetDoc, state, depth + 1);
       if (cloned) {
         target.appendChild(cloned);
       }
@@ -294,14 +349,21 @@ function cloneAllowlistedSvgNode(
 
 /**
  * Parses and clones SVG markup strictly via `DOMParser('image/svg+xml')` and an
- * explicit 21-element / attribute allowlist with a 32-level depth cap (zero innerHTML).
- * Returns `null` when the markup fails XML parsing or lacks a valid `<svg>` root.
+ * explicit 21-element / attribute allowlist with depth (32) and node (5,000) caps (zero innerHTML).
+ * Returns `null` when the markup exceeds size limits, contains XML declarations, fails XML parsing,
+ * or lacks a valid `<svg>` root.
  */
 export function parseAndCloneAllowlistedSvg(
   svgMarkup: string,
   options: ParseAllowlistedSvgOptions = {}
 ): SVGSVGElement | null {
-  if (typeof DOMParser === 'undefined' || typeof document === 'undefined') {
+  if (
+    typeof DOMParser === 'undefined' ||
+    typeof document === 'undefined' ||
+    svgMarkup.length === 0 ||
+    svgMarkup.length > MAX_SVG_MARKUP_CHARS ||
+    FORBIDDEN_XML_DECL_REGEX.test(svgMarkup)
+  ) {
     return null;
   }
   const targetDoc = options.targetDocument ?? document;
@@ -314,7 +376,7 @@ export function parseAndCloneAllowlistedSvg(
       return null;
     }
 
-    const cloned = cloneAllowlistedSvgNode(root, targetDoc, 0);
+    const cloned = cloneAllowlistedSvgNode(root, targetDoc, { count: 0 }, 0);
     if (!cloned || !(cloned instanceof SVGSVGElement)) {
       return null;
     }
@@ -330,6 +392,29 @@ export function parseAndCloneAllowlistedSvg(
       cloned.setAttribute('aria-hidden', 'true');
     }
     return cloned;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs SVG markup through `parseAndCloneAllowlistedSvg` and re-serializes it via `XMLSerializer`
+ * so downstream SVG parsers (e.g. Three.js `SVGLoader.parse`) never encounter `<use>` cycles,
+ * XML entities, or disallowed elements/attributes.
+ */
+export function serializeAllowlistedSvg(
+  svgMarkup: string,
+  options: ParseAllowlistedSvgOptions = {}
+): string | null {
+  if (typeof XMLSerializer === 'undefined') {
+    return null;
+  }
+  const safeSvg = parseAndCloneAllowlistedSvg(svgMarkup, options);
+  if (!safeSvg) {
+    return null;
+  }
+  try {
+    return new XMLSerializer().serializeToString(safeSvg);
   } catch {
     return null;
   }
