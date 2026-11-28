@@ -91,6 +91,15 @@ export class TactileAudioEngine {
   private chartGain: GainNode | null = null;
   private chartPanner: StereoPannerNode | null = null;
 
+  private ridgeOsc: OscillatorNode | null = null;
+  private ridgeHarmOsc: OscillatorNode | null = null;
+  private ridgeSubOsc: OscillatorNode | null = null;
+  private ridgeHarmGain: GainNode | null = null;
+  private ridgeSubGain: GainNode | null = null;
+  private ridgeFilter: BiquadFilterNode | null = null;
+  private ridgeGain: GainNode | null = null;
+  private ridgePanner: StereoPannerNode | null = null;
+
   private workletLoaded = false;
   private workletLoadingPromise: Promise<boolean> | null = null;
   private readonly pluckBufferCache = new Map<string, AudioBuffer>();
@@ -580,6 +589,253 @@ export class TactileAudioEngine {
       clickOsc.stop(now + 0.015);
       tapOsc.start(now);
       tapOsc.stop(now + 0.04);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Raised-Ink ridge crossing: crisp dry tactile woodblock tap whose pitch maps subtly to yNorm
+   * (top yNorm=0 -> ~1550 Hz, bottom yNorm=1 -> ~920 Hz), stereo-panned by pan.
+   * Major structural walls layer a solid 78 Hz -> 52 Hz low chassis thump.
+   */
+  playRidgeCrossing(yNorm: number, pan: number, isMajorWall: boolean, intensity = 0.85): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const clampedY = Number.isFinite(yNorm) ? Math.min(1, Math.max(0, yNorm)) : 0.5;
+      const clampedIntensity = Number.isFinite(intensity)
+        ? Math.min(1, Math.max(0.15, intensity))
+        : 0.85;
+      const startHz = 920 * Math.pow(1550 / 920, 1 - clampedY);
+
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+
+      const tickOsc = ctx.createOscillator();
+      const tickFilter = ctx.createBiquadFilter();
+      const tickGain = ctx.createGain();
+      tickOsc.type = 'triangle';
+      tickOsc.frequency.setValueAtTime(startHz, now);
+      tickOsc.frequency.exponentialRampToValueAtTime(startHz * 0.68, now + 0.016);
+      tickFilter.type = 'bandpass';
+      tickFilter.frequency.setValueAtTime(startHz * 0.96, now);
+      tickFilter.Q.setValueAtTime(3.4, now);
+      tickGain.gain.setValueAtTime(0.0001, now);
+      tickGain.gain.linearRampToValueAtTime(0.26 * clampedIntensity, now + 0.0018);
+      tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.017);
+
+      tickOsc.connect(tickFilter);
+      tickFilter.connect(tickGain);
+      tickGain.connect(dest);
+
+      if (isMajorWall) {
+        const thumpOsc = ctx.createOscillator();
+        const thumpGain = ctx.createGain();
+        thumpOsc.type = 'sine';
+        thumpOsc.frequency.setValueAtTime(78, now);
+        thumpOsc.frequency.exponentialRampToValueAtTime(52, now + 0.044);
+        thumpGain.gain.setValueAtTime(0.0001, now);
+        thumpGain.gain.linearRampToValueAtTime(0.34 * clampedIntensity, now + 0.003);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+
+        thumpOsc.connect(thumpGain);
+        thumpGain.connect(dest);
+
+        thumpOsc.onended = () => {
+          tickOsc.disconnect();
+          tickFilter.disconnect();
+          tickGain.disconnect();
+          thumpOsc.disconnect();
+          thumpGain.disconnect();
+          if (dest !== synthBus) {
+            dest.disconnect();
+          }
+        };
+
+        tickOsc.start(now);
+        tickOsc.stop(now + 0.022);
+        thumpOsc.start(now);
+        thumpOsc.stop(now + 0.054);
+        return;
+      }
+
+      tickOsc.onended = () => {
+        tickOsc.disconnect();
+        tickFilter.disconnect();
+        tickGain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      tickOsc.start(now);
+      tickOsc.stop(now + 0.022);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Raised-Wire spatial tone: pure warm sine + gentle soft 2nd harmonic (zero pink-noise static).
+   * yNorm maps smoothly from 220 Hz (A3, bottom yNorm=1) to 660 Hz (E5, top yNorm=0).
+   * ridgeProximity scales gain & filter brightness smoothly across the ridge and shoulder;
+   * major walls blend a subtle warm octave-down undertone. Silent when !active || ridgeProximity <= 0.01.
+   */
+  updateRidgeTrace(
+    ridgeProximity: number,
+    yNorm: number,
+    pan: number,
+    velocityNorm: number,
+    isMajorWall: boolean,
+    active: boolean
+  ): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    const prox = Number.isFinite(ridgeProximity) ? Math.min(1, Math.max(0, ridgeProximity)) : 0;
+    if (!active || prox <= 0.01) {
+      this.silenceRidgeTrace();
+      return;
+    }
+
+    try {
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      if (
+        !this.ridgeOsc ||
+        !this.ridgeHarmOsc ||
+        !this.ridgeSubOsc ||
+        !this.ridgeHarmGain ||
+        !this.ridgeSubGain ||
+        !this.ridgeFilter ||
+        !this.ridgeGain
+      ) {
+        const osc = ctx.createOscillator();
+        const harmOsc = ctx.createOscillator();
+        const subOsc = ctx.createOscillator();
+        const harmGain = ctx.createGain();
+        const subGain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        harmOsc.type = 'sine';
+        subOsc.type = 'sine';
+
+        harmGain.gain.value = 0.16;
+        subGain.gain.value = 0.0001;
+
+        filter.type = 'lowpass';
+        filter.frequency.value = 1200;
+        filter.Q.value = 0.7;
+
+        gain.gain.value = 0.0001;
+
+        osc.connect(filter);
+        harmOsc.connect(harmGain);
+        harmGain.connect(filter);
+        subOsc.connect(subGain);
+        subGain.connect(filter);
+        filter.connect(gain);
+
+        const dest = this.createPannedDest(ctx, this.synthBus, 0);
+        gain.connect(dest);
+        this.ridgePanner = dest !== this.synthBus ? (dest as StereoPannerNode) : null;
+
+        osc.start();
+        harmOsc.start();
+        subOsc.start();
+
+        this.ridgeOsc = osc;
+        this.ridgeHarmOsc = harmOsc;
+        this.ridgeSubOsc = subOsc;
+        this.ridgeHarmGain = harmGain;
+        this.ridgeSubGain = subGain;
+        this.ridgeFilter = filter;
+        this.ridgeGain = gain;
+      }
+
+      const clampedY = Number.isFinite(yNorm) ? Math.min(1, Math.max(0, yNorm)) : 0.5;
+      const safeVel = Number.isFinite(velocityNorm) ? Math.min(1, Math.max(0, velocityNorm)) : 0.28;
+      const clampedPan = Number.isFinite(pan) ? Math.min(0.85, Math.max(-0.85, pan)) : 0;
+
+      // 1.5-octave musical vertical scale: A3 (220 Hz, bottom) -> E5 (660 Hz, top)
+      const freqHz = 220 * Math.pow(3, 1 - clampedY);
+      const shapedProx = Math.pow(prox, 1.35);
+      const velPresence = 0.68 + safeVel * 0.32;
+      const targetGain = Math.max(0.0001, (isMajorWall ? 0.13 : 0.105) * shapedProx * velPresence);
+      const targetHarmGain = 0.04 + 0.16 * prox;
+      const targetSubGain = isMajorWall ? Math.max(0.0001, 0.24 * shapedProx) : 0.0001;
+      const targetCutoff = Math.min(4200, Math.max(360, freqHz * (1.25 + 2.6 * prox)));
+
+      this.ridgeOsc.frequency.setTargetAtTime(freqHz, now, 0.015);
+      this.ridgeHarmOsc.frequency.setTargetAtTime(freqHz * 2, now, 0.015);
+      this.ridgeSubOsc.frequency.setTargetAtTime(freqHz * 0.5, now, 0.015);
+      this.ridgeHarmGain.gain.setTargetAtTime(targetHarmGain, now, 0.018);
+      this.ridgeSubGain.gain.setTargetAtTime(targetSubGain, now, 0.018);
+      this.ridgeFilter.frequency.setTargetAtTime(targetCutoff, now, 0.018);
+      this.ridgeGain.gain.setTargetAtTime(targetGain, now, 0.016);
+
+      if (this.ridgePanner) {
+        this.ridgePanner.pan.setTargetAtTime(clampedPan, now, 0.018);
+      }
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Subtle raised-cutout figure step transition:
+   * - 'enter': short crisp rising micro-tick (280 -> 420 Hz, 26 ms) onto drawn figure
+   * - 'exit': soft muted falling thud (220 -> 130 Hz, 32 ms) off figure onto blank paper
+   */
+  playStepTransition(direction: 'enter' | 'exit', pan: number): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const isEnter = direction === 'enter';
+      const dur = isEnter ? 0.026 : 0.032;
+
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = isEnter ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(isEnter ? 280 : 220, now);
+      osc.frequency.exponentialRampToValueAtTime(isEnter ? 420 : 130, now + dur);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(isEnter ? 1200 : 520, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(isEnter ? 0.11 : 0.1, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+
+      osc.onended = () => {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      osc.start(now);
+      osc.stop(now + dur + 0.006);
     } catch {
       // Ignore unavailable or interrupted Web Audio context.
     }
@@ -1356,11 +1612,25 @@ export class TactileAudioEngine {
     }
   }
 
+  silenceRidgeTrace(): void {
+    if (!this.ctx || this.ctx.state === 'closed') {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (this.ridgeGain) {
+      this.ridgeGain.gain.setTargetAtTime(0.0001, now, 0.014);
+    }
+    if (this.ridgeSubGain) {
+      this.ridgeSubGain.gain.setTargetAtTime(0.0001, now, 0.014);
+    }
+  }
+
   silenceContourTimbre(): void {
     this.fourierSynth?.silence();
   }
 
   silenceSurfaceContinuous(): void {
+    this.silenceRidgeTrace();
     if (this.ctx && this.frictionNode) {
       const now = this.ctx.currentTime;
       this.frictionNode.parameters.get('velocity')?.setTargetAtTime(0, now, 0.015);
@@ -1393,6 +1663,44 @@ export class TactileAudioEngine {
     }
     this.frictionPanner?.disconnect();
     this.frictionPanner = null;
+
+    if (this.ridgeOsc) {
+      try {
+        this.ridgeOsc.stop();
+        this.ridgeOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator.
+      }
+      this.ridgeOsc = null;
+    }
+    if (this.ridgeHarmOsc) {
+      try {
+        this.ridgeHarmOsc.stop();
+        this.ridgeHarmOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator.
+      }
+      this.ridgeHarmOsc = null;
+    }
+    if (this.ridgeSubOsc) {
+      try {
+        this.ridgeSubOsc.stop();
+        this.ridgeSubOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator.
+      }
+      this.ridgeSubOsc = null;
+    }
+    this.ridgeHarmGain?.disconnect();
+    this.ridgeSubGain?.disconnect();
+    this.ridgeFilter?.disconnect();
+    this.ridgeGain?.disconnect();
+    this.ridgePanner?.disconnect();
+    this.ridgeHarmGain = null;
+    this.ridgeSubGain = null;
+    this.ridgeFilter = null;
+    this.ridgeGain = null;
+    this.ridgePanner = null;
 
     if (this.chartOsc) {
       try {
