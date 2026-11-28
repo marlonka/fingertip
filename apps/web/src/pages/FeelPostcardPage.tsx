@@ -94,6 +94,8 @@ export function FeelPostcardPage() {
   const controllerRef = useRef<TactileSessionController | null>(null);
   const traceRef = useRef<WonderTracePoint[]>([]);
   const traceStartRef = useRef<number>(0);
+  const latestPointerNormRef = useRef<SvgPoint | null>(null);
+  const wasPointerActiveRef = useRef<boolean>(false);
 
   // Fetch plate by slug with automatic offline fallback
   useEffect(() => {
@@ -102,9 +104,12 @@ export function FeelPostcardPage() {
     setUsingFallback(false);
     setExploring(false);
     setViewMode('trace');
+    setPointerNorm(null);
     setPrintStatus('');
     traceRef.current = [];
     traceStartRef.current = 0;
+    latestPointerNormRef.current = null;
+    wasPointerActiveRef.current = false;
 
     const load = async () => {
       try {
@@ -183,7 +188,8 @@ export function FeelPostcardPage() {
 
   const handlePointerTelemetry = useCallback((telemetry: TactilePointerTelemetry) => {
     if (telemetry.active) {
-      setPointerNorm({ x: telemetry.xNorm, y: telemetry.yNorm });
+      wasPointerActiveRef.current = true;
+      latestPointerNormRef.current = { x: telemetry.xNorm, y: telemetry.yNorm };
       const now = performance.now();
       if (traceStartRef.current === 0) {
         traceStartRef.current = now;
@@ -197,6 +203,14 @@ export function FeelPostcardPage() {
           hapticKind: telemetry.hapticKind,
         });
       }
+      return;
+    }
+
+    if (wasPointerActiveRef.current) {
+      wasPointerActiveRef.current = false;
+      const snapshot = latestPointerNormRef.current ?? { x: telemetry.xNorm, y: telemetry.yNorm };
+      latestPointerNormRef.current = snapshot;
+      setPointerNorm(snapshot);
     }
   }, []);
 
@@ -209,7 +223,17 @@ export function FeelPostcardPage() {
     setPrintStatus(`${res.filename} · ${res.brailleDotCount} Braille dots · DIN 32976`);
   }, [plate, locale]);
 
+  const handleSelectViewMode = useCallback((nextMode: PostcardViewMode) => {
+    if (nextMode === 'relief' && latestPointerNormRef.current) {
+      setPointerNorm(latestPointerNormRef.current);
+    }
+    setViewMode(nextMode);
+  }, []);
+
   const handleOpenRelief = useCallback(() => {
+    if (latestPointerNormRef.current) {
+      setPointerNorm(latestPointerNormRef.current);
+    }
     setExploring(true);
     setViewMode('relief');
   }, []);
@@ -320,7 +344,7 @@ export function FeelPostcardPage() {
                       type="button"
                       role="radio"
                       aria-checked={viewMode === 'trace'}
-                      onClick={() => setViewMode('trace')}
+                      onClick={() => handleSelectViewMode('trace')}
                       className={`min-h-[44px] px-2 text-[12px] transition-colors duration-150 ${
                         viewMode === 'trace'
                           ? 'bg-[#222521] text-[#FAFBF9]'
@@ -334,7 +358,7 @@ export function FeelPostcardPage() {
                       role="radio"
                       aria-checked={viewMode === 'photo'}
                       disabled={!resolvedPhotoUrl}
-                      onClick={() => setViewMode('photo')}
+                      onClick={() => handleSelectViewMode('photo')}
                       className={`min-h-[44px] border-l-[0.5px] border-[#8C8C8C] px-2 text-[12px] transition-colors duration-150 disabled:text-[#8C8C8C] ${
                         viewMode === 'photo'
                           ? 'bg-[#222521] text-[#FAFBF9]'
@@ -347,7 +371,7 @@ export function FeelPostcardPage() {
                       type="button"
                       role="radio"
                       aria-checked={viewMode === 'relief'}
-                      onClick={() => setViewMode('relief')}
+                      onClick={() => handleSelectViewMode('relief')}
                       className={`min-h-[44px] border-l-[0.5px] border-[#8C8C8C] px-2 text-[12px] transition-colors duration-150 ${
                         viewMode === 'relief'
                           ? 'bg-[#222521] text-[#FAFBF9]'

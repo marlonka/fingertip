@@ -250,6 +250,25 @@ function extractStagePrimitives(plate: TactilePlate): StageSvgPrimitive[] {
             ],
           });
         }
+      } else if (tag === 'ellipse') {
+        const cx = Number(node.getAttribute('cx') ?? '0');
+        const cy = Number(node.getAttribute('cy') ?? '0');
+        const rx = Number(node.getAttribute('rx') ?? '0');
+        const ry = Number(node.getAttribute('ry') ?? '0');
+        if ([cx, cy, rx, ry].every(Number.isFinite) && rx > 0 && ry > 0) {
+          const path = new Path2D();
+          path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          out.push({
+            path,
+            regionId,
+            anchors: [
+              { x: cx + rx, y: cy },
+              { x: cx, y: cy - ry },
+              { x: cx - rx, y: cy },
+              { x: cx, y: cy + ry },
+            ],
+          });
+        }
       } else if (tag === 'polygon' || tag === 'polyline') {
         const pts = parseCoords(node.getAttribute('points') ?? '');
         const first = pts[0];
@@ -353,6 +372,7 @@ export function ExperienceStagePage() {
   const activeCountRef = useRef<number>(0);
   const dominantRegionRef = useRef<string | undefined>(undefined);
   const bpmRef = useRef<number>(bpm);
+  const renderSingleFrameRef = useRef<(() => void) | null>(null);
 
   bpmRef.current = bpm;
   dominantRegionRef.current = dominantRegionId;
@@ -509,6 +529,11 @@ export function ExperienceStagePage() {
           if (spikeImpulse > 0) {
             pendingSpikeRef.current = Math.max(pendingSpikeRef.current, spikeImpulse);
           }
+
+          bpmRef.current = parsed.bpm;
+          dominantRegionRef.current = parsed.dominantRegionId;
+          activeCountRef.current = parsed.activeTouchCount;
+          renderSingleFrameRef.current?.();
         }
       };
 
@@ -557,9 +582,11 @@ export function ExperienceStagePage() {
 
   const handleToggleBpm = useCallback(
     (nextBpm: number) => {
+      bpmRef.current = nextBpm;
       setBpm(nextBpm);
       usePlateStore.getState().setActiveBpm(nextBpm);
       sendHostCommand({ type: 'set_bpm', bpm: nextBpm });
+      renderSingleFrameRef.current?.();
     },
     [sendHostCommand]
   );
@@ -595,7 +622,7 @@ export function ExperienceStagePage() {
 
   // 60fps 100-Hand CAD Constellation Renderer + WWDC19 Session 207 Haptic Oscilloscope
   useEffect(() => {
-    let rafId = 0;
+    let rafId: number | null = null;
 
     const renderFrame = (nowMs: number) => {
       // 1. Render CAD 100-Hand Constellation Canvas when not in reveal_reality
@@ -816,22 +843,21 @@ export function ExperienceStagePage() {
           const touchLift = Math.min(0.28, activeCountRef.current * 0.02);
           const contSample = Math.min(1, (lub + dub) * 0.78 + touchLift);
 
-          // Push into ring buffers (unless reducedMotion keeps trace calm)
-          if (!reducedMotion) {
-            const trans = transientHistoryRef.current;
-            trans.shift();
-            const spike = pendingSpikeRef.current;
-            trans.push(spike);
-            pendingSpikeRef.current = spike * 0.45;
+          // Push latest sample into ring buffers (60fps normally, or one stepped sample per tick under reducedMotion)
+          const trans = transientHistoryRef.current;
+          trans.shift();
+          const spike = pendingSpikeRef.current;
+          trans.push(spike);
+          pendingSpikeRef.current = reducedMotion ? 0 : spike * 0.45;
 
-            const cont = continuousHistoryRef.current;
-            cont.shift();
-            cont.push(contSample);
-          }
+          const cont = continuousHistoryRef.current;
+          cont.shift();
+          cont.push(contSample);
 
           const contArr = continuousHistoryRef.current;
           const transArr = transientHistoryRef.current;
           const stepX = sw / Math.max(1, contArr.length - 1);
+          const wavePhase = reducedMotion ? 0 : nowMs * 0.01;
 
           // Continuous waveform (#FFFFFF 1px line)
           ctx.strokeStyle = '#FFFFFF';
@@ -840,7 +866,7 @@ export function ExperienceStagePage() {
           for (let i = 0; i < contArr.length; i += 1) {
             const amp = contArr[i] ?? 0;
             const x = i * stepX;
-            const y = midY - amp * (sh * 0.36) * Math.sin(i * 0.45 + nowMs * 0.01);
+            const y = midY - amp * (sh * 0.36) * Math.sin(i * 0.45 + wavePhase);
             if (i === 0) {
               ctx.moveTo(x, y);
             } else {
@@ -872,15 +898,35 @@ export function ExperienceStagePage() {
           ctx.restore();
         }
       }
-
-      if (!reducedMotion) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
     };
 
-    rafId = requestAnimationFrame(renderFrame);
+    if (reducedMotion) {
+      const scheduleSingleFrame = () => {
+        if (rafId !== null) {
+          return;
+        }
+        rafId = requestAnimationFrame((ts) => {
+          rafId = null;
+          renderFrame(ts);
+        });
+      };
+      renderSingleFrameRef.current = scheduleSingleFrame;
+      scheduleSingleFrame();
+    } else {
+      renderSingleFrameRef.current = null;
+      const tick = (ts: number) => {
+        renderFrame(ts);
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
     return () => {
-      cancelAnimationFrame(rafId);
+      renderSingleFrameRef.current = null;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
     };
   }, [plate, stagePrimitives, phase, reducedMotion]);
 
