@@ -68,6 +68,10 @@ export class TactileHapticsWeb
       options.durationMs !== undefined && Number.isFinite(options.durationMs)
         ? Math.round(options.durationMs)
         : undefined;
+    if (options.tier === 'dock') {
+      safeVibrate([18, 24, 18, 24, 28]);
+      return;
+    }
     if (options.tier === 'outer') {
       if (intensity >= 0.98 && (requestedMs ?? 0) >= 58) {
         // Initial heavy outer-silhouette crossing hit (matches Android double-impact wall hit)
