@@ -55,6 +55,19 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Geführte Raum-Tour starten oder stoppen, sonst Überblick wiederholen.',
         },
         {
+          trigger: 'Aufziehen / Zuziehen (1×–8×)',
+          action:
+            'Stufenlos zoomen, um feine Details wie Augen, Brillen und Linien zu ertasten.',
+        },
+        {
+          trigger: '2-Finger-Verschieben',
+          action: 'Im gezoomten Tastblatt stufenlos verschieben.',
+        },
+        {
+          trigger: '3-Finger-Tipp / Zoom-Anzeige',
+          action: 'Zoom auf 1× zurücksetzen.',
+        },
+        {
           trigger: '2-Finger-Wischen horizontal',
           action: 'Isolationsansicht zurücksetzen und zum ganzen Tastblatt zurückkehren.',
         },
@@ -100,6 +113,14 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         {
           trigger: 'Strg / Control',
           action: 'Sprachausgabe sofort beenden.',
+        },
+        {
+          trigger: '+ / -',
+          action: 'Tastblatt stufenweise vergrößern oder verkleinern (1×–8×).',
+        },
+        {
+          trigger: '0',
+          action: 'Zoom auf 1× zurücksetzen.',
         },
         {
           trigger: '[ / ]',
@@ -150,6 +171,18 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         action: 'Start or stop Guided Spatial Tour, or repeat overview.',
       },
       {
+        trigger: 'Pinch to zoom (1×–8×)',
+        action: 'Zoom smoothly to feel fine contours such as eyes, glasses, and small details.',
+      },
+      {
+        trigger: 'Two-finger pan',
+        action: 'Pan smoothly across the zoomed tactile plate.',
+      },
+      {
+        trigger: '3-finger tap / Zoom badge',
+        action: 'Reset zoom to 1×.',
+      },
+      {
         trigger: '2-finger horizontal scrub',
         action: 'Reset isolation view and return to the full plate.',
       },
@@ -195,6 +228,14 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       {
         trigger: 'Control',
         action: 'Silence speech immediately.',
+      },
+      {
+        trigger: '+ / -',
+        action: 'Zoom in or out on the tactile plate (1×–8×).',
+      },
+      {
+        trigger: '0',
+        action: 'Reset zoom to 1×.',
       },
       {
         trigger: '[ / ]',
