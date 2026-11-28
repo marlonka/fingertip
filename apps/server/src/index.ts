@@ -1,15 +1,41 @@
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, type ServerType } from '@hono/node-server';
-import type { Hono } from 'hono';
-import type { ReadyzResponse } from '@fingertip/shared';
-import { createApp, type ServerAppDeps } from './app.js';
+import type { Context, Hono } from 'hono';
+import {
+  plateSlugSchema,
+  type ReadyzResponse,
+  type TactilePlate,
+} from '@fingertip/shared';
+import { createApp, isJudgeSessionAuthorized, type ServerAppDeps } from './app.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { ArtifactStore } from './db/artifactStore.js';
 import { SqliteStore } from './db/sqlite.js';
 import { createLogger, type Logger } from './lib/logger.js';
+import { registerOgAndStaticRoutes } from './middleware/ogMeta.js';
 import { createRateLimitMiddleware } from './middleware/rateLimit.js';
+import { registerArtifactRoutes } from './routes/artifacts.js';
+import { registerCommonsRoutes } from './routes/commons.js';
+import {
+  registerExploreRoutes,
+  type EspressoGenerateRequest,
+  type EspressoGenerateResult,
+  type SanitizedSvgSummary,
+} from './routes/explore.js';
+import { registerLensRoutes } from './routes/lens.js';
+import { registerMapsRoutes } from './routes/maps.js';
+import { registerVoiceRoutes } from './routes/voice.js';
+import { sanitizeSvg } from './security/svgSanitizer.js';
 import { EspressoService } from './services/espresso.js';
+import { GeminiTriadService, type ClusterHint } from './services/gemini.js';
+import { GradiumService } from './services/gradium.js';
+import { TavilyService } from './services/tavily.js';
+import {
+  createExperienceHub,
+  type ExperienceHub,
+  type UpgradeCapableHttpServer,
+} from './ws/experienceHub.js';
 
 export interface BackendCoreRuntime {
   readonly config: ServerConfig;
@@ -17,6 +43,10 @@ export interface BackendCoreRuntime {
   readonly sqliteStore: SqliteStore;
   readonly artifactStore: ArtifactStore;
   readonly espressoService: EspressoService;
+  readonly geminiService: GeminiTriadService;
+  readonly tavilyService: TavilyService;
+  readonly gradiumService: GradiumService;
+  readonly experienceHub: ExperienceHub;
   readonly app: Hono;
   readonly isDraining: () => boolean;
   readonly markDraining: () => void;
@@ -26,6 +56,138 @@ export interface BackendCoreRuntime {
 export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
   readonly config?: ServerConfig;
   readonly getWsCounts?: () => { audience: number; stage: number };
+  readonly espressoService?: EspressoService;
+  readonly geminiService?: GeminiTriadService;
+  readonly tavilyService?: TavilyService;
+  readonly gradiumService?: GradiumService;
+  readonly seedPlatesDir?: string | null;
+}
+
+const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
+const SAFE_PLATE_JSON_FILE_RE = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]\.json$/;
+
+function resolveDefaultPlatesDirs(webDistDir: string): string[] {
+  const candidates = [
+    resolve(webDistDir, 'plates'),
+    resolve(CURRENT_DIR, '..', '..', '..', 'web', 'public', 'plates'),
+  ];
+  const unique: string[] = [];
+  for (const dir of candidates) {
+    if (!unique.includes(dir)) {
+      unique.push(dir);
+    }
+  }
+  return unique;
+}
+
+function hydrateSeededPlatesFromDisk(
+  artifactStore: ArtifactStore,
+  dirs: readonly string[],
+  logger: Logger
+): number {
+  let loaded = 0;
+  for (const dir of dirs) {
+    const root = resolve(dir);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Server-owned plates directory canonicalized via path.resolve.
+    if (!existsSync(root)) {
+      continue;
+    }
+    const rootPrefix = root.endsWith(sep) ? root : `${root}${sep}`;
+    let entries: string[];
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Server-owned plates directory canonicalized via path.resolve.
+      entries = readdirSync(root);
+    } catch {
+      continue;
+    }
+
+    for (const fileName of entries) {
+      if (!SAFE_PLATE_JSON_FILE_RE.test(fileName)) {
+        continue;
+      }
+      const filePath = resolve(root, fileName);
+      if (!filePath.startsWith(rootPrefix)) {
+        continue;
+      }
+      try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
+        const raw = readFileSync(filePath, 'utf8');
+        const parsed = JSON.parse(raw) as TactilePlate;
+        if (!parsed || typeof parsed !== 'object' || typeof parsed.slug !== 'string') {
+          continue;
+        }
+        if (!plateSlugSchema.safeParse(parsed.slug).success) {
+          continue;
+        }
+        if (artifactStore.getPlateBySlug(parsed.slug)) {
+          continue;
+        }
+        // Re-sanitize seeded SVG defensively on boot before persisting
+        const sanitized = sanitizeSvg(parsed.svg, { diagramId: parsed.slug });
+        let photoSha256: string | null = null;
+        const pngPath = resolve(root, `${parsed.slug}.png`);
+        if (pngPath.startsWith(rootPrefix)) {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
+          if (existsSync(pngPath)) {
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated slug filename within canonicalized plates directory.
+            const pngBuf = readFileSync(pngPath);
+            const pngBytes = new Uint8Array(pngBuf.buffer, pngBuf.byteOffset, pngBuf.byteLength);
+            const savedPhoto = artifactStore.savePhotoBytes(pngBytes, parsed.id);
+            photoSha256 = savedPhoto.sha256;
+          }
+        }
+        artifactStore.savePlate(
+          {
+            ...parsed,
+            svg: sanitized.svg,
+            viewBox: sanitized.viewBox,
+            photoUrl: photoSha256 ? `/api/artifacts/${parsed.id}/photo` : parsed.photoUrl,
+            isPublic: true,
+            isSeeded: true,
+          },
+          { photoSha256 }
+        );
+        loaded += 1;
+      } catch (err) {
+        logger.warn({ err, fileName }, 'Skipped malformed seeded plate JSON');
+      }
+    }
+    if (loaded > 0) {
+      break;
+    }
+  }
+  return loaded;
+}
+
+function adaptSanitizedSvg(
+  rawSvg: string,
+  options?: { readonly diagramId?: string; readonly allowInternalMarkers?: boolean }
+): SanitizedSvgSummary {
+  const result = sanitizeSvg(rawSvg, options);
+  const clusters: ClusterHint[] = [];
+  for (const elem of result.elements) {
+    if (!elem.bboxNorm || !elem.id) {
+      continue;
+    }
+    const { minX, minY, maxX, maxY } = elem.bboxNorm;
+    clusters.push({
+      id: elem.id,
+      tag: elem.tag,
+      ...(elem.text ? { text: elem.text } : {}),
+      bbox: elem.bboxNorm,
+      centroid: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+      pathIds: [elem.id],
+      nonRendered: elem.nonRendered,
+    });
+  }
+  return {
+    svg: result.svg,
+    viewBox: result.viewBox,
+    clusters,
+    clusterSummaryJson: result.clusterSummaryJson,
+    textLabels: result.texts.map((item) => item.text),
+    elementCount: result.elementCount,
+  };
 }
 
 export function createBackendCoreRuntime(
@@ -35,12 +197,91 @@ export function createBackendCoreRuntime(
   const logger = createLogger(config);
   const sqliteStore = new SqliteStore({ dbPath: config.dbPath });
   const artifactStore = new ArtifactStore(sqliteStore, config.photosDir);
-  const espressoService = new EspressoService({
-    baseUrl: config.espressoBaseUrl,
-    apiKey: config.espressoApiKey,
+
+  if (options.seedPlatesDir !== null) {
+    const dirs =
+      options.seedPlatesDir !== undefined
+        ? [options.seedPlatesDir]
+        : resolveDefaultPlatesDirs(config.webDistDir);
+    const hydrated = hydrateSeededPlatesFromDisk(artifactStore, dirs, logger);
+    if (hydrated > 0) {
+      logger.info({ hydrated }, 'Hydrated pre-baked offline Commons plates into SQLite');
+    }
+  }
+
+  const espressoService =
+    options.espressoService ??
+    new EspressoService({
+      baseUrl: config.espressoBaseUrl,
+      apiKey: config.espressoApiKey,
+      logger,
+      allowHttpLocalhost: config.nodeEnv !== 'production',
+    });
+
+  const geminiService =
+    options.geminiService ??
+    new GeminiTriadService({
+      apiKey: config.geminiApiKey,
+      logger,
+    });
+
+  const tavilyService =
+    options.tavilyService ??
+    new TavilyService({
+      apiKey: config.tavilyApiKey,
+      logger,
+    });
+
+  const gradiumService =
+    options.gradiumService ??
+    new GradiumService({
+      apiKey: config.gradiumApiKey,
+      logger,
+    });
+
+  const experienceHub = createExperienceHub({
+    stageHostSecret: config.stageHostSecret ?? '',
+    allowedOrigins: config.allowedOrigins,
+    allowMissingOrigin: config.nodeEnv !== 'production',
     logger,
-    allowHttpLocalhost: config.nodeEnv !== 'production',
   });
+
+  // Tracks photo SHA digests when savePhotoBytes runs right before savePlate
+  const pendingPhotoShaByPlateId = new Map<string, string>();
+  const capturePromptById = new Map<string, string>();
+
+  const generateEspressoAdapter = async (
+    input: EspressoGenerateRequest
+  ): Promise<EspressoGenerateResult> => {
+    const out = await espressoService.generate(input);
+    return {
+      svg: out.rawSvg,
+      photoBytes: out.photoBytes,
+      ...(out.photoWidth !== undefined ? { photoWidth: out.photoWidth } : {}),
+      ...(out.photoHeight !== undefined ? { photoHeight: out.photoHeight } : {}),
+      generationMs: out.durationMs,
+    };
+  };
+
+  const savePhotoBytesAdapter = (bytes: Uint8Array, plateId: string): string | null => {
+    try {
+      const saved = artifactStore.savePhotoBytes(bytes, plateId);
+      pendingPhotoShaByPlateId.set(plateId, saved.sha256);
+      return saved.photoUrl;
+    } catch (err) {
+      logger.warn({ err, plateId }, 'Failed to persist generated photo bytes');
+      return null;
+    }
+  };
+
+  const savePlateAdapter = (plate: TactilePlate): void => {
+    const photoSha256 = pendingPhotoShaByPlateId.get(plate.id) ?? null;
+    pendingPhotoShaByPlateId.delete(plate.id);
+    artifactStore.savePlate(plate, { photoSha256 });
+  };
+
+  const isJudgeAuthorized = (c: Context): boolean =>
+    isJudgeSessionAuthorized(c.req.header('cookie'), config.judgePasscode);
 
   let draining = false;
   let closed = false;
@@ -94,7 +335,11 @@ export function createBackendCoreRuntime(
 
   const checkReadiness = (): ReadyzResponse => {
     const dbOk = sqliteStore.ping();
-    const wsCounts = options.getWsCounts?.() ?? { audience: 0, stage: 0 };
+    const hubStats = experienceHub.getStats();
+    const wsCounts = options.getWsCounts?.() ?? {
+      audience: hubStats.audienceCount,
+      stage: hubStats.stageCount,
+    };
     return {
       ok: dbOk && !draining,
       db: dbOk ? 'ok' : 'error',
@@ -121,13 +366,112 @@ export function createBackendCoreRuntime(
         }
       }),
     registerRateLimiters: options.registerRateLimiters ?? registerDefaultRateLimiters,
-    registerExploreRoutes: options.registerExploreRoutes,
-    registerLensRoutes: options.registerLensRoutes,
-    registerMapsRoutes: options.registerMapsRoutes,
-    registerVoiceRoutes: options.registerVoiceRoutes,
-    registerArtifactRoutes: options.registerArtifactRoutes,
-    registerCommonsRoutes: options.registerCommonsRoutes,
-    registerOgAndStaticRoutes: options.registerOgAndStaticRoutes,
+    registerExploreRoutes:
+      options.registerExploreRoutes ??
+      ((targetApp) => {
+        registerExploreRoutes(targetApp, {
+          gemini: geminiService,
+          tavily: tavilyService,
+          generateEspresso: generateEspressoAdapter,
+          sanitizeSvg: adaptSanitizedSvg,
+          savePlate: savePlateAdapter,
+          getPlateById: (plateId) => artifactStore.getPlateByIdOrSlug(plateId),
+          savePhotoBytes: savePhotoBytesAdapter,
+          isJudgeAuthorized,
+          logger,
+        });
+      }),
+    registerLensRoutes:
+      options.registerLensRoutes ??
+      ((targetApp) => {
+        registerLensRoutes(targetApp, {
+          gemini: geminiService,
+          generateEspresso: generateEspressoAdapter,
+          sanitizeSvg: adaptSanitizedSvg,
+          savePlate: savePlateAdapter,
+          saveCapture: (input) => {
+            const saved = artifactStore.saveCapture(input.bytes);
+            if (input.prompt) {
+              capturePromptById.set(saved.id, input.prompt);
+            }
+            return saved.id;
+          },
+          getCapture: (captureId) => {
+            const record = artifactStore.getCapture(captureId);
+            if (!record) {
+              return null;
+            }
+            const prompt = capturePromptById.get(record.id);
+            return {
+              captureId: record.id,
+              bytes: record.bytes,
+              mimeType: record.mimeType,
+              ...(prompt ? { prompt } : {}),
+              createdAt: record.createdAt,
+            };
+          },
+          savePhotoBytes: savePhotoBytesAdapter,
+          isJudgeAuthorized,
+          logger,
+        });
+      }),
+    registerMapsRoutes:
+      options.registerMapsRoutes ??
+      ((targetApp) => {
+        registerMapsRoutes(targetApp, {
+          gemini: geminiService,
+          tavily: tavilyService,
+          generateEspresso: generateEspressoAdapter,
+          sanitizeSvg: adaptSanitizedSvg,
+          savePlate: savePlateAdapter,
+          isJudgeAuthorized,
+          logger,
+        });
+      }),
+    registerVoiceRoutes:
+      options.registerVoiceRoutes ??
+      ((targetApp) => {
+        registerVoiceRoutes(targetApp, {
+          gradium: gradiumService,
+          isJudgeAuthorized,
+          logger,
+        });
+      }),
+    registerArtifactRoutes:
+      options.registerArtifactRoutes ??
+      ((targetApp) => {
+        registerArtifactRoutes(targetApp, {
+          getPlateByIdOrSlug: (idOrSlug) => artifactStore.getPlateByIdOrSlug(idOrSlug),
+          readPhotoBytes: (idOrSlug, plate) =>
+            artifactStore.readPhotoBytes(plate.id) ?? artifactStore.readPhotoBytes(idOrSlug),
+          publishPlate: (input) =>
+            artifactStore.publishPlate({
+              plateId: input.plateId,
+              ...(input.title ? { title: input.title } : {}),
+              ...(input.dedication ? { dedication: input.dedication } : {}),
+              isPublic: input.isPublic,
+            }),
+          appOrigin: config.appOrigin,
+          logger,
+        });
+      }),
+    registerCommonsRoutes:
+      options.registerCommonsRoutes ??
+      ((targetApp) => {
+        registerCommonsRoutes(targetApp, {
+          listPublicPlates: (filter) => artifactStore.listPublicPlates(filter),
+          getPlateBySlug: (slug) => artifactStore.getPlateBySlug(slug),
+        });
+      }),
+    registerOgAndStaticRoutes:
+      options.registerOgAndStaticRoutes ??
+      ((targetApp) => {
+        registerOgAndStaticRoutes(targetApp, {
+          getPlateByIdOrSlug: (idOrSlug) => artifactStore.getPlateByIdOrSlug(idOrSlug),
+          appOrigin: config.appOrigin,
+          webDistDir: config.webDistDir,
+        });
+      }),
   });
 
   const closeResources = (): void => {
@@ -147,6 +491,10 @@ export function createBackendCoreRuntime(
     sqliteStore,
     artifactStore,
     espressoService,
+    geminiService,
+    tavilyService,
+    gradiumService,
+    experienceHub,
     app,
     isDraining: () => draining,
     markDraining: () => {
@@ -166,7 +514,7 @@ export function startServer(
   runtime: BackendCoreRuntime = createBackendCoreRuntime(),
   onBeforeShutdown?: () => void | Promise<void>
 ): StartedServer {
-  const { config, logger, app, espressoService } = runtime;
+  const { config, logger, app, espressoService, experienceHub } = runtime;
 
   const server = serve(
     {
@@ -186,6 +534,9 @@ export function startServer(
       );
     }
   );
+
+  // Attach /ws/experience (300-phone N->1) and /ws/stage (timingSafeEqual auth)
+  experienceHub.attach(server as unknown as UpgradeCapableHttpServer);
 
   // Non-blocking startup Espresso 48h key expiry probe
   if (espressoService.isConfigured) {
@@ -217,6 +568,12 @@ export function startServer(
         } catch (err) {
           logger.warn({ err }, 'Pre-shutdown hook failed');
         }
+      }
+
+      try {
+        await experienceHub.closeAll();
+      } catch (err) {
+        logger.warn({ err }, 'ExperienceHub drain failed');
       }
 
       await new Promise<void>((resolveClose) => {
