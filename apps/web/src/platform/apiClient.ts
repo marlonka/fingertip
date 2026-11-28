@@ -79,42 +79,200 @@ export function getWsUrl(path: '/ws/experience' | '/ws/stage'): string {
   return `ws://127.0.0.1:3000${path}`;
 }
 
+const SINGLE_SLASH_PATH_RE = /^\/(?!\/|\\)/;
+const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/i;
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getWindowHttpOrigin(): string | null {
+  if (typeof window === 'undefined' || !window.location) {
+    return null;
+  }
+  const { protocol, origin } = window.location;
+  if ((protocol !== 'https:' && protocol !== 'http:') || !origin || origin === 'null') {
+    return null;
+  }
+  return origin;
+}
+
+function getApiBaseOrigin(): string | null {
+  const base = getApiBaseUrl();
+  if (base.length === 0) {
+    return null;
+  }
+  try {
+    return new URL(base).origin;
+  } catch {
+    return null;
+  }
+}
+
+function isDevLoopbackHttpUrl(parsed: URL): boolean {
+  if (parsed.protocol !== 'http:') {
+    return false;
+  }
+  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+    return false;
+  }
+  const isDevEnv = Boolean(import.meta.env?.DEV);
+  const isLoopbackPage =
+    typeof window !== 'undefined' &&
+    Boolean(window.location?.hostname) &&
+    isLoopbackHost(window.location.hostname);
+  return isDevEnv || isLoopbackPage;
+}
+
+function isAllowedOrigin(parsed: URL): boolean {
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false;
+  }
+  if (parsed.username.length > 0 || parsed.password.length > 0) {
+    return false;
+  }
+  const apiOrigin = getApiBaseOrigin();
+  if (apiOrigin && parsed.origin === apiOrigin) {
+    return true;
+  }
+  const winOrigin = getWindowHttpOrigin();
+  if (winOrigin && parsed.origin === winOrigin) {
+    return true;
+  }
+  return false;
+}
+
+export function isSafeHttpsUrl(raw: string): boolean {
+  if (typeof raw !== 'string') {
+    return false;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || hasControlChars(trimmed)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.length > 0 &&
+      parsed.username.length === 0 &&
+      parsed.password.length === 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function resolveSafeShareUrl(
+  rawUrl: string | null | undefined,
+  fallbackPath: string
+): string {
+  const fallbackOrigin = getWindowHttpOrigin() ?? 'https://fingertip.app';
+  const trimmedFallback = fallbackPath.trim();
+  const normalizedFallbackPath = trimmedFallback.startsWith('/')
+    ? trimmedFallback
+    : `/${trimmedFallback}`;
+  const safeFallbackPath =
+    !hasControlChars(normalizedFallbackPath) && SINGLE_SLASH_PATH_RE.test(normalizedFallbackPath)
+      ? normalizedFallbackPath
+      : '/';
+  const fallbackUrl = `${fallbackOrigin}${safeFallbackPath}`;
+
+  if (typeof rawUrl !== 'string') {
+    return fallbackUrl;
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0 || hasControlChars(trimmed)) {
+    return fallbackUrl;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return fallbackUrl;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (isAllowedOrigin(parsed)) {
+      return parsed.href;
+    }
+  } catch {
+    // Fall through to safe local share URL.
+  }
+  return fallbackUrl;
+}
+
 export function resolveAssetUrl(path: string | null): string | null {
   if (!path) {
     return null;
   }
   const trimmed = path.trim();
-  if (trimmed.length === 0) {
+  if (trimmed.length === 0 || hasControlChars(trimmed)) {
     return null;
   }
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith('javascript:') ||
-    lower.startsWith('vbscript:') ||
-    lower.startsWith('data:text/html') ||
-    lower.startsWith('data:image/svg')
-  ) {
-    return null;
-  }
-  if (trimmed.startsWith('https://')) {
+
+  // 1. Strict base64 raster data URL allowlist (PNG / JPEG / WebP only — never SVG or HTML)
+  if (SAFE_IMAGE_DATA_URL_RE.test(trimmed)) {
     return trimmed;
   }
-  if (trimmed.startsWith('http://')) {
+
+  // 2. Single-slash relative paths resolved against configured API base or same-origin
+  if (SINGLE_SLASH_PATH_RE.test(trimmed)) {
+    const base = getApiBaseUrl();
+    if (base.length > 0) {
+      try {
+        const expectedOrigin = new URL(base).origin;
+        const parsed = new URL(`${base}${trimmed}`);
+        if (
+          parsed.origin === expectedOrigin &&
+          (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+          parsed.username.length === 0 &&
+          parsed.password.length === 0
+        ) {
+          return parsed.href;
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    }
+
+    const verifyOrigin = getWindowHttpOrigin() ?? 'https://fingertip.invalid';
+    try {
+      const parsed = new URL(trimmed, verifyOrigin);
+      if (
+        parsed.origin === verifyOrigin &&
+        SINGLE_SLASH_PATH_RE.test(parsed.pathname) &&
+        parsed.username.length === 0 &&
+        parsed.password.length === 0
+      ) {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  // 3. Absolute http(s):// URLs strictly matching API base, same-origin, or dev loopback
+  if (/^https?:\/\//i.test(trimmed)) {
     try {
       const parsed = new URL(trimmed);
-      return isLoopbackHost(parsed.hostname) ? trimmed : null;
+      if (parsed.username.length > 0 || parsed.password.length > 0) {
+        return null;
+      }
+      if (isAllowedOrigin(parsed) || isDevLoopbackHttpUrl(parsed)) {
+        return parsed.href;
+      }
     } catch {
       return null;
     }
   }
-  if (trimmed.startsWith('data:image/png;base64,') || trimmed.startsWith('data:image/jpeg;base64,') || trimmed.startsWith('data:image/webp;base64,')) {
-    return trimmed;
-  }
-  const base = getApiBaseUrl();
-  if (trimmed.startsWith('/')) {
-    return `${base}${trimmed}`;
-  }
-  return `${base}/${trimmed}`;
+
+  return null;
 }
 
 function createDeadlineSignal(timeoutMs: number, userSignal?: AbortSignal): AbortSignal {
