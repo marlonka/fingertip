@@ -31,6 +31,19 @@ const MATERIAL_PRESETS: Record<SurfaceMaterial, MaterialFrictionPreset> = {
 const VOICE_DUCK_GAIN = Math.pow(10, -14 / 20);
 const WORKLET_URL = '/worklets/tactile-friction.js';
 const MAX_PLUCK_BUFFER_CACHE = 32;
+// D major pentatonic spanning ~293 Hz (bottom, yNorm = 1) to 880 Hz (top, yNorm = 0)
+const SPATIAL_BEACON_PENTATONIC_HZ: readonly number[] = [
+  293.66,
+  329.63,
+  369.99,
+  440.0,
+  493.88,
+  587.33,
+  659.25,
+  739.99,
+  880.0,
+];
+const PROGRESS_PULSE_CYCLE_HZ: readonly number[] = [392, 440, 494];
 
 interface AudioSessionNavigator extends Navigator {
   audioSession?: {
@@ -81,6 +94,7 @@ export class TactileAudioEngine {
   private workletLoaded = false;
   private workletLoadingPromise: Promise<boolean> | null = null;
   private readonly pluckBufferCache = new Map<string, AudioBuffer>();
+  private shutterNoiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private ducked = false;
   private disposed = false;
@@ -933,6 +947,258 @@ export class TactileAudioEngine {
   }
 
   /**
+   * Desmos + VoiceVista spatial X/Y auditory landmark:
+   * stereo-panned warm marimba/sine ping with Y-mapped pentatonic pitch
+   * (yNorm = 0 top -> 880 Hz, yNorm = 1 bottom -> 293.66 Hz).
+   */
+  playSpatialBeaconPing(pan: number, yNorm: number, isAccent = false): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const clampedPan = Number.isFinite(pan) ? Math.min(0.85, Math.max(-0.85, pan)) : 0;
+      const clampedY = Number.isFinite(yNorm) ? Math.min(1, Math.max(0, yNorm)) : 0.5;
+      const noteIndex = Math.round((1 - clampedY) * (SPATIAL_BEACON_PENTATONIC_HZ.length - 1));
+      const freqHz = SPATIAL_BEACON_PENTATONIC_HZ[noteIndex] ?? 440;
+
+      const dest: AudioNode =
+        typeof ctx.createStereoPanner === 'function'
+          ? (() => {
+              const p = ctx.createStereoPanner();
+              p.pan.setValueAtTime(clampedPan, now);
+              p.connect(synthBus);
+              return p;
+            })()
+          : synthBus;
+
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = 'sine';
+      bodyOsc.frequency.setValueAtTime(freqHz, now);
+      bodyGain.gain.setValueAtTime(0.0001, now);
+      bodyGain.gain.linearRampToValueAtTime(0.16, now + 0.004);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+
+      const malletOsc = ctx.createOscillator();
+      const malletGain = ctx.createGain();
+      malletOsc.type = 'triangle';
+      malletOsc.frequency.setValueAtTime(freqHz * 4, now);
+      malletGain.gain.setValueAtTime(0.0001, now);
+      malletGain.gain.linearRampToValueAtTime(0.024, now + 0.002);
+      malletGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(dest);
+      malletOsc.connect(malletGain);
+      malletGain.connect(dest);
+
+      let octOsc: OscillatorNode | null = null;
+      let octGain: GainNode | null = null;
+      if (isAccent) {
+        octOsc = ctx.createOscillator();
+        octGain = ctx.createGain();
+        octOsc.type = 'sine';
+        octOsc.frequency.setValueAtTime(freqHz * 2, now);
+        octGain.gain.setValueAtTime(0.0001, now);
+        octGain.gain.linearRampToValueAtTime(0.055, now + 0.004);
+        octGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        octOsc.connect(octGain);
+        octGain.connect(dest);
+      }
+
+      bodyOsc.onended = () => {
+        bodyOsc.disconnect();
+        bodyGain.disconnect();
+        malletOsc.disconnect();
+        malletGain.disconnect();
+        octOsc?.disconnect();
+        octGain?.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      malletOsc.start(now);
+      malletOsc.stop(now + 0.02);
+      if (octOsc) {
+        octOsc.start(now);
+        octOsc.stop(now + 0.09);
+      }
+      bodyOsc.start(now);
+      bodyOsc.stop(now + 0.1);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Ultra-short 28ms muted down-chirp confirming VoiceOver 2-finger instant silence.
+   */
+  playSilenceAck(): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.028);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.07, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+
+      osc.connect(gain);
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(now);
+      osc.stop(now + 0.034);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  private getOrSynthesizeShutterNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const sr = ctx.sampleRate;
+    if (this.shutterNoiseBuffer && this.shutterNoiseBuffer.sampleRate === sr) {
+      return this.shutterNoiseBuffer;
+    }
+    const sampleCount = Math.max(64, Math.round(sr * 0.014));
+    const buffer = ctx.createBuffer(1, sampleCount, sr);
+    const channel = buffer.getChannelData(0);
+    // Deterministic xorshift burst shaped with fast mechanical decay
+    let seed = 0x51a77e01;
+    for (let i = 0; i < sampleCount; i += 1) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      const white = ((seed >>> 0) / 0xffffffff) * 2 - 1;
+      const env = Math.pow(1 - i / sampleCount, 1.4);
+      channel[i] = white * env;
+    }
+    this.shutterNoiseBuffer = buffer;
+    return buffer;
+  }
+
+  /**
+   * Seeing AI mechanical two-stage camera shutter earcon:
+   * 14ms filtered noise burst + 8ms subtle curtain click at +24ms.
+   */
+  playShutterClick(): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+
+      // Stage 1: 14ms bandpass-filtered mechanical shutter release burst
+      const noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = this.getOrSynthesizeShutterNoiseBuffer(ctx);
+      const noiseFilter = ctx.createBiquadFilter();
+      noiseFilter.type = 'bandpass';
+      noiseFilter.frequency.setValueAtTime(2200, now);
+      noiseFilter.Q.setValueAtTime(1.6, now);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.linearRampToValueAtTime(0.22, now + 0.0015);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+
+      noiseSrc.connect(noiseFilter);
+      noiseFilter.connect(noiseGain);
+      noiseGain.connect(synthBus);
+      noiseSrc.onended = () => {
+        noiseSrc.disconnect();
+        noiseFilter.disconnect();
+        noiseGain.disconnect();
+      };
+      noiseSrc.start(now);
+
+      // Stage 2: 8ms crisp return click at +24ms
+      const clickStart = now + 0.024;
+      const clickOsc = ctx.createOscillator();
+      const clickFilter = ctx.createBiquadFilter();
+      const clickGain = ctx.createGain();
+      clickOsc.type = 'triangle';
+      clickOsc.frequency.setValueAtTime(1680, clickStart);
+      clickOsc.frequency.exponentialRampToValueAtTime(920, clickStart + 0.008);
+      clickFilter.type = 'highpass';
+      clickFilter.frequency.setValueAtTime(900, clickStart);
+      clickGain.gain.setValueAtTime(0.0001, clickStart);
+      clickGain.gain.linearRampToValueAtTime(0.14, clickStart + 0.001);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, clickStart + 0.008);
+
+      clickOsc.connect(clickFilter);
+      clickFilter.connect(clickGain);
+      clickGain.connect(synthBus);
+      clickOsc.onended = () => {
+        clickOsc.disconnect();
+        clickFilter.disconnect();
+        clickGain.disconnect();
+      };
+      clickOsc.start(clickStart);
+      clickOsc.stop(clickStart + 0.012);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Quiet, non-startling 70ms sonar heartbeat (392 / 440 / 494 Hz cycle, gain 0.055)
+   * confirming ongoing Espresso compilation without silence anxiety.
+   */
+  playProgressPulse(stepIndex = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const safeIndex = Number.isFinite(stepIndex) ? Math.abs(Math.trunc(stepIndex)) : 0;
+      const freqHz = PROGRESS_PULSE_CYCLE_HZ[safeIndex % PROGRESS_PULSE_CYCLE_HZ.length] ?? 392;
+
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqHz, now);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(900, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        lp.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
    * Android 17 background audio hardening: silence continuous synths and suspend
    * AudioContext immediately when the tab/app is hidden or backgrounded.
    */
@@ -1016,6 +1282,7 @@ export class TactileAudioEngine {
       this.ctx = null;
     }
     this.pluckBufferCache.clear();
+    this.shutterNoiseBuffer = null;
     this.workletLoaded = false;
   }
 }
