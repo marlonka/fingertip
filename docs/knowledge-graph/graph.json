@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "cc0ffda09af9f0c1",
+  "graphDigest": "18c50fc94b52ecf0",
   "counts": {
     "modules": 81,
     "endpoints": 20,
@@ -1251,7 +1251,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "fd9aa9bf59fd65fb",
+      "sha256": "8f6a31cf144baf0e",
       "loc": 449,
       "exports": [
         {
@@ -1282,8 +1282,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "6965c75fd18ac91d",
-      "loc": 135,
+      "sha256": "931bdaf91961abbf",
+      "loc": 174,
       "exports": [
         {
           "name": "F13ChevronDown",
@@ -1320,6 +1320,10 @@
         {
           "name": "F13MarkProps",
           "kind": "interface"
+        },
+        {
+          "name": "FingertipMark",
+          "kind": "function"
         }
       ],
       "externalPackages": [
@@ -1363,8 +1367,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "1766ed468b69a164",
-      "loc": 1406,
+      "sha256": "dc9e788cac31fb1d",
+      "loc": 1391,
       "exports": [
         {
           "name": "default",
@@ -1839,8 +1843,8 @@
       "workspace": "web",
       "layer": "web-3d-lazy",
       "isEntrypoint": false,
-      "sha256": "1880c0b5bb462363",
-      "loc": 869,
+      "sha256": "7db2ddee712a4c5c",
+      "loc": 882,
       "exports": [
         {
           "name": "default",
@@ -1998,7 +2002,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "18a5e774096d3f9b",
+      "sha256": "4d3c5e370527fbf9",
       "loc": 373,
       "exports": [
         {
@@ -2022,7 +2026,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "85674f352aba45a4",
+      "sha256": "6729e6da37e19813",
       "loc": 743,
       "exports": [
         {
@@ -2045,7 +2049,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "c9b4d220550be51b",
+      "sha256": "e46fbf416c909064",
       "loc": 1567,
       "exports": [
         {
@@ -2068,8 +2072,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "d55747a7e711c56c",
-      "loc": 1383,
+      "sha256": "ebf6d6574475ffa7",
+      "loc": 1401,
       "exports": [
         {
           "name": "CorePageProps",
@@ -2094,7 +2098,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "c724408532188747",
+      "sha256": "5e0ccead1fa82523",
       "loc": 609,
       "exports": [
         {
@@ -5670,7 +5674,7 @@
       "to": "apps/web/src/components/F13Icons.tsx",
       "kind": "IMPORTS",
       "symbols": [
-        "F13Mark"
+        "FingertipMark"
       ],
       "line": 9
     },
@@ -6708,7 +6712,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "F13FiducialDots",
-        "F13Mark"
+        "FingertipMark"
       ],
       "line": 6
     },
@@ -6742,7 +6746,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "F13FiducialDots",
-        "F13Mark"
+        "FingertipMark"
       ],
       "line": 21
     },
@@ -6882,7 +6886,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "F13FiducialDots",
-        "F13Mark"
+        "FingertipMark"
       ],
       "line": 30
     },
@@ -7101,7 +7105,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "F13FiducialDots",
-        "F13Mark"
+        "FingertipMark"
       ],
       "line": 18
     },

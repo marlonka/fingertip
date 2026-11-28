@@ -2,7 +2,7 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `cc0ffda09af9f0c1` (schema `1.0.0`)
+- **Graph Digest:** `18c50fc94b52ecf0` (schema `1.0.0`)
 - **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
 - **Edges:** 501 total · **Diagnostics:** 12 errors, 0 warnings
 
@@ -149,9 +149,9 @@ flowchart LR
 | `apps/web/src/App.tsx` | `web-page` | 297 | 2 | 1 | 14 | 0 |
 | `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 554 | 3 | 1 | 5 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 449 | 4 | 5 | 7 | 0 |
-| `apps/web/src/components/F13Icons.tsx` | `web-component` | 135 | 9 | 7 | 0 | 0 |
+| `apps/web/src/components/F13Icons.tsx` | `web-component` | 174 | 10 | 7 | 0 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 885 | 4 | 3 | 10 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1406 | 3 | 5 | 17 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1391 | 3 | 5 | 17 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1295 | 3 | 2 | 4 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 191 | 2 | 1 | 5 | 0 |
@@ -165,7 +165,7 @@ flowchart LR
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 757 | 5 | 4 | 5 | 0 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 910 | 2 | 1 | 4 | 0 |
 | `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1164 | 7 | 7 | 13 | 0 |
-| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 869 | 3 | 3 | 3 | 0 |
+| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 882 | 3 | 3 | 3 | 0 |
 | `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
 | `apps/web/src/export/stlExporter.ts` | `web-export` | 302 | 4 | 1 | 3 | 0 |
 | `apps/web/src/export/swellPaperCompiler.ts` | `web-export` | 921 | 4 | 3 | 2 | 0 |
@@ -174,7 +174,7 @@ flowchart LR
 | `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 373 | 2 | 1 | 3 | 0 |
 | `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 743 | 2 | 1 | 13 | 0 |
 | `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1567 | 2 | 1 | 9 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1383 | 3 | 4 | 12 | 0 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1401 | 3 | 4 | 12 | 0 |
 | `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 609 | 2 | 1 | 14 | 0 |
 | `apps/web/src/pages/LensPage.tsx` | `web-page` | 569 | 2 | 1 | 13 | 0 |
 | `apps/web/src/pages/MapsPage.tsx` | `web-page` | 556 | 2 | 1 | 10 | 0 |

@@ -18,7 +18,7 @@ import type {
   TactileSessionController,
 } from '../engine/TactileSessionController';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
-import { F13FiducialDots, F13Mark } from '../components/F13Icons';
+import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
 import { ShareFabricateModal } from '../components/ShareFabricateModal';
 import { downloadWonderReel, exportWonderReel } from '../export/replayExporter';
 
@@ -521,8 +521,8 @@ export function ExperiencePhonePage() {
         }`}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <F13Mark
-            className={`h-auto w-[18px] shrink-0 ${
+          <FingertipMark
+            className={`h-[20px] w-auto shrink-0 ${
               isDarkMode
                 ? 'text-[#FFFFFF]'
                 : isRevealOrComplete

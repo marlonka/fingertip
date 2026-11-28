@@ -1082,10 +1082,10 @@ export function TactileSvgCanvas({
   const isDarkInstrument = mode === 'dark_instrument';
 
   const frameClass = isSpecimen
-    ? 'relative bg-[var(--ft-deck-tray)] p-4 sm:p-6'
+    ? 'relative bg-[var(--ft-deck-tray)] p-3 sm:p-5'
     : isDarkInstrument
       ? 'relative w-full border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] text-white'
-      : 'relative mx-auto w-full max-w-[500px] xl:max-w-[520px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)]';
+      : 'relative mx-auto w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)]';
 
   const stageBgClass = isSpecimen
     ? 'bg-[var(--ft-deck-paper)]'
@@ -1095,7 +1095,7 @@ export function TactileSvgCanvas({
 
   const stageSizeClass =
     mode === 'interactive'
-      ? 'aspect-square w-full max-h-[500px] xl:max-h-[520px]'
+      ? 'aspect-square w-full max-h-[560px] xl:max-h-[600px]'
       : 'aspect-square w-full';
 
   const pinSizeSvg = Number(
@@ -1107,23 +1107,7 @@ export function TactileSvgCanvas({
     <div className={`flex flex-col gap-2 ${className}`}>
       {isCurtain ? <p className="visually-hidden">{t.screenCurtainActive}</p> : null}
 
-      {/* Ultra-compact Single-Row Audio Gate Banner (iOS Safari / First User Tap) */}
-      {!audioUnlocked && !hapticsOnly ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-0.5 text-[0.8125rem] leading-[1.3]">
-          <span className="min-w-[min(100%,10rem)] flex-1 text-[var(--ft-ink-secondary)]">
-            {t.unlockHint}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleUnlockAudio()}
-            className="min-h-[48px] shrink-0 bg-[var(--ft-fg)] px-3 text-[0.8125rem] leading-[1.3] text-[var(--ft-bg)] hover:opacity-85"
-          >
-            {t.enableAudio}
-          </button>
-        </div>
-      ) : null}
-
-      {/* Main 4-Dot Framed Specimen / Interactive Stage */}
+      {/* Main 4-Dot Framed Specimen / Interactive Stage (first touch unlocks tactile audio automatically) */}
       <div className={frameClass}>
         {isSpecimen ? <F13FiducialDots variant="inner" /> : null}
 

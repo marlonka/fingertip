@@ -27,7 +27,7 @@ import { announceToAT } from '../platform/a11yAnnouncer';
 import { fetchPlateBySlug, getWsUrl, resolveAssetUrl } from '../platform/apiClient';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
-import { F13FiducialDots, F13Mark } from '../components/F13Icons';
+import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
 
 const ThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
 
@@ -1335,7 +1335,7 @@ export function ExperienceStagePage() {
         }`}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <F13Mark className={`h-auto w-[24px] shrink-0 ${isReveal ? 'text-[#20231F]' : 'text-[#FFFFFF]'}`} />
+          <FingertipMark className={`h-[26px] w-auto shrink-0 ${isReveal ? 'text-[#20231F]' : 'text-[#FFFFFF]'}`} />
           <span className="text-[1rem] font-normal tracking-[0.24px]">Fingertip</span>
           <span
             aria-hidden="true"

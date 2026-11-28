@@ -160,6 +160,7 @@ const COPY = {
     photoOpt: 'Aligned photo',
     webOpt: 'Live web',
     langOpt: 'Plate language',
+    optionsBtn: 'Options',
     presetsLabel: 'Example subjects',
     stageAnalyze: '01 - Analyze',
     stageGround: '02 - Ground',
@@ -215,6 +216,7 @@ const COPY = {
     photoOpt: 'Referenzfoto',
     webOpt: 'Webdaten',
     langOpt: 'Sprache',
+    optionsBtn: 'Optionen',
     presetsLabel: 'Beispiele',
     stageAnalyze: '01 - Analyse',
     stageGround: '02 - Fakten',
@@ -348,6 +350,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const [labelsEnabled, setLabelsEnabled] = useState<boolean>(true);
   const [photoEnabled, setPhotoEnabled] = useState<boolean>(true);
   const [liveWebEnabled, setLiveWebEnabled] = useState<boolean>(true);
+  const [optionsOpen, setOptionsOpen] = useState<boolean>(false);
   const [showPhotoLayer, setShowPhotoLayer] = useState<boolean>(true);
   const [showRaycast, setShowRaycast] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -862,100 +865,115 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       onOpenJudgeUnlock={onOpenJudgeUnlock}
     >
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
-        {/* Top Drafting Prompt Band */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-2 sm:px-5 sm:py-3">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-            <h1 className="break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[1.5rem]">
+        {/* Slim Voice-First Command Bar (keeps full tactile plate above the fold on mobile with zero scrolling) */}
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-1.5 sm:px-5 sm:py-2.5">
+          <div className="flex flex-col gap-1.5 lg:flex-row lg:items-center lg:justify-between">
+            <h1 className="sr-only break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] lg:not-sr-only lg:text-[1.45rem]">
               {t.heroTitle}
             </h1>
 
-            {/* Joined Inline Prompt Input + Voice + Signal-Yellow Primary CTA */}
+            {/* Voice-First Primary Bar: Signal-Yellow Hold to Ask + Compact Prompt + Visualize + Collapsible Options */}
             <form
               noValidate
               onSubmit={handleSubmitPrompt}
-              className="flex w-full max-w-[640px] flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-0"
+              className="flex w-full max-w-[760px] flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-0"
             >
-              <label htmlFor={promptInputId} className="visually-hidden">
-                {t.promptLabel}
-              </label>
-              <input
-                id={promptInputId}
-                type="text"
-                value={prompt}
-                aria-invalid={promptHasError ? 'true' : 'false'}
-                aria-describedby={promptHasError ? promptErrorId : undefined}
-                onChange={(e) => {
-                  setPrompt(e.target.value);
-                  if (promptInvalid) setPromptInvalid(false);
-                  if (lastError) setLastError(null);
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button !== 0) return;
+                  holdPointerActiveRef.current = true;
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore unsupported pointer capture environments.
+                  }
+                  void handleHoldStart();
                 }}
-                placeholder={t.promptPlaceholder}
-                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] sm:border-r-0"
-              />
-              <div className="flex flex-wrap items-stretch sm:flex-nowrap">
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    if (e.pointerType === 'mouse' && e.button !== 0) return;
-                    holdPointerActiveRef.current = true;
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // Ignore unsupported pointer capture environments.
-                    }
+                onPointerUp={() => {
+                  if (!holdPointerActiveRef.current) return;
+                  holdPointerActiveRef.current = false;
+                  lastHoldPointerUpTsRef.current = performance.now();
+                  void handleHoldEnd();
+                }}
+                onPointerCancel={() => {
+                  holdPointerActiveRef.current = false;
+                  void handleHoldEnd();
+                }}
+                onClick={(e) => {
+                  if (
+                    e.detail !== 0 &&
+                    performance.now() - lastHoldPointerUpTsRef.current < 400
+                  ) {
+                    return;
+                  }
+                  if (useVoiceStore.getState().listening) {
+                    void handleHoldEnd();
+                  } else {
                     void handleHoldStart();
+                  }
+                }}
+                aria-pressed={listening}
+                className={`min-h-[48px] shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] tracking-[0.24px] transition-colors duration-150 sm:border-r-0 ${
+                  listening
+                    ? 'bg-[var(--ft-surface-espresso)] text-[var(--ft-accent)]'
+                    : 'bg-[var(--ft-accent)] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]'
+                }`}
+              >
+                {listening ? t.listening : isAsking ? t.grounding : t.holdToAsk}
+              </button>
+
+              <div className="flex min-w-0 flex-1 flex-wrap items-stretch gap-[var(--ft-hairline-width)] bg-[var(--ft-hairline)] p-[var(--ft-hairline-width)]">
+                <label htmlFor={promptInputId} className="visually-hidden">
+                  {t.promptLabel}
+                </label>
+                <input
+                  id={promptInputId}
+                  type="text"
+                  value={prompt}
+                  aria-invalid={promptHasError ? 'true' : 'false'}
+                  aria-describedby={promptHasError ? promptErrorId : undefined}
+                  onChange={(e) => {
+                    setPrompt(e.target.value);
+                    if (promptInvalid) setPromptInvalid(false);
+                    if (lastError) setLastError(null);
                   }}
-                  onPointerUp={() => {
-                    if (!holdPointerActiveRef.current) return;
-                    holdPointerActiveRef.current = false;
-                    lastHoldPointerUpTsRef.current = performance.now();
-                    void handleHoldEnd();
-                  }}
-                  onPointerCancel={() => {
-                    holdPointerActiveRef.current = false;
-                    void handleHoldEnd();
-                  }}
-                  onClick={(e) => {
-                    if (
-                      e.detail !== 0 &&
-                      performance.now() - lastHoldPointerUpTsRef.current < 400
-                    ) {
-                      return;
-                    }
-                    if (useVoiceStore.getState().listening) {
-                      void handleHoldEnd();
-                    } else {
-                      void handleHoldStart();
-                    }
-                  }}
-                  aria-pressed={listening}
-                  className={`min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] transition-colors duration-150 sm:flex-none ${
-                    listening
-                      ? 'bg-[var(--ft-surface-espresso)] text-[var(--ft-accent)]'
-                      : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
-                  }`}
-                >
-                  {listening ? t.listening : isAsking ? t.grounding : t.holdToAsk}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isGenerating || prompt.trim().length === 0}
-                  className="grid min-h-[48px] min-w-0 flex-1 shrink-0 place-items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
-                >
-                  <span className="invisible col-start-1 row-start-1" aria-hidden="true">
-                    {t.visualize}
-                  </span>
-                  <span className="col-start-1 row-start-1">
-                    {isGenerating ? t.drafting : t.visualize}
-                  </span>
-                </button>
+                  placeholder={t.promptPlaceholder}
+                  className="min-h-[48px] min-w-[140px] flex-[999_1_140px] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]"
+                />
+                <div className="flex min-w-0 flex-[1_0_auto] flex-wrap items-stretch gap-[var(--ft-hairline-width)]">
+                  <button
+                    type="submit"
+                    disabled={isGenerating || prompt.trim().length === 0}
+                    className="grid min-h-[48px] flex-auto place-items-center bg-[var(--ft-fg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-bg)] hover:opacity-85 disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                  >
+                    <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+                      {t.visualize}
+                    </span>
+                    <span className="col-start-1 row-start-1">
+                      {isGenerating ? t.drafting : t.visualize}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={optionsOpen}
+                    onClick={() => setOptionsOpen((v) => !v)}
+                    className={`min-h-[48px] flex-auto px-2.5 text-[0.75rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
+                      optionsOpen
+                        ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
+                        : 'bg-[var(--ft-bg)] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]'
+                    }`}
+                  >
+                    {t.optionsBtn}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
 
-          {/* Espresso Parameter & Preset Strip */}
-          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2 text-[0.75rem] leading-[1.35]">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {/* Collapsible Espresso Generation Options (hidden by default; smart defaults stay active) */}
+          {optionsOpen ? (
+            <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2 text-[0.75rem] leading-[1.35]">
               <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -1006,28 +1024,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 </select>
               </span>
             </div>
-
-            <div
-              className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto md:w-auto md:flex-wrap md:overflow-visible"
-              aria-label={t.presetsLabel}
-            >
-              {presets.map((preset, idx) => (
-                <button
-                  key={preset.prompt}
-                  type="button"
-                  onClick={() => {
-                    setPrompt(preset.prompt);
-                    setPromptInvalid(false);
-                    void runExplorePrompt(preset.prompt);
-                  }}
-                  className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
-                >
-                  <span className="f13-tnum mr-1">0{idx + 1}</span>
-                  <span>{preset.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          ) : null}
 
           {/* Honest Async Espresso Runway (Zero Fake Spinners) */}
           {isGenerating ? (
@@ -1097,8 +1094,8 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
         {/* Main 3-Zone Precision Drafting Workbench */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
-          {/* Primary Tactile Specimen Canvas Column */}
-          <div className="f13-drafting-grid flex min-w-0 flex-col gap-3 p-3 sm:p-5">
+          {/* Primary Tactile Specimen Canvas Column (dominates initial screen estate) */}
+          <div className="f13-drafting-grid flex min-w-0 flex-col gap-2.5 p-2 sm:p-4">
             <div className="mx-auto w-full max-w-[640px]">
               <TactileSvgCanvas
                 plate={activePlate}
@@ -1222,6 +1219,28 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 <p className="mt-1 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
                   {plateSummary}
                 </p>
+              </div>
+
+              {/* Quick Subject Presets (tucked cleanly below the tactile plate so zero scroll is needed to feel) */}
+              <div
+                className="mt-2.5 flex w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto md:flex-wrap md:overflow-visible"
+                aria-label={t.presetsLabel}
+              >
+                {presets.map((preset, idx) => (
+                  <button
+                    key={preset.prompt}
+                    type="button"
+                    onClick={() => {
+                      setPrompt(preset.prompt);
+                      setPromptInvalid(false);
+                      void runExplorePrompt(preset.prompt);
+                    }}
+                    className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
+                  >
+                    <span className="f13-tnum mr-1">0{idx + 1}</span>
+                    <span>{preset.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
