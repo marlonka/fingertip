@@ -2,6 +2,7 @@ package app.fingertip.mobile
 
 import android.content.Context
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -14,6 +15,8 @@ import kotlin.math.roundToInt
 
 @CapacitorPlugin(name = "TactileHaptics")
 class TactileHapticsPlugin : Plugin() {
+
+    private var cachedSupportedPrimitives: Set<Int>? = null
 
     private val allowedMaterials = setOf(
         "smooth",
@@ -60,14 +63,42 @@ class TactileHapticsPlugin : Plugin() {
         return (intensity.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(1, 255)
     }
 
-    private fun supportsPrimitive(vibrator: Vibrator, primitiveId: Int): Boolean {
+    /**
+     * Queries and caches LRA primitive support once per plugin lifecycle so 15Hz tactile pulses
+     * avoid repeated Binder IPC queries to VibratorManagerService on Pixel 11 Pro / Android 16+.
+     */
+    private fun getSupportedPrimitives(vibrator: Vibrator): Set<Int> {
+        cachedSupportedPrimitives?.let { return it }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return false
+            cachedSupportedPrimitives = emptySet()
+            return emptySet()
         }
-        return runCatching {
-            val result = vibrator.arePrimitivesSupported(primitiveId)
-            result.isNotEmpty() && result[0]
-        }.getOrDefault(false)
+        val candidates = buildList {
+            add(VibrationEffect.Composition.PRIMITIVE_CLICK)
+            add(VibrationEffect.Composition.PRIMITIVE_TICK)
+            add(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(VibrationEffect.Composition.PRIMITIVE_THUD)
+                add(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
+                add(VibrationEffect.Composition.PRIMITIVE_SPIN)
+            }
+        }
+        val supported = runCatching {
+            val flags = vibrator.arePrimitivesSupported(*candidates.toIntArray())
+            buildSet {
+                for (i in candidates.indices) {
+                    if (i < flags.size && flags[i]) {
+                        add(candidates[i])
+                    }
+                }
+            }
+        }.getOrDefault(emptySet())
+        cachedSupportedPrimitives = supported
+        return supported
+    }
+
+    private fun supportsPrimitive(vibrator: Vibrator, primitiveId: Int): Boolean {
+        return primitiveId in getSupportedPrimitives(vibrator)
     }
 
     private fun hasLraComposition(vibrator: Vibrator?): Boolean {
@@ -77,17 +108,39 @@ class TactileHapticsPlugin : Plugin() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return false
         }
-        return supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_CLICK) ||
-            supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_TICK) ||
-            supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+        val supported = getSupportedPrimitives(vibrator)
+        return VibrationEffect.Composition.PRIMITIVE_CLICK in supported ||
+            VibrationEffect.Composition.PRIMITIVE_TICK in supported ||
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK in supported
     }
 
-    private fun vibrateEffect(vibrator: Vibrator, effect: VibrationEffect) {
+    /**
+     * Routes pulses through explicit Android 13+ VibrationAttributes (USAGE_TOUCH for interactive
+     * contour/surface exploration; USAGE_ACCESSIBILITY for safety hazards and cardiac beats) so
+     * Pixel LRA feedback stays active and low-latency even when ringer/notification vibration is off.
+     */
+    private fun vibrateEffect(
+        vibrator: Vibrator,
+        effect: VibrationEffect,
+        accessibilityPriority: Boolean = false,
+    ) {
         if (!vibrator.hasVibrator()) {
             return
         }
         runCatching {
-            vibrator.vibrate(effect)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val usage = if (accessibilityPriority) {
+                    VibrationAttributes.USAGE_ACCESSIBILITY
+                } else {
+                    VibrationAttributes.USAGE_TOUCH
+                }
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(usage)
+                    .build()
+                vibrator.vibrate(effect, attrs)
+            } else {
+                vibrator.vibrate(effect)
+            }
         }
     }
 
@@ -228,12 +281,17 @@ class TactileHapticsPlugin : Plugin() {
                 val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
                 val tick = VibrationEffect.Composition.PRIMITIVE_TICK
                 val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+                val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_THUD)
+                // Pixel X-axis LRA PRIMITIVE_THUD produces a warm deep systolic "lub", followed by a crisp "dub".
                 val lub = when {
+                    hasThud -> VibrationEffect.Composition.PRIMITIVE_THUD
                     supportsPrimitive(vibrator, lowTick) -> lowTick
                     supportsPrimitive(vibrator, click) -> click
                     else -> tick
                 }
                 val dub = when {
+                    supportsPrimitive(vibrator, lowTick) -> lowTick
                     supportsPrimitive(vibrator, tick) -> tick
                     supportsPrimitive(vibrator, click) -> click
                     else -> lub
@@ -242,7 +300,7 @@ class TactileHapticsPlugin : Plugin() {
                     .addPrimitive(lub, intensity)
                     .addPrimitive(dub, (intensity * 0.78f).coerceIn(0.1f, 1f), gapMs)
                     .compose()
-                vibrateEffect(vibrator, effect)
+                vibrateEffect(vibrator, effect, accessibilityPriority = true)
                 call.resolve()
                 return
             }
@@ -254,7 +312,7 @@ class TactileHapticsPlugin : Plugin() {
                 intArrayOf(0, toAmplitude(intensity), 0, toAmplitude(intensity * 0.78f)),
                 -1,
             )
-            vibrateEffect(vibrator, effect)
+            vibrateEffect(vibrator, effect, accessibilityPriority = true)
         }
         call.resolve()
     }
@@ -274,13 +332,22 @@ class TactileHapticsPlugin : Plugin() {
                 val click = VibrationEffect.Composition.PRIMITIVE_CLICK
                 val tick = VibrationEffect.Composition.PRIMITIVE_TICK
                 val primitive = if (supportsPrimitive(vibrator, click)) click else tick
+                val hasQuickRise = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
                 val comp = VibrationEffect.startComposition()
-                    .addPrimitive(primitive, intensity)
-                    .addPrimitive(primitive, intensity, 35)
-                if (isHot) {
-                    comp.addPrimitive(primitive, (intensity * 0.9f).coerceIn(0.1f, 1f), 35)
+                if (isHot && hasQuickRise) {
+                    // Distinct rising thermal warning pulse on Pixel X-axis LRA + double sharp click
+                    comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, intensity)
+                        .addPrimitive(primitive, intensity, 28)
+                        .addPrimitive(primitive, (intensity * 0.92f).coerceIn(0.1f, 1f), 32)
+                } else {
+                    comp.addPrimitive(primitive, intensity)
+                        .addPrimitive(primitive, intensity, 35)
+                    if (isHot) {
+                        comp.addPrimitive(primitive, (intensity * 0.9f).coerceIn(0.1f, 1f), 35)
+                    }
                 }
-                vibrateEffect(vibrator, comp.compose())
+                vibrateEffect(vibrator, comp.compose(), accessibilityPriority = true)
                 call.resolve()
                 return
             }
@@ -299,7 +366,7 @@ class TactileHapticsPlugin : Plugin() {
                     -1,
                 )
             }
-            vibrateEffect(vibrator, effect)
+            vibrateEffect(vibrator, effect, accessibilityPriority = true)
         }
         call.resolve()
     }

@@ -1171,7 +1171,7 @@ export function TactileSvgCanvas({
               </div>
             ) : null}
 
-            {/* Aligned Espresso photo: true split/blend layer */}
+            {/* Aligned Espresso photo: true split/blend layer above vector left of divider */}
             {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 && !threeReliefOpen ? (
               <img
                 ref={photoImgRef}
@@ -1179,7 +1179,7 @@ export function TactileSvgCanvas({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="f13-bezel-gutter pointer-events-none absolute inset-0 h-full w-full object-contain"
+                className="f13-bezel-gutter pointer-events-none absolute inset-0 z-[2] h-full w-full object-contain"
               />
             ) : null}
 
@@ -1197,7 +1197,7 @@ export function TactileSvgCanvas({
               ref={svgHostRef}
               data-tactile-depth={tactileDepth}
               data-label-halo={labelHaloActive ? 'true' : 'false'}
-              className="f13-svg-host relative z-[2] h-full w-full"
+              className="f13-svg-host relative z-[1] h-full w-full"
               aria-hidden="true"
             />
 

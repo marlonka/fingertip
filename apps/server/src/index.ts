@@ -282,18 +282,27 @@ function adaptSanitizedSvg(
   options?: { readonly diagramId?: string; readonly allowInternalMarkers?: boolean }
 ): SanitizedSvgSummary {
   const result = sanitizeSvg(rawSvg, options);
+  const vb = result.viewBox;
+  const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
+  const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
   const clusters: ClusterHint[] = [];
   for (const elem of result.elements) {
     if (!elem.bboxNorm || !elem.id) {
       continue;
     }
-    const { minX, minY, maxX, maxY } = elem.bboxNorm;
+    const minX = toSvgX(elem.bboxNorm.minX);
+    const minY = toSvgY(elem.bboxNorm.minY);
+    const maxX = toSvgX(elem.bboxNorm.maxX);
+    const maxY = toSvgY(elem.bboxNorm.maxY);
     clusters.push({
       id: elem.id,
       tag: elem.tag,
       ...(elem.text ? { text: elem.text } : {}),
-      bbox: elem.bboxNorm,
-      centroid: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+      bbox: { minX, minY, maxX, maxY },
+      centroid: {
+        x: Math.round(((minX + maxX) / 2) * 100) / 100,
+        y: Math.round(((minY + maxY) / 2) * 100) / 100,
+      },
       pathIds: [elem.id],
       nonRendered: elem.nonRendered,
     });

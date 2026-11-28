@@ -1122,94 +1122,96 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 }}
               />
 
-              {/* Canvas Modality Controls (Non-Button-Wall Segmented Bar) */}
-              <div className="mt-3 flex flex-wrap items-stretch border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-                {activePlate.photoUrl ? (
+              {/* Canvas Modality Controls (Non-Button-Wall Segmented Bar, reflow-safe at 200% zoom) */}
+              <div className="mt-3 overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+                <div className="-mb-[var(--ft-hairline-width)] -mr-[var(--ft-hairline-width)] flex flex-wrap items-stretch">
+                  {activePlate.photoUrl ? (
+                    <button
+                      type="button"
+                      aria-pressed={showPhotoLayer && vectorPhotoBlend > 0}
+                      onClick={() => {
+                        if (!showPhotoLayer) {
+                          setShowPhotoLayer(true);
+                          if (vectorPhotoBlend === 0) setVectorPhotoBlend(50);
+                        } else {
+                          setVectorPhotoBlend(vectorPhotoBlend > 0 ? 0 : 50);
+                        }
+                      }}
+                      className={`min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
+                        showPhotoLayer && vectorPhotoBlend > 0
+                          ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                          : 'hover:bg-[var(--ft-surface-inset)]'
+                      }`}
+                    >
+                      {t.vectorPhotoBtn}
+                    </button>
+                  ) : null}
+
                   <button
                     type="button"
-                    aria-pressed={showPhotoLayer && vectorPhotoBlend > 0}
-                    onClick={() => {
-                      if (!showPhotoLayer) {
-                        setShowPhotoLayer(true);
-                        if (vectorPhotoBlend === 0) setVectorPhotoBlend(50);
-                      } else {
-                        setVectorPhotoBlend(vectorPhotoBlend > 0 ? 0 : 50);
-                      }
-                    }}
-                    className={`min-h-[48px] min-w-0 flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
-                      showPhotoLayer && vectorPhotoBlend > 0
+                    aria-pressed={showRaycast}
+                    onClick={() => setShowRaycast((v) => !v)}
+                    className={`min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
+                      showRaycast
+                        ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
+                        : 'hover:bg-[var(--ft-surface-inset)]'
+                    }`}
+                  >
+                    {t.raycastBtn}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={threeReliefOpen}
+                    onClick={() => setThreeReliefOpen(!threeReliefOpen)}
+                    className={`min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
+                      threeReliefOpen
                         ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'hover:bg-[var(--ft-surface-inset)]'
                     }`}
                   >
-                    {t.vectorPhotoBtn}
+                    {t.reliefBtn}
                   </button>
-                ) : null}
 
-                <button
-                  type="button"
-                  aria-pressed={showRaycast}
-                  onClick={() => setShowRaycast((v) => !v)}
-                  className={`min-h-[48px] min-w-0 flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
-                    showRaycast
-                      ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
-                      : 'hover:bg-[var(--ft-surface-inset)]'
-                  }`}
-                >
-                  {t.raycastBtn}
-                </button>
-
-                <button
-                  type="button"
-                  aria-pressed={threeReliefOpen}
-                  onClick={() => setThreeReliefOpen(!threeReliefOpen)}
-                  className={`min-h-[48px] min-w-0 flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
-                    threeReliefOpen
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
-                      : 'hover:bg-[var(--ft-surface-inset)]'
-                  }`}
-                >
-                  {t.reliefBtn}
-                </button>
-
-                <button
-                  type="button"
-                  aria-pressed={regionListMode}
-                  onClick={() => setRegionListMode(!regionListMode)}
-                  className={`min-h-[48px] min-w-0 flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
-                    regionListMode
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
-                      : 'hover:bg-[var(--ft-surface-inset)]'
-                  }`}
-                >
-                  {t.regionListBtn}
-                </button>
-
-                {isCardiac ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      setActiveBpm(
-                        activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM
-                          ? TACTILE_CONSTANTS.RESTING_BPM
-                          : TACTILE_CONSTANTS.SPRINT_BPM
-                      )
-                    }
-                    className="f13-tnum min-h-[48px] min-w-0 flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
+                    aria-pressed={regionListMode}
+                    onClick={() => setRegionListMode(!regionListMode)}
+                    className={`min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
+                      regionListMode
+                        ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                        : 'hover:bg-[var(--ft-surface-inset)]'
+                    }`}
                   >
-                    {activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM ? t.restingBtn : t.sprintBtn}
+                    {t.regionListBtn}
                   </button>
-                ) : null}
 
-                {onOpenExport ? (
-                  <button
-                    type="button"
-                    onClick={onOpenExport}
-                    className="min-h-[48px] min-w-0 px-3.5 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
-                  >
-                    {t.exportBtn}
-                  </button>
-                ) : null}
+                  {isCardiac ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveBpm(
+                          activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM
+                            ? TACTILE_CONSTANTS.RESTING_BPM
+                            : TACTILE_CONSTANTS.SPRINT_BPM
+                        )
+                      }
+                      className="f13-tnum min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
+                    >
+                      {activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM ? t.restingBtn : t.sprintBtn}
+                    </button>
+                  ) : null}
+
+                  {onOpenExport ? (
+                    <button
+                      type="button"
+                      onClick={onOpenExport}
+                      className="min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3.5 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
+                    >
+                      {t.exportBtn}
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               {/* Editorial Specimen Legend */}
