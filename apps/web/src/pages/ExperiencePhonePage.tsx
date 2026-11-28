@@ -76,6 +76,14 @@ function getPhoneCopy(locale: AppLocale) {
       exploreCta: 'Fingertip öffnen',
       reelDone: 'Wonder Reel geladen.',
       reelErr: 'Export nicht abgeschlossen. Erneut versuchen.',
+      wsErrorInvalidJson:
+        'Synchronisationsdaten wurden nicht erkannt. Tippe auf Bereit oder lade die Seite neu.',
+      wsErrorInvalidFrame:
+        'Eingabe wurde vom Raum abgelehnt. Weiter ertasten oder Seite neu laden.',
+      wsErrorAction: 'Verbindung bleibt aktiv. Weiter ertasten oder Seite neu laden.',
+      wsErrorFallback:
+        'Sitzungsmeldung wurde abgelehnt. Weiter ertasten oder Seite neu laden.',
+      dismissAlert: 'Schließen',
     };
   }
   return {
@@ -103,7 +111,35 @@ function getPhoneCopy(locale: AppLocale) {
     exploreCta: 'Explore Fingertip',
     reelDone: 'Wonder Reel downloaded.',
     reelErr: 'Export did not complete. Retry once.',
+    wsErrorInvalidJson: 'Room sync frame could not be read. Tap Ready or reload the page.',
+    wsErrorInvalidFrame:
+      'Touch update was rejected by the room. Continue tracing or reload the page.',
+    wsErrorAction: 'Session stays active. Continue tracing or reload the page.',
+    wsErrorFallback: 'Session update was rejected. Continue tracing or reload the page.',
+    dismissAlert: 'Dismiss',
   };
+}
+
+function formatAudienceWsError(
+  error: { code: string; message: string },
+  locale: AppLocale,
+  copy: ReturnType<typeof getPhoneCopy>
+): string {
+  if (error.code === 'invalid_json') {
+    return copy.wsErrorInvalidJson;
+  }
+  if (error.code === 'invalid_frame') {
+    return copy.wsErrorInvalidFrame;
+  }
+  if (locale === 'de') {
+    return copy.wsErrorFallback;
+  }
+  const cleaned = error.message.replace(/!+/g, '.').replace(/\s+/g, ' ').trim();
+  if (cleaned.length === 0) {
+    return copy.wsErrorFallback;
+  }
+  const fact = cleaned.endsWith('.') ? cleaned : `${cleaned}.`;
+  return `${fact} ${copy.wsErrorAction}`;
 }
 
 export function ExperiencePhonePage() {
@@ -129,6 +165,7 @@ export function ExperiencePhonePage() {
   const [exportingReel, setExportingReel] = useState<boolean>(false);
   const [reelStatus, setReelStatus] = useState<string>('');
   const [reelError, setReelError] = useState<string | null>(null);
+  const [wsError, setWsError] = useState<{ code: string; message: string } | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
@@ -201,6 +238,7 @@ export function ExperiencePhonePage() {
         }
         attempt = 0;
         setConnectionState('open');
+        setWsError(null);
         const joinFrame: AudienceClientMessage = {
           type: 'join',
           sessionId: sessionIdRef.current,
@@ -217,11 +255,13 @@ export function ExperiencePhonePage() {
           return;
         }
         if (msg.type === 'welcome') {
+          setWsError(null);
           setPhase(msg.phase);
           setPlateSlug(msg.plateSlug);
           setParticipantCount(msg.participantCount);
           setBpm(msg.bpm);
         } else if (msg.type === 'phase_change') {
+          setWsError(null);
           setPhase(msg.phase);
           setPlateSlug(msg.plateSlug);
           if (msg.phase === 'dark_explore') {
@@ -239,6 +279,11 @@ export function ExperiencePhonePage() {
         } else if (msg.type === 'count') {
           setParticipantCount(msg.participantCount);
           setActiveTouchCount(msg.activeTouchCount);
+        } else if (msg.type === 'error') {
+          setWsError({
+            code: typeof msg.code === 'string' ? msg.code : 'ws_error',
+            message: typeof msg.message === 'string' ? msg.message : '',
+          });
         }
       };
 
@@ -376,11 +421,13 @@ export function ExperiencePhonePage() {
         ? copy.connecting
         : copy.reconnecting;
 
+  const wsErrorText = wsError ? formatAudienceWsError(wsError, locale, copy) : null;
+
   return (
     <div
-      className={`min-h-dvh w-full transition-[background-color,color] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`flex min-h-dvh w-full flex-col transition-[background-color,color] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isDarkMode
-          ? 'bg-[#000000] text-[#FFFFFF]'
+          ? 'h-dvh overflow-hidden bg-[#000000] text-[#FFFFFF]'
           : isRevealOrComplete
             ? 'bg-[#F8F9F7] text-[#20231F]'
             : 'bg-[#FFFFFF] text-[#000000]'
@@ -388,7 +435,7 @@ export function ExperiencePhonePage() {
     >
       {/* Top Status Strip */}
       <header
-        className={`flex min-h-[48px] items-center justify-between border-b-[0.5px] px-4 ${
+        className={`flex min-h-[48px] shrink-0 items-center justify-between border-b-[0.5px] px-4 ${
           isDarkMode
             ? 'border-[#333333] bg-[#000000]'
             : isRevealOrComplete
@@ -422,9 +469,25 @@ export function ExperiencePhonePage() {
         </div>
       </header>
 
+      {wsErrorText && (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#B30000] bg-[#FFFFFF] px-4 py-2 text-[12px] leading-[1.35] text-[#B30000]"
+        >
+          <span>{wsErrorText}</span>
+          <button
+            type="button"
+            onClick={() => setWsError(null)}
+            className="min-h-[32px] shrink-0 rounded-none border-[0.5px] border-[#B30000] bg-[#FFFFFF] px-2.5 text-[11px] font-normal text-[#B30000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+          >
+            {copy.dismissAlert}
+          </button>
+        </div>
+      )}
+
       {/* PHASE 1: LOBBY */}
       {phase === 'lobby' && !localPractice && (
-        <main className="mx-auto flex max-w-[520px] flex-col justify-center px-5 py-12">
+        <main className="mx-auto flex w-full max-w-[520px] flex-col justify-center px-5 py-12">
           <div className="border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] p-6">
             <h1 className="text-[24px] font-normal leading-[1.16] tracking-[-0.01em] text-[#000000]">
               {copy.lobbyTitle}
@@ -476,7 +539,7 @@ export function ExperiencePhonePage() {
 
       {/* PHASE 2: DARK EXPLORE (OLED PITCH-BLACK HAPTICS-ONLY SURFACE) */}
       {isDarkMode && (
-        <main className="flex h-[calc(100dvh-48px)] flex-col bg-[#000000]">
+        <main className="flex min-h-0 flex-1 flex-col bg-[#000000]">
           <div className="flex items-center justify-between border-b-[0.5px] border-[#222222] px-4 py-2 text-[11px] text-[#8C8C8C]">
             <span>{copy.darkHint}</span>
             <div className="flex items-center gap-2">

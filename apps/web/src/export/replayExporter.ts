@@ -1274,63 +1274,97 @@ export async function exportWonderReel(
     typeof MediaRecorder !== 'undefined';
 
   if (canCapture) {
+    let stream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let rafId: number | null = null;
     try {
-      const stream = canvas.captureStream(REEL_FPS);
+      stream = canvas.captureStream(REEL_FPS);
       const recorderOptions: MediaRecorderOptions =
         supportedMime.length > 0
           ? { mimeType: supportedMime, videoBitsPerSecond: 3_200_000 }
           : { videoBitsPerSecond: 3_200_000 };
 
-      const recorder = new MediaRecorder(stream, recorderOptions);
+      const activeRecorder = new MediaRecorder(stream, recorderOptions);
+      recorder = activeRecorder;
       const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (event: BlobEvent) => {
+      activeRecorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) {
           chunks.push(event.data);
         }
       };
 
-      const recordingDone = new Promise<Blob>((resolve, reject) => {
-        recorder.onerror = () => {
-          reject(new Error('MediaRecorder encountered an encoding error.'));
-        };
-        recorder.onstop = () => {
-          const finalMime = recorder.mimeType || supportedMime || 'video/mp4';
-          const blob = new Blob(chunks, { type: finalMime });
-          if (blob.size > 0) {
-            resolve(blob);
-          } else {
-            reject(new Error('Recorded video buffer was empty.'));
+      const videoBlob = await new Promise<Blob>((resolve, reject) => {
+        let settled = false;
+
+        const cancelLoop = () => {
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
           }
         };
-      });
 
-      // Render opening frame before starting recorder; omit timeslice so MP4 moov atom is valid.
-      renderAtMs(0);
-      recorder.start();
-
-      const startedAt = performance.now();
-      await new Promise<void>((resolve) => {
-        const tick = (now: number) => {
-          const elapsed = now - startedAt;
-          if (elapsed >= REEL_DURATION_MS) {
-            renderAtMs(REEL_DURATION_MS);
-            resolve();
+        const fail = (err: Error) => {
+          if (settled) {
             return;
           }
-          renderAtMs(elapsed);
-          requestAnimationFrame(tick);
+          settled = true;
+          cancelLoop();
+          reject(err);
         };
-        requestAnimationFrame(tick);
+
+        const succeed = (blob: Blob) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          cancelLoop();
+          resolve(blob);
+        };
+
+        activeRecorder.onerror = () => {
+          fail(new Error('MediaRecorder encountered an encoding error.'));
+        };
+
+        activeRecorder.onstop = () => {
+          const finalMime = activeRecorder.mimeType || supportedMime || 'video/mp4';
+          const blob = new Blob(chunks, { type: finalMime });
+          if (blob.size > 0) {
+            succeed(blob);
+          } else {
+            fail(new Error('Recorded video buffer was empty.'));
+          }
+        };
+
+        // Render opening frame before starting recorder; omit timeslice so MP4 moov atom is valid.
+        renderAtMs(0);
+        activeRecorder.start();
+
+        const startedAt = performance.now();
+        const tick = (now: number) => {
+          if (settled) {
+            return;
+          }
+          try {
+            const elapsed = now - startedAt;
+            if (elapsed >= REEL_DURATION_MS) {
+              rafId = null;
+              renderAtMs(REEL_DURATION_MS);
+              if (activeRecorder.state !== 'inactive') {
+                activeRecorder.stop();
+              } else {
+                fail(new Error('MediaRecorder stopped before completion.'));
+              }
+              return;
+            }
+            renderAtMs(elapsed);
+            rafId = requestAnimationFrame(tick);
+          } catch (err) {
+            fail(err instanceof Error ? err : new Error('Wonder Reel frame capture failed.'));
+          }
+        };
+        rafId = requestAnimationFrame(tick);
       });
 
-      if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
-
-      const videoBlob = await recordingDone;
       const resolvedMime = videoBlob.type || supportedMime || 'video/mp4';
       return {
         blob: videoBlob,
@@ -1341,6 +1375,28 @@ export async function exportWonderReel(
       };
     } catch {
       // Fall through cleanly to <120ms PNG specimen card fallback
+    } finally {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (recorder) {
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        recorder.onstop = null;
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // Ignore recorder stop errors during cleanup
+          }
+        }
+      }
+      if (stream) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+      }
     }
   }
 
