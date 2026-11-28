@@ -43,6 +43,11 @@ export interface CorePageProps {
   onOpenJudgeUnlock?: () => void;
 }
 
+type BlindNativeSessionController = TactileSessionController & {
+  startProgressPulse?: () => void;
+  stopProgressPulse?: () => void;
+};
+
 const SUPPORTS_UNTIL_FOUND =
   typeof HTMLElement !== 'undefined' && 'onbeforematch' in HTMLElement.prototype;
 
@@ -167,6 +172,13 @@ const COPY = {
     stageEspresso: '03 - Espresso',
     stageSanitize: '04 - Sanitize',
     stageBind: '05 - Bind',
+    announceAnalyze: 'Analyzing',
+    announceGround: 'Checking sources',
+    announceEspresso: 'Drawing vectors',
+    announceSanitize: 'Checking safety',
+    announceBind: 'Mapping regions',
+    announcePlateReady: 'Plate ready',
+    tactilePlateTitle: 'Tactile plate',
     telemetryTitle: 'Espresso engine',
     modelRow: 'Model',
     regionsRow: 'Regions',
@@ -223,6 +235,13 @@ const COPY = {
     stageEspresso: '03 - Espresso',
     stageSanitize: '04 - Prüfen',
     stageBind: '05 - Binden',
+    announceAnalyze: 'Analysiere',
+    announceGround: 'Prüfe Quellen',
+    announceEspresso: 'Zeichne Vektoren',
+    announceSanitize: 'Prüfe Sicherheit',
+    announceBind: 'Ordne Bereiche zu',
+    announcePlateReady: 'Tastblatt bereit',
+    tactilePlateTitle: 'Tastblatt',
     telemetryTitle: 'Espresso-Engine',
     modelRow: 'Modell',
     regionsRow: 'Bereiche',
@@ -295,7 +314,7 @@ function ElapsedStopwatch({
   }, [active, runId]);
 
   return (
-    <span ref={spanRef} className={className}>
+    <span ref={spanRef} aria-hidden="true" className={className}>
       0.00 s
     </span>
   );
@@ -365,7 +384,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     expandedId: string | null;
   } | null>(null);
 
-  const controllerRef = useRef<TactileSessionController | null>(null);
+  const controllerRef = useRef<BlindNativeSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const qaAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
@@ -434,11 +453,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     updateSpatialPin(null);
   }, [currentPlateId, updateSpatialPin]);
 
-  // Abort any in-flight generation or spatial Q&A request on unmount
+  // Abort any in-flight generation or spatial Q&A request and stop progress pulse on unmount
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
       qaAbortRef.current?.abort();
+      controllerRef.current?.stopProgressPulse?.();
     };
   }, []);
 
@@ -470,6 +490,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
       abortRef.current?.abort();
       qaAbortRef.current?.abort();
+      controllerRef.current?.stopProgressPulse?.();
       const ac = new AbortController();
       abortRef.current = ac;
 
@@ -479,6 +500,17 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setLastError(null);
       setVoiceOnlyAnswer(null);
       setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleaned });
+      controllerRef.current?.startProgressPulse?.();
+
+      const stageAnnouncementMap = {
+        analyze: t.announceAnalyze,
+        ground: t.announceGround,
+        espresso: t.announceEspresso,
+        sanitize: t.announceSanitize,
+        bind: t.announceBind,
+      } as const;
+      let lastAnnouncedStage: keyof typeof stageAnnouncementMap = 'analyze';
+      announceToAT(t.announceAnalyze, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       const onEvent = (event: ExploreSseEvent) => {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -488,6 +520,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             elapsedMs: event.elapsedMs,
             detail: event.detail,
           });
+          if (event.stage !== lastAnnouncedStage) {
+            lastAnnouncedStage = event.stage;
+            announceToAT(stageAnnouncementMap[event.stage], 'normal', undefined, {
+              allowDuringGradiumSpeech: true,
+            });
+          }
         } else if (event.type === 'citations') {
           setCitations(event.citations);
         } else if (event.type === 'tier1_preview') {
@@ -512,6 +550,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             void controllerRef.current?.speakText(event.headline, locale, 'barge_in');
           }
         } else if (event.type === 'voice_answer') {
+          controllerRef.current?.stopProgressPulse?.();
           setVoiceOnlyAnswer(event.text);
           setCitations(event.citations);
           setLastSpokenText(event.text);
@@ -520,6 +559,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           }
           void controllerRef.current?.speakText(event.text, locale, 'barge_in');
         } else if (event.type === 'plate_ready') {
+          controllerRef.current?.stopProgressPulse?.();
           controllerRef.current?.clearSpatialPin();
           updateSpatialPin(null);
           setPlate(event.plate);
@@ -533,14 +573,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             locale === 'de' && event.plate.titleDe ? event.plate.titleDe : event.plate.title;
           const readyCue =
             locale === 'de'
-              ? `Fertig. ${readyTitle}. Leg deinen Finger auf das Glas.`
-              : `Ready. ${readyTitle}. Rest your finger on the screen.`;
+              ? `${t.announcePlateReady}. ${readyTitle}. Leg deinen Finger auf das Glas.`
+              : `${t.announcePlateReady}. ${readyTitle}. Rest your finger on the screen.`;
           setLastSpokenText(readyCue);
-          if (useVoiceStore.getState().muted || !controllerRef.current) {
-            announceToAT(readyCue, 'normal');
-          }
+          announceToAT(`${t.announcePlateReady}. ${readyTitle}.`, 'normal');
           void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
         } else if (event.type === 'error') {
+          controllerRef.current?.stopProgressPulse?.();
           setPromptInvalid(true);
           setLastError(event.problem.detail);
           setPipeline({ stage: 'error', elapsedMs: 0, detail: event.problem.detail });
@@ -548,6 +587,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             allowDuringGradiumSpeech: true,
           });
         } else if (event.type === 'done') {
+          controllerRef.current?.stopProgressPulse?.();
           setPipeline({ stage: 'done', elapsedMs: event.elapsedMs, detail: t.doneLabel });
         }
       };
@@ -587,6 +627,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
       } finally {
         if (abortRef.current === ac) {
+          controllerRef.current?.stopProgressPulse?.();
           setIsGenerating(false);
         }
       }
@@ -1026,12 +1067,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             </div>
           ) : null}
 
-          {/* Honest Async Espresso Runway (Zero Fake Spinners) */}
+          {/* Honest Async Espresso Runway (Zero Fake Spinners; stage transitions announced via announceToAT) */}
           {isGenerating ? (
             <div
               className="mt-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-3"
               role="status"
-              aria-live="polite"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] leading-[1.35]">
@@ -1097,6 +1137,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           {/* Primary Tactile Specimen Canvas Column (dominates initial screen estate) */}
           <div className="f13-drafting-grid flex min-w-0 flex-col gap-2.5 p-2 sm:p-4">
             <div className="mx-auto w-full max-w-[640px]">
+              <h2 className="visually-hidden">{t.tactilePlateTitle}</h2>
               <TactileSvgCanvas
                 plate={activePlate}
                 mode="interactive"
@@ -1213,9 +1254,9 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
               {/* Editorial Specimen Legend */}
               <div className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-3">
-                <h2 className="break-words text-[1rem] font-normal leading-[1.2] tracking-[0.24px] text-[var(--ft-fg)]">
+                <h3 className="break-words text-[1rem] font-normal leading-[1.2] tracking-[0.24px] text-[var(--ft-fg)]">
                   {plateTitle}
-                </h2>
+                </h3>
                 <p className="mt-1 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
                   {plateSummary}
                 </p>
@@ -1237,7 +1278,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     }}
                     className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
                   >
-                    <span className="f13-tnum mr-1">0{idx + 1}</span>
+                    <span aria-hidden="true" className="f13-tnum mr-1">0{idx + 1}</span>
                     <span>{preset.label}</span>
                   </button>
                 ))}
@@ -1370,7 +1411,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               <div className="flex flex-1 flex-col">
                 <div className="flex items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-2.5">
                   <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.regionsTitle}</h2>
-                  <span className="f13-tnum text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                  <span aria-hidden="true" className="f13-tnum text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                     {activeRegionCounter}
                   </span>
                 </div>
@@ -1413,10 +1454,14 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                           className="flex min-h-[48px] w-full items-baseline justify-between gap-2 px-4 py-2 text-left text-[length:var(--ft-min-body-size)] leading-[1.35] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                         >
                           <span className="min-w-0 break-words">
-                            <span className="f13-tnum inline-block w-[2.4ch] text-[var(--ft-ink-secondary)]">
+                            <span
+                              aria-hidden="true"
+                              className="f13-tnum inline-block w-[2.4ch] text-[var(--ft-ink-secondary)]"
+                            >
                               {indexLabel}
                             </span>
-                            <span>- {label}</span>
+                            <span aria-hidden="true">- </span>
+                            <span>{label}</span>
                           </span>
                           <span aria-hidden="true" className="shrink-0 text-[var(--ft-ink-secondary)]">
                             {isOpen ? '(-)' : '(+)'}
