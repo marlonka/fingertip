@@ -7,9 +7,10 @@ Canonical registry of every Google DeepMind Gemini model, SDK version, API surfa
 | Setting | Value | Source |
 | --- | --- | --- |
 | Official SDK | `@google/genai@3.6.1` (`^3.6.1`) | `apps/server/package.json` |
-| Interactions API Client | `new GoogleGenAI({ apiKey, apiVersion: 'v1' })` | `apps/server/src/services/gemini.ts:1129` |
-| Decisions API Client | `new GoogleGenAI({ apiKey, apiVersion: 'v1beta' })` | `apps/server/src/services/gemini.ts:1130` |
+| Interactions API Client | `new GoogleGenAI({ apiKey, apiVersion: 'v1' })` | `apps/server/src/services/gemini.ts:1323` |
+| Decisions API Client | `new GoogleGenAI({ apiKey, apiVersion: 'v1beta' })` | `apps/server/src/services/gemini.ts:1324` |
 | Canonical Model IDs | `GEMINI_MODELS` constant (`DECISION`, `NEON`, `HYDROGEN`) | `packages/shared/src/constants.ts:136-140` |
+| Google DeepMind Guides | Berlin builder guide & Decisions API reference | `docs/gemini-4-berlin-builder-guide.md`, `docs/gemini-decisions-api.md` |
 
 ---
 
@@ -19,7 +20,7 @@ Canonical registry of every Google DeepMind Gemini model, SDK version, API surfa
 
 | Method | Exact Call Site | Purpose & Contract |
 | --- | --- | --- |
-| `GeminiTriadService.evaluateDecisionGate` | `apps/server/src/services/gemini.ts:1299` | Single forward-pass `betaClient.decisions.create({ api_version: 'v1beta', model: GEMINI_MODELS.DECISION, ... })` evaluating `utility_category`, `needs_tactile_svg`, `espresso_kind`, `needs_live_web_context`, `user_language`, and (on camera frames) `frame_quality` for blind-first aiming tips. |
+| `GeminiTriadService.evaluateDecisionGate` & `resolveDecisionGateAnswers` | `apps/server/src/services/gemini.ts:642`, `:1519` | Single forward-pass `betaClient.decisions.create({ api_version: 'v1beta', model: GEMINI_MODELS.DECISION, ... })` evaluating `utility_category`, `needs_tactile_svg`, `espresso_kind`, `needs_live_web_context`, `user_language`, and (on camera frames) atomic `has_spatial_hazard` + `frame_quality`. Uses explicit `other` catch-all keys, `true_description`/`false_description` criteria, and confidence-gated escalation (`< 0.75` or `has_spatial_hazard > 0.50` fails safe to 1:1 polygons on camera frames and Neon escalation on ambiguous text). |
 
 ### 2. `gemini-4-neon` (`v1` Interactions API — Vision, Polygons & Living Aid Binding)
 
