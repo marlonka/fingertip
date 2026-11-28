@@ -31,6 +31,7 @@ Both teammates and all AI agents MUST advance **`main`** in **one unified direct
   1. Rebase onto latest `origin/main` (`git fetch origin --prune && git rebase origin/main`).
   2. Run verification (`typecheck` / `lint` / `test` / secret checks once scaffolded).
   3. Fast-forward or cleanly merge into `main` and push `origin main`.
+- **PR & merge ownership (zero racing):** Whoever opens and owns an active PR finishes committing, waits for green CI gates, merges it into `main`, deletes the branch immediately, and pings the teammate to `git pull` — never merge or edit a teammate's active PR mid-flight unless they explicitly hand it off. Automated Dependabot PRs may be merged by either teammate once CI is green.
 - **Delete merged branches & worktrees IMMEDIATELY (zero clutter):**
   ```bash
   git branch -d <branch>
