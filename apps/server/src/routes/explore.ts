@@ -1,0 +1,522 @@
+import { randomUUID } from 'node:crypto';
+import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { streamSSE } from 'hono/streaming';
+import { zValidator } from '@hono/zod-validator';
+import {
+  exploreRequestSchema,
+  fingerQueryRequestSchema,
+  type DetectedImageMime,
+  type EspressoLanguage,
+  type ExploreSseEvent,
+  type FingerQueryResponse,
+  type ProblemDetails,
+  type SvgViewBox,
+  type TactilePlate,
+  type VerifiedCitation,
+} from '@fingertip/shared';
+import { problemResponse } from '../app.js';
+import {
+  inferPlateCategory,
+  type ClusterHint,
+  type GeminiTriadService,
+} from '../services/gemini.js';
+import type { TavilyService } from '../services/tavily.js';
+
+const EXPLORE_MAX_BODY_BYTES = 64 * 1024;
+const QUERY_MAX_BODY_BYTES = 32 * 1024;
+const SSE_HEARTBEAT_MS = 5_000;
+
+export interface RouteLogger {
+  info?: (obj: Record<string, unknown>, msg?: string) => void;
+  warn?: (obj: Record<string, unknown>, msg?: string) => void;
+  error?: (obj: Record<string, unknown>, msg?: string) => void;
+  debug?: (obj: Record<string, unknown>, msg?: string) => void;
+}
+
+export interface EspressoGenerateRequest {
+  readonly prompt?: string;
+  readonly labels?: boolean;
+  readonly language?: EspressoLanguage;
+  readonly photo?: boolean;
+  readonly referenceImage?: {
+    readonly bytes: Uint8Array;
+    readonly mimeType: DetectedImageMime;
+  };
+}
+
+export interface EspressoGenerateResult {
+  readonly svg: string;
+  readonly photoBytes?: Uint8Array | null;
+  readonly photoWidth?: number;
+  readonly photoHeight?: number;
+  readonly generationMs?: number;
+  readonly cached?: boolean;
+}
+
+export interface SanitizedSvgSummary {
+  readonly svg: string;
+  readonly viewBox: SvgViewBox;
+  readonly clusters?: readonly ClusterHint[];
+  readonly clusterSummaryJson?: string;
+  readonly textLabels?: readonly string[];
+  readonly elementCount?: number;
+}
+
+export interface ExploreRouteDeps {
+  readonly gemini: GeminiTriadService;
+  readonly tavily: TavilyService;
+  readonly generateEspresso: (input: EspressoGenerateRequest) => Promise<EspressoGenerateResult>;
+  readonly sanitizeSvg: (
+    rawSvg: string,
+    options?: { readonly diagramId?: string; readonly allowInternalMarkers?: boolean }
+  ) => SanitizedSvgSummary;
+  readonly savePlate: (plate: TactilePlate) => Promise<void> | void;
+  readonly getPlateById: (plateId: string) => Promise<TactilePlate | null> | TactilePlate | null;
+  readonly savePhotoBytes?: (
+    bytes: Uint8Array,
+    plateId: string
+  ) => Promise<string | null> | string | null;
+  readonly rateLimit?: MiddlewareHandler;
+  readonly isJudgeAuthorized?: (c: Context) => boolean;
+  readonly logger?: RouteLogger;
+}
+
+export function isEspressoUnsupportedRequestError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const record = err as { status?: unknown; code?: unknown; message?: unknown };
+  if (record.status === 422 || record.code === 'unsupported_request') {
+    return true;
+  }
+  const msg = typeof record.message === 'string' ? record.message.toLowerCase() : '';
+  return msg.includes('422') || msg.includes('unsupported_request');
+}
+
+export function buildSafeSlug(title: string, idSuffix: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 44);
+  const shortId = idSuffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'plate001';
+  const combined = `${base || 'plate'}-${shortId}`.slice(0, 64).replace(/-+$/g, '');
+  return combined.length >= 3 ? combined : `plate-${shortId}`;
+}
+
+export function toSafeProblemDetails(err: unknown, instance: string): ProblemDetails {
+  const status =
+    typeof err === 'object' &&
+    err !== null &&
+    'status' in err &&
+    typeof (err as { status?: unknown }).status === 'number'
+      ? (err as { status: number }).status
+      : 502;
+  const code =
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : 'generation_error';
+  const retryAfterSeconds =
+    typeof err === 'object' &&
+    err !== null &&
+    'retryAfterSeconds' in err &&
+    typeof (err as { retryAfterSeconds?: unknown }).retryAfterSeconds === 'number'
+      ? (err as { retryAfterSeconds: number }).retryAfterSeconds
+      : undefined;
+
+  const detail =
+    status === 429
+      ? 'The vector generator is currently busy. Please retry shortly.'
+      : status === 422
+        ? 'The request could not be converted into a drawable vector picture. Try naming a specific object, diagram, chart, or map.'
+        : status === 503
+          ? 'An upstream service is temporarily unavailable.'
+          : 'Could not complete tactile plate generation.';
+
+  return {
+    type: `https://fingertip.app/problems/${code}`,
+    title: status >= 500 ? 'Upstream Generation Error' : 'Request Error',
+    status,
+    detail,
+    instance,
+    code,
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+  };
+}
+
+function shouldFetchQuestionWebContext(question: string): boolean {
+  const lower = question.toLowerCase();
+  return /\b(2024|2025|2026|latest|current|today|compare|average|statistics|how many|why does|aktuell|heute|vergleich|wie viele)\b/.test(
+    lower
+  );
+}
+
+export function registerExploreRoutes(app: Hono, deps: ExploreRouteDeps): void {
+  app.use(
+    '/api/explore',
+    bodyLimit({
+      maxSize: EXPLORE_MAX_BODY_BYTES,
+      onError: (c) =>
+        problemResponse(c, {
+          type: 'https://fingertip.app/problems/payload-too-large',
+          title: 'Payload Too Large',
+          status: 413,
+          detail: 'Explore text payload exceeds 64 KB limit.',
+          instance: c.req.path,
+          code: 'payload_too_large',
+        }),
+    })
+  );
+  if (deps.rateLimit) {
+    app.use('/api/explore', deps.rateLimit);
+  }
+
+  app.post(
+    '/api/explore',
+    zValidator('json', exploreRequestSchema, (result, c) => {
+      if (!result.success) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/validation-error',
+          title: 'Invalid explore request',
+          status: 400,
+          detail: 'Provide a valid prompt, language, and generation options.',
+          instance: c.req.path,
+          code: 'validation_error',
+        });
+      }
+      return undefined;
+    }),
+    (c) => {
+      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/judge-unlock-required',
+          title: 'Judge unlock required',
+          status: 401,
+          detail: 'Unlock judge access before running live generation.',
+          instance: c.req.path,
+          code: 'judge_unlock_required',
+        });
+      }
+
+      const payload = c.req.valid('json');
+      const startedAtMs = Date.now();
+
+      // Mandatory proxy-safe SSE headers (Fly.io / Nginx zero-buffering)
+      c.header('Content-Type', 'text/event-stream; charset=utf-8');
+      c.header('Cache-Control', 'no-cache, no-transform');
+      c.header('Connection', 'keep-alive');
+      c.header('X-Accel-Buffering', 'no');
+
+      return streamSSE(c, async (stream) => {
+        const emit = async (event: ExploreSseEvent): Promise<void> => {
+          if (stream.aborted || stream.closed) {
+            return;
+          }
+          await stream.writeSSE({
+            event: event.type,
+            data: JSON.stringify(event),
+          });
+        };
+
+        const heartbeatTimer = setInterval(() => {
+          if (!stream.aborted && !stream.closed) {
+            void stream.write(': ping\n\n').catch(() => undefined);
+          }
+        }, SSE_HEARTBEAT_MS);
+
+        stream.onAbort(() => {
+          clearInterval(heartbeatTimer);
+        });
+
+        try {
+          await emit({
+            type: 'stage',
+            stage: 'analyze',
+            elapsedMs: Date.now() - startedAtMs,
+            detail:
+              payload.appLocale === 'de'
+                ? 'Anfrage wird geprüft und eingeordnet.'
+                : 'Evaluating spatial utility and routing lane.',
+          });
+
+          const decision = await deps.gemini.evaluateDecisionGate({
+            prompt: payload.prompt,
+            fallbackLocale: payload.appLocale,
+          });
+          await emit({ type: 'decision', decision });
+
+          let citations: VerifiedCitation[] = [];
+          let liveSnippets: string[] = [];
+
+          if (payload.includeLiveWeb && decision.needsLiveWebContext) {
+            await emit({
+              type: 'stage',
+              stage: 'ground',
+              elapsedMs: Date.now() - startedAtMs,
+              detail:
+                payload.appLocale === 'de'
+                  ? 'Aktuelle Quellen werden über Tavily geprüft.'
+                  : 'Verifying live context via Tavily.',
+            });
+            const bundle = await deps.tavily.searchParallelContext(payload.prompt, {
+              language: payload.appLocale,
+              timeRange: 'year',
+              includeExtract: true,
+            });
+            citations = bundle.citations;
+            liveSnippets = bundle.extractedExcerpt
+              ? [bundle.extractedExcerpt, ...bundle.summarySnippets]
+              : bundle.summarySnippets;
+            if (citations.length > 0) {
+              await emit({ type: 'citations', citations });
+            }
+          }
+
+          // Lane 1 Smart Restraint: fast voice answer when pure text beats SVG
+          if (decision.lane === 'lane_1_voice') {
+            const voiceAnswer = await deps.gemini.answerVoiceDirect({
+              prompt: payload.prompt,
+              language: payload.appLocale,
+              liveContextSnippets: liveSnippets,
+            });
+            await emit({
+              type: 'voice_answer',
+              text: voiceAnswer.text,
+              brailleOffered: voiceAnswer.brailleOffered,
+              citations,
+            });
+            await emit({ type: 'done', elapsedMs: Date.now() - startedAtMs });
+            return;
+          }
+
+          // Lane 3b: Text-Only F13 Espresso generation
+          const compiled = await deps.gemini.compileEspressoPrompt({
+            userPrompt: payload.prompt,
+            targetMode: 'auto',
+            decisionKind: decision.espressoKind,
+            language: payload.language,
+            appLocale: payload.appLocale,
+            liveContextSnippets: liveSnippets,
+          });
+
+          await emit({
+            type: 'stage',
+            stage: 'espresso',
+            elapsedMs: Date.now() - startedAtMs,
+            detail:
+              payload.appLocale === 'de'
+                ? 'Vektorgrafik wird über F13 Espresso erzeugt.'
+                : 'Generating semantic vector plate via F13 Espresso.',
+          });
+
+          const allowPhoto =
+            payload.photo && (compiled.kind === 'drawing' || compiled.kind === 'diagram');
+
+          let espressoResult: EspressoGenerateResult;
+          try {
+            espressoResult = await deps.generateEspresso({
+              prompt: compiled.prompt,
+              labels: payload.labels,
+              language: payload.language,
+              photo: allowPhoto,
+            });
+          } catch (firstErr) {
+            if (!isEspressoUnsupportedRequestError(firstErr)) {
+              throw firstErr;
+            }
+            // Single 422 auto-rephrase retry for text-only Espresso
+            deps.logger?.info?.(
+              { path: '/api/explore' },
+              'Espresso returned 422; auto-rephrasing prompt once via Gemini'
+            );
+            const rephrased = await deps.gemini.rephraseRejectedEspressoPrompt(compiled.prompt);
+            espressoResult = await deps.generateEspresso({
+              prompt: rephrased,
+              labels: payload.labels,
+              language: payload.language,
+              photo: allowPhoto,
+            });
+          }
+
+          await emit({
+            type: 'stage',
+            stage: 'sanitize',
+            elapsedMs: Date.now() - startedAtMs,
+            detail:
+              payload.appLocale === 'de'
+                ? 'SVG wird sicherheitsgeprüft und indiziert.'
+                : 'Sanitizing SVG geometry and extracting semantic clusters.',
+          });
+
+          const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+          const sanitized = deps.sanitizeSvg(espressoResult.svg, { diagramId: plateId });
+
+          let photoUrl: string | null = null;
+          if (
+            espressoResult.photoBytes &&
+            espressoResult.photoBytes.byteLength > 0 &&
+            deps.savePhotoBytes
+          ) {
+            photoUrl = await deps.savePhotoBytes(espressoResult.photoBytes, plateId);
+          }
+
+          await emit({
+            type: 'stage',
+            stage: 'bind',
+            elapsedMs: Date.now() - startedAtMs,
+            detail:
+              payload.appLocale === 'de'
+                ? 'Taktile Bereiche und Audio-Signatur werden gebunden.'
+                : 'Binding tactile regions, flow paths, and audio signature.',
+          });
+
+          const livingAid = await deps.gemini.bindLivingAidSpec({
+            title: compiled.title,
+            prompt: compiled.prompt,
+            kind: compiled.kind,
+            appLocale: payload.appLocale,
+            viewBox: sanitized.viewBox,
+            clusterSummaryJson: sanitized.clusterSummaryJson,
+            clusters: sanitized.clusters,
+            textLabels: sanitized.textLabels,
+            photoBytes: espressoResult.photoBytes ?? null,
+            citations,
+          });
+
+          const totalMs = Date.now() - startedAtMs;
+          const plate: TactilePlate = {
+            id: plateId,
+            slug: buildSafeSlug(compiled.title, plateId),
+            title: compiled.title,
+            ...(compiled.titleDe ? { titleDe: compiled.titleDe } : {}),
+            prompt: payload.prompt,
+            kind: compiled.kind,
+            category: inferPlateCategory(compiled.kind, payload.prompt),
+            language: payload.language,
+            svg: sanitized.svg,
+            viewBox: sanitized.viewBox,
+            photoUrl,
+            ...(espressoResult.photoWidth !== undefined
+              ? { photoWidth: espressoResult.photoWidth }
+              : {}),
+            ...(espressoResult.photoHeight !== undefined
+              ? { photoHeight: espressoResult.photoHeight }
+              : {}),
+            livingAid,
+            citations,
+            isPublic: false,
+            isSeeded: false,
+            generationMs: espressoResult.generationMs ?? totalMs,
+            createdAt: new Date().toISOString(),
+          };
+
+          await deps.savePlate(plate);
+          await emit({ type: 'plate_ready', plate });
+          await emit({ type: 'done', elapsedMs: Date.now() - startedAtMs });
+        } catch (err) {
+          deps.logger?.error?.(
+            {
+              path: '/api/explore',
+              reason: err instanceof Error ? err.message : 'explore_stream_failed',
+            },
+            'Explore SSE pipeline failed'
+          );
+          await emit({
+            type: 'error',
+            problem: toSafeProblemDetails(err, '/api/explore'),
+          });
+          await emit({ type: 'done', elapsedMs: Date.now() - startedAtMs });
+        } finally {
+          clearInterval(heartbeatTimer);
+        }
+      });
+    }
+  );
+
+  app.use(
+    '/api/explore/query',
+    bodyLimit({
+      maxSize: QUERY_MAX_BODY_BYTES,
+      onError: (c) =>
+        problemResponse(c, {
+          type: 'https://fingertip.app/problems/payload-too-large',
+          title: 'Payload Too Large',
+          status: 413,
+          detail: 'Query payload exceeds 32 KB limit.',
+          instance: c.req.path,
+          code: 'payload_too_large',
+        }),
+    })
+  );
+  if (deps.rateLimit) {
+    app.use('/api/explore/query', deps.rateLimit);
+  }
+
+  app.post(
+    '/api/explore/query',
+    zValidator('json', fingerQueryRequestSchema, (result, c) => {
+      if (!result.success) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/validation-error',
+          title: 'Invalid finger query',
+          status: 400,
+          detail: 'Provide a valid plateId, question, and language.',
+          instance: c.req.path,
+          code: 'validation_error',
+        });
+      }
+      return undefined;
+    }),
+    async (c) => {
+      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/judge-unlock-required',
+          title: 'Judge unlock required',
+          status: 401,
+          detail: 'Unlock judge access before running live voice queries.',
+          instance: c.req.path,
+          code: 'judge_unlock_required',
+        });
+      }
+
+      const payload = c.req.valid('json');
+      const plate = await deps.getPlateById(payload.plateId);
+      if (!plate) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/not-found',
+          title: 'Plate not found',
+          status: 404,
+          detail: 'The requested tactile plate could not be found.',
+          instance: c.req.path,
+          code: 'plate_not_found',
+        });
+      }
+
+      let liveCitations: VerifiedCitation[] = [];
+      if (shouldFetchQuestionWebContext(payload.question)) {
+        const bundle = await deps.tavily.searchQuestionContext(
+          payload.question,
+          plate.title,
+          payload.language
+        );
+        liveCitations = bundle.citations;
+      }
+
+      const response: FingerQueryResponse = await deps.gemini.answerFingerQuery({
+        plate,
+        question: payload.question,
+        language: payload.language,
+        activeRegionId: payload.activeRegionId,
+        pointerNorm: payload.pointerNorm,
+        previousInteractionId: payload.previousInteractionId,
+        liveCitations,
+      });
+
+      return c.json(response, 200);
+    }
+  );
+}
