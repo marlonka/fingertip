@@ -201,11 +201,19 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             return r.clockBearing ? `${label} ${r.clockBearing}` : label;
           })
           .join(', ');
-        const spoken = `${res.headline}. ${coaching}`;
-        const announcement = hasHotHazard ? `${t.hotTag}: ${hotSummary}. ${spoken}` : spoken;
+        const spoken = hasHotHazard
+          ? `${t.hotTag}: ${hotSummary}. ${res.headline}. ${coaching}`
+          : `${res.headline}. ${coaching}`;
 
         setLastSpokenText(spoken);
-        announceToAT(announcement, hasHotHazard ? 'high' : 'normal');
+        if (useVoiceStore.getState().muted || !controllerRef.current) {
+          announceToAT(
+            spoken,
+            hasHotHazard ? 'high' : 'normal',
+            undefined,
+            hasHotHazard ? { allowDuringGradiumSpeech: true } : undefined
+          );
+        }
         void controllerRef.current?.speakText(spoken, locale, 'barge_in');
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -221,7 +229,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           }
         }
         setError(errMessage);
-        announceToAT(errMessage, 'high');
+        announceToAT(errMessage, 'high', undefined, { allowDuringGradiumSpeech: true });
       } finally {
         if (abortRef.current === ac) {
           setBusy('idle');
@@ -256,7 +264,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       if (!file) return;
       if (file.type === 'image/svg+xml') {
         setError(t.errPhoto);
-        announceToAT(t.errPhoto, 'high');
+        announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
       try {
@@ -264,7 +272,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         await runAnalysis(captured);
       } catch {
         setError(t.errPhoto);
-        announceToAT(t.errPhoto, 'high');
+        announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
       }
     },
     [runAnalysis, t.errPhoto]
@@ -314,7 +322,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             ? 'Vektorzeichnung fertig. Leg deinen Finger auf das Glas.'
             : 'Vector drawing ready. Rest your finger on the plate.';
         setLastSpokenText(readyCue);
-        announceToAT(readyCue, 'normal');
+        if (useVoiceStore.getState().muted || !controllerRef.current) {
+          announceToAT(readyCue, 'normal');
+        }
         void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -328,7 +338,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           errMessage = err.message;
         }
         setError(errMessage);
-        announceToAT(errMessage, 'high');
+        announceToAT(errMessage, 'high', undefined, { allowDuringGradiumSpeech: true });
       } finally {
         if (abortRef.current === ac) {
           setBusy('idle');
@@ -360,13 +370,13 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Header & Radical Honesty Static-Scene Notice */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-3 sm:px-5 sm:py-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div className="min-w-0">
-              <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
+              <h1 className="break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] sm:text-[1.5rem]">
                 {t.title}
               </h1>
-              <p className="mt-1 max-w-[64ch] text-[12px] text-[var(--ft-ink-secondary)]">
+              <p className="mt-1 max-w-[64ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
                 {t.honestyBanner}
               </p>
             </div>
@@ -389,7 +399,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={busy !== 'idle'}
-                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[14px] text-[12px] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50 sm:flex-none"
+                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
               >
                 {t.uploadBtn}
               </button>
@@ -397,7 +407,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 type="button"
                 onClick={() => void handleCaptureClick()}
                 disabled={busy !== 'idle'}
-                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-[16px] text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:flex-none"
+                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
               >
                 {t.captureBtn}
               </button>
@@ -412,7 +422,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 {modeOptions.map((opt, idx) => (
                   <label
                     key={opt.id}
-                    className={`flex min-h-[48px] min-w-0 cursor-pointer items-center justify-center px-[10px] text-center text-[12px] ${
+                    className={`flex min-h-[48px] min-w-0 cursor-pointer items-center justify-center break-words px-2.5 text-center text-[0.8125rem] leading-[1.35] ${
                       idx % 2 === 1
                         ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
                         : ''
@@ -459,7 +469,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   if (error) setError(null);
                 }}
                 placeholder={t.promptPlaceholder}
-                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] text-[12px]"
+                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35]"
               />
             </div>
           </div>
@@ -468,7 +478,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             <div
               role="status"
               aria-live="polite"
-              className="mt-3 flex items-center justify-between border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px]"
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35]"
             >
               <span>{busy === 'analyzing' ? t.analyzing : t.upgrading}</span>
               <ElapsedStopwatch active runId={runId} className="f13-tnum" />
@@ -479,7 +489,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             <div
               id={errorAlertId}
               role="alert"
-              className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
+              className="mt-3 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-alert-text)]"
             >
               {error}
             </div>
@@ -504,8 +514,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               </div>
             ) : (
               <div className="max-w-[420px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
-                <h2 className="text-[16px] font-normal">{t.noCaptureTitle}</h2>
-                <p className="mt-2 text-[12px] text-[var(--ft-ink-secondary)]">{t.noCaptureBody}</p>
+                <h2 className="break-words text-[1rem] font-normal leading-[1.25]">{t.noCaptureTitle}</h2>
+                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">{t.noCaptureBody}</p>
               </div>
             )}
           </div>
@@ -513,9 +523,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {result ? (
               <>
-                <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
-                  <p className="font-medium text-[var(--ft-accent)]">{result.headline}</p>
-                  <p className="mt-1.5 text-[11px] text-[var(--ft-espresso-meta)]">
+                <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-espresso-ink)]">
+                  <p className="break-words font-medium text-[var(--ft-accent)]">{result.headline}</p>
+                  <p className="mt-1.5 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)]">
                     {result.coachingTip || FRAME_COACHING[locale][result.frameQuality]}
                   </p>
                 </div>
@@ -531,7 +541,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                           void handleUpgrade(result.suggestedUpgradeMode);
                         }
                       }}
-                      className="min-h-[48px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-4 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
+                      className="min-h-[48px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-bg)] hover:opacity-85 disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
                     >
                       {result.suggestedUpgradeMode === 'espresso_ref'
                         ? t.upgradeRefBtn
@@ -542,8 +552,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
                 {/* Hazards & Mapped Objects List */}
                 <div className="p-4">
-                  <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.hazardsTitle}</h2>
-                  <ul className="mt-2 m-0 list-none divide-y-[0.5px] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
+                  <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.hazardsTitle}</h2>
+                  <ul className="mt-2 m-0 list-none divide-y-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
                     {(hazardRegions.length > 0 ? hazardRegions : result.plate.livingAid.regions).map(
                       (reg) => {
                         const label = locale === 'de' && reg.labelDe ? reg.labelDe : reg.label;
@@ -551,21 +561,21 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                         const isCaution =
                           reg.role === 'hazard_spill' || reg.hazardLevel === 'caution';
                         return (
-                          <li key={reg.id} className="flex items-center justify-between gap-2 px-3 py-2.5 text-[12px]">
-                            <div className="min-w-0">
+                          <li key={reg.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[length:var(--ft-min-body-size)] leading-[1.35]">
+                            <div className="min-w-0 break-words">
                               <span className="font-medium text-[var(--ft-fg)]">{label}</span>
                               {reg.clockBearing ? (
-                                <span className="ml-2 text-[11px] text-[var(--ft-ink-secondary)]">
+                                <span className="ml-2 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                                   {reg.clockBearing}
                                 </span>
                               ) : null}
                             </div>
                             {isHot ? (
-                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-1.5 py-0.5 text-[11px] text-[var(--ft-alert-text)]">
+                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-1.5 py-0.5 text-[0.75rem] leading-[1.35] text-[var(--ft-alert-text)]">
                                 {t.hotTag}
                               </span>
                             ) : isCaution ? (
-                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 py-0.5 text-[11px] text-[var(--ft-ink-secondary)]">
+                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 py-0.5 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                                 {t.cautionTag}
                               </span>
                             ) : null}
