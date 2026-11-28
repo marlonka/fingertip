@@ -257,18 +257,7 @@ jobs:
           is_declared_workspace() {
             local rel_dir="$1"
             rel_dir="${rel_dir#./}"
-            python3 -c 'import fnmatch, json, os, sys
-target = sys.argv[1]
-if not os.path.isfile("package.json"):
-    sys.exit(1)
-with open("package.json", encoding="utf-8") as f:
-    pkg = json.load(f)
-ws = pkg.get("workspaces")
-patterns = ws if isinstance(ws, list) else (ws.get("packages", []) if isinstance(ws, dict) else [])
-for pat in patterns:
-    if isinstance(pat, str) and fnmatch.fnmatch(target, pat.rstrip("/")):
-        sys.exit(0)
-sys.exit(1)' "$rel_dir"
+            python3 -c 'import fnmatch, json, os, sys; t = sys.argv[1]; pkg = json.load(open("package.json", encoding="utf-8")) if os.path.isfile("package.json") else {}; ws = pkg.get("workspaces"); pats = ws if isinstance(ws, list) else (ws.get("packages", []) if isinstance(ws, dict) else []); sys.exit(0 if any(isinstance(p, str) and fnmatch.fnmatch(t, p.rstrip("/")) for p in pats) else 1)' "$rel_dir"
           }
 
           while IFS= read -r -d '' manifest; do
