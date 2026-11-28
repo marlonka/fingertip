@@ -126,19 +126,19 @@ export function F13FiducialDots({
     <>
       <span
         aria-hidden="true"
-        className={`${dotClass} -left-[12px] -top-[12px] md:-left-[20px] md:-top-[16px] ${className}`}
+        className={`${dotClass} -left-[9px] -top-[9px] sm:-left-[16px] sm:-top-[16px] md:-left-[20px] md:-top-[16px] ${className}`}
       />
       <span
         aria-hidden="true"
-        className={`${dotClass} -right-[12px] -top-[12px] md:-right-[20px] md:-top-[16px] ${className}`}
+        className={`${dotClass} -right-[9px] -top-[9px] sm:-right-[16px] sm:-top-[16px] md:-right-[20px] md:-top-[16px] ${className}`}
       />
       <span
         aria-hidden="true"
-        className={`${dotClass} -bottom-[12px] -left-[12px] md:-bottom-[15px] md:-left-[20px] ${className}`}
+        className={`${dotClass} -bottom-[9px] -left-[9px] sm:-bottom-[15px] sm:-left-[16px] md:-bottom-[15px] md:-left-[20px] ${className}`}
       />
       <span
         aria-hidden="true"
-        className={`${dotClass} -bottom-[12px] -right-[12px] md:-bottom-[15px] md:-right-[20px] ${className}`}
+        className={`${dotClass} -bottom-[9px] -right-[9px] sm:-bottom-[15px] sm:-right-[16px] md:-bottom-[15px] md:-right-[20px] ${className}`}
       />
     </>
   );

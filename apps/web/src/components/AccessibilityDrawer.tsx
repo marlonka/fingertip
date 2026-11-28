@@ -156,9 +156,9 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
       <div className="flex h-full w-full justify-end">
         <div
           ref={sheetRef}
-          className="flex h-full w-[min(380px,92vw)] flex-col overflow-y-auto border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
+          className="flex h-full w-[min(380px,92vw)] flex-col overflow-y-auto border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
         >
-          <div className="flex min-h-[48px] items-center justify-between border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4">
+          <div className="flex min-h-[48px] items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4">
             <h1 id={titleId} className="text-[16px] font-normal leading-[1.2] tracking-[0.24px]">
               {t.title}
             </h1>
@@ -178,10 +178,10 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
               <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.languageLegend}
               </legend>
-              <div className="grid grid-cols-2 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+              <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 <label
                   htmlFor={localeEnId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[12px] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[12px] ${
                     locale === 'en'
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -225,7 +225,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
               <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.themeLegend}
               </legend>
-              <div className="flex flex-col border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+              <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 {THEME_IDS.map((themeId: ThemeId, idx: number) => {
                   const spec = F13_BRAND_SEED.themes[themeId];
                   const selected = theme === themeId;
@@ -237,7 +237,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                       key={themeId}
                       className={`flex min-h-[48px] items-center justify-between px-3 text-[12px] ${
                         idx > 0
-                          ? 'border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)]'
+                          ? 'border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
                           : ''
                       } ${
                         selected
@@ -274,7 +274,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
             </fieldset>
 
             {/* Quick Screen Curtain Toggle */}
-            <div className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
+            <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
               <button
                 type="button"
                 onClick={toggleScreenCurtain}
@@ -292,7 +292,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
               <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.aidsLegend}
               </legend>
-              <div className="flex flex-col border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+              <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 <div className="flex min-h-[48px] items-center gap-3 px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={regionListId}
@@ -306,7 +306,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   </label>
                 </div>
 
-                <div className="flex min-h-[48px] items-center gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
+                <div className="flex min-h-[48px] items-center gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={loupeId}
                     type="checkbox"
@@ -319,7 +319,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   </label>
                 </div>
 
-                <div className="flex min-h-[48px] items-center gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
+                <div className="flex min-h-[48px] items-center gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={threeReliefId}
                     type="checkbox"
@@ -335,7 +335,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
             </fieldset>
 
             {/* Sliders: Contour Thickness & Vector-Photo Blend */}
-            <div className="flex flex-col gap-4 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
+            <div className="flex flex-col gap-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
               <div>
                 <div className="mb-1 flex items-center justify-between text-[12px]">
                   <label htmlFor={strokeId}>{t.strokeLabel}</label>
@@ -355,7 +355,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 />
               </div>
 
-              <div className="border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
+              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
                 <div className="mb-1 flex items-center justify-between text-[12px]">
                   <label htmlFor={blendId}>{t.blendLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
@@ -374,7 +374,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 />
               </div>
 
-              <div className="border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
+              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
                 <div className="mb-1 flex items-center justify-between text-[12px]">
                   <label htmlFor={mmId}>{t.calibrationLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">

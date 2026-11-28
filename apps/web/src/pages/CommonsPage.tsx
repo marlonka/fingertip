@@ -199,7 +199,7 @@ export function CommonsPage({
     >
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col bg-[var(--ft-deck-canvas)]">
         {/* Header & Hairline Utility Strip */}
-        <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
             <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
               {t.title}
@@ -209,16 +209,16 @@ export function CommonsPage({
             </span>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:flex-row md:items-center md:justify-between">
+          <div className="mt-3 flex flex-col gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:flex-row md:items-center md:justify-between">
             <fieldset className="m-0 border-0 p-0">
               <legend className="visually-hidden">{t.catLegend}</legend>
-              <div className="flex flex-wrap border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+              <div className="flex flex-wrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 {categories.map((cat, idx) => (
                   <label
                     key={cat.id}
                     className={`flex min-h-[38px] cursor-pointer items-center px-3 text-[12px] ${
                       idx > 0
-                        ? 'border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)]'
+                        ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
                         : ''
                     } ${
                       category === cat.id
@@ -250,7 +250,7 @@ export function CommonsPage({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="min-h-[38px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+                className="min-h-[38px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
               />
             </div>
           </div>
@@ -261,7 +261,7 @@ export function CommonsPage({
           {loadingSlug && initialSlug ? (
             <p
               role="status"
-              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
+              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
             >
               {t.openingSlug}: {loadingSlug}
             </p>
@@ -269,13 +269,13 @@ export function CommonsPage({
           {missingSlug ? (
             <p
               role="status"
-              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
+              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
             >
               {t.slugNotFound} ({missingSlug})
             </p>
           ) : null}
           {filtered.length === 0 ? (
-            <p className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6 text-[12px] text-[var(--ft-ink-secondary)]">
+            <p className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6 text-[12px] text-[var(--ft-ink-secondary)]">
               {t.empty}
             </p>
           ) : (
@@ -328,7 +328,7 @@ export function CommonsPage({
                         </p>
                       </div>
 
-                      <div className="mt-4 flex items-stretch border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+                      <div className="mt-4 flex items-stretch border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                         <button
                           type="button"
                           disabled={busy}
@@ -339,7 +339,7 @@ export function CommonsPage({
                         </button>
                         <Link
                           href={`/feel/${item.slug}`}
-                          className="flex min-h-[44px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                          className="flex min-h-[44px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
                         >
                           {t.postcardCta}
                         </Link>
@@ -348,7 +348,7 @@ export function CommonsPage({
                             type="button"
                             disabled={busy}
                             onClick={() => void loadPlate(item.slug, 'export')}
-                            className="min-h-[44px] border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50"
+                            className="min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50"
                           >
                             {t.exportCta}
                           </button>

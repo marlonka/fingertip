@@ -590,7 +590,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     >
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Top Drafting Prompt Band */}
-        <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[24px]">
               {t.heroTitle}
@@ -610,7 +610,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={t.promptPlaceholder}
-                className="min-h-[48px] flex-1 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] sm:min-h-[40px] sm:border-r-0"
+                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] sm:min-h-[40px] sm:border-r-0"
               />
               <div className="flex items-stretch">
                 <button
@@ -649,7 +649,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     }
                   }}
                   aria-pressed={listening}
-                  className={`min-h-[48px] border-[var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 sm:min-h-[40px] ${
+                  className={`min-h-[48px] border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 sm:min-h-[40px] ${
                     listening
                       ? 'bg-[var(--ft-surface-espresso)] text-[var(--ft-accent)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -660,7 +660,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 <button
                   type="submit"
                   disabled={isGenerating || prompt.trim().length === 0}
-                  className="grid min-h-[48px] shrink-0 place-items-center border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:min-h-[40px]"
+                  className="grid min-h-[48px] shrink-0 place-items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:min-h-[40px]"
                 >
                   <span className="invisible col-start-1 row-start-1" aria-hidden="true">
                     {t.visualize}
@@ -674,7 +674,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           </div>
 
           {/* Espresso Parameter & Preset Strip */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2.5 text-[11px]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input
@@ -711,7 +711,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   id={langSelectId}
                   value={plateLang}
                   onChange={(e) => setPlateLang(e.target.value as EspressoLanguage)}
-                  className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-1.5 py-0.5 text-[11px] text-[var(--ft-fg)]"
+                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-1.5 py-0.5 text-[11px] text-[var(--ft-fg)]"
                 >
                   {ESPRESSO_LANGUAGES.map((code) => (
                     <option key={code} value={code}>
@@ -731,7 +731,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     setPrompt(preset.prompt);
                     void runExplorePrompt(preset.prompt);
                   }}
-                  className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
+                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
                 >
                   <span className="f13-tnum mr-1">0{idx + 1}</span>
                   <span>{preset.label}</span>
@@ -743,7 +743,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           {/* Honest Async Espresso Runway (Zero Fake Spinners) */}
           {isGenerating ? (
             <div
-              className="mt-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-3"
+              className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-3"
               role="status"
               aria-live="polite"
             >
@@ -780,7 +780,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           ) : null}
 
           {voiceOnlyAnswer ? (
-            <div className="mt-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-2.5 text-[12px] text-[var(--ft-espresso-ink)]">
+            <div className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-2.5 text-[12px] text-[var(--ft-espresso-ink)]">
               <span className="mr-2 text-[var(--ft-accent)]">{t.voiceAnswerPrefix}:</span>
               <span>{voiceOnlyAnswer}</span>
             </div>
@@ -789,13 +789,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           {lastError ? (
             <div
               role="alert"
-              className="mt-3 flex items-center justify-between gap-3 border-[var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
+              className="mt-3 flex items-center justify-between gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
             >
               <span>{lastError}</span>
               <button
                 type="button"
                 onClick={() => void runExplorePrompt(prompt || activePlate.prompt)}
-                className="min-h-[36px] border-[var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
               >
                 {t.retry}
               </button>
@@ -830,7 +830,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               />
 
               {/* Canvas Modality Controls (Non-Button-Wall Segmented Bar) */}
-              <div className="mt-3 flex flex-wrap items-stretch border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+              <div className="mt-3 flex flex-wrap items-stretch border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
                 {activePlate.photoUrl ? (
                   <button
                     type="button"
@@ -843,7 +843,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                         setVectorPhotoBlend(vectorPhotoBlend > 0 ? 0 : 50);
                       }
                     }}
-                    className={`min-h-[44px] flex-1 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                    className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
                       showPhotoLayer && vectorPhotoBlend > 0
                         ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'hover:bg-[var(--ft-surface-inset)]'
@@ -857,7 +857,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={showRaycast}
                   onClick={() => setShowRaycast((v) => !v)}
-                  className={`min-h-[44px] flex-1 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
                     showRaycast
                       ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -870,7 +870,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={threeReliefOpen}
                   onClick={() => setThreeReliefOpen(!threeReliefOpen)}
-                  className={`min-h-[44px] flex-1 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
                     threeReliefOpen
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -883,7 +883,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={regionListMode}
                   onClick={() => setRegionListMode(!regionListMode)}
-                  className={`min-h-[44px] flex-1 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
                     regionListMode
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -902,7 +902,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                           : TACTILE_CONSTANTS.SPRINT_BPM
                       )
                     }
-                    className="f13-tnum min-h-[44px] flex-1 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] hover:bg-[var(--ft-surface-inset)]"
+                    className="f13-tnum min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] hover:bg-[var(--ft-surface-inset)]"
                   >
                     {activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM ? t.restingBtn : t.sprintBtn}
                   </button>
@@ -920,7 +920,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               </div>
 
               {/* Editorial Specimen Legend */}
-              <div className="mt-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-3">
+              <div className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-3">
                 <h2 className="text-[16px] font-normal leading-[1.2] tracking-[0.24px] text-[var(--ft-fg)]">
                   {plateTitle}
                 </h2>
@@ -932,9 +932,9 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           </div>
 
           {/* Right Utility Rail: #222222 Telemetry + Q&A + Regions Accordion */}
-          <aside className="flex flex-col border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[var(--ft-hairline-width)] lg:border-t-0">
+          <aside className="flex flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {/* Localized #222222 Espresso Telemetry Panel */}
-            <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
+            <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
               <div className="flex items-center justify-between border-b-[0.5px] border-[#595959] pb-2">
                 <span className="font-medium">{t.telemetryTitle}</span>
                 <span className="f13-tnum text-[11px] text-[var(--ft-success-dark)]">
@@ -980,7 +980,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             </div>
 
             {/* Fingertip-Anchored Spatial Q&A */}
-            <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+            <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
               <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.qaTitle}</h2>
               <form onSubmit={handleAskSubmit} className="mt-2 flex items-stretch">
                 <label htmlFor={qaInputId} className="visually-hidden">
@@ -992,12 +992,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   placeholder={t.qaPlaceholder}
-                  className="min-h-[40px] flex-1 border-[var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px]"
+                  className="min-h-[40px] flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px]"
                 />
                 <button
                   type="submit"
                   disabled={isAsking || question.trim().length === 0}
-                  className="min-h-[40px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
+                  className="min-h-[40px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
                 >
                   {t.qaSubmit}
                 </button>
@@ -1006,7 +1006,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
             {/* Verified Tavily Citations */}
             {safeCitations.length > 0 ? (
-              <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+              <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
                 <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.citationsTitle}</h2>
                 <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 text-[11px]">
                   {safeCitations.slice(0, 4).map((c) => (
@@ -1027,7 +1027,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
             {/* Semantic Regions Accordion (1:1 F13 Capabilities Accordion) */}
             <div className="flex flex-1 flex-col">
-              <div className="flex items-center justify-between border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-2.5">
+              <div className="flex items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-2.5">
                 <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.regionsTitle}</h2>
                 <span className="f13-tnum text-[11px] text-[var(--ft-ink-secondary)]">
                   {activeRegionCounter}
@@ -1084,7 +1084,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                               <button
                                 type="button"
                                 onClick={() => setIsolatedRegion(isIsolated ? null : region.id)}
-                                className="min-h-[36px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
                               >
                                 {isIsolated ? t.showAll : t.isolate}
                               </button>
@@ -1097,7 +1097,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                                     void controllerRef.current?.speakText(hint, locale, 'barge_in');
                                   }
                                 }}
-                                className="min-h-[36px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
                               >
                                 {t.compass}
                               </button>
