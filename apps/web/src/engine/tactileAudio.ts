@@ -355,6 +355,236 @@ export class TactileAudioEngine {
     thumpOsc.stop(now + 0.05);
   }
 
+  /**
+   * Bold, unmistakable primary OUTER silhouette boundary contact sound:
+   * warm low-mid wood/cello knock (~196–228 Hz) + resonant harmonic + deep tactile chest thump,
+   * stereo-panned to finger X. Designed to pop cleanly out of dead-silent open space.
+   */
+  playOuterEdgeContact(intensity = 1.0, pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const clamped = Math.min(1, Math.max(0.35, intensity));
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+
+      // 1. Warm cello/wood fundamental body resonance (228 Hz -> 196 Hz)
+      const fundOsc = ctx.createOscillator();
+      const fundFilter = ctx.createBiquadFilter();
+      const fundGain = ctx.createGain();
+      fundOsc.type = 'triangle';
+      fundOsc.frequency.setValueAtTime(228, now);
+      fundOsc.frequency.exponentialRampToValueAtTime(196, now + 0.11);
+      fundFilter.type = 'lowpass';
+      fundFilter.frequency.setValueAtTime(920, now);
+      fundFilter.Q.setValueAtTime(1.6, now);
+      fundGain.gain.setValueAtTime(0.0001, now);
+      fundGain.gain.linearRampToValueAtTime(0.36 * clamped, now + 0.003);
+      fundGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.118);
+
+      // 2. Warm resonant 2nd harmonic shimmer (~432 Hz -> 392 Hz)
+      const harmOsc = ctx.createOscillator();
+      const harmGain = ctx.createGain();
+      harmOsc.type = 'sine';
+      harmOsc.frequency.setValueAtTime(432, now);
+      harmOsc.frequency.exponentialRampToValueAtTime(392, now + 0.085);
+      harmGain.gain.setValueAtTime(0.0001, now);
+      harmGain.gain.linearRampToValueAtTime(0.14 * clamped, now + 0.003);
+      harmGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
+
+      // 3. Tactile low-end chassis thump (112 Hz -> 78 Hz)
+      const thumpOsc = ctx.createOscillator();
+      const thumpGain = ctx.createGain();
+      thumpOsc.type = 'sine';
+      thumpOsc.frequency.setValueAtTime(112, now);
+      thumpOsc.frequency.exponentialRampToValueAtTime(78, now + 0.056);
+      thumpGain.gain.setValueAtTime(0.0001, now);
+      thumpGain.gain.linearRampToValueAtTime(0.34 * clamped, now + 0.003);
+      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+
+      // 4. Crisp 14ms wooden boundary knock attack transient
+      const knockOsc = ctx.createOscillator();
+      const knockFilter = ctx.createBiquadFilter();
+      const knockGain = ctx.createGain();
+      knockOsc.type = 'triangle';
+      knockOsc.frequency.setValueAtTime(1260, now);
+      knockOsc.frequency.exponentialRampToValueAtTime(840, now + 0.014);
+      knockFilter.type = 'bandpass';
+      knockFilter.frequency.setValueAtTime(1140, now);
+      knockFilter.Q.setValueAtTime(2.4, now);
+      knockGain.gain.setValueAtTime(0.0001, now);
+      knockGain.gain.linearRampToValueAtTime(0.2 * clamped, now + 0.0015);
+      knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+
+      fundOsc.connect(fundFilter);
+      fundFilter.connect(fundGain);
+      fundGain.connect(dest);
+      harmOsc.connect(harmGain);
+      harmGain.connect(dest);
+      thumpOsc.connect(thumpGain);
+      thumpGain.connect(dest);
+      knockOsc.connect(knockFilter);
+      knockFilter.connect(knockGain);
+      knockGain.connect(dest);
+
+      fundOsc.onended = () => {
+        fundOsc.disconnect();
+        fundFilter.disconnect();
+        fundGain.disconnect();
+        harmOsc.disconnect();
+        harmGain.disconnect();
+        thumpOsc.disconnect();
+        thumpGain.disconnect();
+        knockOsc.disconnect();
+        knockFilter.disconnect();
+        knockGain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      knockOsc.start(now);
+      knockOsc.stop(now + 0.018);
+      thumpOsc.start(now);
+      thumpOsc.stop(now + 0.068);
+      harmOsc.start(now);
+      harmOsc.stop(now + 0.095);
+      fundOsc.start(now);
+      fundOsc.stop(now + 0.125);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Short, crisp raised-wire ridge micro-pulse fired every ~5 mm while gliding actively
+   * along the outer silhouette (~220 -> 190 Hz warm wood bead, 32ms, stereo-panned).
+   */
+  playOuterRidgePulse(velocityNorm = 0.5, pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const vel = Math.min(1, Math.max(0.1, velocityNorm));
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+
+      const ridgeOsc = ctx.createOscillator();
+      const ridgeFilter = ctx.createBiquadFilter();
+      const ridgeGain = ctx.createGain();
+      ridgeOsc.type = 'triangle';
+      ridgeOsc.frequency.setValueAtTime(226, now);
+      ridgeOsc.frequency.exponentialRampToValueAtTime(192, now + 0.03);
+      ridgeFilter.type = 'lowpass';
+      ridgeFilter.frequency.setValueAtTime(840, now);
+      ridgeFilter.Q.setValueAtTime(1.4, now);
+      ridgeGain.gain.setValueAtTime(0.0001, now);
+      ridgeGain.gain.linearRampToValueAtTime(0.16 + 0.1 * vel, now + 0.0025);
+      ridgeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+      const overOsc = ctx.createOscillator();
+      const overGain = ctx.createGain();
+      overOsc.type = 'sine';
+      overOsc.frequency.setValueAtTime(440, now);
+      overOsc.frequency.exponentialRampToValueAtTime(384, now + 0.024);
+      overGain.gain.setValueAtTime(0.0001, now);
+      overGain.gain.linearRampToValueAtTime(0.06 + 0.04 * vel, now + 0.002);
+      overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+
+      ridgeOsc.connect(ridgeFilter);
+      ridgeFilter.connect(ridgeGain);
+      ridgeGain.connect(dest);
+      overOsc.connect(overGain);
+      overGain.connect(dest);
+
+      ridgeOsc.onended = () => {
+        ridgeOsc.disconnect();
+        ridgeFilter.disconnect();
+        ridgeGain.disconnect();
+        overOsc.disconnect();
+        overGain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      overOsc.start(now);
+      overOsc.stop(now + 0.03);
+      ridgeOsc.start(now);
+      ridgeOsc.stop(now + 0.038);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Subtle, lighter, higher-pitched soft tap (~600–680 Hz) for rare key INNER structural lines.
+   * Deliberately much quieter and brighter than the bold low-mid outer boundary knock.
+   */
+  playInnerEdgeTap(intensity = 0.3, pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const scale = Math.min(1.25, Math.max(0.5, intensity / 0.3));
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+
+      const tapOsc = ctx.createOscillator();
+      const tapGain = ctx.createGain();
+      tapOsc.type = 'sine';
+      tapOsc.frequency.setValueAtTime(680, now);
+      tapOsc.frequency.exponentialRampToValueAtTime(595, now + 0.032);
+      tapGain.gain.setValueAtTime(0.0001, now);
+      tapGain.gain.linearRampToValueAtTime(0.11 * scale, now + 0.002);
+      tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.034);
+
+      const clickOsc = ctx.createOscillator();
+      const clickFilter = ctx.createBiquadFilter();
+      const clickGain = ctx.createGain();
+      clickOsc.type = 'triangle';
+      clickOsc.frequency.setValueAtTime(1360, now);
+      clickOsc.frequency.exponentialRampToValueAtTime(1040, now + 0.01);
+      clickFilter.type = 'bandpass';
+      clickFilter.frequency.setValueAtTime(1280, now);
+      clickFilter.Q.setValueAtTime(2.5, now);
+      clickGain.gain.setValueAtTime(0.0001, now);
+      clickGain.gain.linearRampToValueAtTime(0.028 * scale, now + 0.0015);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.012);
+
+      tapOsc.connect(tapGain);
+      tapGain.connect(dest);
+      clickOsc.connect(clickFilter);
+      clickFilter.connect(clickGain);
+      clickGain.connect(dest);
+
+      tapOsc.onended = () => {
+        tapOsc.disconnect();
+        tapGain.disconnect();
+        clickOsc.disconnect();
+        clickFilter.disconnect();
+        clickGain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      clickOsc.start(now);
+      clickOsc.stop(now + 0.015);
+      tapOsc.start(now);
+      tapOsc.stop(now + 0.04);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
   private getOrSynthesizePluckBuffer(
     safeHz: number,
     sr: number,

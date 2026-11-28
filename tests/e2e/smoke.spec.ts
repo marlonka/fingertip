@@ -22,7 +22,8 @@ const ALL_ROUTES = [
   '/download',
 ] as const;
 
-const MOBILE_DOCK_ROUTES = new Set<string>(['/', '/lens', '/maps', '/commons']);
+const WORKSPACE_CHROME_ROUTES = new Set<string>(['/', '/lens', '/maps', '/commons']);
+const OFFLINE_TEST_VOICE_ENDPOINTS = new Set<string>(['/api/voice/token', '/api/voice/speak']);
 
 const FORBIDDEN_CLIENT_SECRETS = [
   'ESPRESSO_API_KEY',
@@ -35,10 +36,6 @@ const FORBIDDEN_CLIENT_SECRETS = [
 const CRITICAL_JS_BUDGET_BYTES = 110 * 1024;
 const SAFE_JS_ASSET_RE = /^[A-Za-z0-9._-]+\.js$/;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
-const TINY_PNG_BYTES = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8L8AAAAASUVORK5CYII=',
-  'base64'
-);
 
 interface AxeViolationSummary {
   id: string;
@@ -53,6 +50,21 @@ interface RuntimeErrorTracker {
   httpErrors: string[];
 }
 
+function isExpectedOfflineVoiceStatus(urlString: string, statusOrMessage: number | string): boolean {
+  const isExpectedCode =
+    typeof statusOrMessage === 'number'
+      ? statusOrMessage === 503 || statusOrMessage === 429
+      : statusOrMessage.includes('503') || statusOrMessage.includes('429');
+  if (!isExpectedCode || !urlString) {
+    return false;
+  }
+  try {
+    return OFFLINE_TEST_VOICE_ENDPOINTS.has(new URL(urlString).pathname);
+  } catch {
+    return false;
+  }
+}
+
 function attachRuntimeErrorListeners(page: Page): RuntimeErrorTracker {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -60,14 +72,22 @@ function attachRuntimeErrorListeners(page: Page): RuntimeErrorTracker {
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
-      consoleErrors.push(msg.text());
+      const text = msg.text();
+      const locUrl = msg.location().url ?? '';
+      // In NODE_ENV=test, GRADIUM_API_KEY is intentionally unset so live voice endpoints return 503
+      // (or 429 once the 20/min localhost rate limit engages across sequential E2E tests) before
+      // GradiumClient degrades cleanly to Web Speech fallback.
+      if (isExpectedOfflineVoiceStatus(locUrl, text)) {
+        return;
+      }
+      consoleErrors.push(text);
     }
   });
   page.on('pageerror', (err) => {
     pageErrors.push(err.message);
   });
   page.on('response', (res) => {
-    if (res.status() >= 400) {
+    if (res.status() >= 400 && !isExpectedOfflineVoiceStatus(res.url(), res.status())) {
       httpErrors.push(`${String(res.status())} ${new URL(res.url()).pathname}`);
     }
   });
@@ -99,6 +119,14 @@ async function gotoAndSettle(page: Page, route: string): Promise<void> {
       await document.fonts.ready;
     }
   });
+}
+
+async function openMenuDrawer(page: Page) {
+  await page.getByRole('banner').getByRole('button', { name: 'Menu', exact: true }).click();
+  const menuDialog = page.locator('dialog[open]');
+  await expect(menuDialog).toBeVisible({ timeout: 10_000 });
+  await expect(menuDialog.getByRole('heading', { name: 'Menu', exact: true })).toBeVisible();
+  return menuDialog;
 }
 
 async function analyzeWcag(page: Page): Promise<AxeViolationSummary[]> {
@@ -195,9 +223,8 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
   for (const route of ALL_ROUTES) {
     test(`${route} renders cleanly with F13 Brand CI invariants and 0 critical/serious axe violations`, async ({
       page,
-    }, testInfo) => {
+    }) => {
       const runtimeErrors = attachRuntimeErrorListeners(page);
-      const isMobile = testInfo.project.name === 'mobile-chromium';
 
       await gotoAndSettle(page, route);
 
@@ -286,27 +313,72 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
         )
         .toBeLessThanOrEqual(domAudit.innerWidth + 1);
 
-      // 3. Mobile bottom dock >= 48px touch targets on primary workspace routes
-      if (isMobile && MOBILE_DOCK_ROUTES.has(route)) {
-        const dockLinks = page.getByRole('navigation', { name: 'Workspace tabs' }).getByRole('link');
-        await expect.soft(dockLinks).toHaveCount(4);
-        const dockBoxes = await dockLinks.evaluateAll((els) =>
-          els.map((el) => {
-            const r = el.getBoundingClientRect();
-            return { text: el.textContent?.trim() ?? '', width: r.width, height: r.height };
-          })
-        );
-        for (const box of dockBoxes) {
-          expect
-            .soft(box.height, `mobile dock button "${box.text}" height on ${route}`)
-            .toBeGreaterThanOrEqual(48);
-          expect
-            .soft(box.width, `mobile dock button "${box.text}" width on ${route}`)
-            .toBeGreaterThanOrEqual(48);
-        }
+      // 3. Slim 44px top header & zero bottom 4-tab dock / zero visible alt-text strip on AppShell workspaces
+      if (WORKSPACE_CHROME_ROUTES.has(route)) {
+        const banner = page.getByRole('banner');
+        const homeLink = banner.getByRole('link', { name: 'Fingertip home' });
+        const menuBtn = banner.getByRole('button', { name: 'Menu', exact: true });
+        await expect.soft(homeLink).toBeVisible();
+        await expect.soft(menuBtn).toBeVisible();
+        await expect.soft(homeLink.locator('svg')).toHaveCount(1);
+
+        const chromeMetrics = await page.evaluate(() => {
+          const header = document.querySelector('header');
+          const menuEl = header?.querySelector('button');
+          const headerRect = header?.getBoundingClientRect() ?? null;
+          const menuRect = menuEl?.getBoundingClientRect() ?? null;
+          return {
+            headerHeight: headerRect?.height ?? 0,
+            menuWidth: menuRect?.width ?? 0,
+            menuHeight: menuRect?.height ?? 0,
+          };
+        });
+        expect.soft(chromeMetrics.headerHeight, `slim header height on ${route}`).toBeGreaterThanOrEqual(44);
+        expect.soft(chromeMetrics.headerHeight, `slim header max height on ${route}`).toBeLessThanOrEqual(52);
+        expect.soft(chromeMetrics.menuHeight, `Menu touch height on ${route}`).toBeGreaterThanOrEqual(44);
+        expect.soft(chromeMetrics.menuWidth, `Menu touch width on ${route}`).toBeGreaterThanOrEqual(48);
+
+        await expect.soft(page.getByRole('navigation', { name: 'Workspace tabs' })).toHaveCount(0);
+        await expect.soft(page.locator('[data-ft-narration-strip="true"]')).toHaveCount(0);
       }
 
-      // 4. WCAG 2.2 AA automated gate on default f13-signature theme
+      // 4. Voice-first blind canvas invariants on /: >80% full-height SVG stage + single bottom Voice Agent bar
+      if (route === '/') {
+        const voiceBar = page.locator('[data-voice-agent-bar="true"]');
+        await expect.soft(voiceBar).toBeVisible();
+        await expect.soft(voiceBar).toHaveText('Tap or hold to speak');
+
+        const stageAudit = await page.evaluate(() => {
+          const stage = document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
+          const bar = document.querySelector<HTMLElement>('[data-voice-agent-bar="true"]');
+          const stageRect = stage?.getBoundingClientRect() ?? null;
+          const barRect = bar?.getBoundingClientRect() ?? null;
+          return {
+            viewportHeight: window.innerHeight,
+            stageHeight: stageRect?.height ?? 0,
+            stageRatio: stageRect ? stageRect.height / Math.max(1, window.innerHeight) : 0,
+            barHeight: barRect?.height ?? 0,
+          };
+        });
+
+        expect
+          .soft(
+            stageAudit.stageRatio,
+            `tactile SVG stage must occupy >80% of viewport height on / (got ${(stageAudit.stageRatio * 100).toFixed(1)}%)`
+          )
+          .toBeGreaterThan(0.8);
+        expect.soft(stageAudit.barHeight, 'Voice Agent bar height on /').toBeGreaterThanOrEqual(80);
+
+        // Zero removed toolbar/prompt clutter visible on /
+        await expect.soft(page.getByRole('radiogroup', { name: /Tactile depth layer/i })).toHaveCount(0);
+        await expect.soft(page.getByRole('slider', { name: /Vector to photo split/i })).toHaveCount(0);
+        await expect.soft(page.getByRole('button', { name: 'Region list' })).toHaveCount(0);
+        expect.soft(domAudit.visibleText).not.toMatch(/\b01\s*Frame\b/i);
+        expect.soft(domAudit.visibleText).not.toMatch(/Describe a diagram/i);
+        expect.soft(domAudit.visibleText).not.toMatch(/1\.0x/);
+      }
+
+      // 5. WCAG 2.2 AA automated gate on default f13-signature theme
       const violations = await analyzeWcag(page);
       expect
         .soft(
@@ -318,149 +390,160 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
   }
 });
 
-test.describe('WCAG 2.2 AAA Theme Switching & OLED Screen Curtain Parity', () => {
-  for (const themeId of ['f13-high-contrast-aaa', 'obsidian-gold-aaa'] as const) {
-    test(`switching to ${themeId} via AccessibilityDrawer passes WCAG 2.2 with 0 critical/serious violations`, async ({
-      page,
-    }) => {
-      const runtimeErrors = attachRuntimeErrorListeners(page);
-      await gotoAndSettle(page, '/');
+test.describe('F13 Signature Light Lock, Menu Drawer & Voice Settings Parity', () => {
+  test('F13 Signature light theme stays locked under OS dark mode; Menu and Voice settings pass WCAG 2.2 and persist Speech Rate & Verbosity across reload', async ({
+    page,
+  }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
 
-      await page.getByRole('button', { name: 'Display' }).click();
-      const drawer = page.locator('dialog[open]');
-      await expect(drawer).toBeVisible({ timeout: 10_000 });
-
-      await drawer.locator(`#ft-theme-${themeId}`).check();
-      await expect(page.locator('html')).toHaveAttribute('data-theme', themeId);
-
-      // Audit AccessibilityDrawer itself while open
-      const drawerViolations = await analyzeWcag(page);
-      expect(
-        drawerViolations,
-        `WCAG violations in open AccessibilityDrawer (${themeId}): ${JSON.stringify(drawerViolations, null, 2)}`
-      ).toEqual([]);
-
-      await drawer.getByRole('button', { name: 'Close' }).click();
-      await expect(drawer).toBeHidden();
-
-      // Audit core workbench routes under the selected AAA theme
-      for (const route of ['/', '/commons', '/maps'] as const) {
-        if (route !== '/') {
-          await gotoAndSettle(page, route);
-          await expect(page.locator('html')).toHaveAttribute('data-theme', themeId);
-        }
-        const violations = await analyzeWcag(page);
-        expect(
-          violations,
-          `WCAG violations on ${route} under ${themeId}: ${JSON.stringify(violations, null, 2)}`
-        ).toEqual([]);
-      }
-
-      assertNoRuntimeErrors(runtimeErrors, `theme switch (${themeId})`);
+    // Locked F13 Signature Contrast light paper even when OS prefers dark mode + fresh localStorage
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => {
+      window.localStorage.clear();
     });
-  }
 
-  test('OLED Screen Curtain keeps live ARIA regions and SVG touch surface active on /', async ({
+    await gotoAndSettle(page, '/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-signature');
+    const lightLock = await page.evaluate(() => ({
+      colorScheme: window.getComputedStyle(document.documentElement).colorScheme,
+      bodyBg: window.getComputedStyle(document.body).backgroundColor,
+    }));
+    expect(lightLock.colorScheme).toBe('light');
+    expect(lightLock.bodyBg).toBe('rgb(255, 255, 255)');
+
+    // Open Menu drawer: audit WCAG, verify typed prompt fallback & all secondary routes live inside Menu
+    const menuDialog = await openMenuDrawer(page);
+    const menuViolations = await analyzeWcag(page);
+    expect(
+      menuViolations,
+      `WCAG violations in open Menu drawer: ${JSON.stringify(menuViolations, null, 2)}`
+    ).toEqual([]);
+
+    const typedPromptInput = menuDialog.getByLabel('Type what to feel');
+    const drawBtn = menuDialog.getByRole('button', { name: 'Draw', exact: true });
+    await expect(typedPromptInput).toBeVisible();
+    await expect(drawBtn).toBeDisabled();
+    await typedPromptInput.fill('butterfly');
+    await expect(drawBtn).toBeEnabled();
+    await typedPromptInput.fill('');
+    await expect(drawBtn).toBeDisabled();
+
+    const workspacesNav = menuDialog.getByRole('navigation', { name: 'Workspaces' });
+    for (const [label, href] of [
+      ['Tactile canvas', '/'],
+      ['Camera lens', '/lens'],
+      ['Pre-walk maps', '/maps'],
+      ['Plates library', '/commons'],
+      ['Keynote stage', '/stage'],
+      ['Postcard specimen', '/feel/human-heart'],
+      ['Android APK', '/download'],
+    ] as const) {
+      await expect(workspacesNav.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+        'href',
+        href
+      );
+    }
+
+    // Open Voice settings from Menu -> no dark theme radios or screen curtain toggle, passes WCAG
+    await menuDialog.getByRole('button', { name: 'Voice settings', exact: true }).click();
+    const voiceDialog = page.locator('dialog[open]');
+    await expect(voiceDialog).toBeVisible({ timeout: 10_000 });
+    await expect(voiceDialog.getByRole('heading', { name: 'Voice settings' })).toBeVisible();
+    await expect(voiceDialog.locator('[id^="ft-theme-"]')).toHaveCount(0);
+    await expect(voiceDialog.getByRole('button', { name: /screen curtain/i })).toHaveCount(0);
+
+    const drawerViolations = await analyzeWcag(page);
+    expect(
+      drawerViolations,
+      `WCAG violations in open Voice settings drawer: ${JSON.stringify(drawerViolations, null, 2)}`
+    ).toEqual([]);
+
+    // Update Speech Rate (0.8x-2.5x) & Spoken detail (Concise -> Detailed)
+    const speechRateSlider = voiceDialog.getByRole('slider', { name: /Speech rate/i });
+    await expect(speechRateSlider).toHaveAttribute('min', '0.8');
+    await expect(speechRateSlider).toHaveAttribute('max', '2.5');
+    await speechRateSlider.fill('1.8');
+    await expect(speechRateSlider).toHaveValue('1.8');
+
+    const conciseRadio = voiceDialog.getByRole('radio', { name: /Concise/i });
+    const detailedRadio = voiceDialog.getByRole('radio', { name: /Detailed/i });
+    await expect(conciseRadio).toBeChecked();
+    await voiceDialog.getByText('Detailed', { exact: true }).click();
+    await expect(detailedRadio).toBeChecked();
+
+    await voiceDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(voiceDialog).toBeHidden();
+
+    assertNoRuntimeErrors(runtimeErrors, 'F13 Signature light lock & Menu/Voice settings');
+  });
+
+  test('Speech Rate & Spoken detail persist across full page reload, and forced-colors + reduced-motion pass WCAG 2.2', async ({
     page,
   }) => {
     const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/');
 
-    await page.getByRole('button', { name: 'Display' }).click();
-    const drawer = page.locator('dialog[open]');
-    await expect(drawer).toBeVisible({ timeout: 10_000 });
+    const menuDialog = await openMenuDrawer(page);
+    await menuDialog.getByRole('button', { name: 'Voice settings', exact: true }).click();
+    const voiceDialog = page.locator('dialog[open]');
+    await expect(voiceDialog).toBeVisible({ timeout: 10_000 });
 
-    await drawer.getByRole('button', { name: 'Enable screen curtain' }).click();
-    await drawer.getByRole('button', { name: 'Close' }).click();
-    await expect(drawer).toBeHidden();
+    await voiceDialog.getByRole('slider', { name: /Speech rate/i }).fill('1.8');
+    await voiceDialog.getByText('Detailed', { exact: true }).click();
+    await voiceDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(voiceDialog).toBeHidden();
 
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'oled-screen-curtain');
+    await gotoAndSettle(page, '/');
+    const menuAfter = await openMenuDrawer(page);
+    await menuAfter.getByRole('button', { name: 'Voice settings', exact: true }).click();
+    const voiceAfter = page.locator('dialog[open]');
+    await expect(voiceAfter).toBeVisible({ timeout: 10_000 });
+    await expect(voiceAfter.getByRole('slider', { name: /Speech rate/i })).toHaveValue('1.8');
+    await expect(voiceAfter.getByRole('radio', { name: /Detailed/i })).toBeChecked();
+    await voiceAfter.getByRole('button', { name: 'Close' }).click();
+    await expect(voiceAfter).toBeHidden();
 
-    const curtainParity = await page.evaluate(() => {
-      const bodyBg = window.getComputedStyle(document.body).backgroundColor;
-      const liveNodes = Array.from(document.querySelectorAll<HTMLElement>('[aria-live]'));
-
-      const liveRegions = liveNodes.map((node) => {
-        let hiddenByAncestor = false;
-        let curr: HTMLElement | null = node;
-        while (curr) {
-          const st = window.getComputedStyle(curr);
-          if (
-            st.display === 'none' ||
-            st.visibility === 'hidden' ||
-            curr.getAttribute('aria-hidden') === 'true'
-          ) {
-            hiddenByAncestor = true;
-            break;
-          }
-          curr = curr.parentElement;
-        }
-        return {
-          ariaLive: node.getAttribute('aria-live'),
-          isConnected: node.isConnected,
-          hiddenByAncestor,
-        };
-      });
-
-      const touchSurface = document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
-      const touchRect = touchSurface?.getBoundingClientRect() ?? null;
-      const touchStyle = touchSurface ? window.getComputedStyle(touchSurface) : null;
-      const mountedSvg = document.querySelector<SVGSVGElement>('[data-tactile-depth] svg');
-
-      return {
-        bodyBg,
-        liveRegions,
-        touchSurfaceActive: Boolean(
-          touchSurface &&
-            touchSurface.isConnected &&
-            touchRect &&
-            touchRect.width > 100 &&
-            touchRect.height > 100 &&
-            touchStyle &&
-            touchStyle.display !== 'none' &&
-            touchStyle.pointerEvents !== 'none'
-        ),
-        mountedSvgAttached: Boolean(mountedSvg && mountedSvg.isConnected),
-      };
+    await page.emulateMedia({
+      colorScheme: 'light',
+      forcedColors: 'active',
+      reducedMotion: 'reduce',
     });
+    await gotoAndSettle(page, '/');
 
-    expect(curtainParity.bodyBg).toBe('rgb(0, 0, 0)');
-    expect(curtainParity.liveRegions.length).toBeGreaterThanOrEqual(2);
-    for (const region of curtainParity.liveRegions) {
-      expect(region.isConnected).toBe(true);
-      expect(region.hiddenByAncestor).toBe(false);
-    }
-    expect(curtainParity.touchSurfaceActive).toBe(true);
-    expect(curtainParity.mountedSvgAttached).toBe(true);
-
-    // Screen-reader / keyboard recovery button restores the visible theme
-    const exitCurtainBtn = page.getByRole('button', { name: 'Disable screen curtain' });
-    await expect(exitCurtainBtn).toBeAttached();
-    await exitCurtainBtn.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-signature');
-
-    assertNoRuntimeErrors(runtimeErrors, 'OLED Screen Curtain parity');
+    assertNoRuntimeErrors(runtimeErrors, 'reload persistence & forced-colors + reduced-motion');
+    const forcedColorsViolations = await analyzeWcag(page);
+    expect(
+      forcedColorsViolations,
+      `WCAG violations under forced-colors + reduced-motion: ${JSON.stringify(forcedColorsViolations, null, 2)}`
+    ).toEqual([]);
   });
 });
 
-test.describe('Interactive Touch, Accessible Region List, Export & Register B Specimen', () => {
-  test('sanitized SVG mounts cleanly, Accessible Region List updates live narration, and Export compiles Braille SVG', async ({
+test.describe('Interactive Tactile SVG, Menu Export & Register B Specimen', () => {
+  test('sanitized minimalist SVG mounts cleanly on / with zero XSS or text clutter, and Menu -> Export compiles DIN 32976 Braille SVG', async ({
     page,
   }) => {
     const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/');
 
-    // 1. Verify sanitized SVG renders inside TactileSvgCanvas with zero XSS/unsafe constructs
+    // 1. Verify sanitized minimalist tactile silhouette renders inside TactileSvgCanvas with zero XSS/unsafe constructs
     const svgCheck = await page.evaluate(() => {
       const svg = document.querySelector<SVGSVGElement>('[data-tactile-depth] svg');
       if (!svg) {
-        return { mounted: false, shapeCount: 0, forbiddenTags: 0, unsafeAttrs: [] as string[] };
+        return {
+          mounted: false,
+          shapeCount: 0,
+          textCount: 0,
+          forbiddenTags: 0,
+          unsafeAttrs: [] as string[],
+        };
       }
       const rect = svg.getBoundingClientRect();
       const shapeCount = svg.querySelectorAll(
         'path, circle, ellipse, rect, line, polyline, polygon'
       ).length;
+      const textCount = svg.querySelectorAll('text, tspan').length;
       const forbiddenTags = svg.querySelectorAll(
         'script, foreignObject, iframe, object, embed, style, use, image, animate, animateTransform, animateMotion, set'
       ).length;
@@ -485,6 +568,7 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
       return {
         mounted: rect.width > 100 && rect.height > 100,
         shapeCount,
+        textCount,
         forbiddenTags,
         unsafeAttrs,
       };
@@ -492,39 +576,13 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
 
     expect(svgCheck.mounted).toBe(true);
     expect(svgCheck.shapeCount).toBeGreaterThan(0);
+    expect(svgCheck.textCount).toBe(0);
     expect(svgCheck.forbiddenTags).toBe(0);
     expect(svgCheck.unsafeAttrs).toEqual([]);
 
-    // 2. Toggle Accessible Region List Mode and click Aorta -> live narration updates cleanly without stutter
-    const regionListToggle = page.getByRole('button', { name: 'Region list' });
-    await expect(regionListToggle).toHaveAttribute('aria-pressed', 'false');
-    await regionListToggle.click();
-    await expect(regionListToggle).toHaveAttribute('aria-pressed', 'true');
-
-    const regionSection = page.getByRole('region', { name: 'Accessible regions' });
-    await expect(regionSection).toBeVisible();
-
-    const firstRegionBtn = regionSection.locator('button[aria-pressed]').first();
-    await expect(firstRegionBtn).toBeVisible();
-    const aortaRegionBtn = regionSection
-      .getByRole('button', { name: /^Aorta\b/i })
-      .first();
-    await expect(aortaRegionBtn).toBeVisible();
-    await aortaRegionBtn.click();
-    await expect(aortaRegionBtn).toHaveAttribute('aria-pressed', 'true');
-
-    // AppShell narration strip reflects the selected region without word-by-word aria-live flooding or label stutter
-    const narrationStrip = page.locator('[data-ft-narration-strip="true"]');
-    await expect(narrationStrip).toBeVisible();
-    await expect(narrationStrip).toContainText('Aorta');
-    await expect(narrationStrip).not.toContainText(/\bo clock\b/i);
-    await expect(narrationStrip).not.toContainText(/Aorta\. Aorta\b/i);
-    await expect(narrationStrip).not.toContainText(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
-    await expect(narrationStrip).not.toHaveAttribute('aria-live');
-
-    // 3. ExplorePage has ONE Export button (sticky header only) and compiles DIN 32976 Braille SVG
-    await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(1);
-    await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
+    // 2. Open Export modal from Menu drawer and compile DIN 32976 Braille SVG
+    const menuDialog = await openMenuDrawer(page);
+    await menuDialog.getByRole('button', { name: 'Export DIN 32976 / STL', exact: true }).click();
     const exportDialog = page.locator('dialog[open]');
     await expect(exportDialog).toBeVisible({ timeout: 10_000 });
     await expect(exportDialog.getByRole('heading', { name: 'Export and share' })).toBeVisible();
@@ -537,7 +595,7 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     await exportDialog.getByRole('button', { name: 'Close' }).click();
     await expect(exportDialog).toBeHidden();
 
-    assertNoRuntimeErrors(runtimeErrors, 'interactive SVG, Region List & Export');
+    assertNoRuntimeErrors(runtimeErrors, 'interactive SVG & Menu Export');
   });
 
   test('/feel/human-heart renders Register B specimen tray, focuses stage on Feel plate, exposes unclipped Region List, and supports ArrowRight & ?', async ({
@@ -605,12 +663,6 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     await expect(
       page.locator('[data-tactile-depth] svg script, [data-tactile-depth] svg foreignObject')
     ).toHaveCount(0);
-
-    // Full blind-native sensory chrome is active on /feel/human-heart
-    const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: /^Overview$/i })).toBeVisible();
-    await expect(main.getByRole('button', { name: /^Tour$/i })).toBeVisible();
-    await expect(main.getByRole('button', { name: /^Around me$/i })).toBeVisible();
 
     // Accessible Region List buttons must be visible and unclipped by any overflow:hidden container
     const regionListToggle = page.getByRole('button', { name: 'Region list' });
@@ -734,231 +786,45 @@ test.describe('Production Build Budgets & Zero Client Secrets', () => {
   });
 });
 
-test.describe('Late-2026 Blind-First Standards Parity', () => {
-  test('WCAG 1.4.4 / 1.4.10: rem body floor and zero horizontal overflow at 200% text zoom on 390x844', async ({
+test.describe('WCAG 1.4.4 / 1.4.10 Reflow, Viral Routes & Keynote Stage Parity', () => {
+  test('WCAG 1.4.4 / 1.4.10: 200% text zoom zero-overflow reflow on 390x844 across /, /commons, /feel/human-heart, /experience, /download and Export modal', async ({
     page,
   }) => {
     const runtimeErrors = attachRuntimeErrorListeners(page);
     await page.setViewportSize({ width: 390, height: 844 });
+
+    // 1. Voice-first / rem body floor >= 14px, 200% zoom >= 28px, zero horizontal overflow, Voice Bar stays on-screen
     await gotoAndSettle(page, '/');
-
-    const promptInput = page.getByLabel('Diagram prompt');
-    const commonsDockLink = page
-      .getByRole('navigation', { name: 'Workspace tabs' })
-      .getByRole('link', { name: 'Commons', exact: true });
-
-    const assertExploreZoomIntegrity = async (themeLabel: string, defaultMinPx: number, zoomMinPx: number) => {
-      const defaultFontPx = await page.evaluate(() =>
-        Number.parseFloat(window.getComputedStyle(document.body).fontSize)
-      );
-      expect(defaultFontPx).toBeGreaterThanOrEqual(defaultMinPx);
-
-      await assertReflowAt200PercentZoom(page, `/ (${themeLabel})`, { minBodyFontPx: zoomMinPx });
-
-      const promptFontPx = await promptInput.evaluate((el) =>
-        Number.parseFloat(window.getComputedStyle(el).fontSize)
-      );
-      expect(promptFontPx).toBeGreaterThanOrEqual(24);
-
-      const commonsBox = await commonsDockLink.boundingBox();
-      expect(commonsBox).not.toBeNull();
-      expect(commonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
-      expect(
-        (commonsBox?.x ?? 0) + (commonsBox?.width ?? 0),
-        `Commons dock link clipped off-viewport at 200% zoom (${themeLabel})`
-      ).toBeLessThanOrEqual(391);
-    };
-
-    // 1. Default f13-signature body font-size floor >= 14px (0.875rem) and scales cleanly at 200%
-    await assertExploreZoomIntegrity('f13-signature', 14, 28);
-
-    // 2. Switch to f13-high-contrast-aaa -> body font-size floor >= 16px (1rem) and zero overflow at 200%
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '';
-    });
-    await page.getByRole('button', { name: 'Display' }).click();
-    const drawer = page.locator('dialog[open]');
-    await expect(drawer).toBeVisible({ timeout: 10_000 });
-    await drawer.locator('#ft-theme-f13-high-contrast-aaa').check();
-    await drawer.getByRole('button', { name: 'Close' }).click();
-    await expect(drawer).toBeHidden();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-high-contrast-aaa');
-
-    await assertExploreZoomIntegrity('f13-high-contrast-aaa', 16, 32);
-
-    assertNoRuntimeErrors(runtimeErrors, '200% zoom reflow on /');
-  });
-
-  test('OS dark preference auto-inits obsidian-gold-aaa on mobile and forced-colors + reduced-motion pass WCAG 2.2', async ({
-    page,
-  }) => {
-    const runtimeErrors = attachRuntimeErrorListeners(page);
-
-    // Android 16 QPR2 defense: dark OS preference + mobile viewport + fresh localStorage -> obsidian-gold-aaa
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.addInitScript(() => {
-      window.localStorage.clear();
-    });
-
-    await gotoAndSettle(page, '/');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'obsidian-gold-aaa');
-    const darkColorScheme = await page.evaluate(
-      () => window.getComputedStyle(document.documentElement).colorScheme
+    const defaultFontPx = await page.evaluate(() =>
+      Number.parseFloat(window.getComputedStyle(document.body).fontSize)
     );
-    expect(darkColorScheme).toBe('dark');
+    expect(defaultFontPx).toBeGreaterThanOrEqual(14);
 
-    // forced-colors: active + prefers-reduced-motion: reduce -> 0 runtime errors & 0 critical/serious axe violations
-    await page.emulateMedia({
-      colorScheme: 'light',
-      forcedColors: 'active',
-      reducedMotion: 'reduce',
+    await assertReflowAt200PercentZoom(page, '/ (f13-signature)', { minBodyFontPx: 28 });
+
+    const voiceBar = page.locator('[data-voice-agent-bar="true"]');
+    const voiceBarMetrics = await voiceBar.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: rect.x,
+        right: rect.x + rect.width,
+        fontPx: Number.parseFloat(window.getComputedStyle(el).fontSize),
+      };
     });
-    await gotoAndSettle(page, '/');
+    expect(voiceBarMetrics.x).toBeGreaterThanOrEqual(0);
+    expect(voiceBarMetrics.right, 'Voice bar clipped off-viewport at 200% zoom').toBeLessThanOrEqual(391);
+    expect(voiceBarMetrics.fontPx).toBeGreaterThanOrEqual(28);
 
-    assertNoRuntimeErrors(runtimeErrors, 'forced-colors + reduced-motion');
-    const forcedColorsViolations = await analyzeWcag(page);
-    expect(
-      forcedColorsViolations,
-      `WCAG violations under forced-colors + reduced-motion: ${JSON.stringify(forcedColorsViolations, null, 2)}`
-    ).toEqual([]);
-  });
-
-  test('Late-2026 controls parity: 3-layer tactile depth, Speech Rate + Verbosity reload persistence, keyboard Vector/Photo slider, and until-found accordion', async ({
-    page,
-  }) => {
-    const runtimeErrors = attachRuntimeErrorListeners(page);
-
-    // Ensure an aligned photo URL is served under same-origin CSP regardless of static vault vs API hydration
-    const injectAlignedPhoto = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
-      const response = await route.fetch();
-      if (!response.ok()) {
-        await route.fulfill({ response });
-        return;
-      }
-      const raw = (await response.json()) as Record<string, unknown>;
-      const target =
-        typeof raw['plate'] === 'object' && raw['plate'] !== null
-          ? (raw['plate'] as Record<string, unknown>)
-          : raw;
-      if (!target['photoUrl']) {
-        target['photoUrl'] = '/api/artifacts/human-heart/e2e-photo.png';
-      }
-      await route.fulfill({
-        response,
-        contentType: 'application/json',
-        body: JSON.stringify(raw),
-      });
-    };
-    await page.route('**/api/artifacts/human-heart', injectAlignedPhoto);
-    await page.route('**/plates/human-heart.json', injectAlignedPhoto);
-    await page.route('**/api/artifacts/human-heart/e2e-photo.png', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'image/png',
-        body: TINY_PNG_BYTES,
-      });
-    });
-
-    await gotoAndSettle(page, '/');
-
-    // 1. Prompt input initializes with aria-invalid="false" and no premature error description
-    const promptInput = page.getByLabel('Diagram prompt');
-    await expect(promptInput).toHaveAttribute('aria-invalid', 'false');
-    expect(await promptInput.getAttribute('aria-describedby')).toBeNull();
-
-    // 2. 3-Layer Tactile Depth radiogroup (01 Frame / 02 Regions / 03 Flow)
-    const depthGroup = page.getByRole('radiogroup', { name: /Tactile depth layer/i });
-    await expect(depthGroup).toBeVisible();
-    const frameRadio = depthGroup.getByRole('radio', { name: /Frame/i });
-    const regionsRadio = depthGroup.getByRole('radio', { name: /Regions/i });
-    const flowRadio = depthGroup.getByRole('radio', { name: /Flow/i });
-    const svgHost = page.locator('[data-ft-plate-stage="true"] [data-tactile-depth]');
-
-    await expect(regionsRadio).toBeChecked();
-    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'regions');
-
-    await frameRadio.click();
-    await expect(frameRadio).toBeChecked();
-    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'frame');
-
-    await flowRadio.click();
-    await expect(flowRadio).toBeChecked();
-    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'flow');
-
-    // 3. AccessibilityDrawer Speech Rate (0.8x-2.5x) & Verbosity (Concise/Detailed) persist across reload
-    await page.getByRole('button', { name: 'Display' }).click();
-    const drawer = page.locator('dialog[open]');
-    await expect(drawer).toBeVisible({ timeout: 10_000 });
-
-    const speechRateSlider = drawer.getByRole('slider', { name: /Speech rate/i });
-    await expect(speechRateSlider).toHaveAttribute('min', '0.8');
-    await expect(speechRateSlider).toHaveAttribute('max', '2.5');
-    await speechRateSlider.fill('1.8');
-    await expect(speechRateSlider).toHaveValue('1.8');
-
-    const conciseRadio = drawer.getByRole('radio', { name: /Concise/i });
-    const detailedRadio = drawer.getByRole('radio', { name: /Detailed/i });
-    await expect(conciseRadio).toBeChecked();
-    await drawer.getByText('Detailed', { exact: true }).click();
-    await expect(detailedRadio).toBeChecked();
-
-    await drawer.getByRole('button', { name: 'Close' }).click();
-    await expect(drawer).toBeHidden();
-
-    // Reload and verify persistence across sessions
-    await gotoAndSettle(page, '/');
-    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'flow');
-
-    await page.getByRole('button', { name: 'Display' }).click();
-    await expect(drawer).toBeVisible({ timeout: 10_000 });
-    await expect(drawer.getByRole('slider', { name: /Speech rate/i })).toHaveValue('1.8');
-    await expect(drawer.getByRole('radio', { name: /Detailed/i })).toBeChecked();
-    await drawer.getByRole('button', { name: 'Close' }).click();
-    await expect(drawer).toBeHidden();
-
-    // 4. Keyboard-operable Vector <-> Photo split slider (ArrowRight / End / Home update aria-valuenow)
-    const splitSlider = page.getByRole('slider', { name: /Vector to photo split/i });
-    await expect(splitSlider).toBeVisible();
-    const initialSplit = Number(await splitSlider.getAttribute('aria-valuenow'));
-    await splitSlider.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(splitSlider).toHaveAttribute('aria-valuenow', String(Math.min(100, initialSplit + 5)));
-    await page.keyboard.press('End');
-    await expect(splitSlider).toHaveAttribute('aria-valuenow', '100');
-    await page.keyboard.press('Home');
-    await expect(splitSlider).toHaveAttribute('aria-valuenow', '0');
-
-    // 5. Regions Accordion supports hidden="until-found" and reveals via beforematch
-    const untilFoundPanel = page.locator('[hidden="until-found"]').first();
-    await expect(untilFoundPanel).toBeAttached();
-    const panelId = await untilFoundPanel.getAttribute('id');
-    expect(panelId).toBeTruthy();
-    const triggerBtn = page.locator(`button[aria-controls="${String(panelId)}"]`);
-    await expect(triggerBtn).toHaveAttribute('aria-expanded', 'false');
-    await untilFoundPanel.evaluate((el) => {
-      el.dispatchEvent(new Event('beforematch', { bubbles: true }));
-    });
-    await expect(triggerBtn).toHaveAttribute('aria-expanded', 'true');
-
-    assertNoRuntimeErrors(runtimeErrors, 'Late-2026 controls parity');
-  });
-});
-
-test.describe('Viral Routes & Keynote Stage Parity', () => {
-  test('WCAG 1.4.4 / 1.4.10: 200% text zoom reflow across /commons, /feel/human-heart, /experience, /download and Export modal rem scaling', async ({
-    page,
-  }) => {
-    const runtimeErrors = attachRuntimeErrorListeners(page);
-    await page.setViewportSize({ width: 390, height: 844 });
-
+    // 2. Viral & utility routes reflow cleanly at 200% zoom
     for (const route of ['/commons', '/feel/human-heart', '/experience', '/download'] as const) {
       await gotoAndSettle(page, route);
       await assertReflowAt200PercentZoom(page, route);
     }
 
+    // 3. Export modal opened from Menu scales rem controls cleanly at 200% zoom with 0 WCAG violations
     await gotoAndSettle(page, '/');
-    await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
+    const menuDialog = await openMenuDrawer(page);
+    await menuDialog.getByRole('button', { name: 'Export DIN 32976 / STL', exact: true }).click();
     const exportDialog = page.locator('dialog[open]');
     await expect(exportDialog).toBeVisible({ timeout: 10_000 });
 
@@ -996,7 +862,7 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
       `WCAG 2.2 critical/serious violations in Export modal at 200% zoom: ${JSON.stringify(violations, null, 2)}`
     ).toEqual([]);
 
-    assertNoRuntimeErrors(runtimeErrors, '200% zoom reflow across viral routes and Export modal');
+    assertNoRuntimeErrors(runtimeErrors, '200% zoom reflow across routes and Export modal');
   });
 
   test('/stage Keynote Director, Vector X-Ray, and 3D Relief resize resilience pass with 0 runtime errors and 0 critical/serious axe violations', async ({
@@ -1176,12 +1042,10 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
 });
 
 test.describe('Blind-Native Navigation & Spatial Conventions', () => {
-  test('AppleVis / NFB navigation parity: skip to tactile plate focus, SPA main focus, dynamic document.title, and action-first nav labels', async ({
+  test('AppleVis / NFB navigation parity: skip to tactile plate focus, Menu drawer route switching, SPA main focus, and dynamic document.title', async ({
     page,
-  }, testInfo) => {
+  }) => {
     const runtimeErrors = attachRuntimeErrorListeners(page);
-    const isMobile = testInfo.project.name === 'mobile-chromium';
-    const navName = isMobile ? 'Workspace tabs' : 'Primary';
 
     await gotoAndSettle(page, '/');
 
@@ -1189,6 +1053,7 @@ test.describe('Blind-Native Navigation & Spatial Conventions', () => {
     const mainLandmark = page.locator('main#main-content');
     await expect(page).toHaveTitle('Explore · Fingertip');
     await expect(mainLandmark).not.toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
 
     // 2. Clicking Skip to tactile plate moves focus directly to [data-ft-plate-stage="true"]
     const skipToPlate = page.getByRole('link', { name: 'Skip to tactile plate' });
@@ -1198,128 +1063,74 @@ test.describe('Blind-Native Navigation & Spatial Conventions', () => {
     await skipToPlate.click();
     await expect(page.locator('[data-ft-plate-stage="true"]')).toBeFocused();
 
-    // 3. Clean h1 -> h2 Rotor landmarks & action-first preset buttons (decorative 01 hidden)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole('heading', { level: 2, name: 'Tactile plate' })).toBeAttached();
-    await expect(page.getByRole('heading', { level: 2, name: 'Ask about this plate' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: 'Regions' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Human heart', exact: true })).toBeVisible();
+    // 3. SPA route switches via Menu drawer focus main#main-content and update document.title across / -> /lens -> /maps -> /commons
+    const navigateViaMenu = async (label: string, expectedUrl: RegExp, expectedTitle: string) => {
+      const menuDialog = await openMenuDrawer(page);
+      await menuDialog
+        .getByRole('navigation', { name: 'Workspaces' })
+        .getByRole('link', { name: label, exact: true })
+        .click();
+      await expect(page).toHaveURL(expectedUrl);
+      await expect(page).toHaveTitle(expectedTitle);
+      await expect(mainLandmark).toBeFocused();
+    };
 
-    // 4. Decorative tab indices (01)-(04) are aria-hidden="true" so nav accessible names start with action word
-    const navIndexAudit = await page.evaluate(() => {
-      const links = Array.from(
-        document.querySelectorAll<HTMLAnchorElement>(
-          'nav[aria-label="Primary"] a, nav[aria-label="Workspace tabs"] a'
-        )
-      );
-      const unhiddenIndices: string[] = [];
-      for (const link of links) {
-        const spans = Array.from(link.querySelectorAll<HTMLElement>('span'));
-        for (const span of spans) {
-          const text = span.textContent?.trim() ?? '';
-          if (/^\(\d{2}\)$/.test(text) && span.getAttribute('aria-hidden') !== 'true') {
-            unhiddenIndices.push(`${link.getAttribute('href') ?? ''}:${text}`);
-          }
-        }
-      }
-      return { linkCount: links.length, unhiddenIndices };
-    });
-    expect(navIndexAudit.linkCount).toBe(8);
-    expect(navIndexAudit.unhiddenIndices).toEqual([]);
-
-    const visibleNav = page.getByRole('navigation', { name: navName });
-    for (const label of ['Explore', 'Lens', 'Maps', 'Commons'] as const) {
-      await expect(visibleNav.getByRole('link', { name: label, exact: true })).toBeVisible();
-    }
-
-    // 5. SPA route switches focus main#main-content and update document.title across / -> /lens -> /maps -> /commons
-    await visibleNav.getByRole('link', { name: 'Lens', exact: true }).click();
-    await expect(page).toHaveURL(/\/lens$/);
-    await expect(page).toHaveTitle('Lens · Fingertip');
-    await expect(mainLandmark).toBeFocused();
-
-    await visibleNav.getByRole('link', { name: 'Maps', exact: true }).click();
-    await expect(page).toHaveURL(/\/maps$/);
-    await expect(page).toHaveTitle('Maps · Fingertip');
-    await expect(mainLandmark).toBeFocused();
-
-    await visibleNav.getByRole('link', { name: 'Commons', exact: true }).click();
-    await expect(page).toHaveURL(/\/commons$/);
-    await expect(page).toHaveTitle('Commons · Fingertip');
-    await expect(mainLandmark).toBeFocused();
+    await navigateViaMenu('Camera lens', /\/lens$/, 'Lens · Fingertip');
+    await navigateViaMenu('Pre-walk maps', /\/maps$/, 'Maps · Fingertip');
+    await navigateViaMenu('Plates library', /\/commons$/, 'Commons · Fingertip');
     await expect(page.getByRole('link', { name: 'Skip to tactile plate' })).toHaveCount(0);
 
     assertNoRuntimeErrors(runtimeErrors, 'AppleVis / NFB navigation parity');
   });
 
-  test('Desmos/MAIDR canvas keyboard stepper and VoiceVista sensory bar (Overview, Tour, Around me)', async ({
+  test('Desmos/MAIDR canvas keyboard stepper and VoiceVista shortcuts (O Overview, W Around me) announce cleanly via AT live region', async ({
     page,
   }) => {
     const runtimeErrors = attachRuntimeErrorListeners(page);
 
     await gotoAndSettle(page, '/');
 
-    // 1. Focus [data-ft-plate-stage="true"] and step through perceptual regions via ArrowRight
+    // Mute voice via Menu drawer so AT live-region fallback path runs deterministically when ariaNotify is absent
+    const menuDialog = await openMenuDrawer(page);
+    await menuDialog.getByRole('button', { name: 'Mute voice', exact: true }).click();
+    await expect(menuDialog.getByRole('button', { name: 'Unmute voice', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await menuDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(menuDialog).toBeHidden();
+
+    // 1. Focus [data-ft-plate-stage="true"] and step perceptual regions with ArrowRight
     const plateStage = page.locator('[data-ft-plate-stage="true"]').first();
     await expect(plateStage).toBeVisible();
     await plateStage.focus();
-    await page.keyboard.press('ArrowRight');
-
-    const expandedRegionBtn = page.getByRole('complementary').getByRole('button', { expanded: true });
-    await expect(expandedRegionBtn).toHaveCount(1);
-    const firstRegionLabel = (await expandedRegionBtn.first().textContent())?.trim() ?? '';
-    expect(firstRegionLabel.length).toBeGreaterThan(0);
+    await expect(plateStage).toBeFocused();
 
     await page.keyboard.press('ArrowRight');
-    await expect(expandedRegionBtn).toHaveCount(1);
-    await expect(expandedRegionBtn.first()).not.toHaveText(firstRegionLabel);
+    await expect(page.locator('[data-tactile-depth] svg [data-ft-active="true"]').first()).toBeAttached();
 
-    // 2. VoiceVista sensory controls: Tour toggle (aria-pressed), Overview, and Around me update spoken output cleanly
-    const main = page.getByRole('main');
-    const overviewBtn = main.getByRole('button', { name: /^Overview$/i });
-    const tourBtn = main.getByRole('button', { name: /^Tour$/i });
-    const aroundMeBtn = main.getByRole('button', { name: /^Around me$/i });
-    const narrationStrip = page.locator('[data-ft-narration-strip="true"]');
-
-    await expect(overviewBtn).toBeVisible();
-    await expect(tourBtn).toBeVisible();
-    await expect(aroundMeBtn).toBeVisible();
-
-    await expect(tourBtn).toHaveAttribute('aria-pressed', 'false');
-    await tourBtn.click();
-    await expect(tourBtn).toHaveAttribute('aria-pressed', 'true');
-    await tourBtn.click();
-    await expect(tourBtn).toHaveAttribute('aria-pressed', 'false');
-
-    await overviewBtn.click();
-    await expect(narrationStrip).toContainText(/Human heart/i);
-    await expect(narrationStrip).toContainText(/\b\d+\s+regions?\b/i);
-    const overviewText = (await narrationStrip.innerText()).trim();
-    expect(overviewText).not.toMatch(/\bo clock\b/i);
-    expect(overviewText).not.toMatch(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
-
-    await aroundMeBtn.click();
-    await expect(narrationStrip).toContainText(/\b(?:1[0-2]|[1-9])\s+o'clock:/);
-    const aroundMeText = (await narrationStrip.innerText()).trim();
-    expect(aroundMeText.length).toBeGreaterThan(0);
-    expect(aroundMeText).not.toMatch(/\bo clock\b/i);
-    expect(aroundMeText).not.toMatch(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
-
-    // When muted (AT fallback path), #ft-live-polite receives clean clock-bearing text if ariaNotify is absent
+    // 2. Keyboard shortcuts O (Overview) and W (Around me) announce cleanly via #ft-live-polite
     const hasAriaNotify = await page.evaluate(
       () => typeof (document as unknown as { ariaNotify?: unknown }).ariaNotify === 'function'
     );
+    const livePolite = page.locator('#ft-live-polite');
+
+    await page.keyboard.press('o');
     if (!hasAriaNotify) {
-      await page.getByRole('button', { name: 'Mute voice' }).click();
-      await aroundMeBtn.click();
-      const livePolite = page.locator('#ft-live-polite');
-      await expect(livePolite).toContainText(/\b(?:1[0-2]|[1-9])\s+o'clock:/);
-      const politeText = (await livePolite.textContent()) ?? '';
-      expect(politeText).not.toMatch(/\bo clock\b/i);
-      await page.getByRole('button', { name: 'Unmute voice' }).click();
+      await expect(livePolite).toContainText(/Human heart/i);
+      await expect(livePolite).toContainText(/\b\d+\s+regions?\b/i);
+      const overviewText = (await livePolite.textContent()) ?? '';
+      expect(overviewText).not.toMatch(/\bo clock\b/i);
     }
 
-    assertNoRuntimeErrors(runtimeErrors, 'canvas keyboard stepper & sensory bar');
+    await page.keyboard.press('w');
+    if (!hasAriaNotify) {
+      await expect(livePolite).toContainText(/\b(?:1[0-2]|[1-9])\s+o'clock:/);
+      const aroundMeText = (await livePolite.textContent()) ?? '';
+      expect(aroundMeText).not.toMatch(/\bo clock\b/i);
+    }
+
+    assertNoRuntimeErrors(runtimeErrors, 'canvas keyboard stepper & shortcuts');
   });
 
   test('Touch and keyboard guide modal opens via ?, passes WCAG 2.2 axe, and closes via Escape', async ({

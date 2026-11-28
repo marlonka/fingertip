@@ -2,6 +2,9 @@ import type { Decisions } from '@google/genai';
 import type { DecisionGateResult, LivingAidSpec } from '@fingertip/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  GeminiTriadService,
+  extractDrawableSubject,
+  isExplicitTactileFeelIntent,
   resolveDecisionGateAnswers,
   sanitizeLivingAidFromModel,
 } from '../src/services/gemini.js';
@@ -316,4 +319,35 @@ describe('sanitizeLivingAidFromModel ([0..1000] -> SVG viewBox projection)', () 
       maxY: -104,
     });
   });
+});
+
+describe('blind tactile prompt compiler (outer-contour silhouette & natural speech)', () => {
+  it.each([
+    ['I want to feel a cat', 'a cat', 'Cat', 'drawing'],
+    ['Show me the Eiffel Tower', 'the Eiffel Tower', 'Eiffel Tower', 'drawing'],
+    ['Draw a sailing boat', 'a sailing boat', 'Sailing boat', 'drawing'],
+    ['Ich möchte ein Segelboot fühlen', 'ein Segelboot', 'Segelboot', 'drawing'],
+  ] as const)(
+    'compiles natural blind speech "%s" into an uncluttered outer-contour tactile drawing prompt',
+    async (spokenPrompt, expectedSubject, expectedTitle, expectedKind) => {
+      expect(isExplicitTactileFeelIntent(spokenPrompt)).toBe(true);
+      expect(extractDrawableSubject(spokenPrompt)).toBe(expectedSubject);
+
+      const gemini = new GeminiTriadService({ apiKey: '' });
+      const compiled = await gemini.compileEspressoPrompt({
+        userPrompt: spokenPrompt,
+        targetMode: 'auto',
+        language: 'en',
+        appLocale: 'en',
+      });
+
+      expect(compiled.kind).toBe(expectedKind);
+      expect(compiled.title).toBe(expectedTitle);
+      expect(compiled.prompt.toLowerCase()).toContain(expectedSubject.toLowerCase());
+      expect(compiled.prompt).toContain('9:16 vertical portrait');
+      expect(compiled.prompt).toContain('thick black outer outline contour');
+      expect(compiled.prompt).toContain('strictly zero text labels');
+      expect(compiled.prompt.toLowerCase()).not.toContain('labelled');
+    }
+  );
 });

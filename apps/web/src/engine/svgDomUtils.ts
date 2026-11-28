@@ -558,3 +558,467 @@ export function resolveSvgElementRegionId(
 
   return fallbackDataRegion ?? fallbackId;
 }
+
+export interface AutoFrameSvgViewBoxOptions {
+  /** Pre-classified primary outer contour elements to frame tightly around. */
+  readonly outerElements?: ReadonlySet<Element>;
+  /** Optional rare inner contour elements included so kept inner lines never clip. */
+  readonly innerElements?: ReadonlySet<Element>;
+  /** Safe margin fraction on each side (defaults to 0.05 = 5%). */
+  readonly marginRatio?: number;
+  /** Include visible <text> elements in bbox (e.g., for charts/maps). Defaults to false. */
+  readonly includeVisibleText?: boolean;
+  /** Precomputed root-space bounding box fallback when getBBox() is unavailable (e.g. jsdom/SSR). */
+  readonly fallbackBBox?: {
+    readonly minX: number;
+    readonly minY: number;
+    readonly maxX: number;
+    readonly maxY: number;
+  } | null;
+}
+
+export interface SimplifySvgForTactileOptions {
+  /** Pre-classified primary outer silhouette elements to render bold & clear. */
+  readonly outerElements?: ReadonlySet<Element>;
+  /** Pre-classified rare key inner structural line elements to render crisply thinner. */
+  readonly innerElements?: ReadonlySet<Element>;
+  /** Cluttered leader lines, callout dots, legend boxes, and micro-noise elements to hide. */
+  readonly discardedElements?: ReadonlySet<Element>;
+  /** Keep shape fills (e.g., for pre-walk cognitive maps or data charts). Defaults to false. */
+  readonly preserveFills?: boolean;
+  /** Keep <text>/<tspan> labels visible (e.g., for data chart axes). Defaults to false. */
+  readonly preserveText?: boolean;
+  /** Auto-trim empty Espresso whitespace margins around real contours (+5% safe margin). Defaults to true. */
+  readonly autoFrameViewBox?: boolean;
+  /** Optional safe margin fraction for viewBox auto-framing (defaults to 0.05). */
+  readonly frameMarginRatio?: number;
+  /** Optional precomputed root-space contour bbox fallback for viewBox auto-framing. */
+  readonly fallbackContourBBox?: {
+    readonly minX: number;
+    readonly minY: number;
+    readonly maxX: number;
+    readonly maxY: number;
+  } | null;
+}
+
+const WHITE_COLOR_VALUES = new Set(['#fff', '#ffffff', 'white', 'rgb(255,255,255)']);
+const TACTILE_GEOMETRY_SELECTOR = 'path, circle, ellipse, rect, line, polyline, polygon';
+const BACKDROP_ID_REGEX = /(?:^|[_-\s])(canvas[_-]?bg|background|backdrop|page[_-]?bg)(?:$|[_-\s])/i;
+
+function parseSvgViewBoxRect(svgEl: SVGSVGElement): SvgViewBox {
+  const baseVal = svgEl.viewBox?.baseVal;
+  if (baseVal && baseVal.width > 0 && baseVal.height > 0) {
+    return {
+      x: baseVal.x,
+      y: baseVal.y,
+      width: baseVal.width,
+      height: baseVal.height,
+    };
+  }
+  const raw = svgEl.getAttribute('viewBox');
+  if (raw) {
+    const parts = raw
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    const x = parts[0];
+    const y = parts[1];
+    const w = parts[2];
+    const h = parts[3];
+    if (
+      x !== undefined &&
+      y !== undefined &&
+      w !== undefined &&
+      h !== undefined &&
+      [x, y, w, h].every(Number.isFinite) &&
+      w > 0 &&
+      h > 0
+    ) {
+      return { x, y, width: w, height: h };
+    }
+  }
+  return { x: 0, y: 0, width: 400, height: 400 };
+}
+
+function parseSvgViewBoxMinDim(svgEl: SVGSVGElement): { minDim: number; diag: number } {
+  const vb = parseSvgViewBoxRect(svgEl);
+  return {
+    minDim: Math.min(vb.width, vb.height),
+    diag: Math.hypot(vb.width, vb.height),
+  };
+}
+
+function measureElementRootBBox(
+  el: Element,
+  svgEl: SVGSVGElement
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const graphic = el as Partial<SVGGraphicsElement>;
+  if (typeof graphic.getBBox !== 'function') {
+    return null;
+  }
+  try {
+    const box = graphic.getBBox();
+    if (
+      !Number.isFinite(box.x) ||
+      !Number.isFinite(box.y) ||
+      !Number.isFinite(box.width) ||
+      !Number.isFinite(box.height) ||
+      (box.width <= 0 && box.height <= 0)
+    ) {
+      return null;
+    }
+
+    const corners: Array<{ x: number; y: number }> = [
+      { x: box.x, y: box.y },
+      { x: box.x + box.width, y: box.y },
+      { x: box.x + box.width, y: box.y + box.height },
+      { x: box.x, y: box.y + box.height },
+    ];
+
+    let transformed = corners;
+    if (typeof svgEl.getCTM === 'function' && typeof graphic.getCTM === 'function') {
+      const rootCtm = svgEl.getCTM();
+      const elCtm = graphic.getCTM();
+      if (rootCtm && elCtm) {
+        const rel = rootCtm.inverse().multiply(elCtm);
+        if ([rel.a, rel.b, rel.c, rel.d, rel.e, rel.f].every(Number.isFinite)) {
+          transformed = corners.map((pt) => ({
+            x: rel.a * pt.x + rel.c * pt.y + rel.e,
+            y: rel.b * pt.x + rel.d * pt.y + rel.f,
+          }));
+        }
+      }
+    }
+
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const pt of transformed) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+
+    const sw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+    const strokePad = Number.isFinite(sw) && sw > 0 ? sw * 0.55 : 0;
+
+    return {
+      minX: minX - strokePad,
+      minY: minY - strokePad,
+      maxX: maxX + strokePad,
+      maxY: maxY + strokePad,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tightly auto-frames an attached `<svg>` `viewBox` around its real outer/kept contour paths
+ * using live `getBBox()` (transformed into root SVG space) plus ~5% safe margin, trimming empty
+ * Espresso whitespace margins so tactile outlines fill the Pixel 11 Pro 9:16 touch surface.
+ */
+export function autoFrameSvgViewBox(
+  svgEl: SVGSVGElement,
+  options: AutoFrameSvgViewBoxOptions = {}
+): SvgViewBox | null {
+  const currentVb = parseSvgViewBoxRect(svgEl);
+  const marginRatio =
+    typeof options.marginRatio === 'number' && Number.isFinite(options.marginRatio)
+      ? Math.min(0.2, Math.max(0.01, options.marginRatio))
+      : 0.05;
+
+  const targetElements: Element[] = [];
+  if (options.outerElements && options.outerElements.size > 0) {
+    for (const el of options.outerElements) {
+      targetElements.push(el);
+    }
+    if (options.innerElements) {
+      for (const el of options.innerElements) {
+        if (!options.outerElements.has(el)) {
+          targetElements.push(el);
+        }
+      }
+    }
+  } else {
+    const shapes = Array.from(svgEl.querySelectorAll(TACTILE_GEOMETRY_SELECTOR));
+    for (const shape of shapes) {
+      if (isSvgElementNonRendered(shape, svgEl)) {
+        continue;
+      }
+      const idAttr = `${shape.getAttribute('id') ?? ''} ${shape.getAttribute('class') ?? ''}`;
+      if (BACKDROP_ID_REGEX.test(idAttr)) {
+        continue;
+      }
+      const tag = shape.localName.toLowerCase();
+      if (tag === 'rect') {
+        const w = Number.parseFloat(shape.getAttribute('width') ?? '0');
+        const h = Number.parseFloat(shape.getAttribute('height') ?? '0');
+        const stroke = getInheritedSvgAttr(shape, 'stroke', svgEl);
+        if (
+          Number.isFinite(w) &&
+          Number.isFinite(h) &&
+          w >= currentVb.width * 0.9 &&
+          h >= currentVb.height * 0.9 &&
+          isWhiteOrInvisibleColor(stroke)
+        ) {
+          continue;
+        }
+      }
+      targetElements.push(shape);
+    }
+  }
+
+  if (options.includeVisibleText) {
+    const textEls = Array.from(svgEl.querySelectorAll('text'));
+    for (const textEl of textEls) {
+      if (!isSvgElementNonRendered(textEl, svgEl)) {
+        targetElements.push(textEl);
+      }
+    }
+  }
+
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let measuredCount = 0;
+
+  for (const el of targetElements) {
+    if (isSvgElementNonRendered(el, svgEl)) {
+      continue;
+    }
+    const box = measureElementRootBBox(el, svgEl);
+    if (!box) {
+      continue;
+    }
+    if (box.minX < minX) minX = box.minX;
+    if (box.minY < minY) minY = box.minY;
+    if (box.maxX > maxX) maxX = box.maxX;
+    if (box.maxY > maxY) maxY = box.maxY;
+    measuredCount += 1;
+  }
+
+  if (measuredCount === 0 && options.fallbackBBox) {
+    const fb = options.fallbackBBox;
+    if (
+      [fb.minX, fb.minY, fb.maxX, fb.maxY].every(Number.isFinite) &&
+      fb.maxX > fb.minX &&
+      fb.maxY > fb.minY
+    ) {
+      minX = fb.minX;
+      minY = fb.minY;
+      maxX = fb.maxX;
+      maxY = fb.maxY;
+      measuredCount = 1;
+    }
+  }
+
+  if (measuredCount === 0 || !Number.isFinite(minX) || !Number.isFinite(maxX)) {
+    return null;
+  }
+
+  const rawW = maxX - minX;
+  const rawH = maxY - minY;
+  if (!Number.isFinite(rawW) || !Number.isFinite(rawH) || rawW < 2 || rawH < 2) {
+    return null;
+  }
+
+  const padX = Math.max(rawW * marginRatio, Math.min(rawW, rawH) * (marginRatio * 0.7));
+  const padY = Math.max(rawH * marginRatio, Math.min(rawW, rawH) * (marginRatio * 0.7));
+
+  const framed: SvgViewBox = {
+    x: Number((minX - padX).toFixed(2)),
+    y: Number((minY - padY).toFixed(2)),
+    width: Number((rawW + padX * 2).toFixed(2)),
+    height: Number((rawH + padY * 2).toFixed(2)),
+  };
+
+  svgEl.setAttribute('viewBox', `${framed.x} ${framed.y} ${framed.width} ${framed.height}`);
+  if (!svgEl.getAttribute('preserveAspectRatio')) {
+    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }
+  return framed;
+}
+
+function getInheritedSvgAttr(el: Element, attrName: string, stopAt: Element): string | null {
+  let current: Element | null = el;
+  while (current) {
+    const val = current.getAttribute(attrName);
+    if (val !== null && val.trim().length > 0) {
+      return val.trim();
+    }
+    if (current === stopAt) {
+      break;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
+function isWhiteOrInvisibleColor(raw: string | null): boolean {
+  if (!raw) {
+    return true;
+  }
+  const normalized = raw.trim().toLowerCase().replace(/\s+/g, '');
+  return normalized === 'none' || normalized === 'transparent' || WHITE_COLOR_VALUES.has(normalized);
+}
+
+function hideTactileClutterElement(el: Element): void {
+  el.setAttribute('display', 'none');
+  el.setAttribute('data-ft-tactile-hidden', 'true');
+}
+
+function setStrokeWidthSafely(el: Element, widthPx: number): void {
+  const formatted = Number(widthPx.toFixed(2)).toString();
+  el.setAttribute('stroke-width', formatted);
+  if (el.hasAttribute('data-ft-base-sw')) {
+    el.setAttribute('data-ft-base-sw', formatted);
+  }
+}
+
+/**
+ * Pure-outline visual cleaning pass (strictly presentation/data attributes, zero inline `style`):
+ * - Hides cluttered `<text>` / `<tspan>` callouts, leader ticks, callout dots, legend boxes,
+ *   and discarded interior micro-noise so sighted viewers and blind users share the exact same
+ *   uncluttered tactile raised-wire plate.
+ * - Renders primary `'outer'` silhouette contours bold & unmistakable (#111111) and rare `'inner'`
+ *   structural lines crisply thinner so the 2-tier visual & tactile hierarchy is 1:1 aligned.
+ */
+export function simplifySvgForTactileDisplay(
+  svgEl: SVGSVGElement,
+  options: SimplifySvgForTactileOptions = {}
+): SvgViewBox | null {
+  const { minDim, diag } = parseSvgViewBoxMinDim(svgEl);
+  const preserveFills = Boolean(options.preserveFills);
+  const preserveText = Boolean(options.preserveText);
+  const shouldAutoFrame = options.autoFrameViewBox !== false;
+
+  if (!preserveText) {
+    const textNodes = svgEl.querySelectorAll('text, tspan');
+    for (const textEl of Array.from(textNodes)) {
+      hideTactileClutterElement(textEl);
+    }
+  }
+
+  const outerSet = options.outerElements;
+  const innerSet = options.innerElements;
+  const discardedSet = options.discardedElements;
+
+  if (discardedSet) {
+    for (const el of discardedSet) {
+      if (!outerSet?.has(el) && !innerSet?.has(el)) {
+        hideTactileClutterElement(el);
+      }
+    }
+  } else {
+    // Standalone fallback pass when caller does not supply pre-classified contour sets:
+    // hide white halo callout strokes, tiny callout dots, and explicit legend/callout/leader groups.
+    const allShapes = Array.from(svgEl.querySelectorAll(TACTILE_GEOMETRY_SELECTOR));
+    for (const shape of allShapes) {
+      if (isSvgElementNonRendered(shape, svgEl)) {
+        continue;
+      }
+      const tag = shape.localName.toLowerCase();
+      const idClass = `${shape.getAttribute('id') ?? ''} ${shape.getAttribute('class') ?? ''} ${shape.parentElement?.getAttribute('id') ?? ''}`.toLowerCase();
+      if (/(?:legend|callout|leader|annotation)/.test(idClass)) {
+        hideTactileClutterElement(shape);
+        continue;
+      }
+      const stroke = getInheritedSvgAttr(shape, 'stroke', svgEl);
+      const fill = getInheritedSvgAttr(shape, 'fill', svgEl);
+      if (
+        stroke !== null &&
+        WHITE_COLOR_VALUES.has(stroke.toLowerCase().replace(/\s+/g, '')) &&
+        isWhiteOrInvisibleColor(fill)
+      ) {
+        hideTactileClutterElement(shape);
+        continue;
+      }
+      if (tag === 'circle') {
+        const r = Number.parseFloat(shape.getAttribute('r') ?? '0');
+        if (Number.isFinite(r) && r > 0 && r < diag * 0.014) {
+          hideTactileClutterElement(shape);
+        }
+      }
+    }
+  }
+
+  const targetOuterSw = Math.max(2.5, minDim * 0.022);
+  const minOuterSw = Math.max(2.0, minDim * 0.015);
+  const targetInnerSw = Math.max(1.2, minDim * 0.0085);
+  const maxInnerSw = Math.max(1.5, targetOuterSw * 0.45);
+
+  if (outerSet) {
+    for (const el of outerSet) {
+      el.removeAttribute('display');
+      el.removeAttribute('data-ft-tactile-hidden');
+      el.setAttribute('data-ft-edge-tier', 'outer');
+
+      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
+      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
+
+      if (!hasDarkStroke) {
+        el.setAttribute('stroke', '#111111');
+        setStrokeWidthSafely(el, targetOuterSw);
+      } else {
+        el.setAttribute('stroke', '#111111');
+        if (!Number.isFinite(existingSw) || existingSw < minOuterSw) {
+          setStrokeWidthSafely(el, targetOuterSw);
+        }
+      }
+
+      el.setAttribute('stroke-linecap', 'round');
+      el.setAttribute('stroke-linejoin', 'round');
+      el.removeAttribute('stroke-opacity');
+
+      if (!preserveFills) {
+        el.setAttribute('fill', 'none');
+      }
+    }
+  }
+
+  if (innerSet) {
+    for (const el of innerSet) {
+      if (outerSet?.has(el)) {
+        continue;
+      }
+      el.removeAttribute('display');
+      el.removeAttribute('data-ft-tactile-hidden');
+      el.setAttribute('data-ft-edge-tier', 'inner');
+
+      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
+      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
+
+      el.setAttribute('stroke', '#111111');
+      if (!hasDarkStroke || !Number.isFinite(existingSw) || existingSw <= 0) {
+        setStrokeWidthSafely(el, targetInnerSw);
+      } else if (existingSw > maxInnerSw) {
+        setStrokeWidthSafely(el, targetInnerSw);
+      }
+
+      el.setAttribute('stroke-opacity', '0.72');
+      el.setAttribute('stroke-linecap', 'round');
+      el.setAttribute('stroke-linejoin', 'round');
+
+      if (!preserveFills) {
+        el.setAttribute('fill', 'none');
+      }
+    }
+  }
+
+  if (shouldAutoFrame) {
+    return autoFrameSvgViewBox(svgEl, {
+      outerElements: outerSet,
+      innerElements: innerSet,
+      marginRatio: options.frameMarginRatio ?? 0.05,
+      includeVisibleText: preserveText,
+      fallbackBBox: options.fallbackContourBBox,
+    });
+  }
+  return null;
+}

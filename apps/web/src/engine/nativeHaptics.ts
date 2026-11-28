@@ -9,6 +9,7 @@ import {
   type HazardPulseOptions,
   type HeartbeatOptions,
   type SurfaceTextureOptions,
+  type TactileEdgeTier,
   type TactileHapticsPluginInterface,
 } from './nativeHapticsTypes.js';
 import { TactileHapticsWeb } from './nativeHapticsWeb.js';
@@ -31,12 +32,15 @@ const FALLBACK_CAPABILITIES: HapticCapabilities = {
 export const nativeHaptics: TactileHapticsPluginInterface = {
   async edgeTick(options: EdgeTickOptions): Promise<void> {
     try {
+      const tier: TactileEdgeTier | undefined =
+        options.tier === 'outer' || options.tier === 'inner' ? options.tier : undefined;
       const sanitized: EdgeTickOptions = {
         intensity: clampUnit(options.intensity, 0.7),
         sharpness: clampUnit(options.sharpness ?? 0.85, 0.85),
         ...(options.durationMs !== undefined
           ? { durationMs: clampDurationMs(options.durationMs, 18) }
           : {}),
+        ...(tier !== undefined ? { tier } : {}),
       };
       await TactileHaptics.edgeTick(sanitized);
     } catch {
@@ -107,5 +111,6 @@ export type {
   HazardPulseOptions,
   HeartbeatOptions,
   SurfaceTextureOptions,
+  TactileEdgeTier,
   TactileHapticsPluginInterface,
 } from './nativeHapticsTypes.js';

@@ -3,7 +3,11 @@ import {
   type AppLocale,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
-import { fetchVoiceToken } from '../platform/apiClient';
+import {
+  fetchVoiceAudio,
+  fetchVoiceToken,
+  transcribeVoiceAudio,
+} from '../platform/apiClient';
 import { useVoiceStore } from '../state/voiceStore';
 
 export interface WordTiming {
@@ -25,18 +29,33 @@ interface CachedTtsEntry {
   readonly words: WordTiming[];
 }
 
+interface ActiveWsTtsAttempt {
+  readonly reqId: string;
+  readonly cancelEpoch: number;
+  receivedAudio: boolean;
+  sampleRate: number;
+  readonly firstAudioTimer: number;
+  readonly resolve: (outcome: 'played' | 'fallback' | 'cancelled') => void;
+  settled: boolean;
+}
+
 type GradiumPcmFormat = 'pcm_48000' | 'pcm_44100' | 'pcm_24000' | 'pcm_16000';
 
 const MAX_TTS_LRU_ENTRIES = 64;
 const MAX_CACHEABLE_LABEL_CHARS = 48;
 const TTS_ROTATE_MS = GRADIUM_CONSTANTS.TTS_ROTATE_SECONDS * 1_000;
 const IN_FLIGHT_TTS_TIMEOUT_MS = 15_000;
+const FIRST_AUDIO_FALLBACK_TIMEOUT_MS = 3_000;
+const DEFAULT_TTS_SAMPLE_RATE = 48_000;
 const WORKLET_URL = '/worklets/tactile-friction.js';
 const MIN_SPEECH_RATE = 0.8;
 const MAX_SPEECH_RATE = 2.5;
 const DEFAULT_SPEECH_RATE = 1.0;
 const MIN_GRADIUM_PADDING_BONUS = -2.0;
 const MAX_GRADIUM_PADDING_BONUS = 0.8;
+// Cap local PCM recording buffer at ~30s @ 48 kHz mono (~2.88 MB) for safe REST STT fallback
+const MAX_RECORDED_PCM_SAMPLES = 48_000 * 30;
+const MIN_RECORDED_PCM_SAMPLES = 2_400;
 
 function clampSpeechRate(rate: number): number {
   if (!Number.isFinite(rate)) {
@@ -54,9 +73,16 @@ function mapSpeechRateToPaddingBonus(speechRate: number): number {
   const baseBonus = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
   const raw =
     clamped < DEFAULT_SPEECH_RATE
-      ? baseBonus + ((DEFAULT_SPEECH_RATE - clamped) / (DEFAULT_SPEECH_RATE - MIN_SPEECH_RATE)) * (MAX_GRADIUM_PADDING_BONUS - baseBonus)
-      : baseBonus + ((clamped - DEFAULT_SPEECH_RATE) / (MAX_SPEECH_RATE - DEFAULT_SPEECH_RATE)) * (MIN_GRADIUM_PADDING_BONUS - baseBonus);
-  return Math.round(Math.min(MAX_GRADIUM_PADDING_BONUS, Math.max(MIN_GRADIUM_PADDING_BONUS, raw)) * 100) / 100;
+      ? baseBonus +
+        ((DEFAULT_SPEECH_RATE - clamped) / (DEFAULT_SPEECH_RATE - MIN_SPEECH_RATE)) *
+          (MAX_GRADIUM_PADDING_BONUS - baseBonus)
+      : baseBonus +
+        ((clamped - DEFAULT_SPEECH_RATE) / (MAX_SPEECH_RATE - DEFAULT_SPEECH_RATE)) *
+          (MIN_GRADIUM_PADDING_BONUS - baseBonus);
+  return (
+    Math.round(Math.min(MAX_GRADIUM_PADDING_BONUS, Math.max(MIN_GRADIUM_PADDING_BONUS, raw)) * 100) /
+    100
+  );
 }
 
 function resolveVoiceId(locale: AppLocale, tokenVoiceId?: string): string {
@@ -136,14 +162,18 @@ function base64ToUint8Array(base64: string): Uint8Array {
   }
 }
 
-function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number): {
+function decodePcm16OrWavToFloat32(
+  bytes: Uint8Array,
+  defaultSampleRate: number
+): {
   samples: Float32Array;
   sampleRate: number;
 } {
   let offset = 0;
   let sampleRate = defaultSampleRate;
+  let dataByteLength = bytes.byteLength;
 
-  // Detect optional RIFF/WAVE header (44+ bytes)
+  // Detect RIFF/WAVE header and locate the actual "data" chunk cleanly
   if (
     bytes.byteLength > 44 &&
     bytes.at(0) === 0x52 &&
@@ -157,9 +187,26 @@ function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number)
       sampleRate = parsedRate;
     }
     offset = 44;
+    // Walk sub-chunks if non-standard chunks precede "data"
+    let cursor = 12;
+    while (cursor + 8 <= bytes.byteLength) {
+      const id0 = bytes.at(cursor);
+      const id1 = bytes.at(cursor + 1);
+      const id2 = bytes.at(cursor + 2);
+      const id3 = bytes.at(cursor + 3);
+      const chunkSize = view.getUint32(cursor + 4, true);
+      if (id0 === 0x64 && id1 === 0x61 && id2 === 0x74 && id3 === 0x61) {
+        offset = cursor + 8;
+        if (chunkSize > 0 && offset + chunkSize <= bytes.byteLength) {
+          dataByteLength = offset + chunkSize;
+        }
+        break;
+      }
+      cursor += 8 + chunkSize + (chunkSize % 2);
+    }
   }
 
-  const byteCount = bytes.byteLength - offset;
+  const byteCount = Math.max(0, dataByteLength - offset);
   const sampleCount = Math.floor(byteCount / 2);
   const view = new DataView(bytes.buffer, bytes.byteOffset + offset, sampleCount * 2);
   const samples = new Float32Array(sampleCount);
@@ -168,6 +215,54 @@ function decodePcm16OrWavToFloat32(bytes: Uint8Array, defaultSampleRate: number)
     samples.fill(s / 32768, i, i + 1);
   }
   return { samples, sampleRate };
+}
+
+function encodePcm16ChunksToWav(chunks: readonly Int16Array[], sampleRate: number): Uint8Array {
+  let totalSamples = 0;
+  for (const chunk of chunks) {
+    totalSamples += chunk.length;
+  }
+  const dataBytes = totalSamples * 2;
+  const out = new Uint8Array(44 + dataBytes);
+  const view = new DataView(out.buffer);
+
+  // "RIFF"
+  out.set([0x52, 0x49, 0x46, 0x46], 0);
+  view.setUint32(4, 36 + dataBytes, true);
+  // "WAVE"
+  out.set([0x57, 0x41, 0x56, 0x45], 8);
+  // "fmt "
+  out.set([0x66, 0x6d, 0x74, 0x20], 12);
+  view.setUint32(16, 16, true); // PCM subchunk size
+  view.setUint16(20, 1, true); // PCM format = 1
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  // "data"
+  out.set([0x64, 0x61, 0x74, 0x61], 36);
+  view.setUint32(40, dataBytes, true);
+
+  let byteOffset = 44;
+  for (const chunk of chunks) {
+    for (let i = 0; i < chunk.length; i += 1) {
+      view.setInt16(byteOffset, chunk.at(i) ?? 0, true);
+      byteOffset += 2;
+    }
+  }
+  return out;
+}
+
+function float32ToInt16(samples: Float32Array): Int16Array {
+  const out = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i += 1) {
+    const raw = samples.at(i) ?? 0;
+    const clamped = Math.max(-1, Math.min(1, raw));
+    const intVal = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+    out.fill(intVal, i, i + 1);
+  }
+  return out;
 }
 
 function buildWsUrlWithToken(tokenResp: VoiceTokenResponse): string {
@@ -229,44 +324,48 @@ interface SpeechRecognitionLike {
 }
 
 /**
- * Bilingual (DE/EN) Gradium Realtime TTS + STT WebSocket client with:
- * - Server-minted short-lived token via POST /api/voice/token (zero client secrets)
- * - Dynamic ctx.sampleRate STT negotiation (pcm_48000/44100/24000/16000) + hardware AEC
- * - Semantic VAD (horizon_s: 2.0, inactivity_prob > 0.72 -> flush -> flushed)
- * - TTS json_config placement (padding_bonus: -0.8, rewrite_rules), close_ws_on_eos: false
- * - <flush> barge-in, inFlightReqIds <= 2, 240s proactive WS rotation, Tier-2 LRU cache
- * - Word-level start_s/stop_s contour sync + graceful Web Speech API offline fallback
+ * Bilingual (DE/EN) Gradium Realtime TTS + STT client hardened for Android WebView / Pixel 11 Pro:
+ * - Dedicated fallback AudioContext + automatic ctx.resume() (zero silent playback)
+ * - Multiplexed Gradium WS TTS sending per-request `setup` + `text` + `end_of_stream` with matching `client_req_id`
+ *   at native 48 kHz (`output_format: "pcm"`) so every utterance works and switches voice/rate cleanly
+ * - Zero-silence guarantee: WS error/close/3s-timeout/0-frames automatically falls back to `POST /api/voice/speak`
+ *   (Gradium REST WAV) played via WebAudio `decodeAudioData` -> HTML5 `Audio` Blob URL -> browser `speechSynthesis`
+ * - Clean barge-in cancellation stopping WebAudio nodes, HTML5 Audio, in-flight fetch, and Web Speech immediately
+ * - Smooth Hold-to-Talk & Tap-to-Talk STT: acquires mic BEFORE minting short-lived Gradium token, buffers PCM/MediaRecorder
+ *   in parallel, and automatically falls back to `POST /api/voice/transcribe` (WAV) -> Web Speech API
  */
 export class GradiumClient {
   private readonly callbacks: GradiumClientCallbacks;
   private audioCtxProvider: () => AudioContext | null;
   private audioOutputProvider: () => AudioNode | null;
+  private internalAudioCtx: AudioContext | null = null;
 
   private ttsWs: WebSocket | null = null;
-  private ttsLocale: AppLocale | null = null;
-  private ttsVoiceId = '';
   private ttsConnectedAtMs = 0;
-  private ttsSampleRate = 24_000;
+  private ttsSampleRate = DEFAULT_TTS_SAMPLE_RATE;
   private ttsReqCounter = 0;
   private ttsCancelEpoch = 0;
   private ttsConnectEpoch = 0;
   private ttsConnectPromise: Promise<boolean> | null = null;
-  private ttsConnectLocale: AppLocale | null = null;
-  private ttsConnectPronunciationId: string | undefined = undefined;
-  private ttsConnectPaddingBonus: number | null = null;
   private currentTtsReqId: string | null = null;
   private readonly inFlightReqIds = new Set<string>();
   private readonly inFlightTimers = new Map<string, number>();
+  private readonly activeWsAttempts = new Map<string, ActiveWsTtsAttempt>();
   private pendingNext: { text: string; locale: AppLocale; priority: 'barge_in' | 'queue' } | null =
     null;
   private readonly ttsLruCache = new Map<string, CachedTtsEntry>();
-  private readonly pendingCacheChunks = new Map<string, { key: string; chunks: Float32Array[]; words: WordTiming[]; sampleRate: number }>();
+  private readonly pendingCacheChunks = new Map<
+    string,
+    { key: string; chunks: Float32Array[]; words: WordTiming[]; sampleRate: number }
+  >();
 
   private activeSources: AudioBufferSourceNode[] = [];
+  private activeHtmlAudio: HTMLAudioElement | null = null;
+  private activeHtmlAudioUrl: string | null = null;
+  private restSpeakAbort: AbortController | null = null;
   private scheduledEndTime = 0;
   private activePlaybackStartTime = 0;
   private speechRate = DEFAULT_SPEECH_RATE;
-  private ttsSocketPaddingBonus: number = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
   private wordTimers: number[] = [];
   private muted = false;
   private disposed = false;
@@ -274,10 +373,18 @@ export class GradiumClient {
   // STT session state
   private sttActive = false;
   private sttSessionSeq = 0;
+  private sttLocale: AppLocale = 'en';
   private sttWs: WebSocket | null = null;
   private sttStream: MediaStream | null = null;
   private sttSource: MediaStreamAudioSourceNode | null = null;
   private sttWorklet: AudioWorkletNode | null = null;
+  private sttRecordedPcmChunks: Int16Array[] = [];
+  private sttRecordedPcmSamples = 0;
+  private sttRecordedSampleRate = 48_000;
+  private sttMediaRecorder: MediaRecorder | null = null;
+  private sttMediaChunks: Blob[] = [];
+  private sttMediaMimeType = '';
+  private sttMediaStopPromise: Promise<void> | null = null;
   private sttTokens: string[] = [];
   private sttFlushResolve: (() => void) | null = null;
   private sttFlushSent = false;
@@ -296,6 +403,49 @@ export class GradiumClient {
     this.callbacks = callbacks;
   }
 
+  private getOrCreateAudioContextSync(): AudioContext | null {
+    const provided = this.audioCtxProvider();
+    if (provided && provided.state !== 'closed') {
+      return provided;
+    }
+    if (this.internalAudioCtx && this.internalAudioCtx.state !== 'closed') {
+      return this.internalAudioCtx;
+    }
+    if (this.disposed || typeof window === 'undefined') {
+      return null;
+    }
+    const AudioCtxCtor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtxCtor) {
+      return null;
+    }
+    try {
+      this.internalAudioCtx = new AudioCtxCtor({ latencyHint: 'interactive' });
+      return this.internalAudioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  private async ensureAudioContext(): Promise<{ ctx: AudioContext; output: AudioNode } | null> {
+    const ctx = this.getOrCreateAudioContextSync();
+    if (!ctx) {
+      return null;
+    }
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // Browser may require a direct user gesture; callers handle suspended state safely.
+      }
+    }
+    const providedOutput = this.audioOutputProvider();
+    const output =
+      providedOutput && providedOutput.context === ctx ? providedOutput : ctx.destination;
+    return { ctx, output };
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
     useVoiceStore.getState().setMuted(muted);
@@ -306,8 +456,8 @@ export class GradiumClient {
 
   /**
    * Sets speech playback rate clamped to [0.8, 2.5].
-   * Rotates Gradium TTS WebSocket with pitch-preserved json_config.padding_bonus on the next utterance
-   * and drives pitch-preserving Web Speech API utterance.rate when offline.
+   * Drives pitch-preserved Gradium json_config.padding_bonus on every utterance
+   * and Web Speech API utterance.rate when completely offline.
    */
   setSpeechRate(rate: number): void {
     this.speechRate = clampSpeechRate(rate);
@@ -315,6 +465,26 @@ export class GradiumClient {
 
   getSpeechRate(): number {
     return this.speechRate;
+  }
+
+  isListening(): boolean {
+    return this.sttActive;
+  }
+
+  stop(): void {
+    this.stopSpeech();
+  }
+
+  cancelSpeaking(): void {
+    this.stopSpeech();
+  }
+
+  startListening(locale: AppLocale, keywords?: readonly string[]): Promise<void> {
+    return this.startHoldToAsk(locale, keywords);
+  }
+
+  stopListening(): Promise<string> {
+    return this.stopHoldToAsk();
   }
 
   private getLru(key: string): CachedTtsEntry | undefined {
@@ -346,8 +516,57 @@ export class GradiumClient {
     this.wordTimers = [];
   }
 
+  private stopHtmlAudio(): void {
+    if (this.activeHtmlAudio) {
+      const el = this.activeHtmlAudio;
+      this.activeHtmlAudio = null;
+      try {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        // Ignore HTMLAudioElement stop error.
+      }
+    }
+    if (this.activeHtmlAudioUrl) {
+      const url = this.activeHtmlAudioUrl;
+      this.activeHtmlAudioUrl = null;
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore blob URL revoke error.
+      }
+    }
+  }
+
+  private settleWsAttempt(reqId: string, outcome: 'played' | 'fallback' | 'cancelled'): void {
+    const attempt = this.activeWsAttempts.get(reqId);
+    if (!attempt) {
+      return;
+    }
+    this.activeWsAttempts.delete(reqId);
+    window.clearTimeout(attempt.firstAudioTimer);
+    if (!attempt.settled) {
+      attempt.settled = true;
+      attempt.resolve(outcome);
+    }
+  }
+
+  private settleAllWsAttempts(outcome: 'fallback' | 'cancelled'): void {
+    for (const reqId of Array.from(this.activeWsAttempts.keys())) {
+      this.settleWsAttempt(reqId, outcome);
+    }
+  }
+
   private stopScheduledAudio(): void {
     this.clearWordTimers();
+    if (this.restSpeakAbort) {
+      this.restSpeakAbort.abort();
+      this.restSpeakAbort = null;
+    }
+    this.stopHtmlAudio();
     for (const src of this.activeSources) {
       try {
         src.onended = null;
@@ -372,13 +591,23 @@ export class GradiumClient {
     this.callbacks.onSpeakingChange?.(false);
   }
 
-  private schedulePcmChunk(samples: Float32Array, sampleRate: number): void {
-    const ctx = this.audioCtxProvider();
+  private schedulePcmChunk(samples: Float32Array, sampleRate: number): boolean {
+    const ctx = this.getOrCreateAudioContextSync();
     if (!ctx || samples.length === 0 || this.muted) {
-      return;
+      return false;
     }
-    const output = this.audioOutputProvider() ?? ctx.destination;
-    const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+    const providedOutput = this.audioOutputProvider();
+    const output =
+      providedOutput && providedOutput.context === ctx ? providedOutput : ctx.destination;
+
+    const safeRate =
+      Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 96_000
+        ? sampleRate
+        : DEFAULT_TTS_SAMPLE_RATE;
+    const buffer = ctx.createBuffer(1, samples.length, safeRate);
     buffer.copyToChannel(new Float32Array(samples), 0);
 
     const source = ctx.createBufferSource();
@@ -400,7 +629,7 @@ export class GradiumClient {
     source.onended = () => {
       source.disconnect();
       this.activeSources = this.activeSources.filter((item) => item !== source);
-      if (this.activeSources.length === 0) {
+      if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
         useVoiceStore.getState().setSpeaking(false);
         useVoiceStore.getState().setActiveWord('');
         this.callbacks.onSpeakingChange?.(false);
@@ -408,13 +637,17 @@ export class GradiumClient {
     };
 
     source.start(startAt);
+    return true;
   }
 
   private scheduleWordCallback(timing: WordTiming): void {
-    const ctx = this.audioCtxProvider();
+    const ctx = this.getOrCreateAudioContextSync();
     const delayMs =
       ctx && this.activePlaybackStartTime > 0
-        ? Math.max(0, Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000))
+        ? Math.max(
+            0,
+            Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000)
+          )
         : Math.max(0, Math.round(timing.startS * 1000));
 
     const timerId = window.setTimeout(() => {
@@ -462,16 +695,16 @@ export class GradiumClient {
   private closeTtsSocket(): void {
     this.ttsConnectEpoch += 1;
     this.ttsConnectPromise = null;
-    this.ttsConnectLocale = null;
-    this.ttsConnectPronunciationId = undefined;
-    this.ttsConnectPaddingBonus = null;
     if (this.ttsWs) {
       try {
         this.ttsWs.onopen = null;
         this.ttsWs.onmessage = null;
         this.ttsWs.onerror = null;
         this.ttsWs.onclose = null;
-        if (this.ttsWs.readyState === WebSocket.OPEN || this.ttsWs.readyState === WebSocket.CONNECTING) {
+        if (
+          this.ttsWs.readyState === WebSocket.OPEN ||
+          this.ttsWs.readyState === WebSocket.CONNECTING
+        ) {
           this.ttsWs.close(1000, 'rotate');
         }
       } catch {
@@ -483,51 +716,39 @@ export class GradiumClient {
     this.inFlightReqIds.clear();
     this.clearAllInFlightTimers();
     this.pendingCacheChunks.clear();
+    this.settleAllWsAttempts('fallback');
     this.ttsConnectedAtMs = 0;
     const store = useVoiceStore.getState();
     store.setConnectionState(store.connectedAsr, false);
   }
 
-  private async ensureTtsSocket(locale: AppLocale, pronunciationId?: string): Promise<boolean> {
+  /**
+   * Opens and maintains a multiplexed Gradium TTS WebSocket.
+   * Note: We intentionally do NOT send an anonymous `setup` on `onopen`; each logical
+   * utterance sends its own `setup` + `text` + `end_of_stream` with a unique `client_req_id`
+   * (so Gradium matches the logical session cleanly and supports instant voice/rate switching).
+   */
+  private async ensureTtsSocket(locale: AppLocale): Promise<boolean> {
     if (this.disposed) {
       return false;
     }
 
     const now = Date.now();
     const expired = this.ttsConnectedAtMs > 0 && now - this.ttsConnectedAtMs >= TTS_ROTATE_MS;
-    const localeChanged = this.ttsLocale !== null && this.ttsLocale !== locale;
-    const targetPaddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
-    const paddingBonusChanged =
-      Math.abs(targetPaddingBonus - this.ttsSocketPaddingBonus) > 0.05;
 
-    if (
-      this.ttsWs &&
-      this.ttsWs.readyState === WebSocket.OPEN &&
-      !expired &&
-      !localeChanged &&
-      !paddingBonusChanged
-    ) {
+    if (this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN && !expired) {
       return true;
     }
 
-    if (
-      this.ttsConnectPromise &&
-      this.ttsConnectLocale === locale &&
-      this.ttsConnectPronunciationId === pronunciationId &&
-      this.ttsConnectPaddingBonus !== null &&
-      Math.abs(targetPaddingBonus - this.ttsConnectPaddingBonus) <= 0.05
-    ) {
+    if (this.ttsConnectPromise) {
       return this.ttsConnectPromise;
     }
 
-    if (this.ttsWs || this.ttsConnectPromise) {
+    if (this.ttsWs) {
       this.closeTtsSocket();
     }
 
     const connectEpoch = ++this.ttsConnectEpoch;
-    this.ttsConnectLocale = locale;
-    this.ttsConnectPronunciationId = pronunciationId;
-    this.ttsConnectPaddingBonus = targetPaddingBonus;
 
     const connectPromise = (async (): Promise<boolean> => {
       let tokenResp: VoiceTokenResponse;
@@ -541,15 +762,12 @@ export class GradiumClient {
         return false;
       }
 
-      const voiceId = resolveVoiceId(locale, tokenResp.voiceId);
       let wsUrl: string;
       try {
         wsUrl = buildWsUrlWithToken(tokenResp);
       } catch {
         return false;
       }
-
-      const paddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
 
       return new Promise<boolean>((resolve) => {
         let settled = false;
@@ -560,7 +778,14 @@ export class GradiumClient {
           }
         };
 
-        const ws = new WebSocket(wsUrl);
+        let ws: WebSocket;
+        try {
+          ws = new WebSocket(wsUrl);
+        } catch {
+          finish(false);
+          return;
+        }
+
         const timer = window.setTimeout(() => {
           try {
             ws.close();
@@ -568,11 +793,11 @@ export class GradiumClient {
             // Ignore close error.
           }
           finish(false);
-        }, 6_000);
+        }, 4_500);
 
         ws.onopen = () => {
+          window.clearTimeout(timer);
           if (this.disposed || this.ttsConnectEpoch !== connectEpoch) {
-            window.clearTimeout(timer);
             try {
               ws.close(1000, 'cancelled');
             } catch {
@@ -581,23 +806,12 @@ export class GradiumClient {
             finish(false);
             return;
           }
-          const cleanPronunciationId = pronunciationId?.trim();
-          const setupPayload: Record<string, unknown> = {
-            type: 'setup',
-            model_name: 'default',
-            voice_id: voiceId,
-            output_format: 'pcm_24000',
-            close_ws_on_eos: false,
-            json_config: {
-              padding_bonus: paddingBonus,
-              rewrite_rules: locale,
-            },
-          };
-          // Omit pronunciation_id unless strictly non-empty (sending "" or null triggers 422).
-          if (cleanPronunciationId && cleanPronunciationId.length > 0) {
-            setupPayload.pronunciation_id = cleanPronunciationId;
-          }
-          ws.send(JSON.stringify(setupPayload));
+          this.ttsWs = ws;
+          this.ttsSampleRate = DEFAULT_TTS_SAMPLE_RATE;
+          this.ttsConnectedAtMs = Date.now();
+          const store = useVoiceStore.getState();
+          store.setConnectionState(store.connectedAsr, true);
+          finish(true);
         };
 
         ws.onmessage = (event) => {
@@ -613,45 +827,10 @@ export class GradiumClient {
           if (!isPlainRecord(parsed)) {
             return;
           }
-          const msg = parsed;
-
-          const type = msg.type;
-          if (type === 'ready') {
-            window.clearTimeout(timer);
-            if (this.disposed || this.ttsConnectEpoch !== connectEpoch) {
-              try {
-                ws.close(1000, 'disposed');
-              } catch {
-                // Ignore close error.
-              }
-              finish(false);
-              return;
-            }
-            if (
-              typeof msg.sample_rate === 'number' &&
-              Number.isFinite(msg.sample_rate) &&
-              msg.sample_rate >= 8_000 &&
-              msg.sample_rate <= 96_000
-            ) {
-              this.ttsSampleRate = msg.sample_rate;
-            } else {
-              this.ttsSampleRate = 24_000;
-            }
-            this.ttsWs = ws;
-            this.ttsLocale = locale;
-            this.ttsVoiceId = voiceId;
-            this.ttsSocketPaddingBonus = paddingBonus;
-            this.ttsConnectedAtMs = Date.now();
-            const store = useVoiceStore.getState();
-            store.setConnectionState(store.connectedAsr, true);
-            finish(true);
-            return;
-          }
-
           if (this.disposed || this.ttsWs !== ws) {
             return;
           }
-          this.handleTtsMessage(msg);
+          this.handleTtsMessage(parsed);
         };
 
         ws.onerror = () => {
@@ -667,6 +846,7 @@ export class GradiumClient {
             this.inFlightReqIds.clear();
             this.clearAllInFlightTimers();
             this.pendingCacheChunks.clear();
+            this.settleAllWsAttempts('fallback');
             const store = useVoiceStore.getState();
             store.setConnectionState(store.connectedAsr, false);
           }
@@ -676,9 +856,6 @@ export class GradiumClient {
     })().finally(() => {
       if (this.ttsConnectEpoch === connectEpoch) {
         this.ttsConnectPromise = null;
-        this.ttsConnectLocale = null;
-        this.ttsConnectPronunciationId = undefined;
-        this.ttsConnectPaddingBonus = null;
       }
     });
 
@@ -690,24 +867,55 @@ export class GradiumClient {
     const type = msg.type;
     const explicitReqId = typeof msg.client_req_id === 'string' ? msg.client_req_id : null;
     const reqId = explicitReqId ?? this.currentTtsReqId;
+    const attempt = reqId ? this.activeWsAttempts.get(reqId) : undefined;
     const isCurrent =
       this.currentTtsReqId !== null &&
       (explicitReqId === null || explicitReqId === this.currentTtsReqId);
+
+    if (type === 'ready') {
+      const parsedSr =
+        typeof msg.sample_rate === 'number' &&
+        Number.isFinite(msg.sample_rate) &&
+        msg.sample_rate >= 8_000 &&
+        msg.sample_rate <= 96_000
+          ? msg.sample_rate
+          : DEFAULT_TTS_SAMPLE_RATE;
+      this.ttsSampleRate = parsedSr;
+      if (attempt) {
+        attempt.sampleRate = parsedSr;
+      }
+      if (reqId) {
+        const pending = this.pendingCacheChunks.get(reqId);
+        if (pending) {
+          pending.sampleRate = parsedSr;
+        }
+      }
+      return;
+    }
 
     if (type === 'audio' && typeof msg.audio === 'string') {
       const bytes = base64ToUint8Array(msg.audio);
       if (bytes.byteLength === 0) {
         return;
       }
-      const decoded = decodePcm16OrWavToFloat32(bytes, this.ttsSampleRate);
+      const expectedRate = attempt?.sampleRate ?? this.ttsSampleRate;
+      const decoded = decodePcm16OrWavToFloat32(bytes, expectedRate);
+      if (decoded.samples.length === 0) {
+        return;
+      }
       if (reqId) {
         const pending = this.pendingCacheChunks.get(reqId);
         if (pending) {
           pending.chunks.push(decoded.samples);
+          pending.sampleRate = decoded.sampleRate;
         }
       }
       if (isCurrent) {
-        this.schedulePcmChunk(decoded.samples, decoded.sampleRate);
+        const scheduled = this.schedulePcmChunk(decoded.samples, decoded.sampleRate);
+        if (scheduled && attempt && !attempt.receivedAudio) {
+          attempt.receivedAudio = true;
+          this.settleWsAttempt(attempt.reqId, 'played');
+        }
       }
       return;
     }
@@ -742,7 +950,11 @@ export class GradiumClient {
         explicitReqId ??
         this.inFlightReqIds.values().next().value ??
         this.currentTtsReqId;
+
       if (finishedReqId) {
+        const finishedAttempt = this.activeWsAttempts.get(finishedReqId);
+        const hadAudio = Boolean(finishedAttempt?.receivedAudio);
+
         const pending = this.pendingCacheChunks.get(finishedReqId);
         this.pendingCacheChunks.delete(finishedReqId);
         if (type === 'end_of_stream' && pending && pending.chunks.length > 0) {
@@ -752,12 +964,217 @@ export class GradiumClient {
             words: pending.words,
           });
         }
+
         if (this.currentTtsReqId === finishedReqId) {
           this.currentTtsReqId = null;
         }
+
+        if (type === 'error' || !hadAudio) {
+          this.settleWsAttempt(finishedReqId, 'fallback');
+        } else {
+          this.settleWsAttempt(finishedReqId, 'played');
+        }
+
         this.releaseInFlightSlot(finishedReqId);
       }
+
+      if (type === 'error' && explicitReqId === null) {
+        // Socket-level protocol/auth error: tear down so next call reconnects cleanly
+        this.closeTtsSocket();
+      }
     }
+  }
+
+  private async playWavBufferViaWebAudio(
+    wavBuffer: ArrayBuffer,
+    cancelEpoch: number,
+    cacheKey?: string
+  ): Promise<boolean> {
+    const audioEnv = await this.ensureAudioContext();
+    if (!audioEnv || this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return false;
+    }
+    const { ctx, output } = audioEnv;
+    if (ctx.state !== 'running') {
+      return false;
+    }
+
+    let decodedBuffer: AudioBuffer | null = null;
+    try {
+      decodedBuffer = await ctx.decodeAudioData(wavBuffer.slice(0));
+    } catch {
+      // Fallback to deterministic PCM16 WAV parser if browser decodeAudioData fails
+      const parsed = decodePcm16OrWavToFloat32(new Uint8Array(wavBuffer), DEFAULT_TTS_SAMPLE_RATE);
+      if (parsed.samples.length > 0) {
+        const buf = ctx.createBuffer(1, parsed.samples.length, parsed.sampleRate);
+        buf.copyToChannel(new Float32Array(parsed.samples), 0);
+        decodedBuffer = buf;
+      }
+    }
+
+    if (!decodedBuffer || decodedBuffer.length === 0) {
+      return false;
+    }
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return true;
+    }
+
+    if (cacheKey) {
+      const mono = new Float32Array(decodedBuffer.getChannelData(0));
+      this.setLru(cacheKey, {
+        chunks: [mono],
+        sampleRate: decodedBuffer.sampleRate,
+        words: [],
+      });
+    }
+
+    return new Promise<boolean>((resolve) => {
+      const source = ctx.createBufferSource();
+      source.buffer = decodedBuffer;
+      source.playbackRate.value = 1;
+      source.connect(output);
+
+      const now = ctx.currentTime;
+      const startAt = Math.max(now + 0.008, this.scheduledEndTime);
+      if (this.activeSources.length === 0) {
+        this.activePlaybackStartTime = startAt;
+        useVoiceStore.getState().setSpeaking(true);
+        this.callbacks.onSpeakingChange?.(true);
+      }
+      this.scheduledEndTime = startAt + decodedBuffer.duration;
+      this.activeSources.push(source);
+
+      source.onended = () => {
+        source.disconnect();
+        this.activeSources = this.activeSources.filter((item) => item !== source);
+        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
+          useVoiceStore.getState().setSpeaking(false);
+          useVoiceStore.getState().setActiveWord('');
+          this.callbacks.onSpeakingChange?.(false);
+        }
+        resolve(true);
+      };
+
+      try {
+        source.start(startAt);
+      } catch {
+        source.disconnect();
+        this.activeSources = this.activeSources.filter((item) => item !== source);
+        resolve(false);
+      }
+    });
+  }
+
+  private async playWavBufferViaHtmlAudio(
+    wavBuffer: ArrayBuffer,
+    cancelEpoch: number
+  ): Promise<boolean> {
+    if (
+      typeof window === 'undefined' ||
+      typeof Audio === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return false;
+    }
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return true;
+    }
+
+    this.stopHtmlAudio();
+    const blob = new Blob([wavBuffer], { type: 'audio/wav' });
+    const blobUrl = URL.createObjectURL(blob);
+    const audioEl = new Audio(blobUrl);
+    audioEl.preload = 'auto';
+    audioEl.playbackRate = 1;
+    this.activeHtmlAudio = audioEl;
+    this.activeHtmlAudioUrl = blobUrl;
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (this.activeHtmlAudio === audioEl) {
+          this.stopHtmlAudio();
+        } else {
+          try {
+            URL.revokeObjectURL(blobUrl);
+          } catch {
+            // Ignore revoke error.
+          }
+        }
+        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
+          useVoiceStore.getState().setSpeaking(false);
+          useVoiceStore.getState().setActiveWord('');
+          this.callbacks.onSpeakingChange?.(false);
+        }
+        resolve(ok);
+      };
+
+      audioEl.onended = () => finish(true);
+      audioEl.onerror = () => finish(false);
+
+      useVoiceStore.getState().setSpeaking(true);
+      this.callbacks.onSpeakingChange?.(true);
+
+      void audioEl.play().catch(() => {
+        finish(false);
+      });
+    });
+  }
+
+  private async speakViaServerRestFallback(
+    text: string,
+    locale: AppLocale,
+    cancelEpoch: number,
+    cacheKey?: string
+  ): Promise<boolean> {
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return true;
+    }
+
+    this.restSpeakAbort?.abort();
+    const ac = new AbortController();
+    this.restSpeakAbort = ac;
+
+    let wavBuffer: ArrayBuffer;
+    try {
+      wavBuffer = await fetchVoiceAudio(
+        {
+          text: text.slice(0, 600),
+          language: locale,
+          speechRate: this.speechRate,
+        },
+        ac.signal
+      );
+    } catch {
+      return false;
+    } finally {
+      if (this.restSpeakAbort === ac) {
+        this.restSpeakAbort = null;
+      }
+    }
+
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return true;
+    }
+    if (wavBuffer.byteLength < 44) {
+      return false;
+    }
+
+    const playedWebAudio = await this.playWavBufferViaWebAudio(wavBuffer, cancelEpoch, cacheKey);
+    if (playedWebAudio) {
+      return true;
+    }
+
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return true;
+    }
+
+    return this.playWavBufferViaHtmlAudio(wavBuffer, cancelEpoch);
   }
 
   private speakViaWebSpeechFallback(
@@ -826,9 +1243,9 @@ export class GradiumClient {
 
     if (priority === 'barge_in') {
       this.pendingNext = null;
+      this.settleAllWsAttempts('cancelled');
       this.stopScheduledAudio();
       // Gracefully end previous logical TTS request on server, purging its partial cache
-      // while keeping its reqId in `inFlightReqIds` until server `end_of_stream`/error/timeout.
       if (this.currentTtsReqId) {
         const cancelledId = this.currentTtsReqId;
         this.currentTtsReqId = null;
@@ -848,11 +1265,22 @@ export class GradiumClient {
       }
     }
 
-    const cacheBonusKey = mapSpeechRateToPaddingBonus(this.speechRate).toFixed(1);
-    const voiceKey = `${locale}:${resolveVoiceId(locale, this.ttsVoiceId)}:${cacheBonusKey}:${text}`;
-    if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
-      const cached = this.getLru(voiceKey);
-      if (cached) {
+    // ALWAYS ensure AudioContext exists and attempt resume before playback
+    const audioEnv = await this.ensureAudioContext();
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+      return;
+    }
+
+    const paddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
+    const voiceId = resolveVoiceId(locale);
+    const cacheKey =
+      text.length <= MAX_CACHEABLE_LABEL_CHARS
+        ? `${locale}:${voiceId}:${paddingBonus.toFixed(1)}:${text}`
+        : undefined;
+
+    if (cacheKey && audioEnv && audioEnv.ctx.state === 'running') {
+      const cached = this.getLru(cacheKey);
+      if (cached && cached.chunks.length > 0) {
         for (const chunk of cached.chunks) {
           this.schedulePcmChunk(chunk, cached.sampleRate);
         }
@@ -863,74 +1291,135 @@ export class GradiumClient {
       }
     }
 
-    const connected = await this.ensureTtsSocket(locale);
+    // If WebAudio AudioContext is running, try live Gradium WS TTS first
+    let wsOutcome: 'played' | 'fallback' | 'cancelled' = 'fallback';
+    if (audioEnv && audioEnv.ctx.state === 'running') {
+      const connected = await this.ensureTtsSocket(locale);
+      if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+        return;
+      }
+
+      if (connected && this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
+        // Strict server-slot guard: never exceed MAX_IN_FLIGHT_TTS_REQS (2), and serialize queued speech.
+        if (
+          this.inFlightReqIds.size >= GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS ||
+          (priority === 'queue' && this.currentTtsReqId !== null)
+        ) {
+          if (priority === 'barge_in') {
+            for (const activeId of this.inFlightReqIds) {
+              this.pendingCacheChunks.delete(activeId);
+            }
+          }
+          this.pendingNext = { text, locale, priority };
+          return;
+        }
+
+        this.ttsReqCounter += 1;
+        const reqId = `ft-tts-${String(this.ttsReqCounter)}`;
+        this.currentTtsReqId = reqId;
+        this.inFlightReqIds.add(reqId);
+
+        const safetyTimer = window.setTimeout(() => {
+          if (this.currentTtsReqId === reqId) {
+            this.currentTtsReqId = null;
+          }
+          this.settleWsAttempt(reqId, 'fallback');
+          this.releaseInFlightSlot(reqId);
+        }, IN_FLIGHT_TTS_TIMEOUT_MS);
+        this.inFlightTimers.set(reqId, safetyTimer);
+
+        if (cacheKey) {
+          this.pendingCacheChunks.set(reqId, {
+            key: cacheKey,
+            chunks: [],
+            words: [],
+            sampleRate: DEFAULT_TTS_SAMPLE_RATE,
+          });
+        }
+
+        wsOutcome = await new Promise<'played' | 'fallback' | 'cancelled'>((resolveAttempt) => {
+          const firstAudioTimer = window.setTimeout(() => {
+            if (this.currentTtsReqId === reqId) {
+              this.currentTtsReqId = null;
+            }
+            this.settleWsAttempt(reqId, 'fallback');
+            this.releaseInFlightSlot(reqId);
+          }, FIRST_AUDIO_FALLBACK_TIMEOUT_MS);
+
+          const attempt: ActiveWsTtsAttempt = {
+            reqId,
+            cancelEpoch,
+            receivedAudio: false,
+            sampleRate: DEFAULT_TTS_SAMPLE_RATE,
+            firstAudioTimer,
+            resolve: resolveAttempt,
+            settled: false,
+          };
+          this.activeWsAttempts.set(reqId, attempt);
+
+          try {
+            // Send per-utterance `setup` WITH matching `client_req_id` so Gradium opens this logical session cleanly!
+            const setupPayload: Record<string, unknown> = {
+              type: 'setup',
+              model_name: 'default',
+              voice_id: voiceId,
+              output_format: 'pcm',
+              close_ws_on_eos: false,
+              client_req_id: reqId,
+              json_config: {
+                padding_bonus: paddingBonus,
+                rewrite_rules: locale,
+              },
+            };
+            this.ttsWs?.send(JSON.stringify(setupPayload));
+            this.ttsWs?.send(
+              JSON.stringify({
+                type: 'text',
+                client_req_id: reqId,
+                text: `${text} <flush>`,
+              })
+            );
+            this.ttsWs?.send(
+              JSON.stringify({
+                type: 'end_of_stream',
+                client_req_id: reqId,
+              })
+            );
+          } catch {
+            if (this.currentTtsReqId === reqId) {
+              this.currentTtsReqId = null;
+            }
+            this.settleWsAttempt(reqId, 'fallback');
+            this.releaseInFlightSlot(reqId);
+          }
+        });
+      }
+    }
+
+    if (wsOutcome === 'played' || wsOutcome === 'cancelled') {
+      return;
+    }
     if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
       return;
     }
-    if (!connected || !this.ttsWs || this.ttsWs.readyState !== WebSocket.OPEN) {
-      await this.speakViaWebSpeechFallback(text, locale, priority);
+
+    // Bulletproof Server REST Fallback: POST /api/voice/speak -> real Gradium WAV (WebAudio or HTML5 Audio)
+    const restPlayed = await this.speakViaServerRestFallback(text, locale, cancelEpoch, cacheKey);
+    if (restPlayed) {
+      return;
+    }
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
       return;
     }
 
-    // Strict server-slot guard: never exceed MAX_IN_FLIGHT_TTS_REQS (2); coalesce onto pendingNext.
-    if (this.inFlightReqIds.size >= GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS) {
-      if (priority === 'barge_in') {
-        for (const activeId of this.inFlightReqIds) {
-          this.pendingCacheChunks.delete(activeId);
-        }
-      }
-      this.pendingNext = { text, locale, priority };
-      return;
-    }
-
-    this.ttsReqCounter += 1;
-    const reqId = `ft-tts-${String(this.ttsReqCounter)}`;
-    this.currentTtsReqId = reqId;
-    this.inFlightReqIds.add(reqId);
-
-    const safetyTimer = window.setTimeout(() => {
-      if (this.currentTtsReqId === reqId) {
-        this.currentTtsReqId = null;
-      }
-      this.releaseInFlightSlot(reqId);
-    }, IN_FLIGHT_TTS_TIMEOUT_MS);
-    this.inFlightTimers.set(reqId, safetyTimer);
-
-    if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
-      this.pendingCacheChunks.set(reqId, {
-        key: `${locale}:${this.ttsVoiceId}:${this.ttsSocketPaddingBonus.toFixed(1)}:${text}`,
-        chunks: [],
-        words: [],
-        sampleRate: this.ttsSampleRate,
-      });
-    }
-
-    try {
-      this.ttsWs.send(
-        JSON.stringify({
-          type: 'text',
-          client_req_id: reqId,
-          text: `${text} <flush>`,
-        })
-      );
-      this.ttsWs.send(
-        JSON.stringify({
-          type: 'end_of_stream',
-          client_req_id: reqId,
-        })
-      );
-    } catch {
-      if (this.currentTtsReqId === reqId) {
-        this.currentTtsReqId = null;
-      }
-      this.releaseInFlightSlot(reqId);
-      await this.speakViaWebSpeechFallback(text, locale, priority);
-    }
+    // Last-resort offline fallback (only if the entire server is unreachable)
+    await this.speakViaWebSpeechFallback(text, locale, priority);
   }
 
   stopSpeech(): void {
     this.ttsCancelEpoch += 1;
     this.pendingNext = null;
+    this.settleAllWsAttempts('cancelled');
     if (this.currentTtsReqId) {
       const cancelledId = this.currentTtsReqId;
       this.currentTtsReqId = null;
@@ -954,6 +1443,48 @@ export class GradiumClient {
 
   private isSttSessionCurrent(sessionSeq: number): boolean {
     return !this.disposed && this.sttActive && this.sttSessionSeq === sessionSeq;
+  }
+
+  private startMediaRecorderCapture(stream: MediaStream): boolean {
+    if (typeof MediaRecorder === 'undefined') {
+      return false;
+    }
+    try {
+      const candidates = [
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+      ];
+      let chosenMime = '';
+      for (const mime of candidates) {
+        if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
+          chosenMime = mime;
+          break;
+        }
+      }
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+      this.sttMediaChunks = [];
+      this.sttMediaMimeType = recorder.mimeType || chosenMime || 'audio/webm';
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          this.sttMediaChunks.push(ev.data);
+        }
+      };
+      this.sttMediaStopPromise = new Promise<void>((resolve) => {
+        recorder.onstop = () => resolve();
+        recorder.onerror = () => resolve();
+      });
+      recorder.start(250);
+      this.sttMediaRecorder = recorder;
+      return true;
+    } catch {
+      this.sttMediaRecorder = null;
+      this.sttMediaStopPromise = null;
+      return false;
+    }
   }
 
   async startHoldToAsk(locale: AppLocale, keywords?: readonly string[]): Promise<void> {
@@ -984,7 +1515,15 @@ export class GradiumClient {
     }
     const sessionSeq = ++this.sttSessionSeq;
     this.sttActive = true;
+    this.sttLocale = locale;
     this.sttTokens = [];
+    this.sttRecordedPcmChunks = [];
+    this.sttRecordedPcmSamples = 0;
+    this.sttRecordedSampleRate = 48_000;
+    this.sttMediaRecorder = null;
+    this.sttMediaChunks = [];
+    this.sttMediaMimeType = '';
+    this.sttMediaStopPromise = null;
     this.sttFlushSent = false;
     this.sttHeardSpeech = false;
     this.fallbackTranscript = '';
@@ -992,19 +1531,7 @@ export class GradiumClient {
     useVoiceStore.getState().setTranscript('');
     this.callbacks.onMicStateChange?.(true);
 
-    // Try Gradium Realtime STT WebSocket first
-    let tokenResp: VoiceTokenResponse | null = null;
-    try {
-      tokenResp = await fetchVoiceToken({ channel: 'asr', language: locale });
-    } catch {
-      tokenResp = null;
-    }
-
-    if (!this.isSttSessionCurrent(sessionSeq)) {
-      return;
-    }
-
-    if (!tokenResp || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       this.startWebSpeechRecognitionFallback(locale);
       return;
     }
@@ -1012,7 +1539,7 @@ export class GradiumClient {
     let acquiredStream: MediaStream | null = null;
     let openedWs: WebSocket | null = null;
 
-    const cleanupLocalResources = (): void => {
+    const cleanupLocalWs = (): void => {
       if (openedWs) {
         try {
           openedWs.onopen = null;
@@ -1030,6 +1557,9 @@ export class GradiumClient {
         }
         openedWs = null;
       }
+    };
+
+    const cleanupStream = (): void => {
       if (acquiredStream) {
         for (const track of acquiredStream.getTracks()) {
           track.stop();
@@ -1042,6 +1572,7 @@ export class GradiumClient {
     };
 
     try {
+      // 1. Acquire microphone FIRST (so Android permission dialog never expires the ~5s Gradium WS token!)
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -1054,28 +1585,134 @@ export class GradiumClient {
       acquiredStream = stream;
 
       if (!this.isSttSessionCurrent(sessionSeq)) {
-        cleanupLocalResources();
+        cleanupStream();
         return;
       }
 
       this.sttStream = stream;
-      const ctx = this.audioCtxProvider();
-      if (!ctx) {
-        throw new Error('AudioContext unavailable');
-      }
-
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
+      const audioEnv = await this.ensureAudioContext();
 
       if (!this.isSttSessionCurrent(sessionSeq)) {
-        cleanupLocalResources();
+        cleanupStream();
         return;
       }
 
-      const negotiated = negotiateSttPcmFormat(ctx.sampleRate);
+      // 2. Start local audio capture IMMEDIATELY so zero speech is lost while WS connects
+      //    (and so REST /api/voice/transcribe always has clean audio if WS fails or returns 0 tokens!)
+      let workletCaptureActive = false;
+      let negotiated = negotiateSttPcmFormat(48_000);
+
+      if (audioEnv) {
+        const { ctx } = audioEnv;
+        negotiated = negotiateSttPcmFormat(ctx.sampleRate);
+        this.sttRecordedSampleRate = negotiated.targetRate;
+
+        if (ctx.audioWorklet) {
+          try {
+            await ctx.audioWorklet.addModule(WORKLET_URL);
+          } catch {
+            // Worklet module may already be loaded.
+          }
+        }
+
+        if (!this.isSttSessionCurrent(sessionSeq)) {
+          cleanupStream();
+          return;
+        }
+
+        if (ctx.audioWorklet) {
+          try {
+            const source = ctx.createMediaStreamSource(stream);
+            const worklet = new AudioWorkletNode(ctx, 'gradium-pcm-capture-processor', {
+              numberOfInputs: 1,
+              numberOfOutputs: 0,
+              processorOptions: { chunkMs: 80 },
+            });
+            worklet.port.onmessage = (
+              event: MessageEvent<{ type?: string; buffer?: ArrayBuffer; sampleRate?: number }>
+            ) => {
+              if (!this.isSttSessionCurrent(sessionSeq)) {
+                return;
+              }
+              const data = event.data;
+              if (!data || data.type !== 'pcm' || !data.buffer) {
+                return;
+              }
+              const rawInt16 = new Int16Array(data.buffer);
+              const pcm = negotiated.needsResample
+                ? resampleInt16Linear(
+                    rawInt16,
+                    data.sampleRate ?? ctx.sampleRate,
+                    negotiated.targetRate
+                  )
+                : rawInt16;
+
+              // Always retain a bounded PCM copy for guaranteed REST WAV fallback
+              if (this.sttRecordedPcmSamples < MAX_RECORDED_PCM_SAMPLES) {
+                this.sttRecordedPcmChunks.push(pcm);
+                this.sttRecordedPcmSamples += pcm.length;
+              }
+
+              const activeWs = this.sttWs;
+              if (activeWs && activeWs.readyState === WebSocket.OPEN) {
+                const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+                try {
+                  activeWs.send(
+                    JSON.stringify({
+                      type: 'audio',
+                      audio: bytesToBase64(bytes),
+                    })
+                  );
+                } catch {
+                  // REST fallback buffer still holds complete audio.
+                }
+              }
+            };
+            source.connect(worklet);
+            this.sttSource = source;
+            this.sttWorklet = worklet;
+            workletCaptureActive = true;
+          } catch {
+            workletCaptureActive = false;
+          }
+        }
+      }
+
+      if (!workletCaptureActive) {
+        // Fallback local recorder (encoded to WAV on stop before calling POST /api/voice/transcribe)
+        const recorderStarted = this.startMediaRecorderCapture(stream);
+        if (!recorderStarted) {
+          this.startWebSpeechRecognitionFallback(locale);
+        }
+        return;
+      }
+
+      // 3. Mint short-lived Gradium ASR token RIGHT BEFORE opening WebSocket
+      let tokenResp: VoiceTokenResponse | null = null;
+      try {
+        tokenResp = await fetchVoiceToken({ channel: 'asr', language: locale });
+      } catch {
+        tokenResp = null;
+      }
+
+      if (!this.isSttSessionCurrent(sessionSeq)) {
+        this.teardownSttAudio();
+        cleanupStream();
+        return;
+      }
+
+      if (!tokenResp) {
+        // Keep worklet recording locally so stopHoldToAsk() automatically posts WAV to /api/voice/transcribe!
+        return;
+      }
+
       const cleanKeywords = sanitizeKeywords(keywords);
-      const wsUrl = buildWsUrlWithToken(tokenResp);
+      let wsUrl: string;
+      try {
+        wsUrl = buildWsUrlWithToken(tokenResp);
+      } catch {
+        return;
+      }
 
       const wsReady = await new Promise<WebSocket | null>((resolve) => {
         let settled = false;
@@ -1086,7 +1723,14 @@ export class GradiumClient {
           }
         };
 
-        const ws = new WebSocket(wsUrl);
+        let ws: WebSocket;
+        try {
+          ws = new WebSocket(wsUrl);
+        } catch {
+          finish(null);
+          return;
+        }
+
         const timer = window.setTimeout(() => {
           try {
             ws.close();
@@ -1094,7 +1738,7 @@ export class GradiumClient {
             // Ignore close error.
           }
           finish(null);
-        }, 5_000);
+        }, 4_500);
 
         ws.onopen = () => {
           if (!this.isSttSessionCurrent(sessionSeq)) {
@@ -1155,6 +1799,19 @@ export class GradiumClient {
             this.sttWs = ws;
             const store = useVoiceStore.getState();
             store.setConnectionState(true, store.connectedTts);
+            // Stream any pre-buffered PCM captured during WS handshake so the opening word is never clipped!
+            for (const bufferedChunk of this.sttRecordedPcmChunks) {
+              const bytes = new Uint8Array(
+                bufferedChunk.buffer,
+                bufferedChunk.byteOffset,
+                bufferedChunk.byteLength
+              );
+              try {
+                ws.send(JSON.stringify({ type: 'audio', audio: bytesToBase64(bytes) }));
+              } catch {
+                break;
+              }
+            }
             finish(ws);
             return;
           }
@@ -1180,77 +1837,23 @@ export class GradiumClient {
       openedWs = wsReady;
 
       if (!this.isSttSessionCurrent(sessionSeq)) {
-        cleanupLocalResources();
-        return;
-      }
-
-      if (!wsReady) {
-        cleanupLocalResources();
+        cleanupLocalWs();
         this.teardownSttAudio();
-        if (this.isSttSessionCurrent(sessionSeq)) {
-          this.startWebSpeechRecognitionFallback(locale);
-        }
+        cleanupStream();
         return;
       }
 
-      this.sttWs = wsReady;
-
-      // Ensure static worklet is loaded (CSP worker-src 'self')
-      if (ctx.audioWorklet) {
-        try {
-          await ctx.audioWorklet.addModule(WORKLET_URL);
-        } catch {
-          // Worklet module may already be loaded.
-        }
+      if (wsReady) {
+        this.sttWs = wsReady;
       }
-
-      if (!this.isSttSessionCurrent(sessionSeq)) {
-        cleanupLocalResources();
-        this.teardownSttAudio();
-        return;
-      }
-
-      const source = ctx.createMediaStreamSource(stream);
-      this.sttSource = source;
-
-      if (ctx.audioWorklet) {
-        const worklet = new AudioWorkletNode(ctx, 'gradium-pcm-capture-processor', {
-          numberOfInputs: 1,
-          numberOfOutputs: 0,
-          processorOptions: { chunkMs: 80 },
-        });
-        worklet.port.onmessage = (event: MessageEvent<{ type?: string; buffer?: ArrayBuffer; sampleRate?: number }>) => {
-          if (
-            !this.isSttSessionCurrent(sessionSeq) ||
-            this.sttWs !== wsReady ||
-            wsReady.readyState !== WebSocket.OPEN
-          ) {
-            return;
-          }
-          const data = event.data;
-          if (!data || data.type !== 'pcm' || !data.buffer) {
-            return;
-          }
-          const rawInt16 = new Int16Array(data.buffer);
-          const pcm = negotiated.needsResample
-            ? resampleInt16Linear(rawInt16, data.sampleRate ?? ctx.sampleRate, negotiated.targetRate)
-            : rawInt16;
-          const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-          wsReady.send(
-            JSON.stringify({
-              type: 'audio',
-              audio: bytesToBase64(bytes),
-            })
-          );
-        };
-        source.connect(worklet);
-        this.sttWorklet = worklet;
-      }
+      // Note: If wsReady is null, keep local worklet PCM recording alive so stopHoldToAsk()
+      // transcribes cleanly via POST /api/voice/transcribe!
     } catch {
-      cleanupLocalResources();
+      cleanupLocalWs();
       if (this.sttSessionSeq === sessionSeq) {
         this.teardownSttAudio();
       }
+      cleanupStream();
       if (this.isSttSessionCurrent(sessionSeq)) {
         this.startWebSpeechRecognitionFallback(locale);
       }
@@ -1263,6 +1866,7 @@ export class GradiumClient {
       const token = msg.text.trim();
       if (token.length > 0) {
         this.sttHeardSpeech = true;
+        this.sttFlushSent = false;
         this.sttTokens.push(token);
         const joined = this.sttTokens.join(' ');
         useVoiceStore.getState().setTranscript(joined);
@@ -1376,12 +1980,79 @@ export class GradiumClient {
     }
   }
 
+  private async transcribeRecordedFallback(locale: AppLocale): Promise<string> {
+    // 1. Prefer captured PCM chunks -> deterministic 16-bit mono WAV -> POST /api/voice/transcribe
+    if (this.sttRecordedPcmSamples >= MIN_RECORDED_PCM_SAMPLES && this.sttRecordedPcmChunks.length > 0) {
+      try {
+        const wavBytes = encodePcm16ChunksToWav(
+          this.sttRecordedPcmChunks,
+          this.sttRecordedSampleRate
+        );
+        return await transcribeVoiceAudio(wavBytes, 'audio/wav', locale);
+      } catch {
+        // Fall through to MediaRecorder or Web Speech fallback
+      }
+    }
+
+    // 2. Otherwise use MediaRecorder chunks (convert WebM -> WAV via AudioContext.decodeAudioData so Gradium always accepts it)
+    if (this.sttMediaChunks.length > 0) {
+      const mimeLower = this.sttMediaMimeType.toLowerCase();
+      const recordedBlob = new Blob(this.sttMediaChunks, {
+        type: this.sttMediaMimeType || 'audio/webm',
+      });
+      if (recordedBlob.size === 0) {
+        return '';
+      }
+
+      if (mimeLower.startsWith('audio/ogg')) {
+        try {
+          return await transcribeVoiceAudio(recordedBlob, 'audio/ogg', locale);
+        } catch {
+          return '';
+        }
+      }
+
+      if (mimeLower.startsWith('audio/wav')) {
+        try {
+          return await transcribeVoiceAudio(recordedBlob, 'audio/wav', locale);
+        } catch {
+          return '';
+        }
+      }
+
+      // Decode WebM/MP4 blob into PCM -> clean RIFF/WAV
+      const ctx = this.getOrCreateAudioContextSync();
+      if (ctx) {
+        try {
+          const rawArr = await recordedBlob.arrayBuffer();
+          const decoded = await ctx.decodeAudioData(rawArr.slice(0));
+          const channel = decoded.getChannelData(0);
+          if (channel.length >= MIN_RECORDED_PCM_SAMPLES) {
+            const wavBytes = encodePcm16ChunksToWav([float32ToInt16(channel)], decoded.sampleRate);
+            return await transcribeVoiceAudio(wavBytes, 'audio/wav', locale);
+          }
+        } catch {
+          // Fall through to raw webm upload attempt
+        }
+      }
+
+      try {
+        return await transcribeVoiceAudio(recordedBlob, 'audio/webm', locale);
+      } catch {
+        return '';
+      }
+    }
+
+    return '';
+  }
+
   async stopHoldToAsk(): Promise<string> {
     this.sttSessionSeq += 1;
     if (!this.sttActive) {
       return '';
     }
     this.sttActive = false;
+    const sessionLocale = this.sttLocale;
 
     try {
       if (this.fallbackRecognition) {
@@ -1393,6 +2064,24 @@ export class GradiumClient {
         this.fallbackRecognition = null;
       }
 
+      // Stop MediaRecorder cleanly before releasing mic tracks so final data chunk is flushed
+      if (this.sttMediaRecorder && this.sttMediaRecorder.state !== 'inactive') {
+        const stopPromise = this.sttMediaStopPromise;
+        try {
+          this.sttMediaRecorder.stop();
+        } catch {
+          // Ignore stop error.
+        }
+        if (stopPromise) {
+          await Promise.race([
+            stopPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
+          ]);
+        }
+      }
+      this.sttMediaRecorder = null;
+      this.sttMediaStopPromise = null;
+
       // Stop mic tracks immediately before waiting for flushed transcript.
       this.teardownSttAudio();
 
@@ -1402,7 +2091,7 @@ export class GradiumClient {
           const timer = window.setTimeout(() => {
             this.sttFlushResolve = null;
             resolve();
-          }, 900);
+          }, 1_100);
           this.sttFlushResolve = () => {
             window.clearTimeout(timer);
             resolve();
@@ -1435,15 +2124,25 @@ export class GradiumClient {
         this.sttWs = null;
       }
 
-      const finalTranscript =
-        this.sttTokens.length > 0
-          ? this.sttTokens.join(' ').trim()
-          : this.fallbackTranscript.trim();
+      let finalTranscript = this.sttTokens.join(' ').trim();
+
+      // Bulletproof fallback: if WS STT produced nothing, send recorded WAV/Ogg to POST /api/voice/transcribe
+      if (finalTranscript.length === 0) {
+        finalTranscript = (await this.transcribeRecordedFallback(sessionLocale)).trim();
+      }
+
+      // Last-resort offline fallback: browser Web Speech API transcript
+      if (finalTranscript.length === 0) {
+        finalTranscript = this.fallbackTranscript.trim();
+      }
 
       useVoiceStore.getState().setTranscript(finalTranscript);
       this.callbacks.onTranscript?.(finalTranscript, true);
       return finalTranscript;
     } finally {
+      this.sttRecordedPcmChunks = [];
+      this.sttRecordedPcmSamples = 0;
+      this.sttMediaChunks = [];
       useVoiceStore.getState().setListening(false);
       const store = useVoiceStore.getState();
       store.setConnectionState(false, store.connectedTts);
@@ -1461,5 +2160,10 @@ export class GradiumClient {
     }
     this.closeTtsSocket();
     this.ttsLruCache.clear();
+    if (this.internalAudioCtx) {
+      const ctx = this.internalAudioCtx;
+      this.internalAudioCtx = null;
+      void ctx.close().catch(() => undefined);
+    }
   }
 }

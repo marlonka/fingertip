@@ -37,6 +37,7 @@ import {
   type VerifiedCitation,
 } from '@fingertip/shared';
 import { AppError, upstreamError } from '../lib/errors.js';
+import { applyTactileOutlinePromptStyle } from './espresso.js';
 
 const MAX_CLUSTER_JSON_BYTES = 14_500;
 const BERLIN_DEFAULT_LATITUDE = 52.520008;
@@ -84,6 +85,7 @@ export interface CompileEspressoPromptInput {
   readonly decisionKind?: 'drawing' | 'diagram' | 'chart' | 'map' | 'none';
   readonly language: EspressoLanguage;
   readonly appLocale: AppLocale;
+  readonly labels?: boolean;
   readonly liveContextSnippets?: readonly string[];
 }
 
@@ -209,21 +211,21 @@ export const VOICE_AGENT_TOOLS: readonly VoiceToolDeclaration[] = [
     type: 'function',
     name: 'generate_espresso_tactile_svg',
     description:
-      'Generate a clean semantic vector plate via F13 Espresso. For single objects/art photos, pass the opaque server-side capture_id; for textbook diagrams, charts, and maps, omit capture_id and provide a text request.',
+      'Generate an ultra-simple raised-line tactile silhouette vector plate via F13 Espresso (one bold thick black outer contour plus 2 to 4 thin interior dividing lines, zero text labels by default). For single objects/art photos, pass the opaque server-side capture_id; for diagrams, charts, and maps, omit capture_id and provide a text request.',
     parameters: {
       type: 'object',
       properties: {
         request: {
           type: 'string',
-          description: 'Concrete visual subject, diagram, chart with figures, or map request.',
+          description: 'Concrete visual subject, simplified diagram, chart with figures, or map request.',
         },
         labels: {
           type: 'boolean',
-          description: 'Include part labels on drawings.',
+          description: 'Optional part labels on drawings. Defaults to false for uncluttered blind tactile outlines.',
         },
         language: {
           type: 'string',
-          description: 'ISO language code for drawing labels such as en or de.',
+          description: 'ISO language code for optional drawing labels such as en or de.',
         },
         capture_id: {
           type: 'string',
@@ -518,24 +520,176 @@ function detectLanguageHeuristic(text: string, fallback: AppLocale): AppLocale {
   const lower = text.toLowerCase();
   if (
     /[äöüß]/.test(lower) ||
-    /\b(zeige|erkläre|karte|diagramm|gitarre|herz|was ist|aufzug|vorlesen|bitte|mit dem finger)\b/.test(
+    /\b(zeige|zeig mir|zeichne|erkläre|fühlen|ertasten|ich möchte|ich will|karte|diagramm|gitarre|herz|was ist|was berühre|aufzug|vorlesen|bitte|mit dem finger)\b/.test(
       lower
     )
   ) {
     return 'de';
   }
-  if (/\b(show|explain|chart|diagram|map|heart|guitar|what is|read|please)\b/.test(lower)) {
+  if (
+    /\b(show|feel|draw|sketch|touch|outline|explain|chart|diagram|map|heart|guitar|what is|what am i touching|read|please)\b/.test(
+      lower
+    )
+  ) {
     return 'en';
   }
   return fallback;
 }
 
+const VOICE_LEADIN_PREFIXES: readonly string[] = [
+  'please ',
+  'bitte ',
+  'can you ',
+  'could you ',
+  'would you ',
+  'please ',
+  'bitte ',
+  'i want to feel ',
+  'i want to touch ',
+  'i want to explore ',
+  'i want to see ',
+  'i want to trace ',
+  'i would like to feel ',
+  'i would like to touch ',
+  'i would like to explore ',
+  'i would like to see ',
+  'i would like to trace ',
+  "i'd like to feel ",
+  "i'd like to touch ",
+  "i'd like to explore ",
+  "i'd like to see ",
+  "i'd like to trace ",
+  'let me feel ',
+  'let me touch ',
+  'can i feel ',
+  'can i touch ',
+  'show me ',
+  'draw me ',
+  'sketch me ',
+  'make me ',
+  'create me ',
+  'show ',
+  'draw ',
+  'sketch ',
+  'make ',
+  'create ',
+  'generate ',
+  'render ',
+  'feel ',
+  'trace ',
+  'ich möchte gerne ',
+  'ich moechte gerne ',
+  'ich möchte ',
+  'ich moechte ',
+  'ich will gerne ',
+  'ich will ',
+  'zeige mir ',
+  'zeig mir ',
+  'zeichne mir ',
+  'erstelle mir ',
+  'zeige ',
+  'zeig ',
+  'zeichne ',
+  'erstelle ',
+  'a simple tactile outline of ',
+  'a simple tactile silhouette of ',
+  'a simple tactile drawing of ',
+  'a tactile outline of ',
+  'a tactile silhouette of ',
+  'a tactile drawing of ',
+  'a simple outline of ',
+  'a simple drawing of ',
+  'an outline of ',
+  'a silhouette of ',
+  'a drawing of ',
+  'a picture of ',
+  'an image of ',
+  'ein einfaches tastbild von ',
+  'ein tastbild von ',
+  'ein umriss von ',
+];
+
+const VOICE_REQUEST_SUFFIXES_DE: readonly string[] = [
+  ' fühlen',
+  ' fuehlen',
+  ' ertasten',
+  ' sehen',
+  ' zeichnen',
+  ' bitte',
+];
+
+/**
+ * Strips natural blind-user spoken wrappers ("I want to feel a cat", "Show me the Eiffel Tower",
+ * "Draw a sailing boat", "Ich möchte eine Katze fühlen") into a clean visual subject phrase.
+ */
+export function extractDrawableSubject(rawPrompt: string): string {
+  const trimmed = rawPrompt.trim().replace(/[.?!]+$/g, '').trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  let stripped = trimmed.replace(/\s+/g, ' ');
+  for (const prefix of VOICE_LEADIN_PREFIXES) {
+    if (stripped.toLowerCase().startsWith(prefix)) {
+      stripped = stripped.slice(prefix.length).trim();
+    }
+  }
+  for (const suffix of VOICE_REQUEST_SUFFIXES_DE) {
+    if (stripped.toLowerCase().endsWith(suffix)) {
+      stripped = stripped.slice(0, stripped.length - suffix.length).trim();
+    }
+  }
+  return stripped.length >= 2 ? stripped : trimmed;
+}
+
+function formatSubjectTitle(subject: string, fallbackTitle: string): string {
+  const cleaned = subject
+    .replace(/^(?:a|an|the|einen|einem|einer|eine|ein|der|die|das)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const base = cleaned.length >= 2 ? cleaned : subject.trim();
+  if (base.length === 0) {
+    return fallbackTitle;
+  }
+  const capitalized = base.charAt(0).toUpperCase() + base.slice(1);
+  return capitalized.slice(0, 80);
+}
+
+const PURE_VOICE_RE =
+  /\b(?:receipt|quittung|translate this sentence|what time|define the word|spell|read this paragraph|read this receipt|vorlesen)\b/i;
+
+const EXPLICIT_FEEL_OR_DRAW_RES: readonly RegExp[] = [
+  /\b(?:i want to|i would like to|i'd like to|let me)\s+(?:feel|touch|trace|explore)\b/i,
+  /\b(?:show me|draw me|draw|sketch)\b/i,
+  /\btactile\s+(?:outline|silhouette|drawing)\b/i,
+  /\b(?:zeige mir|zeig mir|zeichne)\b/i,
+];
+
+export function isExplicitTactileFeelIntent(prompt: string): boolean {
+  const trimmed = prompt.trim();
+  if (trimmed.length < 2 || PURE_VOICE_RE.test(trimmed)) {
+    return false;
+  }
+  if (EXPLICIT_FEEL_OR_DRAW_RES.some((re) => re.test(trimmed))) {
+    return true;
+  }
+  const lower = trimmed.toLowerCase();
+  return (
+    (lower.includes('ich möchte') || lower.includes('ich moechte') || lower.includes('ich will')) &&
+    (lower.includes('fühlen') || lower.includes('fuehlen') || lower.includes('ertasten'))
+  );
+}
+
 function detectEspressoKindHeuristic(prompt: string): Exclude<PlateKind, 'scene_polygons'> {
   const lower = prompt.toLowerCase();
-  if (
-    /\b(map|karte|route|walk|neighborhood|berlin|river|spree|brandenburg gate|alexanderplatz|mitte|city|street|station)\b/.test(
+  const isLandmarkObject =
+    /\b(tower|gate|tor|fernsehturm|eiffel|cathedral|statue|monument|bridge|palace|castle)\b/.test(
       lower
-    )
+    );
+  if (
+    /\b(map|karte|route|walk|neighborhood|pre-?walk|street|station|mitte|river|spree)\b/.test(
+      lower
+    ) ||
+    (!isLandmarkObject && /\b(berlin|alexanderplatz|city)\b/.test(lower))
   ) {
     return 'map';
   }
@@ -547,7 +701,7 @@ function detectEspressoKindHeuristic(prompt: string): Exclude<PlateKind, 'scene_
     return 'chart';
   }
   if (
-    /\b(diagram|anatomy|heart|cell|molecule|circuit|volcano|solar system|water cycle|layers of|bohr|dna|spectrum|lens|herz|zelle|molekül|stromkreis|wasserkreislauf|querschnitt|cross-section|labelled|labeled)\b/.test(
+    /\b(diagram|anatomy|cell|molecule|circuit|volcano|solar system|water cycle|layers of|bohr|dna|spectrum|lens|zelle|molekül|stromkreis|wasserkreislauf|querschnitt|cross-section|labelled|labeled)\b/.test(
       lower
     )
   ) {
@@ -613,10 +767,7 @@ function evaluateDecisionFallback(input: DecisionGateInput): DecisionGateResult 
     };
   }
 
-  const looksLikePureVoice =
-    /\b(receipt|quittung|translate this sentence|what time|define the word|spell|read this paragraph)\b/.test(
-      lower
-    );
+  const looksLikePureVoice = PURE_VOICE_RE.test(lower);
   if (looksLikePureVoice) {
     return {
       lane: 'lane_1_voice',
@@ -1627,7 +1778,7 @@ export class GeminiTriadService {
           'Classify the user input into the Fingertip tactile-utility taxonomy. Choose spatial_hazard_scene for tabletops, hot drinks, flat glass stoves, or appliance touchscreens that need 1:1 true geometry without redrawing.',
         criteria: {
           visual_object_or_art:
-            'Single physical object, product, prototype, landmark, animal, instrument, or artwork where shape matters.',
+            'Single physical object, animal, vehicle, product, prototype, landmark, instrument, artwork, or spoken request to feel/draw/show a shape (e.g. "I want to feel a cat", "Show me the Eiffel Tower", "Draw a sailing boat").',
           textbook_diagram_chart_map:
             'Scientific diagram, anatomy cross-section, data chart, timeline, flowchart, or geographic map.',
           spatial_hazard_scene:
@@ -1635,7 +1786,7 @@ export class GeminiTriadService {
           text_visual_hybrid:
             'Poster, menu, slide, packaging, or transit sign combining text and visual structure.',
           pure_text_or_held_object:
-            'Pure linear prose like a receipt, letter, book page, or quick factual question with no 2D spatial benefit.',
+            'Pure linear prose like a receipt, letter, book page, translation, or quick factual question with no 2D spatial benefit.',
           other: 'Ambiguous, unreadable, or outside these tactile categories.',
         },
       },
@@ -1645,7 +1796,7 @@ export class GeminiTriadService {
           'Does a 2D tactile vector graphic add clear spatial, geometric, or safety value over a brief spoken answer alone?',
         criteria: {
           true_description:
-            'A 2D tactile graphic, contour layout, diagram, chart, or map conveys spatial structure that speech alone cannot.',
+            'Any spoken request to feel, draw, trace, or see an object, animal, landmark, diagram, chart, or map, or any 2D spatial structure speech alone cannot convey.',
           false_description:
             'Pure linear text, receipt, translation, definition, or brief factual question where voice alone is clearer.',
         },
@@ -1971,6 +2122,8 @@ export class GeminiTriadService {
     input: CompileEspressoPromptInput
   ): Promise<CompiledEspressoPrompt> {
     const rawUser = (input.userPrompt ?? '').trim();
+    const cleanSubject = extractDrawableSubject(rawUser);
+    const wantsLabels = input.labels === true;
     const forceReference = Boolean(input.image) && input.targetMode === 'espresso_ref';
     const forceTextOnly = !input.image || input.targetMode === 'espresso_diagram';
 
@@ -1978,29 +2131,38 @@ export class GeminiTriadService {
       ? 'drawing'
       : input.decisionKind && input.decisionKind !== 'none'
         ? input.decisionKind
-        : detectEspressoKindHeuristic(rawUser || 'tactile diagram');
+        : detectEspressoKindHeuristic(cleanSubject || rawUser || 'tactile silhouette');
 
     const fallbackPromptText = (() => {
       if (forceReference) {
-        return rawUser.slice(0, 120) || 'the photographed object';
+        return applyTactileOutlinePromptStyle(
+          cleanSubject.slice(0, 120) || 'the photographed object',
+          { labels: wantsLabels }
+        );
       }
-      if (rawUser.length > 0) {
-        if (fallbackKind === 'chart' && !/\b(chart|graph|plot|timeline|flowchart|matrix)\b/i.test(rawUser)) {
-          return `line chart of ${rawUser}`.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+      const subject = cleanSubject || rawUser;
+      if (subject.length > 0) {
+        let basePrompt = subject;
+        if (
+          fallbackKind === 'chart' &&
+          !/\b(chart|graph|plot|timeline|flowchart|matrix)\b/i.test(subject)
+        ) {
+          basePrompt = `line chart of ${subject}`;
+        } else if (fallbackKind === 'map' && !/\bmap\b/i.test(subject)) {
+          basePrompt = `map of ${subject}`;
         }
-        if (fallbackKind === 'map' && !/\bmap\b/i.test(rawUser)) {
-          return `map of ${rawUser}`.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
-        }
-        return rawUser.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+        return applyTactileOutlinePromptStyle(basePrompt, { labels: wantsLabels });
       }
-      return 'labelled textbook diagram';
+      return applyTactileOutlinePromptStyle('minimalist anatomical silhouette', {
+        labels: wantsLabels,
+      });
     })();
 
     const fallback: CompiledEspressoPrompt = {
       prompt: fallbackPromptText,
       useReferenceImage: forceReference,
       kind: fallbackKind,
-      title: rawUser.slice(0, 80) || 'Tactile Vector Plate',
+      title: formatSubjectTitle(cleanSubject || rawUser, 'Tactile Vector Plate'),
     };
 
     if (!this.v1Client) {
@@ -2019,21 +2181,30 @@ export class GeminiTriadService {
     };
 
     const instructions: string[] = [
-      'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters).',
-      'Espresso rules: name the kind explicitly when requesting a chart ("line chart of ...", "bar chart of ..."), diagram ("cross-section of ...", "labelled ..."), or map ("map of ... with ... marked"). Put chart figures inline in plain prose.',
+      'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration on a tall smartphone screen.',
+      'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Draw a sailing boat" -> "a sailing boat").',
+      'Mandatory blind tactile visual style for EVERY compiled prompt:',
+      '- Tall upright 9:16 vertical portrait composition with tight margins so the drawing fills a smartphone screen vertically.',
+      '- Ultra-simple raised-line tactile silhouette drawing on a pure white background.',
+      '- ONE bold, unbroken, thick black outer silhouette contour (heavy clean closed outer outline).',
+      '- At most 2 to 4 rare, essential interior structural dividing lines drawn with a noticeably thinner black stroke than the outer contour so outer vs inner tactile contrast is unmistakable.',
+      wantsLabels
+        ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
+        : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
+      'Espresso kind rules: prefer "drawing" for real objects, animals, vehicles, landmarks, and tactile silhouettes; name "line chart of ..." / "bar chart of ..." with inline figures for data charts, or "map of ... with ... marked" for maps.',
     ];
 
     if (forceReference) {
       instructions.push(
-        'This request will attach the user photo as an Espresso reference image (which always draws that exact picture). Output kind="drawing" and a short, accurate object caption (3 to 10 words) so labels use precise terminology.'
+        'This request will attach the user photo as an Espresso reference image (which always draws that exact picture). Output kind="drawing" and a concise subject caption (3 to 10 words) paired with the bold outer-contour tactile outline style.'
       );
     } else if (forceTextOnly && input.image) {
       instructions.push(
-        'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed textbook diagram, chart data, or map into a complete, clear text-only Espresso prompt preserving all key labels, values, and structure.'
+        'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a radically simplified text-only Espresso prompt with bold outer outline and only the 2 to 4 essential structural lines.'
       );
     } else {
       instructions.push(
-        'For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline.'
+        'For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline while keeping lines bold and uncluttered.'
       );
     }
 
@@ -2081,9 +2252,12 @@ export class GeminiTriadService {
         : parsed.data.kind;
       const useReferenceImage =
         Boolean(input.image) && (forceReference || (input.targetMode === 'auto' && resolvedKind === 'drawing'));
+      const styledPrompt = applyTactileOutlinePromptStyle(parsed.data.prompt, {
+        labels: wantsLabels,
+      });
 
       return {
-        prompt: parsed.data.prompt.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS),
+        prompt: styledPrompt.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS),
         useReferenceImage,
         kind: useReferenceImage ? 'drawing' : resolvedKind,
         title: parsed.data.title.slice(0, 120),
@@ -2102,8 +2276,22 @@ export class GeminiTriadService {
    * Auto-rephrase handler invoked once when text-only Espresso returns 422 unsupported_request.
    */
   async rephraseRejectedEspressoPrompt(originalPrompt: string): Promise<string> {
-    const clean = originalPrompt.trim().slice(0, 500);
-    const fallback = `labelled textbook diagram illustrating ${clean || 'the requested concept'}`;
+    const baseSubject = extractDrawableSubject(
+      originalPrompt
+        .split(/,\s*(?:tall upright 9:16 vertical portrait|ultra-simple raised-line tactile)/i)
+        .at(0) ?? originalPrompt
+    ).slice(0, 320);
+    const fallbackCandidate = applyTactileOutlinePromptStyle(
+      `simple concrete side-view drawing of ${baseSubject || 'the requested object'}`,
+      { labels: false }
+    );
+    const fallback =
+      fallbackCandidate !== originalPrompt
+        ? fallbackCandidate
+        : applyTactileOutlinePromptStyle(
+            `minimalist geometric icon drawing of ${baseSubject || 'the requested subject'}`,
+            { labels: false }
+          );
     if (!this.v1Client) {
       return fallback;
     }
@@ -2113,8 +2301,8 @@ export class GeminiTriadService {
         model: GEMINI_MODELS.HYDROGEN,
         input: [
           'The vector generator returned 422 unsupported_request because the phrasing did not name a concrete drawable picture.',
-          'Rewrite it into one concise concrete phrase describing a single physical object, textbook diagram, chart, or map. Output ONLY the rewritten phrase.',
-          wrapUntrustedData('rejected_prompt', clean),
+          'Rewrite it into one concise concrete physical object or clear silhouette drawing phrase (e.g. "a sitting cat", "a sailing boat", "a green leaf"). Output ONLY the rewritten concrete subject phrase.',
+          wrapUntrustedData('rejected_prompt', baseSubject || originalPrompt.trim().slice(0, 500)),
         ].join('\n'),
         system_instruction: SYSTEM_BOUNDARY_PREAMBLE,
         generation_config: {
@@ -2122,9 +2310,13 @@ export class GeminiTriadService {
         },
       });
       const rewritten = (interaction.output_text ?? '').replace(/\s+/g, ' ').trim();
-      return rewritten.length >= 3 && rewritten.length <= ESPRESSO_LIMITS.MAX_TEXT_CHARS
-        ? rewritten
-        : fallback;
+      if (rewritten.length >= 3 && rewritten.length <= ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
+        const styled = applyTactileOutlinePromptStyle(rewritten, { labels: false });
+        if (styled !== originalPrompt) {
+          return styled;
+        }
+      }
+      return fallback;
     } catch {
       return fallback;
     }
@@ -2284,6 +2476,7 @@ export class GeminiTriadService {
 
     const textPrompt = [
       `Bind a LivingAidSpec for the tactile plate (kind: ${input.kind}).`,
+      'The SVG is an uncluttered raised-line tactile silhouette (bold outer silhouette contour + 2 to 4 essential interior structural lines, zero text labels). Name the outer silhouette plus each major tactile landmark clearly for blind touch narration.',
       'Emit ALL region bbox, centroid, flowPaths, and strings coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid matching the cluster summary (the server projects them deterministically into SVG viewBox coordinates).',
       'For cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150.',
       'For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates.',
@@ -2413,9 +2606,41 @@ export class GeminiTriadService {
    * when `previous_interaction_id` is supplied.
    */
   async answerFingerQuery(input: FingerQueryInput): Promise<FingerQueryResponse> {
-    const activeRegion = input.activeRegionId
+    let activeRegion = input.activeRegionId
       ? input.plate.livingAid.regions.find((r) => r.id === input.activeRegionId)
       : undefined;
+
+    if (!activeRegion && input.pointerNorm && input.plate.livingAid.regions.length > 0) {
+      const vb = input.plate.viewBox;
+      const svgX = vb.x + input.pointerNorm.x * vb.width;
+      const svgY = vb.y + input.pointerNorm.y * vb.height;
+      let bestEnclosing: { region: SemanticRegion; area: number } | undefined;
+      let bestNearest: { region: SemanticRegion; dist: number } | undefined;
+      for (const region of input.plate.livingAid.regions) {
+        if (region.role === 'non_rendered') {
+          continue;
+        }
+        const inside =
+          svgX >= region.bbox.minX &&
+          svgX <= region.bbox.maxX &&
+          svgY >= region.bbox.minY &&
+          svgY <= region.bbox.maxY;
+        if (inside) {
+          const area = Math.max(
+            1,
+            (region.bbox.maxX - region.bbox.minX) * (region.bbox.maxY - region.bbox.minY)
+          );
+          if (!bestEnclosing || area < bestEnclosing.area) {
+            bestEnclosing = { region, area };
+          }
+        }
+        const dist = Math.hypot(svgX - region.centroid.x, svgY - region.centroid.y);
+        if (!bestNearest || dist < bestNearest.dist) {
+          bestNearest = { region, dist };
+        }
+      }
+      activeRegion = bestEnclosing?.region ?? bestNearest?.region;
+    }
 
     const citations = [...(input.liveCitations ?? []), ...input.plate.citations].slice(0, 6);
 
@@ -2424,9 +2649,15 @@ export class GeminiTriadService {
       const wantsSprint = /\b(sprint|faster|run|schneller|rennen|150)\b/.test(lowerQ);
       const wantsRest = /\b(rest|calm|slower|ruhig|langsamer|72)\b/.test(lowerQ);
       const regionDesc = activeRegion
-        ? input.language === 'de'
-          ? (activeRegion.descriptionDe ?? activeRegion.description)
-          : activeRegion.description
+        ? (() => {
+            const label =
+              input.language === 'de' ? (activeRegion.labelDe ?? activeRegion.label) : activeRegion.label;
+            const desc =
+              input.language === 'de'
+                ? (activeRegion.descriptionDe ?? activeRegion.description)
+                : activeRegion.description;
+            return desc.toLowerCase().startsWith(label.toLowerCase()) ? desc : `${label}. ${desc}`;
+          })()
         : input.language === 'de'
           ? (input.plate.livingAid.overviewSummaryDe ?? input.plate.livingAid.overviewSummary)
           : input.plate.livingAid.overviewSummary;
