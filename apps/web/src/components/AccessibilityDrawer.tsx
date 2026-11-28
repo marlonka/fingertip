@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type JSX } from 'react';
 import { F13_BRAND_SEED, THEME_IDS, type ThemeId } from '@fingertip/shared';
-import { useA11yStore } from '../state/a11yStore';
+import { announceToAT } from '../platform/a11yAnnouncer';
+import { useA11yStore, type SpeechVerbosity } from '../state/a11yStore';
 
 export interface AccessibilityDrawerProps {
   open: boolean;
@@ -13,6 +14,10 @@ const COPY = {
     close: 'Close',
     languageLegend: 'Language',
     themeLegend: 'Contrast theme',
+    verbosityLegend: 'Verbosity',
+    verbosityConcise: 'Concise',
+    verbosityDetailed: 'Detailed',
+    speechRateLabel: 'Speech rate',
     strokeLabel: 'Contour thickness',
     blendLabel: 'Vector to photo blend',
     calibrationLabel: 'Handset short edge (mm)',
@@ -23,12 +28,23 @@ const COPY = {
     curtainOn: 'Enable screen curtain',
     curtainOff: 'Disable screen curtain',
     curtainNote: '0-nit display. Triple-tap three fingers to toggle.',
+    announceThemePrefix: 'Theme',
+    announceCurtainOn: 'Screen curtain on.',
+    announceCurtainOff: 'Screen curtain off.',
+    announceVerbosityConcise: 'Verbosity concise.',
+    announceVerbosityDetailed: 'Verbosity detailed.',
+    announceRegionListOn: 'Region list on.',
+    announceRegionListOff: 'Region list off.',
   },
   de: {
     title: 'Barrierefreiheit & Anzeige',
     close: 'Schließen',
     languageLegend: 'Sprache',
     themeLegend: 'Kontrastthema',
+    verbosityLegend: 'Ausführlichkeit',
+    verbosityConcise: 'Kompakt',
+    verbosityDetailed: 'Ausführlich',
+    speechRateLabel: 'Sprechtempo',
     strokeLabel: 'Konturstärke',
     blendLabel: 'Vektor-zu-Foto-Überblendung',
     calibrationLabel: 'Gerätebreite (mm)',
@@ -39,6 +55,13 @@ const COPY = {
     curtainOn: 'Bildschirmvorhang aktivieren',
     curtainOff: 'Bildschirmvorhang deaktivieren',
     curtainNote: '0-Nit-Display. Dreifachtipp mit drei Fingern zum Umschalten.',
+    announceThemePrefix: 'Thema',
+    announceCurtainOn: 'Bildschirmvorhang an.',
+    announceCurtainOff: 'Bildschirmvorhang aus.',
+    announceVerbosityConcise: 'Sprache kompakt.',
+    announceVerbosityDetailed: 'Sprache ausführlich.',
+    announceRegionListOn: 'Bereichsliste an.',
+    announceRegionListOff: 'Bereichsliste aus.',
   },
 } as const;
 
@@ -57,6 +80,9 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
   const titleId = useId();
   const localeEnId = useId();
   const localeDeId = useId();
+  const verbosityConciseId = useId();
+  const verbosityDetailedId = useId();
+  const speechRateId = useId();
   const regionListId = useId();
   const loupeId = useId();
   const threeReliefId = useId();
@@ -66,6 +92,8 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
 
   const theme = useA11yStore((s) => s.theme);
   const locale = useA11yStore((s) => s.locale);
+  const speechRate = useA11yStore((s) => s.speechRate);
+  const verbosity = useA11yStore((s) => s.verbosity);
   const strokeScale = useA11yStore((s) => s.strokeScale);
   const loupeEnabled = useA11yStore((s) => s.loupeEnabled);
   const regionListMode = useA11yStore((s) => s.regionListMode);
@@ -76,6 +104,8 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
   const setTheme = useA11yStore((s) => s.setTheme);
   const toggleScreenCurtain = useA11yStore((s) => s.toggleScreenCurtain);
   const setLocale = useA11yStore((s) => s.setLocale);
+  const setSpeechRate = useA11yStore((s) => s.setSpeechRate);
+  const setVerbosity = useA11yStore((s) => s.setVerbosity);
   const setStrokeScale = useA11yStore((s) => s.setStrokeScale);
   const setLoupeEnabled = useA11yStore((s) => s.setLoupeEnabled);
   const setRegionListMode = useA11yStore((s) => s.setRegionListMode);
@@ -146,9 +176,50 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
 
   const isCurtain = theme === 'oled-screen-curtain';
 
+  const handleSelectTheme = (themeId: ThemeId) => {
+    setTheme(themeId);
+    const spec = F13_BRAND_SEED.themes[themeId];
+    const labelText = locale === 'de' ? spec.labelDe : spec.label;
+    announceToAT(`${t.announceThemePrefix}: ${labelText}.`, 'normal', dialogRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  };
+
+  const handleToggleCurtain = () => {
+    const willEnable = !isCurtain;
+    toggleScreenCurtain();
+    announceToAT(
+      willEnable ? t.announceCurtainOn : t.announceCurtainOff,
+      'high',
+      dialogRef.current,
+      { allowDuringGradiumSpeech: true }
+    );
+  };
+
+  const handleSelectVerbosity = (next: SpeechVerbosity) => {
+    setVerbosity(next);
+    announceToAT(
+      next === 'detailed' ? t.announceVerbosityDetailed : t.announceVerbosityConcise,
+      'normal',
+      dialogRef.current,
+      { allowDuringGradiumSpeech: true }
+    );
+  };
+
+  const handleToggleRegionList = (checked: boolean) => {
+    setRegionListMode(checked);
+    announceToAT(
+      checked ? t.announceRegionListOn : t.announceRegionListOff,
+      'normal',
+      dialogRef.current,
+      { allowDuringGradiumSpeech: true }
+    );
+  };
+
   return (
     <dialog
       ref={dialogRef}
+      lang={locale}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
       className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none bg-transparent p-0 text-[var(--ft-fg)]"
@@ -158,15 +229,15 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
           ref={sheetRef}
           className="flex h-full w-[min(380px,92vw)] flex-col overflow-y-auto border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
         >
-          <div className="flex min-h-[48px] items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4">
-            <h1 id={titleId} className="text-[16px] font-normal leading-[1.2] tracking-[0.24px]">
+          <div className="flex min-h-[48px] items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-1">
+            <h1 id={titleId} className="text-[1rem] font-normal leading-[1.25] tracking-[0.24px]">
               {t.title}
             </h1>
             <button
               ref={closeBtnRef}
               type="button"
               onClick={onClose}
-              className="flex min-h-[48px] min-w-[48px] items-center justify-end text-[12px] tracking-[0.24px] text-[var(--ft-fg)] hover:text-[var(--ft-ink-secondary)]"
+              className="flex min-h-[48px] min-w-[48px] items-center justify-end text-[0.875rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] hover:text-[var(--ft-ink-secondary)]"
             >
               {t.close}
             </button>
@@ -175,13 +246,13 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
           <div className="flex flex-1 flex-col gap-5 p-4">
             {/* Language Selection */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.languageLegend}
               </legend>
               <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 <label
                   htmlFor={localeEnId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[12px] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
                     locale === 'en'
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -193,14 +264,19 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     name="ft-locale"
                     value="en"
                     checked={locale === 'en'}
-                    onChange={() => setLocale('en')}
+                    onChange={() => {
+                      setLocale('en');
+                      announceToAT('Language English.', 'normal', dialogRef.current, {
+                        allowDuringGradiumSpeech: true,
+                      });
+                    }}
                     className="visually-hidden"
                   />
                   English
                 </label>
                 <label
                   htmlFor={localeDeId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center text-[12px] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
                     locale === 'de'
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -212,7 +288,12 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     name="ft-locale"
                     value="de"
                     checked={locale === 'de'}
-                    onChange={() => setLocale('de')}
+                    onChange={() => {
+                      setLocale('de');
+                      announceToAT('Sprache Deutsch.', 'normal', dialogRef.current, {
+                        allowDuringGradiumSpeech: true,
+                      });
+                    }}
                     className="visually-hidden"
                   />
                   Deutsch
@@ -222,7 +303,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
 
             {/* 5-Theme Selector synced 1:1 to F13_BRAND_SEED.themes */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.themeLegend}
               </legend>
               <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -235,9 +316,13 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   return (
                     <div
                       key={themeId}
-                      className={`flex min-h-[48px] items-center justify-between px-3 text-[12px] ${
+                      className={`flex min-h-[48px] items-center justify-between px-3 text-[0.875rem] leading-[1.35] ${
                         idx > 0
-                          ? 'border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
+                          ? `border-t-[length:var(--ft-hairline-width)] ${
+                              selected
+                                ? 'border-[var(--ft-border-interactive-tinted)]'
+                                : 'border-[var(--ft-hairline)]'
+                            }`
                           : ''
                       } ${
                         selected
@@ -252,8 +337,8 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                           name="ft-theme"
                           value={themeId}
                           checked={selected}
-                          onChange={() => setTheme(themeId)}
-                          className="size-[14px] accent-[var(--ft-fg)]"
+                          onChange={() => handleSelectTheme(themeId)}
+                          className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                         />
                         <label
                           htmlFor={radioId}
@@ -265,7 +350,11 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                       </div>
                       <span
                         aria-hidden="true"
-                        className={`inline-block size-[14px] border-[0.5px] border-[var(--ft-hairline)] ${THEME_SWATCH_CLASS[themeId]}`}
+                        className={`inline-block size-[14px] shrink-0 border-[length:var(--ft-hairline-width)] ${
+                          selected
+                            ? 'border-[var(--ft-border-interactive-tinted)]'
+                            : 'border-[var(--ft-hairline)]'
+                        } ${THEME_SWATCH_CLASS[themeId]}`}
                       />
                     </div>
                   );
@@ -277,19 +366,66 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
             <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
               <button
                 type="button"
-                onClick={toggleScreenCurtain}
-                className="flex min-h-[48px] w-full items-center justify-center bg-[var(--ft-accent)] px-4 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+                onClick={handleToggleCurtain}
+                className="flex min-h-[48px] w-full items-center justify-center bg-[var(--ft-accent)] px-4 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
               >
                 {isCurtain ? t.curtainOff : t.curtainOn}
               </button>
-              <p className="mt-2 text-[12px] leading-[1.35] text-[var(--ft-ink-secondary)]">
+              <p className="mt-2 text-[0.875rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                 {t.curtainNote}
               </p>
             </div>
 
+            {/* Speech Verbosity 2-Cell Segmented Radio Group */}
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
+                {t.verbosityLegend}
+              </legend>
+              <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+                <label
+                  htmlFor={verbosityConciseId}
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                    verbosity === 'concise'
+                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                  }`}
+                >
+                  <input
+                    id={verbosityConciseId}
+                    type="radio"
+                    name="ft-verbosity"
+                    value="concise"
+                    checked={verbosity === 'concise'}
+                    onChange={() => handleSelectVerbosity('concise')}
+                    className="visually-hidden"
+                  />
+                  {t.verbosityConcise}
+                </label>
+                <label
+                  htmlFor={verbosityDetailedId}
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                    verbosity === 'detailed'
+                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                  }`}
+                >
+                  <input
+                    id={verbosityDetailedId}
+                    type="radio"
+                    name="ft-verbosity"
+                    value="detailed"
+                    checked={verbosity === 'detailed'}
+                    onChange={() => handleSelectVerbosity('detailed')}
+                    className="visually-hidden"
+                  />
+                  {t.verbosityDetailed}
+                </label>
+              </div>
+            </fieldset>
+
             {/* Tactile & Low-Vision Checkboxes */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.aidsLegend}
               </legend>
               <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -298,10 +434,13 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     id={regionListId}
                     type="checkbox"
                     checked={regionListMode}
-                    onChange={(e) => setRegionListMode(e.target.checked)}
+                    onChange={(e) => handleToggleRegionList(e.target.checked)}
                     className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={regionListId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                  <label
+                    htmlFor={regionListId}
+                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                  >
                     {t.regionList}
                   </label>
                 </div>
@@ -314,7 +453,10 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     onChange={(e) => setLoupeEnabled(e.target.checked)}
                     className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={loupeId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                  <label
+                    htmlFor={loupeId}
+                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                  >
                     {t.loupe}
                   </label>
                 </div>
@@ -327,17 +469,40 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     onChange={(e) => setThreeReliefOpen(e.target.checked)}
                     className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={threeReliefId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                  <label
+                    htmlFor={threeReliefId}
+                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                  >
                     {t.threeRelief}
                   </label>
                 </div>
               </div>
             </fieldset>
 
-            {/* Sliders: Contour Thickness & Vector-Photo Blend */}
+            {/* Sliders: Speech Rate, Contour Thickness, Vector-Photo Blend & Calibration */}
             <div className="flex flex-col gap-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
               <div>
-                <div className="mb-1 flex items-center justify-between text-[12px]">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
+                  <label htmlFor={speechRateId}>{t.speechRateLabel}</label>
+                  <span className="f13-tnum text-[var(--ft-ink-secondary)]">
+                    {speechRate.toFixed(1)}x
+                  </span>
+                </div>
+                <input
+                  id={speechRateId}
+                  type="range"
+                  min={0.8}
+                  max={2.5}
+                  step={0.1}
+                  value={speechRate}
+                  aria-valuetext={`${speechRate.toFixed(1)}x`}
+                  onChange={(e) => setSpeechRate(Number(e.target.value))}
+                  className="min-h-[44px] w-full accent-[var(--ft-fg)]"
+                />
+              </div>
+
+              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
                   <label htmlFor={strokeId}>{t.strokeLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {strokeScale.toFixed(1)}x
@@ -350,13 +515,14 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   max={3.5}
                   step={0.25}
                   value={strokeScale}
+                  aria-valuetext={`${strokeScale.toFixed(1)}x`}
                   onChange={(e) => setStrokeScale(Number(e.target.value))}
-                  className="h-[32px] w-full accent-[var(--ft-fg)]"
+                  className="min-h-[44px] w-full accent-[var(--ft-fg)]"
                 />
               </div>
 
               <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
-                <div className="mb-1 flex items-center justify-between text-[12px]">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
                   <label htmlFor={blendId}>{t.blendLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {Math.round(vectorPhotoBlend)} %
@@ -369,13 +535,14 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   max={100}
                   step={5}
                   value={vectorPhotoBlend}
+                  aria-valuetext={`${Math.round(vectorPhotoBlend)}%`}
                   onChange={(e) => setVectorPhotoBlend(Number(e.target.value))}
-                  className="h-[32px] w-full accent-[var(--ft-fg)]"
+                  className="min-h-[44px] w-full accent-[var(--ft-fg)]"
                 />
               </div>
 
               <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
-                <div className="mb-1 flex items-center justify-between text-[12px]">
+                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
                   <label htmlFor={mmId}>{t.calibrationLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {Math.round(deviceShortEdgeMm)} mm
@@ -388,8 +555,9 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   max={180}
                   step={2}
                   value={deviceShortEdgeMm}
+                  aria-valuetext={`${Math.round(deviceShortEdgeMm)} mm`}
                   onChange={(e) => setDeviceShortEdgeMm(Number(e.target.value))}
-                  className="h-[32px] w-full accent-[var(--ft-fg)]"
+                  className="min-h-[44px] w-full accent-[var(--ft-fg)]"
                 />
               </div>
             </div>
