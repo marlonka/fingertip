@@ -10,6 +10,7 @@ import {
 import type { AppLocale, LensAnalyzeResponse } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
 import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
+import { F13FiducialDots } from '../components/F13Icons';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import { localizeClockBearing } from '../engine/orientationAids';
 import { TactileSessionController } from '../engine/TactileSessionController';
@@ -20,8 +21,12 @@ import {
   upgradeLens,
 } from '../platform/apiClient';
 import {
+  captureFrameFromVideo,
   captureFromCameraOrFile,
+  openLiveCameraStream,
   resizeImageFileToDataUrl,
+  stopMediaStream,
+  type CameraFacingMode,
   type CapturedPhoto,
 } from '../platform/cameraBridge';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
@@ -56,20 +61,30 @@ const FRAME_COACHING = {
 
 const COPY = {
   en: {
-    title: 'Capture a static scene.',
+    title: 'Capture a photo.',
     honestyBanner:
-      'Static scene explorer. Maps tabletop layouts, hot hazards and printed pages — never for moving obstacles.',
+      'Static scene and portrait explorer. Drafts Espresso raised-line drawings and maps tabletops — never for moving obstacles.',
     captureBtn: 'Capture',
-    uploadBtn: 'Choose image',
+    uploadBtn: 'Choose photo',
+    cameraBtn: 'Camera',
+    closeCameraBtn: 'Back to plate',
+    flipCameraBtn: 'Flip camera',
+    switchToFrontAria: 'Switch to front camera',
+    switchToRearAria: 'Switch to rear camera',
+    viewfinderLabel: 'Live camera viewfinder',
+    startingCamera: 'Starting camera...',
+    cameraUnavailableTitle: 'Camera ready.',
+    cameraUnavailableBody:
+      'Capture a photo or choose an image from your gallery to draft a tactile drawing.',
     promptLabel: 'Optional focus note',
-    promptPlaceholder: 'Optional note, e.g. map hot objects on this table',
+    promptPlaceholder: 'Optional note, e.g. portrait with glasses or hot mug on table',
     modeLegend: 'Analysis mode',
     modeAuto: 'Auto',
     modePolygons: '1:1 Polygons',
-    modeRef: 'Object drawing',
+    modeRef: 'Photo drawing',
     modeDiagram: 'Textbook diagram',
     analyzing: 'Mapping geometry...',
-    upgrading: 'Drafting Espresso vector...',
+    upgrading: 'Drafting Espresso drawing...',
     announceAnalyzing: 'Analyzing scene',
     announceUpgrading: 'Drawing vectors',
     announceReady: 'Plate ready',
@@ -78,9 +93,6 @@ const COPY = {
     capturedPlateTitle: 'Captured plate',
     hazardsTitle: 'Hazards',
     objectsTitle: 'Mapped objects',
-    noCaptureTitle: 'Camera ready.',
-    noCaptureBody:
-      'Capture a tabletop, printed diagram or physical object. Geometry maps in seconds.',
     errPhoto: 'Unsupported photo. Use a PNG, JPEG or WebP image up to 5 MB.',
     errGeneral: 'Scene analysis did not complete. Capture again or adjust lighting.',
     errJudgeLocked: 'Live camera analysis requires judge unlock. Enter the passcode to continue.',
@@ -88,20 +100,30 @@ const COPY = {
     cautionTag: 'Caution',
   },
   de: {
-    title: 'Statische Szene erfassen.',
+    title: 'Foto erfassen.',
     honestyBanner:
-      'Statische Szenenanalyse. Erfasst Tischlayouts, Hitzequellen und gedruckte Seiten — nicht für bewegte Hindernisse.',
+      'Statische Szenen- und Porträterfassung. Erstellt Espresso-Tastzeichnungen und Tischlayouts — nicht für bewegte Hindernisse.',
     captureBtn: 'Aufnehmen',
-    uploadBtn: 'Bild wählen',
+    uploadBtn: 'Foto wählen',
+    cameraBtn: 'Kamera',
+    closeCameraBtn: 'Zum Tastblatt',
+    flipCameraBtn: 'Kamera wechseln',
+    switchToFrontAria: 'Zur Frontkamera wechseln',
+    switchToRearAria: 'Zur Rückkamera wechseln',
+    viewfinderLabel: 'Live-Kamerasucher',
+    startingCamera: 'Kamera startet...',
+    cameraUnavailableTitle: 'Kamera bereit.',
+    cameraUnavailableBody:
+      'Foto aufnehmen oder ein Bild aus der Galerie wählen, um eine Tastzeichnung zu erstellen.',
     promptLabel: 'Optionaler Hinweis',
-    promptPlaceholder: 'Optional, z. B. heiße Objekte auf dem Tisch erfassen',
+    promptPlaceholder: 'Optional, z. B. Porträt mit Brille oder heiße Tasse auf dem Tisch',
     modeLegend: 'Analysemodus',
     modeAuto: 'Automatisch',
     modePolygons: '1:1 Polygone',
-    modeRef: 'Objektzeichnung',
+    modeRef: 'Fotozeichnung',
     modeDiagram: 'Lehrbuch-Diagramm',
     analyzing: 'Geometrie wird erfasst...',
-    upgrading: 'Espresso-Vektor wird erstellt...',
+    upgrading: 'Espresso-Zeichnung wird erstellt...',
     announceAnalyzing: 'Analysiere Szene',
     announceUpgrading: 'Zeichne Vektoren',
     announceReady: 'Tastblatt bereit',
@@ -110,9 +132,6 @@ const COPY = {
     capturedPlateTitle: 'Erfasstes Tastblatt',
     hazardsTitle: 'Gefahren',
     objectsTitle: 'Erfasste Objekte',
-    noCaptureTitle: 'Kamera bereit.',
-    noCaptureBody:
-      'Fotografiere einen Tisch, eine Buchseite oder ein Objekt. Die Geometrie entsteht in Sekunden.',
     errPhoto: 'Nicht unterstütztes Bild. Nutze PNG, JPEG oder WebP bis 5 MB.',
     errGeneral: 'Analyse nicht abgeschlossen. Bitte erneut aufnehmen.',
     errJudgeLocked: 'Live-Kamera erfordert Freigabe. Passcode eingeben zum Fortfahren.',
@@ -126,6 +145,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraFallbackInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const liveStreamRef = useRef<MediaStream | null>(null);
+  const liveStreamEpochRef = useRef<number>(0);
   const controllerRef = useRef<TactileSessionController | null>(null);
   const standbyControllerRef = useRef<TactileSessionController | null>(null);
   const pendingSpeechRef = useRef<PendingSpeech | null>(null);
@@ -135,15 +157,73 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const setPlate = usePlateStore((s) => s.setPlate);
   const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
 
-  const [mode, setMode] = useState<LensModeOption>('auto');
+  const [mode, setMode] = useState<LensModeOption>('espresso_ref');
   const [note, setNote] = useState<string>('');
   const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
   const [result, setResult] = useState<LensAnalyzeResponse | null>(null);
   const [busy, setBusy] = useState<'idle' | 'analyzing' | 'upgrading'>('idle');
   const [runId, setRunId] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [viewfinderOpen, setViewfinderOpen] = useState<boolean>(true);
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('environment');
+  const [cameraState, setCameraState] = useState<'starting' | 'live' | 'unavailable'>('starting');
 
   const t = COPY[locale];
+  const showViewfinder = (!result || viewfinderOpen) && busy === 'idle';
+
+  const stopLiveCamera = useCallback(() => {
+    liveStreamEpochRef.current += 1;
+    stopMediaStream(liveStreamRef.current);
+    liveStreamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const startLiveCamera = useCallback(
+    async (targetFacing: CameraFacingMode) => {
+      stopLiveCamera();
+      const epoch = liveStreamEpochRef.current;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+
+      setCameraState('starting');
+      try {
+        const stream = await openLiveCameraStream(targetFacing);
+        if (
+          liveStreamEpochRef.current !== epoch ||
+          (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        ) {
+          stopMediaStream(stream);
+          return;
+        }
+        liveStreamRef.current = stream;
+        const videoEl = videoRef.current;
+        if (!videoEl) {
+          stopMediaStream(stream);
+          liveStreamRef.current = null;
+          setCameraState('unavailable');
+          return;
+        }
+        videoEl.srcObject = stream;
+        await videoEl.play().catch(() => undefined);
+        if (liveStreamEpochRef.current !== epoch) {
+          stopMediaStream(stream);
+          if (liveStreamRef.current === stream) {
+            liveStreamRef.current = null;
+          }
+          return;
+        }
+        setCameraState('live');
+      } catch {
+        if (liveStreamEpochRef.current === epoch) {
+          setCameraState('unavailable');
+        }
+      }
+    },
+    [stopLiveCamera]
+  );
 
   const getAudioController = useCallback((): TactileSessionController => {
     if (controllerRef.current) {
@@ -186,7 +266,35 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, []);
 
   useEffect(() => {
+    if (!showViewfinder) {
+      stopLiveCamera();
+      return;
+    }
+    void startLiveCamera(facingMode);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stopLiveCamera();
+      } else {
+        void startLiveCamera(facingMode);
+      }
+    };
+    const handlePageHide = () => {
+      stopLiveCamera();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      stopLiveCamera();
+    };
+  }, [showViewfinder, facingMode, startLiveCamera, stopLiveCamera]);
+
+  useEffect(() => {
+    return () => {
+      stopLiveCamera();
       abortRef.current?.abort();
       pendingSpeechRef.current = null;
       controllerRef.current?.stopProgressPulse();
@@ -194,7 +302,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       standbyControllerRef.current?.dispose();
       standbyControllerRef.current = null;
     };
-  }, []);
+  }, [stopLiveCamera]);
 
   const runAnalysis = useCallback(
     async (captured: CapturedPhoto) => {
@@ -314,14 +422,51 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     setError(null);
     const audioCtrl = getAudioController();
     void audioCtrl.unlockAudio();
+
+    const liveVideo = videoRef.current;
+    if (
+      showViewfinder &&
+      cameraState === 'live' &&
+      liveVideo &&
+      liveVideo.readyState >= 2 &&
+      liveVideo.videoWidth > 0
+    ) {
+      try {
+        const captured = captureFrameFromVideo(liveVideo, 1024, 0.82);
+        stopLiveCamera();
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
+        await runAnalysis(captured);
+        return;
+      } catch {
+        // Fall through to native/file capture if live frame read fails.
+      }
+    }
+
+    stopLiveCamera();
     try {
       const captured = await captureFromCameraOrFile();
+      setViewfinderOpen(false);
       audioCtrl.playShutterEarcon();
       await runAnalysis(captured);
     } catch {
       cameraFallbackInputRef.current?.click();
     }
-  }, [getAudioController, runAnalysis]);
+  }, [cameraState, getAudioController, runAnalysis, showViewfinder, stopLiveCamera]);
+
+  const handleFlipCamera = useCallback(() => {
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  }, []);
+
+  const handleOpenViewfinder = useCallback(() => {
+    setError(null);
+    setViewfinderOpen(true);
+  }, []);
+
+  const handleCloseViewfinder = useCallback(() => {
+    stopLiveCamera();
+    setViewfinderOpen(false);
+  }, [stopLiveCamera]);
 
   // Guided Frame hardware Volume Up / Alt+C triggers hands-free capture
   useEffect(() => {
@@ -341,6 +486,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
+      stopLiveCamera();
+      setViewfinderOpen(false);
       const audioCtrl = getAudioController();
       audioCtrl.playShutterEarcon();
       try {
@@ -351,7 +498,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
       }
     },
-    [getAudioController, runAnalysis, t.errPhoto]
+    [getAudioController, runAnalysis, stopLiveCamera, t.errPhoto]
   );
 
   const handleUpgrade = useCallback(
@@ -380,7 +527,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             caption: note.trim() || headline,
             language: locale,
             appLocale: locale,
-            labels: true,
+            labels: upgradeMode === 'espresso_diagram',
             photo: true,
           },
           ac.signal
@@ -450,13 +597,15 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     ) ?? [];
 
   const modeOptions: ReadonlyArray<{ id: LensModeOption; label: string }> = [
+    { id: 'espresso_ref', label: t.modeRef },
     { id: 'auto', label: t.modeAuto },
     { id: 'polygons', label: t.modePolygons },
-    { id: 'espresso_ref', label: t.modeRef },
     { id: 'espresso_diagram', label: t.modeDiagram },
   ];
 
   const hasError = Boolean(error);
+  const busyStatusLabel =
+    busy === 'upgrading' || mode === 'espresso_ref' ? t.upgrading : t.analyzing;
 
   return (
     <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
@@ -493,22 +642,26 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 onChange={(e) => void handleFileChange(e)}
                 className="sr-only"
               />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={busy !== 'idle'}
-                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
-              >
-                {t.uploadBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCaptureClick()}
-                disabled={busy !== 'idle'}
-                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
-              >
-                {t.captureBtn}
-              </button>
+              {!showViewfinder ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={busy !== 'idle'}
+                    className="min-h-[48px] min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
+                  >
+                    {t.uploadBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenViewfinder}
+                    disabled={busy !== 'idle'}
+                    className="min-h-[48px] min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
+                  >
+                    {t.cameraBtn}
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
 
@@ -577,7 +730,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               role="status"
               className="mt-3 flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35]"
             >
-              <span>{busy === 'analyzing' ? t.analyzing : t.upgrading}</span>
+              <span>{busyStatusLabel}</span>
               <ElapsedStopwatch active runId={runId} className="f13-tnum" />
             </div>
           ) : null}
@@ -593,10 +746,94 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ) : null}
         </section>
 
-        {/* Tactile Scene Canvas & Right Telemetry / Upgrade Panel */}
+        {/* Tactile Scene Canvas, Live Camera Viewfinder & Right Telemetry / Upgrade Panel */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
-            {result ? (
+            {showViewfinder ? (
+              <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+                <F13FiducialDots variant="inner" className="z-[6]" />
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--ft-surface-inset)]">
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    autoPlay
+                    aria-label={t.viewfinderLabel}
+                    className={`block h-full w-full object-cover ${
+                      facingMode === 'user' ? 'scale-x-[-1]' : ''
+                    } ${cameraState === 'live' ? 'opacity-100' : 'opacity-0'}`}
+                  />
+                  {cameraState === 'starting' ? (
+                    <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                      {t.startingCamera}
+                    </div>
+                  ) : null}
+                  {cameraState === 'unavailable' ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+                      <h2 className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-fg)]">
+                        {t.cameraUnavailableTitle}
+                      </h2>
+                      <p className="mt-2 max-w-[36ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                        {t.cameraUnavailableBody}
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+                  <button
+                    type="button"
+                    onClick={() => void handleCaptureClick()}
+                    disabled={busy !== 'idle'}
+                    className="flex min-h-[52px] w-full items-center justify-center rounded-none bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                  >
+                    {t.captureBtn}
+                  </button>
+                  <div
+                    className={`grid border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] divide-x-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] ${
+                      cameraState !== 'unavailable' && result
+                        ? 'grid-cols-3'
+                        : cameraState !== 'unavailable' || result
+                          ? 'grid-cols-2'
+                          : 'grid-cols-1'
+                    }`}
+                  >
+                    {cameraState !== 'unavailable' ? (
+                      <button
+                        type="button"
+                        onClick={handleFlipCamera}
+                        disabled={busy !== 'idle'}
+                        aria-label={
+                          facingMode === 'environment'
+                            ? t.switchToFrontAria
+                            : t.switchToRearAria
+                        }
+                        className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                      >
+                        {t.flipCameraBtn}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={busy !== 'idle'}
+                      className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                    >
+                      {t.uploadBtn}
+                    </button>
+                    {result ? (
+                      <button
+                        type="button"
+                        onClick={handleCloseViewfinder}
+                        className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                      >
+                        {t.closeCameraBtn}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : result ? (
               <div className="w-full max-w-[560px] xl:max-w-[600px]">
                 <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
                 <TactileSvgCanvas
@@ -609,9 +846,19 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 />
               </div>
             ) : (
-              <div className="max-w-[420px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
-                <h2 className="break-words text-[1rem] font-normal leading-[1.25]">{t.noCaptureTitle}</h2>
-                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">{t.noCaptureBody}</p>
+              <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
+                <F13FiducialDots variant="inner" className="z-[6]" />
+                {photo ? (
+                  <img
+                    src={photo.imageBase64}
+                    alt={t.title}
+                    className="max-h-[420px] w-full object-contain"
+                  />
+                ) : null}
+                <div className="mt-4 flex items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                  <span>{busyStatusLabel}</span>
+                  <ElapsedStopwatch active={busy !== 'idle'} runId={runId} className="f13-tnum" />
+                </div>
               </div>
             )}
           </div>
