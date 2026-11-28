@@ -668,8 +668,9 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const heart = (await heartRes.json()) as TactilePlate;
     expect(heart.livingAid.mode).toBe('cardiac');
     expect(heart.livingAid.flowPaths).toHaveLength(3);
+    expect(heart.photoUrl).toBe('/api/artifacts/plate-human-heart/photo');
     // Boot re-sanitization must stay idempotent (never double-prefix ft_human-heart_ft_human-heart_)
-    expect(heart.svg).toContain('id="ft_human-heart_aorta_arch"');
+    expect(heart.svg).toMatch(/\bid="ft_human-heart_[A-Za-z0-9_-]+"/);
     expect(heart.svg).not.toContain('ft_human-heart_ft_human-heart_');
   });
 

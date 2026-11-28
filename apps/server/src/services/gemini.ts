@@ -1172,16 +1172,98 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
   };
 }
 
-function sanitizeLivingAidFromModel(
+function roundCoord(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function denormX(nx: number, vb: SvgViewBox): number {
+  return roundCoord(vb.x + (nx / 1000) * vb.width);
+}
+
+function denormY(ny: number, vb: SvgViewBox): number {
+  return roundCoord(vb.y + (ny / 1000) * vb.height);
+}
+
+function extractNumericPairs(d: string): number[] {
+  const tokens = d
+    .replace(/[A-Za-z,]+/g, ' ')
+    .trim()
+    .split(/\s+/);
+  const nums: number[] = [];
+  for (const token of tokens) {
+    if (token.length === 0) {
+      continue;
+    }
+    const parsed = Number(token);
+    if (Number.isFinite(parsed)) {
+      nums.push(parsed);
+    }
+  }
+  return nums;
+}
+
+function allCoordsInNormRange(coords: readonly number[]): boolean {
+  if (coords.length === 0) {
+    return false;
+  }
+  for (const n of coords) {
+    if (n < -1 || n > 1001) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isIdentityNormViewBox(vb: SvgViewBox): boolean {
+  return vb.x === 0 && vb.y === 0 && vb.width === 1000 && vb.height === 1000;
+}
+
+function projectOpenCubicFlowPathD(d: string, vb: SvgViewBox): string {
+  const nums = extractNumericPairs(d);
+  if (nums.length < 8 || (nums.length - 2) % 6 !== 0) {
+    return d;
+  }
+  const mx = denormX(nums.at(0)!, vb);
+  const my = denormY(nums.at(1)!, vb);
+  const parts: string[] = [`M ${String(mx)} ${String(my)}`];
+  for (let i = 2; i + 5 < nums.length; i += 6) {
+    const x1 = denormX(nums.at(i)!, vb);
+    const y1 = denormY(nums.at(i + 1)!, vb);
+    const x2 = denormX(nums.at(i + 2)!, vb);
+    const y2 = denormY(nums.at(i + 3)!, vb);
+    const x3 = denormX(nums.at(i + 4)!, vb);
+    const y3 = denormY(nums.at(i + 5)!, vb);
+    parts.push(
+      `C ${String(x1)} ${String(y1)} ${String(x2)} ${String(y2)} ${String(x3)} ${String(y3)}`
+    );
+  }
+  const candidate = parts.join(' ');
+  return isValidOpenCubicFlowPath(candidate) ? candidate : d;
+}
+
+function projectStringLinePathD(d: string, vb: SvgViewBox): string {
+  const nums = extractNumericPairs(d);
+  if (nums.length < 4) {
+    return d;
+  }
+  const x1 = denormX(nums.at(0)!, vb);
+  const y1 = denormY(nums.at(1)!, vb);
+  const x2 = denormX(nums.at(nums.length - 2)!, vb);
+  const y2 = denormY(nums.at(nums.length - 1)!, vb);
+  return `M ${String(x1)} ${String(y1)} L ${String(x2)} ${String(y2)}`;
+}
+
+export function sanitizeLivingAidFromModel(
   raw: unknown,
-  fallback: LivingAidSpec
+  fallback: LivingAidSpec,
+  viewBox?: SvgViewBox
 ): LivingAidSpec {
   if (typeof raw !== 'object' || raw === null) {
     return fallback;
   }
   const obj = raw as Record<string, unknown>;
 
-  const validFlowPaths: FlowPathSpec[] = [];
+  let validFlowPaths: FlowPathSpec[] = [];
   if (Array.isArray(obj['flowPaths'])) {
     for (const item of obj['flowPaths']) {
       const parsed = flowPathSpecSchema.safeParse(item);
@@ -1191,7 +1273,7 @@ function sanitizeLivingAidFromModel(
     }
   }
 
-  const validStrings: StringInstrumentSpec[] = [];
+  let validStrings: StringInstrumentSpec[] = [];
   if (Array.isArray(obj['strings'])) {
     for (const item of obj['strings']) {
       const parsed = stringInstrumentSpecSchema.safeParse(item);
@@ -1222,13 +1304,59 @@ function sanitizeLivingAidFromModel(
     }
   }
 
-  const validRegions: SemanticRegion[] = [];
+  let validRegions: SemanticRegion[] = [];
   if (Array.isArray(obj['regions'])) {
     for (const item of obj['regions']) {
       const parsed = semanticRegionSchema.safeParse(item);
       if (parsed.success) {
         validRegions.push(parsed.data);
       }
+    }
+  }
+
+  // Project Gemini's [0..1000] cluster-grid coordinates deterministically into true SVG viewBox space
+  // before falling back to fallback.* (which is already computed in viewBox space).
+  if (viewBox && viewBox.width > 0 && viewBox.height > 0 && !isIdentityNormViewBox(viewBox)) {
+    const regionCoords: number[] = [];
+    for (const r of validRegions) {
+      regionCoords.push(r.bbox.minX, r.bbox.minY, r.bbox.maxX, r.bbox.maxY, r.centroid.x, r.centroid.y);
+    }
+    if (allCoordsInNormRange(regionCoords)) {
+      validRegions = validRegions.map((r) => {
+        const xA = denormX(r.bbox.minX, viewBox);
+        const xB = denormX(r.bbox.maxX, viewBox);
+        const yA = denormY(r.bbox.minY, viewBox);
+        const yB = denormY(r.bbox.maxY, viewBox);
+        return {
+          ...r,
+          bbox: {
+            minX: Math.min(xA, xB),
+            minY: Math.min(yA, yB),
+            maxX: Math.max(xA, xB),
+            maxY: Math.max(yA, yB),
+          },
+          centroid: {
+            x: denormX(r.centroid.x, viewBox),
+            y: denormY(r.centroid.y, viewBox),
+          },
+        };
+      });
+    }
+
+    const flowCoords = validFlowPaths.flatMap((fp) => extractNumericPairs(fp.d));
+    if (allCoordsInNormRange(flowCoords)) {
+      validFlowPaths = validFlowPaths.map((fp) => ({
+        ...fp,
+        d: projectOpenCubicFlowPathD(fp.d, viewBox),
+      }));
+    }
+
+    const stringCoords = validStrings.flatMap((s) => extractNumericPairs(s.d));
+    if (allCoordsInNormRange(stringCoords)) {
+      validStrings = validStrings.map((s) => ({
+        ...s,
+        d: projectStringLinePathD(s.d, viewBox),
+      }));
     }
   }
 
@@ -2156,9 +2284,9 @@ export class GeminiTriadService {
 
     const textPrompt = [
       `Bind a LivingAidSpec for the tactile plate (kind: ${input.kind}).`,
-      'Ground all region IDs, coordinates, and bboxes strictly on the provided [0..1000] cluster summary and SVG viewBox.',
-      'For cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150.',
-      'For stringed instruments (guitar, violin, harp), emit playable strings with realistic noteHz and line paths.',
+      'Emit ALL region bbox, centroid, flowPaths, and strings coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid matching the cluster summary (the server projects them deterministically into SVG viewBox coordinates).',
+      'For cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150.',
+      'For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates.',
       'For charts with live citations, optionally emit comparisonMarkers using ONLY verified https:// URLs from the provided citations.',
       'Provide calm English and German overview summaries with zero emojis and zero exclamation marks.',
       wrapUntrustedData('plate_title', input.title.slice(0, 160)),
@@ -2196,7 +2324,7 @@ export class GeminiTriadService {
       });
 
       const parsedJson = safeJsonParse(outputText);
-      return sanitizeLivingAidFromModel(parsedJson, fallback);
+      return sanitizeLivingAidFromModel(parsedJson, fallback, input.viewBox);
     } catch (err) {
       this.logger?.warn?.(
         { reason: err instanceof Error ? err.message : 'living_aid_bind_error' },

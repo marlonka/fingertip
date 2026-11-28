@@ -2,8 +2,12 @@ package app.fingertip.mobile
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.webkit.PermissionRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -47,8 +51,37 @@ class MainActivity : BridgeActivity() {
         registerPlugin(TactileHapticsPlugin::class.java)
         super.onCreate(savedInstanceState)
 
+        // Route hardware volume keys to media/tactile audio stream and prevent display sleep
+        // during eyes-closed OLED Screen Curtain exploration on Pixel 11 Pro / Android 16+.
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
         val currentBridge = bridge ?: return
-        currentBridge.webView?.webChromeClient = object : BridgeWebChromeClient(currentBridge) {
+        val webView = currentBridge.webView ?: return
+        webView.settings.mediaPlaybackRequiresUserGesture = false
+        webView.isHapticFeedbackEnabled = true
+
+        // Shield central 200dp vertical touch band from Android predictive swipe-back edge gestures
+        // while keeping top/bottom navigation regions accessible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            webView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                val width = view.width
+                val height = view.height
+                if (width > 0 && height > 0) {
+                    val density = resources.displayMetrics.density
+                    val edgeWidthPx = (40f * density).toInt().coerceAtMost(width / 4)
+                    val bandHeightPx = (200f * density).toInt().coerceAtMost(height)
+                    val top = ((height - bandHeightPx) / 2).coerceAtLeast(0)
+                    val bottom = (top + bandHeightPx).coerceAtMost(height)
+                    view.systemGestureExclusionRects = listOf(
+                        Rect(0, top, edgeWidthPx, bottom),
+                        Rect(width - edgeWidthPx, top, width, bottom),
+                    )
+                }
+            }
+        }
+
+        webView.webChromeClient = object : BridgeWebChromeClient(currentBridge) {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
                     handleWebViewPermissionRequest(request)

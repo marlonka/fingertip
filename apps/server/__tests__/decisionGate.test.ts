@@ -1,7 +1,10 @@
 import type { Decisions } from '@google/genai';
-import type { DecisionGateResult } from '@fingertip/shared';
+import type { DecisionGateResult, LivingAidSpec } from '@fingertip/shared';
 import { describe, expect, it } from 'vitest';
-import { resolveDecisionGateAnswers } from '../src/services/gemini.js';
+import {
+  resolveDecisionGateAnswers,
+  sanitizeLivingAidFromModel,
+} from '../src/services/gemini.js';
 
 const TEXT_FALLBACK: DecisionGateResult = {
   lane: 'lane_3b_text_espresso',
@@ -164,5 +167,153 @@ describe('resolveDecisionGateAnswers (Decisions API confidence & safety escalati
     expect(resolved.result.frameQuality).toBe('good');
     expect(resolved.result.coachingTip).toBeUndefined();
     expect(resolved.escalated).toBe(false);
+  });
+});
+
+describe('sanitizeLivingAidFromModel ([0..1000] -> SVG viewBox projection)', () => {
+  const HEART_FALLBACK: LivingAidSpec = {
+    mode: 'cardiac',
+    baseBpm: 72,
+    sprintBpm: 150,
+    flowPaths: [
+      {
+        id: 'fallback_flow',
+        regionId: 'aorta',
+        d: 'M -29 71 C -10 -61 41 -187 80 -242',
+        baseBpm: 72,
+        directionLabel: 'Fallback flow in viewBox space',
+      },
+    ],
+    strings: [],
+    chartLut: [],
+    comparisonMarkers: [],
+    regions: [
+      {
+        id: 'fallback_region',
+        label: 'Heart',
+        description: 'Fallback region.',
+        role: 'region',
+        material: 'organic',
+        bbox: { minX: -317, minY: -338, maxX: 323, maxY: 264 },
+        centroid: { x: 3, y: -37 },
+        pathIds: ['fallback_region'],
+      },
+    ],
+    overviewSummary: 'Human heart cross-section.',
+  };
+
+  it('projects [0..1000] normalized regions, flowPaths, and strings into negative/offset Espresso viewBoxes without double-projecting viewBox fallbacks', () => {
+    const heartVb = { x: -317, y: -338, width: 640, height: 602 };
+    const modelHeart = sanitizeLivingAidFromModel(
+      {
+        mode: 'cardiac',
+        overviewSummary: 'Human heart cross-section.',
+        regions: [
+          {
+            id: 'aorta',
+            label: 'Aorta',
+            description: 'Main arterial arch.',
+            role: 'path',
+            material: 'organic',
+            bbox: { minX: 416, minY: 37, maxX: 677, maxY: 388 },
+            centroid: { x: 546, y: 150 },
+            pathIds: ['p1'],
+          },
+        ],
+        // Empty flowPaths triggers fallback.flowPaths, which is already in viewBox coordinates
+        flowPaths: [],
+      },
+      HEART_FALLBACK,
+      heartVb
+    );
+
+    const aorta = modelHeart.regions[0];
+    expect(aorta).toBeDefined();
+    expect(aorta?.bbox.minX).toBeCloseTo(-50.76, 1);
+    expect(aorta?.bbox.minY).toBeCloseTo(-315.73, 1);
+    expect(aorta?.bbox.maxX).toBeCloseTo(116.28, 1);
+    expect(aorta?.centroid.x).toBeCloseTo(32.44, 1);
+    expect(aorta?.centroid.y).toBeCloseTo(-247.7, 1);
+    // Fallback flowPath must NOT be double-projected
+    expect(modelHeart.flowPaths[0]?.d).toBe('M -29 71 C -10 -61 41 -187 80 -242');
+
+    // Also verify model-emitted normalized flowPaths & strings project into offset viewBox
+    const guitarVb = { x: 174.84, y: -22.89, width: 695.49, height: 1163.32 };
+    const modelGuitar = sanitizeLivingAidFromModel(
+      {
+        mode: 'strings',
+        overviewSummary: 'Six-string acoustic guitar.',
+        flowPaths: [
+          {
+            id: 'f1',
+            regionId: 'body',
+            d: 'M 500 500 C 500 400 500 300 500 200',
+            baseBpm: 72,
+            directionLabel: 'Upward curve',
+          },
+        ],
+        strings: [
+          {
+            id: 'str_e2',
+            regionId: 'strings',
+            noteHz: 82.41,
+            label: 'Low E',
+            d: 'M 450 181 L 440 748',
+          },
+        ],
+        regions: [
+          {
+            id: 'body',
+            label: 'Resonant Body',
+            description: 'Wooden soundbox.',
+            role: 'region',
+            material: 'wood',
+            bbox: { minX: 180, minY: 456, maxX: 786, maxY: 898 },
+            centroid: { x: 483, y: 677 },
+            pathIds: ['ft_acoustic-guitar_component-1'],
+          },
+        ],
+      },
+      HEART_FALLBACK,
+      guitarVb
+    );
+
+    expect(modelGuitar.regions[0]?.bbox.minX).toBeCloseTo(300.03, 1);
+    expect(modelGuitar.regions[0]?.bbox.maxY).toBeCloseTo(1021.77, 1);
+    expect(modelGuitar.strings[0]?.d).toBe('M 487.81 187.67 L 480.86 847.27');
+    expect(modelGuitar.flowPaths[0]?.d).toBe(
+      'M 522.59 558.77 C 522.59 442.44 522.59 326.11 522.59 209.77'
+    );
+  });
+
+  it('leaves coordinates untouched when the model already emits negative or viewBox-space coordinates', () => {
+    const heartVb = { x: -317, y: -338, width: 640, height: 602 };
+    const alreadyViewBox = sanitizeLivingAidFromModel(
+      {
+        mode: 'cardiac',
+        overviewSummary: 'Human heart cross-section.',
+        regions: [
+          {
+            id: 'aorta',
+            label: 'Aorta',
+            description: 'Main arterial arch.',
+            role: 'path',
+            material: 'organic',
+            bbox: { minX: -50, minY: -315, maxX: 116, maxY: -104 },
+            centroid: { x: 32, y: -248 },
+            pathIds: ['p1'],
+          },
+        ],
+      },
+      HEART_FALLBACK,
+      heartVb
+    );
+
+    expect(alreadyViewBox.regions[0]?.bbox).toEqual({
+      minX: -50,
+      minY: -315,
+      maxX: 116,
+      maxY: -104,
+    });
   });
 });
