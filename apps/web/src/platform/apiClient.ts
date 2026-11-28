@@ -469,14 +469,17 @@ export async function fetchVoiceToken(
   );
 }
 
-export async function fetchCommons(category?: PlateCategory): Promise<PlateSummary[]> {
+export async function fetchCommons(
+  category?: PlateCategory,
+  signal?: AbortSignal
+): Promise<PlateSummary[]> {
   const params = new URLSearchParams();
   if (category) {
     params.set('category', category);
   }
   const suffix = params.toString();
   const path = suffix.length > 0 ? `/api/commons?${suffix}` : '/api/commons';
-  const raw = await fetchJson<unknown>(path, { method: 'GET' }, 15_000);
+  const raw = await fetchJson<unknown>(path, { method: 'GET' }, 15_000, signal);
   if (Array.isArray(raw)) {
     return raw as PlateSummary[];
   }
@@ -491,18 +494,29 @@ export async function fetchCommons(category?: PlateCategory): Promise<PlateSumma
   return [];
 }
 
-export async function fetchPlateBySlug(slugOrId: string): Promise<TactilePlate> {
+export async function fetchPlateBySlug(
+  slugOrId: string,
+  signal?: AbortSignal
+): Promise<TactilePlate> {
   const clean = encodeURIComponent(slugOrId.trim());
   try {
-    const raw = await fetchJson<unknown>(`/api/artifacts/${clean}`, { method: 'GET' }, 15_000);
+    const raw = await fetchJson<unknown>(
+      `/api/artifacts/${clean}`,
+      { method: 'GET' },
+      15_000,
+      signal
+    );
     return extractPlate(raw);
   } catch (apiErr) {
+    if (signal?.aborted) {
+      throw apiErr;
+    }
     // Fall back to static pre-baked offline plate bundled under /plates/<slug>.json
     try {
       const response = await fetch(`/plates/${clean}.json`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(8_000),
+        signal: createDeadlineSignal(8_000, signal),
       });
       if (response.ok) {
         const staticData: unknown = await response.json();
