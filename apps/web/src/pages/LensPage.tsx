@@ -11,6 +11,7 @@ import type { LensAnalyzeResponse } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import type { TactileSessionController } from '../engine/TactileSessionController';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import {
   ApiProblemError,
   analyzeLens,
@@ -21,6 +22,7 @@ import {
   resizeImageFileToDataUrl,
   type CapturedPhoto,
 } from '../platform/cameraBridge';
+import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -105,6 +107,7 @@ const COPY = {
 export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const fileInputId = useId();
   const noteInputId = useId();
+  const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
 
@@ -153,22 +156,37 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         setPlate(res.plate);
 
         const coaching = res.coachingTip || FRAME_COACHING[locale][res.frameQuality];
+        const hotHazards = res.plate.livingAid.regions.filter(
+          (r) => r.role === 'hazard_hot' || r.hazardLevel === 'hot'
+        );
+        const hasHotHazard = hotHazards.length > 0;
+        const hotSummary = hotHazards
+          .slice(0, 2)
+          .map((r) => {
+            const label = locale === 'de' && r.labelDe ? r.labelDe : r.label;
+            return r.clockBearing ? `${label} ${r.clockBearing}` : label;
+          })
+          .join(', ');
         const spoken = `${res.headline}. ${coaching}`;
+        const announcement = hasHotHazard ? `${t.hotTag}: ${hotSummary}. ${spoken}` : spoken;
+
         setLastSpokenText(spoken);
+        announceToAT(announcement, hasHotHazard ? 'high' : 'normal');
         void controllerRef.current?.speakText(spoken, locale, 'barge_in');
       } catch (err: unknown) {
+        let errMessage: string = t.errGeneral;
         if (err instanceof ApiProblemError) {
           if (err.problem.status === 401) {
-            setError(t.errJudgeLocked);
+            errMessage = t.errJudgeLocked;
             onOpenJudgeUnlock?.();
           } else if (err.problem.status === 400 || err.problem.status === 413) {
-            setError(err.problem.detail || t.errPhoto);
+            errMessage = err.problem.detail || t.errPhoto;
           } else {
-            setError(err.problem.detail || t.errGeneral);
+            errMessage = err.problem.detail || t.errGeneral;
           }
-        } else {
-          setError(t.errGeneral);
         }
+        setError(errMessage);
+        announceToAT(errMessage, 'high');
       } finally {
         setBusy('idle');
       }
@@ -186,6 +204,14 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     }
   }, [runAnalysis]);
 
+  // Guided Frame hardware Volume Up / Alt+C triggers hands-free capture
+  useEffect(() => {
+    return subscribeHardwareActions((action) => {
+      if (action !== 'capture' || busy !== 'idle') return;
+      void handleCaptureClick();
+    });
+  }, [busy, handleCaptureClick]);
+
   const handleFileChange = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -193,6 +219,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       if (!file) return;
       if (file.type === 'image/svg+xml') {
         setError(t.errPhoto);
+        announceToAT(t.errPhoto, 'high');
         return;
       }
       try {
@@ -200,6 +227,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         await runAnalysis(captured);
       } catch {
         setError(t.errPhoto);
+        announceToAT(t.errPhoto, 'high');
       }
     },
     [runAnalysis, t.errPhoto]
@@ -234,14 +262,18 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             ? 'Vektorzeichnung fertig. Leg deinen Finger auf das Glas.'
             : 'Vector drawing ready. Rest your finger on the plate.';
         setLastSpokenText(readyCue);
+        announceToAT(readyCue, 'normal');
         void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
       } catch (err: unknown) {
+        let errMessage: string = t.errGeneral;
         if (err instanceof ApiProblemError && err.problem.status === 401) {
-          setError(t.errJudgeLocked);
+          errMessage = t.errJudgeLocked;
           onOpenJudgeUnlock?.();
-        } else {
-          setError(err instanceof Error ? err.message : t.errGeneral);
+        } else if (err instanceof Error && err.message) {
+          errMessage = err.message;
         }
+        setError(errMessage);
+        announceToAT(errMessage, 'high');
       } finally {
         setBusy('idle');
       }
@@ -265,13 +297,15 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     { id: 'espresso_diagram', label: t.modeDiagram },
   ];
 
+  const hasError = Boolean(error);
+
   return (
     <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Header & Radical Honesty Static-Scene Notice */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-4 sm:px-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            <div>
+            <div className="min-w-0">
               <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
                 {t.title}
               </h1>
@@ -280,7 +314,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               </p>
             </div>
 
-            <div className="flex items-stretch">
+            <div className="flex flex-wrap items-stretch">
               <label htmlFor={fileInputId} className="visually-hidden">
                 {t.uploadBtn}
               </label>
@@ -298,7 +332,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={busy !== 'idle'}
-                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 text-[12px] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50"
+                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[14px] text-[12px] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50 sm:flex-none"
               >
                 {t.uploadBtn}
               </button>
@@ -306,7 +340,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 type="button"
                 onClick={() => void handleCaptureClick()}
                 disabled={busy !== 'idle'}
-                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)]"
+                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-[16px] text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:flex-none"
               >
                 {t.captureBtn}
               </button>
@@ -315,15 +349,23 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
           {/* Mode Segmented Selector & Focus Note */}
           <div className="mt-3 grid grid-cols-1 gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:grid-cols-[auto_1fr]">
-            <fieldset className="m-0 border-0 p-0">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="visually-hidden">{t.modeLegend}</legend>
-              <div className="inline-grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] sm:grid-cols-4">
+              <div className="grid w-full grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] sm:grid-cols-4">
                 {modeOptions.map((opt, idx) => (
                   <label
                     key={opt.id}
-                    className={`flex min-h-[40px] cursor-pointer items-center justify-center px-3 text-[12px] ${
-                      idx > 0
+                    className={`flex min-h-[48px] min-w-0 cursor-pointer items-center justify-center px-[10px] text-center text-[12px] ${
+                      idx % 2 === 1
                         ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
+                        : ''
+                    } ${
+                      idx >= 2
+                        ? 'border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] sm:border-t-0'
+                        : ''
+                    } ${
+                      idx > 0
+                        ? 'sm:border-l-[length:var(--ft-hairline-width)] sm:border-[var(--ft-hairline)]'
                         : ''
                     } ${
                       mode === opt.id
@@ -345,7 +387,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               </div>
             </fieldset>
 
-            <div>
+            <div className="min-w-0">
               <label htmlFor={noteInputId} className="visually-hidden">
                 {t.promptLabel}
               </label>
@@ -353,9 +395,14 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 id={noteInputId}
                 type="text"
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                aria-invalid={hasError ? 'true' : 'false'}
+                aria-describedby={hasError ? errorAlertId : undefined}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder={t.promptPlaceholder}
-                className="min-h-[40px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] text-[12px]"
               />
             </div>
           </div>
@@ -373,6 +420,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
           {error ? (
             <div
+              id={errorAlertId}
               role="alert"
               className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
             >
@@ -382,8 +430,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         </section>
 
         {/* Tactile Scene Canvas & Right Telemetry / Upgrade Panel */}
-        <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
-          <div className="f13-drafting-grid flex items-center justify-center p-4 sm:p-6">
+        <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
+          <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
             {result ? (
               <div className="w-full max-w-[640px]">
                 <TactileSvgCanvas
@@ -405,7 +453,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             )}
           </div>
 
-          <aside className="flex flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
+          <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {result ? (
               <>
                 <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
@@ -446,8 +494,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                         const isCaution =
                           reg.role === 'hazard_spill' || reg.hazardLevel === 'caution';
                         return (
-                          <li key={reg.id} className="flex items-center justify-between px-3 py-2.5 text-[12px]">
-                            <div>
+                          <li key={reg.id} className="flex items-center justify-between gap-2 px-3 py-2.5 text-[12px]">
+                            <div className="min-w-0">
                               <span className="font-medium text-[var(--ft-fg)]">{label}</span>
                               {reg.clockBearing ? (
                                 <span className="ml-2 text-[11px] text-[var(--ft-ink-secondary)]">
@@ -456,11 +504,11 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                               ) : null}
                             </div>
                             {isHot ? (
-                              <span className="border-[0.5px] border-[var(--ft-alert-border)] px-1.5 py-0.5 text-[11px] text-[var(--ft-alert-text)]">
+                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-1.5 py-0.5 text-[11px] text-[var(--ft-alert-text)]">
                                 {t.hotTag}
                               </span>
                             ) : isCaution ? (
-                              <span className="border-[0.5px] border-[var(--ft-hairline)] px-1.5 py-0.5 text-[11px] text-[var(--ft-ink-secondary)]">
+                              <span className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 py-0.5 text-[11px] text-[var(--ft-ink-secondary)]">
                                 {t.cautionTag}
                               </span>
                             ) : null}
