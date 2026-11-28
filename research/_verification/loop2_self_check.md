@@ -1,0 +1,42 @@
+# Loop 2 Cross-Document Self-Verification Checklist (PASS)
+
+> **Verifier:** `tech-architect`  
+> **Documents Audited:**
+> - `research/00_EXECUTIVE_SUMMARY.md` (68 lines — concise Captain's Decision Sheet)
+> - `research/01_MARKET_AND_OSS.md` (232 lines)
+> - `research/02_TECHNICAL_AND_F13_ARCHITECTURE.md` (403 lines — Technical Single Source of Truth)
+> - `research/03_IDEAS_F13_SHOWCASE_AND_EXECUTION.md` (183 lines)
+> **Audit Reference:** Every P0, P1, and P2 item in `research/_critiques/loop1_critique.md`.  
+> **Overall Verdict:** **PASS — ZERO remaining contradictions, ZERO internal swarm/loop/audit leaks, ready for Blind Audit #2.**
+
+---
+
+## 1. P0 Resolution Verification (8/8 PASS)
+
+| ID | Blind Audit #1 Finding | Verification Across `00`–`03` | Status |
+|---|---|---|---|
+| **P0-1** | Scope explosion (16 subsystems / 4 modes / stretch items in 3-min stage script) | Pruned to **2 flagship MVP modes** (Heart Blindfold+X-Ray + Live Tavily Sonified Chart) + Live Camera + DIN 32976/BANA Swell Export + Accessible Region List Mode. Berlin Map & Bilingual Strummable Guitar moved strictly to Tier-2 Booth Extras and completely removed from the 3-min stage script (`00` L10–12, `02` L12, `03` L15–17, L56–60, L158–170). Added Sat 20:00 / Sat 23:00 / Sun 08:00 Scope-Shedding Ladder (`02` §5.4, `03` §4.3). | **PASS** |
+| **P0-2** | `SafeSvgRenderer` CSS stripping & React 19 kebab-case SVG prop bugs + missing `<use>`/`<mask>`/`<symbol>` | Fixed in `02` §1.4 & §4 (`fast-xml-parser >= 5.11.2` with `processEntities: false` neutralizing `CVE-2026-26278`; safe `<style>`/inline CSS folding into allowlisted presentation attrs; 20-tag allowlist adding strictly internal `#id`-only `<use>`/`<mask>`/`<symbol>`; explicit `SVG_ATTR_TO_REACT` camelCase mapper; zero `dangerouslySetInnerHTML`) and synced in `00` L40, `01` L25/145/155, `03` L105/183. | **PASS** |
+| **P0-3** | Flat-SVG anonymous `ftId` grounding gap + 1 MB map XML token bomb + `idBuffer` z-order / non-path primitives | Fixed in `02` §1.4 (`svgClusterer.ts` collapses geometry into **8–25 clusters / <15 KB summary JSON** + numbered Set-of-Mark preview — never raw 1 MB SVG XML; `spatialIndex.ts` handles ALL 7 SVG primitives with pre-flattened `<g transform>` 2D affine matrices, filters >85% background rects, and blits descending-area / painter's z-order so inner chambers never get buried) and synced in `00` L30, `03` L103/130. | **PASS** |
+| **P0-4** | Mobile TalkBack/VoiceOver touch-interception false `role="application"` claim | Removed false `role="application"` mobile direct-touch claim everywhere; explicitly documented mobile PWA screen-reader touch interception (no web `UIAccessibilityTraitAllowsDirectInteraction`) and architected **Accessible Region List Mode** (`AccessibleRegionList.tsx`) alongside Direct Tactile Mode (`00` L30, `01` §2.4 L124, `02` §2.2, `03` §1.3 & §6 L178). | **PASS** |
+| **P0-5** | iOS `navigator.audioSession.type = 'play-and-record'` earpiece routing bug | Fixed across all 4 files: defaults to **`navigator.audioSession.type = 'playback'`** on first tap (bypasses silent switch + drives loud bottom speaker), switching to `'play-and-record'` ONLY during active Hold-to-Ask mic capture and restoring `'playback'` immediately on release (`00` L30, `01` L21/136, `02` §2.2, `03` L181). | **PASS** |
+| **P0-6** | Stage double-audio echo trap + unverified Android LRA hardware + Gradium stream cap | Enforced **strictly ONE audio master** on stage (phone PA audio master + strictly silent visual-only `/mirror` with zero Gradium sockets; or muted haptics-only phone + PA laptop), explicit pre-kickoff Android LRA verification & borrow/iPhone Plan B, Gradium cap of 1 TTS + 1 on-demand `pcm_48000` STT socket + Fastify WS proxy fallback (`00` L30/55, `02` §2.3 & §3.1, `03` §5.1). | **PASS** |
+| **P0-7** | "Why Not SAM-2 + JPEG?" F13 true-vector vulnerability | Added two lean raster-impossible vector mechanics: **`SVGGeometryElement.getPointAtLength()` live animated blood-flow / chart-spark pulses** and **infinite-crisp vector region isolation `viewBox` zoom**, alongside text-free aligned `photo: true` crossfade & DIN 32976 swell-paper vectors (`00` L11, `01` §4.2, `02` §1.3, `03` §1.1 & §6 L177). | **PASS** |
+| **P0-8** | Unverified custom `PDFKit` hatch/clipping complexity | Dropped server `pdfkit` completely! Locked **pure-TS shared `packages/shared/src/swellSvgBuilder.ts`** (DIN 32976 + BANA `#000000` contours, `<pattern>` anti-scorch fills, `r=0.55 mm` Marburg Braille `<circle>` legend) → **client-side `svg2pdf.js + jsPDF` (MIT)** with Hour-2 15-min `<pattern>` spike (fallback = 300-DPI 1-bit monochrome Page-1 + 100% vector Braille Page-2 PDF + raw downloadable `.svg` / Print-to-PDF) (`00` L32, `01` L146/156, `02` §3.4, `03` L114/122/132). | **PASS** |
+
+---
+
+## 2. P1 & P2 Resolution Verification (10/10 PASS)
+
+| ID | Item Audited | Verification Result | Status |
+|---|---|---|---|
+| **P1-1** | Confirmation bias & scorecard math | Recalibrated 6-concept scorecard separates `4-Mode Bloated` (`4.6/10` feasibility → `82.3` MT) from **`Focused 70/30`** (`7.7/10` → `89.5` F13 / `89.1` MT) and adds non-strawman rival **`VoltField`** (`84.3` F13 / `79.4` MT). All weighted scores mathematically verified to 0.1 precision; fixed residual `66.4/100` typo on `03` L26 → `65.5/100`. | **PASS** |
+| **P1-2** | Missing direct competitors | Added **Apple iOS VoiceOver "Explore Image"**, **Vital** (`vital.education`), **Feelif** (€2k/€3k), and **Google Lookout** to `01` §2.2 & §4.1, `00` L46, and `03` §6 L182. | **PASS** |
+| **P1-3** | APH `92%`, BFSG nuance, ISO 17351→DIN 32976, "75–90%", deep URLs | Fixed APH breakdown (`~8%` Braille, **`~32–35%` print/large-print**, `85–90%` mainstream); added BFSG § 38 (2030 backlists), § 16/§ 17 exemptions, *Verband Bildungsmedien*, *Zentralstelle Friedberg*; replaced ISO 17351 with **DIN 32976 + BANA**; deleted unsourced "75–90%" folklore; updated Palani & Giudice to **`4 mm` active line tracing** vs `1 mm` detection; upgraded all URLs in `01` to deep primary URLs/DOIs. | **PASS** |
+| **P1-4** | Rushed 30s blitz & weak Tavily spotlight | Replaced with clean 2-beat flow giving **Live Tavily-Grounded Sonified Chart** a full **35-second stage beat** (1:30–2:05) with live search results + cited URLs + Hour-0 Tavily sponsor rubric check (`00` L39/60, `03` §5.2). | **PASS** |
+| **P1-5** | `gemini-decision-1` latency, `AudioWorklet` downsampling, Android Haptic Arbiter | Demoted `gemini-decision-1` (`v1beta`) OUT of serial voice critical path (GA `v1` `gemini-4-hydrogen` + `gemini-4-neon` only in MVP); switched STT to native **`pcm_48000`**; added Single-Owner Android Haptic Arbiter (`65 ms` edge / `>=250 ms` texture cooldown) (`02` §2.1–2.2, §3.1–3.2). | **PASS** |
+| **P1-6** | Aikido SCA bloat & Vault base64 secret false positives | Pruned direct stack to **~13 strictly MIT / Apache-2.0 packages** (dropped `vite-plugin-pwa`/Workbox → 15-line `manifest.json`, dropped `pdfkit`, dropped server `dompurify+linkedom`, dropped MPL-2.0 `@resvg/resvg-js`, dropped deprecated `svg-to-pdfkit`). Vault PNGs stored strictly as **separate binary `.png` files** (`00` L29/31, `01` §3.1–3.2, `02` §4 & §5.1). | **PASS** |
+| **P1-7** | Venue Wi-Fi QUIC tunnel trap | Locked **persistent Fly.io / Railway HTTPS deployment** (Sat afternoon) with named `cloudflared --protocol http2` + hotspot local backup (`00` L29, `02` §5.2, `03` L113). | **PASS** |
+| **P2-1** | Cross-document contradictions (all 8) | Zero contradictions remain across `00`–`03`: **4-asset Vault** (`human_heart`, `renewable_energy_2026`, `volcano_cross_section`, `plant_cell`), **4 Hour-1 Espresso probes** (Heart, Guitar DE, Chart, Berlin Map), **Sat 14:00 Aikido onboard / Sat 16:00 Scan #1**, locked `svg2pdf.js + jsPDF` + shared `packages/shared/src/swellSvgBuilder.ts`, single source of truth `packages/shared/src/constants.ts` in physical mm/ms (zero duplicated constant tables in `00`/`01`/`03`). | **PASS** |
+| **P2-2** | Redundancy & Executive Summary length | `00_EXECUTIVE_SUMMARY.md` is a razor-sharp **68-line Captain's Decision Sheet** with explicit Florian/Marlon split and pre-kickoff sign-off gates. | **PASS** |
+| **P2-3 & Leak Check** | Production vs Dev CSP + zero swarm/audit leaks | Clarified production Helmet CSP vs Vite HMR dev mode (`02` §4). Automated regex scan across `00`–`03` confirmed **`ZERO_LEAKS`** (replaced local worktree paths in `02` with portable relative links `../README.md`, `../SECURITY.md`, `../.env.example`). | **PASS** |
