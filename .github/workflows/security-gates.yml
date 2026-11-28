@@ -1,0 +1,273 @@
+name: Security Gates
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-and-shell-hygiene:
+    name: Workflow Security Policy & ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Enforce GitHub Actions security policy (YAML AST)
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, sys
+          import yaml
+
+          failed = 0
+          sha_action_re = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$')
+          docker_digest_re = re.compile(r'^docker://[^\s@]+@sha256:[0-9a-f]{64}$')
+          image_digest_re = re.compile(r'^[^\s@]+@sha256:[0-9a-f]{64}$')
+          expr_re = re.compile(r'\$\{\{')
+
+          def esc(s: str) -> str:
+              return (
+                  str(s)
+                  .replace("%", "%25")
+                  .replace("\r", "%0D")
+                  .replace("\n", "%0A")
+                  .replace(":", "%3A")
+                  .replace(",", "%2C")
+              )
+
+          def err(path: str, msg: str) -> None:
+              global failed
+              print(f"::error file={esc(path)}::{msg}")
+              failed = 1
+
+          def check_permissions(path: str, perms, scope_label: str) -> None:
+              if perms is None:
+                  err(path, f"{scope_label}: 'permissions' must be explicitly set (not null)")
+                  return
+              if isinstance(perms, str):
+                  if perms != "read-all":
+                      err(path, f"{scope_label}: disallowed permissions string '{perms}'")
+                  return
+              if not isinstance(perms, dict) or not perms:
+                  err(path, f"{scope_label}: 'permissions' must be a non-empty mapping")
+                  return
+              for k, v in perms.items():
+                  if v not in ("read", "none"):
+                      err(path, f"{scope_label}: scope '{k}: {v}' exceeds least-privilege (read/none)")
+
+          def check_uses(path: str, ref: str, context: str) -> None:
+              if not isinstance(ref, str) or not ref.strip():
+                  err(path, f"{context}: empty 'uses' value")
+                  return
+              ref = ref.strip()
+              if ref.startswith("./"):
+                  if not os.path.exists(ref):
+                      err(path, f"{context}: local action path '{ref}' does not exist")
+                  return
+              if ref.startswith("docker://"):
+                  if not docker_digest_re.match(ref):
+                      err(path, f"{context}: docker action '{ref}' must be pinned to @sha256:<64-hex>")
+                  return
+              if not sha_action_re.match(ref):
+                  err(path, f"{context}: action '{ref}' must be pinned to a full 40-char commit SHA")
+
+          def check_steps(path: str, steps, context: str) -> None:
+              if not isinstance(steps, list):
+                  return
+              for idx, step in enumerate(steps, 1):
+                  if not isinstance(step, dict):
+                      continue
+                  uses = step.get("uses")
+                  if uses is not None:
+                      check_uses(path, uses, f"{context} step #{idx}")
+                      if isinstance(uses, str) and uses.strip().startswith("actions/checkout@"):
+                          w = step.get("with") or {}
+                          if not isinstance(w, dict) or w.get("persist-credentials") is not False:
+                              err(path, f"{context} step #{idx}: actions/checkout must set 'persist-credentials: false'")
+                  run_cmd = step.get("run")
+                  if isinstance(run_cmd, str) and expr_re.search(run_cmd):
+                      err(path, f"{context} step #{idx}: avoid GitHub Actions expression interpolation directly in 'run:' (use 'env:' indirection)")
+
+          workflows = sorted(
+              glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")
+          )
+          if not workflows:
+              err(".github/workflows", "No workflow files found")
+
+          for wf in workflows:
+              with open(wf, encoding="utf-8") as f:
+                  doc = yaml.safe_load(f)
+              if not isinstance(doc, dict):
+                  err(wf, "Workflow YAML must parse to a mapping")
+                  continue
+
+              # PyYAML 1.1 parses bare 'on:' as boolean True
+              triggers = doc.get("on", doc.get(True))
+              for forbidden_trigger in ("pull_request_target", "workflow_run"):
+                  if (isinstance(triggers, str) and triggers == forbidden_trigger) \
+                     or (isinstance(triggers, list) and forbidden_trigger in triggers) \
+                     or (isinstance(triggers, dict) and forbidden_trigger in triggers):
+                      err(wf, f"Disallowed high-risk trigger '{forbidden_trigger}'")
+
+              if "permissions" not in doc:
+                  err(wf, "Missing top-level 'permissions:' block")
+              else:
+                  check_permissions(wf, doc["permissions"], "workflow")
+
+              jobs = doc.get("jobs") or {}
+              if not isinstance(jobs, dict):
+                  continue
+              for job_id, job in jobs.items():
+                  if not isinstance(job, dict):
+                      continue
+                  if "permissions" in job:
+                      check_permissions(wf, job["permissions"], f"job '{job_id}'")
+                  if "uses" in job:
+                      check_uses(wf, job["uses"], f"reusable job '{job_id}'")
+                  if "timeout-minutes" not in job:
+                      err(wf, f"job '{job_id}': must declare explicit 'timeout-minutes'")
+                  container = job.get("container")
+                  if isinstance(container, str) and not image_digest_re.match(container):
+                      err(wf, f"job '{job_id}': container image '{container}' must be pinned by @sha256 digest")
+                  elif isinstance(container, dict) and isinstance(container.get("image"), str) and not image_digest_re.match(container["image"]):
+                      err(wf, f"job '{job_id}': container image must be pinned by @sha256 digest")
+                  services = job.get("services") or {}
+                  if isinstance(services, dict):
+                      for svc_name, svc in services.items():
+                          if isinstance(svc, dict) and isinstance(svc.get("image"), str) and not image_digest_re.match(svc["image"]):
+                              err(wf, f"job '{job_id}' service '{svc_name}': image must be pinned by @sha256 digest")
+                  check_steps(wf, job.get("steps"), f"job '{job_id}'")
+
+          # Also audit local composite actions if any are added under .github/actions/
+          for action_file in sorted(
+              glob.glob(".github/actions/**/action.yml", recursive=True)
+              + glob.glob(".github/actions/**/action.yaml", recursive=True)
+          ):
+              with open(action_file, encoding="utf-8") as f:
+                  adoc = yaml.safe_load(f)
+              if isinstance(adoc, dict) and isinstance(adoc.get("runs"), dict):
+                  check_steps(action_file, adoc["runs"].get("steps"), "composite action")
+
+          sys.exit(failed)
+          PY
+
+      - name: Lint hook and security scripts with ShellCheck
+        run: |
+          set -euo pipefail
+          files=()
+          while IFS= read -r -d '' f; do
+            files+=("$f")
+          done < <(find .githooks scripts -maxdepth 2 -type f \( -path '.githooks/*' -o -name '*.sh' \) -print0 | sort -z)
+          if (( ${#files[@]} == 0 )); then
+            echo "No shell scripts found to lint"
+            exit 0
+          fi
+          shellcheck -S warning "${files[@]}"
+
+  supply-chain-and-cve-scan:
+    name: Aikido Safe Chain & OSV Vulnerability Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Aikido Safe Chain static binary (SHA-256 verified, pre-checkout)
+        env:
+          PINNED_SAFE_CHAIN_VERSION: "1.5.30"
+          SAFE_CHAIN_BIN_SHA256: "ad551abb1d6450150a2687f3e8f72c1d584a7d6f436c911956cba9a2005fdc42"
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          url="https://github.com/AikidoSec/safe-chain/releases/download/${PINNED_SAFE_CHAIN_VERSION}/safe-chain-linuxstatic-x64"
+          curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 60 "$url" -o "${tmpdir}/safe-chain"
+          echo "${SAFE_CHAIN_BIN_SHA256}  ${tmpdir}/safe-chain" | sha256sum -c -
+          mkdir -p "${HOME}/.safe-chain/bin"
+          install -m 0755 "${tmpdir}/safe-chain" "${HOME}/.safe-chain/bin/safe-chain"
+          "${HOME}/.safe-chain/bin/safe-chain" setup-ci
+          echo "${HOME}/.safe-chain/shims" >> "${GITHUB_PATH}"
+          echo "${HOME}/.safe-chain/bin" >> "${GITHUB_PATH}"
+
+      - name: Verify Aikido Safe Chain shims (isolated temp dir)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          safe-chain --version
+          npm safe-chain-verify
+
+      - name: Install OSV-Scanner (SHA-256 verified, pre-checkout)
+        env:
+          OSV_VERSION: "v2.7.1"
+          OSV_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          url="https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 60 "$url" -o "${tmpdir}/osv-scanner"
+          echo "${OSV_SHA256}  ${tmpdir}/osv-scanner" | sha256sum -c -
+          mkdir -p "${HOME}/.local/bin"
+          install -m 0755 "${tmpdir}/osv-scanner" "${HOME}/.local/bin/osv-scanner"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Enforce committed lockfiles and scan with OSV-Scanner
+        run: |
+          set -euo pipefail
+          missing_lockfile=0
+          has_manifest=0
+
+          escape_annot() {
+            local s="$1"
+            s="${s//%/%25}"
+            s="${s//$'\r'/%0D}"
+            s="${s//$'\n'/%0A}"
+            s="${s//:/%3A}"
+            s="${s//,/%2C}"
+            printf '%s' "$s"
+          }
+
+          # Fail closed if a package.json or pyproject.toml exists without a committed lockfile
+          while IFS= read -r -d '' manifest; do
+            has_manifest=1
+            dir="$(dirname "$manifest")"
+            base="$(basename "$manifest")"
+            safe_manifest="$(escape_annot "$manifest")"
+            if [[ "$base" == "package.json" ]]; then
+              if [[ ! -f "${dir}/package-lock.json" && ! -f "${dir}/pnpm-lock.yaml" && ! -f "${dir}/yarn.lock" && ! -f "${dir}/bun.lock" && ! -f "${dir}/bun.lockb" ]]; then
+                echo "::error file=${safe_manifest}::package.json found without a committed lockfile"
+                missing_lockfile=1
+              fi
+            elif [[ "$base" == "pyproject.toml" || "$base" == "Pipfile" ]]; then
+              if [[ ! -f "${dir}/uv.lock" && ! -f "${dir}/poetry.lock" && ! -f "${dir}/pdm.lock" && ! -f "${dir}/Pipfile.lock" && ! -f "${dir}/pylock.toml" ]]; then
+                echo "::error file=${safe_manifest}::${base} found without a committed lockfile"
+                missing_lockfile=1
+              fi
+            fi
+          done < <(find . \( -name .git -o -name node_modules -o -name .venv -o -name venv \) -prune -o -type f \( -name 'package.json' -o -name 'pyproject.toml' -o -name 'Pipfile' \) -print0)
+
+          if (( missing_lockfile != 0 )); then
+            exit 1
+          fi
+
+          set +e
+          osv-scanner scan source --recursive .
+          rc=$?
+          set -e
+          if (( rc == 128 && has_manifest == 0 )); then
+            echo "No scannable dependency packages found yet — OSV-Scanner will evaluate dependencies automatically once added."
+            exit 0
+          fi
+          exit "$rc"

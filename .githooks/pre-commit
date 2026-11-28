@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+GITLEAKS_CONFIG="${REPO_ROOT}/.gitleaks.toml"
+
+tmp_names="$(mktemp)"
+tmp_raw="$(mktemp)"
+trap 'rm -f "$tmp_names" "$tmp_raw"' EXIT
+
+is_forbidden_path() {
+  local path_lc="$1"
+  local base_lc="$2"
+
+  # Block any path inside a secrets directory or Cursor MCP config before allowing .env.example
+  case "$path_lc" in
+    secrets/*|*/secrets/*|secret/*|*/secret/*|.secrets/*|*/.secrets/*|.aws/*|*/.aws/*|.cursor/mcp.json|*/.cursor/mcp.json)
+      return 0
+      ;;
+  esac
+
+  case "$base_lc" in
+    .env.example|*.env.example)
+      return 1
+      ;;
+    .env|.env.*|*.env|*.env.*|.env_*|.env-*|.envrc|.envrc.*|.dev.vars|.dev.vars.*|.secrets|secrets.*|*.secret|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|*.crt|*.cer|*credentials*.json|*service-account*.json|*service_account*.json|*firebase-adminsdk*.json|client_secret*.json|google-services.json|googleservice-info.plist|.mcp.json|.gitleaksignore|*.gitleaksignore|*.har|.npmrc|.pypirc|.netrc|.pgpass|.my.cnf|.htpasswd|id_rsa|id_ed25519|id_ecdsa|id_dsa|*.ppk|*.tfvars|*.tfstate|*.tfstate.*)
+      return 0
+      ;;
+  esac
+
+  return 1
+}
+
+# 1. Block forbidden secret/environment filenames (case-insensitive, NUL-safe, includes type-changes)
+git diff --cached --name-only --diff-filter=d -z > "$tmp_names"
+
+forbidden_files=()
+while IFS= read -r -d '' file; do
+  file_lc="$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')"
+  base_lc="${file_lc##*/}"
+  if is_forbidden_path "$file_lc" "$base_lc"; then
+    forbidden_files+=("$file")
+  fi
+done < "$tmp_names"
+
+if (( ${#forbidden_files[@]} > 0 )); then
+  echo "ERROR: Commit blocked — forbidden secret/environment file(s) staged:" >&2
+  for f in "${forbidden_files[@]}"; do
+    echo "  - $f" >&2
+  done
+  echo "Unstage them with: git restore --staged <file>" >&2
+  exit 1
+fi
+
+# 2. Block staged symlinks (mode 120000) targeting forbidden secret names or escaping repo root
+git diff --cached --raw --no-renames --diff-filter=d -z > "$tmp_raw"
+
+forbidden_symlinks=()
+while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+  new_mode="${meta#* }"
+  new_mode="${new_mode%% *}"
+  if [[ "$new_mode" == "120000" ]]; then
+    target="$(git show ":${path}")"
+    target_lc="$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')"
+    target_base_lc="${target_lc##*/}"
+    if [[ "$target" == /* || "$target" == ../* || "$target" == */../* || "$target" == ".." ]] \
+       || is_forbidden_path "$target_lc" "$target_base_lc"; then
+      forbidden_symlinks+=("${path} -> ${target}")
+    fi
+  fi
+done < "$tmp_raw"
+
+if (( ${#forbidden_symlinks[@]} > 0 )); then
+  echo "ERROR: Commit blocked — unsafe symlink(s) staged:" >&2
+  for s in "${forbidden_symlinks[@]}"; do
+    echo "  - $s" >&2
+  done
+  exit 1
+fi
+
+# 3. Scan staged changes with gitleaks (fail closed if gitleaks or .gitleaks.toml is missing)
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "ERROR: Commit blocked — gitleaks is required by .githooks/pre-commit." >&2
+  echo "Install it on macOS with: brew install gitleaks" >&2
+  exit 1
+fi
+
+if [[ ! -f "$GITLEAKS_CONFIG" ]]; then
+  echo "ERROR: Commit blocked — missing ${GITLEAKS_CONFIG}." >&2
+  exit 1
+fi
+
+gitleaks git --staged --redact --verbose --ignore-gitleaks-allow --max-archive-depth=2 --config "$GITLEAKS_CONFIG" "$REPO_ROOT"

@@ -1,0 +1,71 @@
+title = "Fingertip Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "gradium-api-key"
+description = "Gradium API Key"
+regex = '''(?:^|[^A-Za-z0-9_-])(gsk_[A-Za-z0-9_-]{20,})(?:$|[^A-Za-z0-9_-])'''
+secretGroup = 1
+keywords = ["gsk_"]
+
+[[rules]]
+id = "tavily-api-key"
+description = "Tavily API Key"
+regex = '''(?:^|[^A-Za-z0-9_-])(tvly-(?:dev-|prod-)?[A-Za-z0-9_-]{16,})(?:$|[^A-Za-z0-9_-])'''
+secretGroup = 1
+keywords = ["tvly-"]
+
+[[rules]]
+id = "gemini-aistudio-api-key"
+description = "Google AI Studio / Gemini API Key (AQ format)"
+regex = '''(?:^|[^A-Za-z0-9_-])(AQ\.[A-Za-z0-9_.-]{24,})(?:$|[^A-Za-z0-9_-])'''
+secretGroup = 1
+keywords = ["aq."]
+
+[[rules]]
+id = "fingertip-env-secret-assignment"
+description = "Hardcoded Fingertip Partner API Key or Secret"
+regex = '''(?i)(?:ESPRESSO_API_KEY|GRADIUM_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|TAVILY_API_KEY|VONAGE_API_KEY|VONAGE_API_SECRET|CLICKHOUSE_PASSWORD|AIKIDO_TOKEN|STAGE_HOST_SECRET)["']?\s*[:=]\s*["']?([^\s"'`\\]{12,})["']?'''
+secretGroup = 1
+keywords = [
+  "espresso_api_key",
+  "gradium_api_key",
+  "gemini_api_key",
+  "google_api_key",
+  "tavily_api_key",
+  "vonage_api_key",
+  "vonage_api_secret",
+  "clickhouse_password",
+  "aikido_token",
+  "stage_host_secret",
+]
+  [[rules.allowlists]]
+  description = "Ignore runtime environment and config variable references"
+  regexTarget = "secret"
+  regexes = [
+    '''^\$''',
+    '''(?i)^(?:process\.env|import\.meta\.env|os\.environ(?:\.get)?|os\.getenv|env|config|secrets|this)\.[A-Za-z0-9_.\[\]()"'-]+[,;)}\]]*$''',
+  ]
+
+  [[rules.allowlists]]
+  description = "Ignore documented placeholders in .env.example templates only"
+  condition = "AND"
+  paths = ['''(?:^|/)(?:\.|[^/]+\.)env\.example$''']
+  regexTarget = "secret"
+  regexes = [
+    '''(?i)^(?:replace[_-]with[_-]|your[_-]|changeme|example[_-])[a-z0-9_./:-]*$''',
+  ]
+
+[[rules]]
+id = "client-exposed-secret-env-var"
+description = "Client-bundled public env prefix used for a server-side secret"
+regex = '''\b(?:NEXT_PUBLIC|VITE|EXPO_PUBLIC|REACT_APP|PUBLIC)_[A-Z0-9_]*(?:GEMINI|GRADIUM|ESPRESSO|TAVILY|VONAGE|CLICKHOUSE|AIKIDO|API_KEY|SECRET|PRIVATE_KEY|PASSWORD|SERVICE_ROLE)[A-Z0-9_]*\b'''
+keywords = [
+  "next_public_",
+  "vite_",
+  "expo_public_",
+  "react_app_",
+  "public_",
+]

@@ -87,11 +87,18 @@ See [SECURITY.md](./SECURITY.md) for our full security policy and vulnerability 
    git clone https://github.com/marlonka/fingertip.git
    cd fingertip
    ```
-2. **Configure environment variables**
+2. **Activate local secret-scanning Git hooks**
    ```bash
-   cp .env.example .env
+   git config core.hooksPath .githooks
    ```
-   Fill in your local API keys inside `.env` (never commit `.env`).
+3. **Configure environment variables (owner-only permissions)**
+   ```bash
+   install -m 600 .env.example .env
+   ```
+   Fill in your local API keys inside `.env` (never commit `.env`), then verify hygiene:
+   ```bash
+   ./scripts/check-env.sh --strict
+   ```
 
 ---
 

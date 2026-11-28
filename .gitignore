@@ -5,10 +5,16 @@
 # Environment variables & secrets (NEVER commit real credentials)
 .env
 .env.*
-!.env.example
 *.env
-*.env.local
+*.env.*
+!.env.example
+!*.env.example
+.env_*
+.env-*
 .envrc
+.envrc.*
+.dev.vars
+.dev.vars.*
 .secrets
 secrets/
 secrets.*
@@ -25,11 +31,28 @@ secrets.*
 *service-account*.json
 *service_account*.json
 *firebase-adminsdk*.json
+client_secret*.json
+google-services.json
+GoogleService-Info.plist
+.mcp.json
+.cursor/mcp.json
+.claude/*.local.*
+*.har
+*.tfvars
+*.tfstate
+*.tfstate.*
 .npmrc
 .pypirc
 .netrc
+.pgpass
+.my.cnf
+.htpasswd
+.aws/
 id_rsa
 id_ed25519
+id_ecdsa
+id_dsa
+*.ppk
 
 # Dependencies
 node_modules/
@@ -43,8 +66,8 @@ node_modules/
 # Python virtual environments & caches
 .venv/
 venv/
-ENV/
-env/
+/ENV/
+/env/
 __pycache__/
 *.py[cod]
 *$py.class

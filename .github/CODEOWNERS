@@ -1,0 +1,15 @@
+# Security-critical directories and scanner configurations require maintainer review
+/.github/ @flo-kohl @marlonka
+/.githooks/ @flo-kohl @marlonka
+/scripts/ @flo-kohl @marlonka
+/SECURITY.md @flo-kohl @marlonka
+/AGENTS.md @flo-kohl @marlonka
+.gitleaks.toml @flo-kohl @marlonka
+.gitleaksignore @flo-kohl @marlonka
+.osv-scanner.toml @flo-kohl @marlonka
+.aikido @flo-kohl @marlonka
+aikido.yml @flo-kohl @marlonka
+.aikido.yml @flo-kohl @marlonka
+.semgrepignore @flo-kohl @marlonka
+.gitignore @flo-kohl @marlonka
+.env.example @flo-kohl @marlonka
