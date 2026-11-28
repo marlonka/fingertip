@@ -876,7 +876,11 @@ export class TactileSessionController {
     );
 
     if (this.isSpeechSuppressed()) {
-      announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      announceToAT(spoken, 'normal', undefined, {
+        channel: 'canvas',
+        forceFallback: true,
+        allowDuringGradiumSpeech: true,
+      });
       return;
     }
 
@@ -1142,7 +1146,11 @@ export class TactileSessionController {
       .join(' ');
 
     if (this.isSpeechSuppressed()) {
-      announceToAT(text, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      announceToAT(text, 'normal', undefined, {
+        channel: 'canvas',
+        forceFallback: true,
+        allowDuringGradiumSpeech: true,
+      });
       return;
     }
 
@@ -1194,7 +1202,11 @@ export class TactileSessionController {
     );
 
     if (this.isSpeechSuppressed()) {
-      announceToAT(callout, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      announceToAT(callout, 'normal', undefined, {
+        channel: 'canvas',
+        forceFallback: true,
+        allowDuringGradiumSpeech: true,
+      });
       return callout;
     }
 
@@ -1253,7 +1265,11 @@ export class TactileSessionController {
         : `${label}, ${clockBearing}, ${String(nextIndex + 1)} of ${String(sorted.length)}`;
 
     if (this.isSpeechSuppressed()) {
-      announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      announceToAT(spoken, 'normal', undefined, {
+        channel: 'canvas',
+        forceFallback: true,
+        allowDuringGradiumSpeech: true,
+      });
     } else {
       void this.speakText(spoken, locale, 'barge_in');
     }
@@ -1313,7 +1329,11 @@ export class TactileSessionController {
 
       const spoken = this.formatGuidedTourStepSpeech(region, vb, stepLocale);
       if (this.isSpeechSuppressed()) {
-        announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+        announceToAT(spoken, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+          allowDuringGradiumSpeech: true,
+        });
       } else {
         void this.speakText(spoken, stepLocale, 'barge_in');
       }

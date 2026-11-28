@@ -44,6 +44,12 @@ import {
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { resolveAssetUrl } from '../platform/apiClient';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
+import {
+  setTalkBackCanvasRegion,
+  subscribeTalkBackDirectHover,
+  type CanvasRegionBounds,
+  type DirectHoverEvent,
+} from '../platform/talkBackBridge';
 import { useA11yStore, type TactileDepthLayer } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -117,6 +123,95 @@ export interface TactileSvgCanvasProps {
 
 const OUTER_SILHOUETTE_ID_REGEX = /(?:silhouette|outer|frame|border|outline|axis|axes|grid)/i;
 const DEPTH_ORDER: readonly TactileDepthLayer[] = ['frame', 'regions', 'flow'];
+
+export const INACTIVE_TALKBACK_BOUNDS: CanvasRegionBounds = {
+  active: false,
+  leftFrac: 0,
+  topFrac: 0,
+  rightFrac: 0,
+  bottomFrac: 0,
+};
+
+export interface TalkBackBoundsRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ComputeTalkBackBoundsInput {
+  readonly mode: 'interactive' | 'specimen' | 'dark_instrument';
+  readonly hasOpenDialog: boolean;
+  readonly documentHidden: boolean;
+  readonly threeReliefOpen: boolean;
+  readonly rect: TalkBackBoundsRect | null;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+}
+
+export function computeTalkBackCanvasBounds(
+  input: ComputeTalkBackBoundsInput
+): CanvasRegionBounds {
+  if (
+    input.mode !== 'interactive' ||
+    input.hasOpenDialog ||
+    input.documentHidden ||
+    input.threeReliefOpen ||
+    !input.rect ||
+    !Number.isFinite(input.viewportWidth) ||
+    !Number.isFinite(input.viewportHeight) ||
+    input.viewportWidth <= 0 ||
+    input.viewportHeight <= 0
+  ) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  const { left, top, right, bottom, width, height } = input.rect;
+  if (
+    !Number.isFinite(left) ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(right) ||
+    !Number.isFinite(bottom) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+  const leftFrac = clamp01(left / input.viewportWidth);
+  const topFrac = clamp01(top / input.viewportHeight);
+  const rightFrac = clamp01(right / input.viewportWidth);
+  const bottomFrac = clamp01(bottom / input.viewportHeight);
+
+  if (leftFrac >= rightFrac || topFrac >= bottomFrac) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  return {
+    active: true,
+    leftFrac,
+    topFrac,
+    rightFrac,
+    bottomFrac,
+  };
+}
+
+export function serializeTalkBackBoundsKey(bounds: CanvasRegionBounds): string {
+  if (!bounds.active) {
+    return 'inactive';
+  }
+  return [
+    Math.round(bounds.leftFrac * 1000),
+    Math.round(bounds.topFrac * 1000),
+    Math.round(bounds.rightFrac * 1000),
+    Math.round(bounds.bottomFrac * 1000),
+  ].join(':');
+}
 
 function createTwoFingerState(
   pointerId: number,
@@ -584,6 +679,12 @@ export function TactileSvgCanvas({
   plateRef.current = plate;
   const hapticsOnlyRef = useRef(hapticsOnly);
   hapticsOnlyRef.current = hapticsOnly;
+  const audioUnlockedRef = useRef(audioUnlocked);
+  audioUnlockedRef.current = audioUnlocked;
+  const threeReliefOpenRef = useRef(threeReliefOpen);
+  threeReliefOpenRef.current = threeReliefOpen;
+  const talkBackRegionActiveRef = useRef(false);
+  const syncTalkBackBoundsRef = useRef<(reliefOpen: boolean) => void>(() => {});
 
   const syncCachedLayoutRects = useCallback(() => {
     const containerEl = containerRef.current;
@@ -616,7 +717,8 @@ export function TactileSvgCanvas({
             ? copy.depthRegions
             : copy.depthFlow;
       announceToAT(`${copy.depthAnnouncePrefix}: ${depthName}.`, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current,
       });
     },
     [setTactileDepth]
@@ -679,7 +781,8 @@ export function TactileSvgCanvas({
       if (announce && wasActive) {
         const copy = CANVAS_COPY[useA11yStore.getState().locale];
         announceToAT(copy.tourStoppedAnnounce, 'normal', containerRef.current, {
-          allowDuringGradiumSpeech: true,
+          channel: 'canvas',
+          forceFallback: hapticsOnlyRef.current,
         });
       }
     },
@@ -744,7 +847,10 @@ export function TactileSvgCanvas({
       if (!ctrl) {
         useVoiceStore.getState().setLastSpokenText(spoken);
       }
-      announceToAT(spoken, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+      announceToAT(spoken, 'normal', containerRef.current, {
+        channel: 'canvas',
+        forceFallback: true,
+      });
     } else {
       void ctrl.speakText(spoken, loc, 'barge_in');
     }
@@ -757,7 +863,8 @@ export function TactileSvgCanvas({
     if (plateState.isolatedRegionId) {
       setIsolatedRegion(null);
       announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current,
       });
       return;
     }
@@ -770,7 +877,8 @@ export function TactileSvgCanvas({
     setIsolatedRegion(target.id);
     const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
     announceToAT(`${copy.isolatedPrefix}: ${label}.`, 'normal', containerRef.current, {
-      allowDuringGradiumSpeech: true,
+      channel: 'canvas',
+      forceFallback: hapticsOnlyRef.current,
     });
   }, [sortedRegions, setActiveRegion, setIsolatedRegion]);
 
@@ -785,7 +893,8 @@ export function TactileSvgCanvas({
     if (beaconRegionIdRef.current === target.id) {
       handleSilenceAll();
       announceToAT(copy.beaconOffAnnounce, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current || !controllerRef.current,
       });
       return;
     }
@@ -797,7 +906,10 @@ export function TactileSvgCanvas({
     const text = hint ?? (localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`);
     const isVoiceMuted = useVoiceStore.getState().muted;
     if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
-      announceToAT(text, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+      announceToAT(text, 'normal', containerRef.current, {
+        channel: 'canvas',
+        forceFallback: true,
+      });
     } else {
       void ctrl.speakText(text, loc, 'barge_in');
     }
@@ -924,7 +1036,8 @@ export function TactileSvgCanvas({
         if (hapticsOnlyRef.current || isVoiceMuted || !zoomCtrl?.announceZoomCue) {
           const copy = CANVAS_COPY[useA11yStore.getState().locale];
           announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
-            allowDuringGradiumSpeech: true,
+            channel: 'canvas',
+            forceFallback: true,
           });
         }
       }
@@ -993,7 +1106,8 @@ export function TactileSvgCanvas({
             ? CANVAS_COPY[loc].fullPlateAnnounce
             : `Zoom ${formatZoomNumber(nextZoom, loc)}×.`;
         announceToAT(msg, 'normal', containerRef.current, {
-          allowDuringGradiumSpeech: true,
+          channel: 'canvas',
+          forceFallback: hapticsOnlyRef.current,
         });
       }
     },
@@ -1011,7 +1125,8 @@ export function TactileSvgCanvas({
     }
     const copy = CANVAS_COPY[useA11yStore.getState().locale];
     announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
-      allowDuringGradiumSpeech: true,
+      channel: 'canvas',
+      forceFallback: hapticsOnlyRef.current,
     });
   }, [setIsolatedRegion, handleStopTour, resetZoom]);
 
@@ -1287,7 +1402,11 @@ export function TactileSvgCanvas({
                 announceToAT(
                   localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`,
                   'normal',
-                  containerRef.current
+                  containerRef.current,
+                  {
+                    channel: 'canvas',
+                    forceFallback: true,
+                  }
                 );
               }
               if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
@@ -1299,7 +1418,11 @@ export function TactileSvgCanvas({
               announceToAT(
                 `${copy.frameEdgeBump}: ${copy.edges[edge]}.`,
                 'high',
-                containerRef.current
+                containerRef.current,
+                {
+                  channel: 'canvas',
+                  forceFallback: hapticsOnlyRef.current,
+                }
               );
             },
             onBottomDockHoverChange: (over) => {
@@ -1710,6 +1833,148 @@ export function TactileSvgCanvas({
     await controller.unlockAudio();
     setAudioUnlocked(true);
   }, [setAudioUnlocked]);
+
+  const handleUnlockAudioRef = useRef(handleUnlockAudio);
+  handleUnlockAudioRef.current = handleUnlockAudio;
+
+  // Wire Android TalkBack Direct-Touch canvas bounds & hover stream strictly in interactive mode.
+  // Automatically deactivates whenever any <dialog> modal opens, 3D relief opens, tab backgrounds,
+  // or bounds are zero/degenerate so TalkBack always stays 100% functional on app chrome & modals.
+  useEffect(() => {
+    if (
+      mode !== 'interactive' ||
+      typeof window === 'undefined' ||
+      typeof document === 'undefined'
+    ) {
+      talkBackRegionActiveRef.current = false;
+      syncTalkBackBoundsRef.current = () => {};
+      return;
+    }
+
+    let lastBoundsKey: string | null = null;
+
+    const pushBounds = (bounds: CanvasRegionBounds): void => {
+      const wasActive = talkBackRegionActiveRef.current;
+      talkBackRegionActiveRef.current = bounds.active;
+      if (wasActive && !bounds.active) {
+        controllerRef.current?.handleExternalHoverPoint('end', 0, 0);
+      }
+      const key = serializeTalkBackBoundsKey(bounds);
+      if (key === lastBoundsKey) {
+        return;
+      }
+      lastBoundsKey = key;
+      void setTalkBackCanvasRegion(bounds);
+    };
+
+    const syncBounds = (reliefOpen = threeReliefOpenRef.current): void => {
+      const containerEl = containerRef.current;
+      const hasOpenDialog = document.querySelector('dialog[open]') !== null;
+      const rect = containerEl ? containerEl.getBoundingClientRect() : null;
+      const next = computeTalkBackCanvasBounds({
+        mode,
+        hasOpenDialog,
+        documentHidden: document.hidden,
+        threeReliefOpen: reliefOpen,
+        rect,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      });
+      pushBounds(next);
+    };
+
+    const handleBoundsSignal = (): void => {
+      syncBounds();
+    };
+
+    syncTalkBackBoundsRef.current = (reliefOpen: boolean) => {
+      syncBounds(reliefOpen);
+    };
+    syncBounds();
+
+    let resizeObserver: ResizeObserver | null = null;
+    const containerEl = containerRef.current;
+    if (containerEl && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleBoundsSignal);
+      resizeObserver.observe(containerEl);
+    }
+
+    let mutationObserver: MutationObserver | null = null;
+    if (document.body && typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(handleBoundsSignal);
+      mutationObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['open'],
+      });
+    }
+
+    window.addEventListener('resize', handleBoundsSignal, { passive: true });
+    window.addEventListener('scroll', handleBoundsSignal, { passive: true, capture: true });
+    window.visualViewport?.addEventListener('resize', handleBoundsSignal, { passive: true });
+    window.visualViewport?.addEventListener('scroll', handleBoundsSignal, { passive: true });
+    document.addEventListener('visibilitychange', handleBoundsSignal);
+
+    const unsubscribeHover = subscribeTalkBackDirectHover((event: DirectHoverEvent) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const hasViewport = Number.isFinite(vw) && vw > 0 && Number.isFinite(vh) && vh > 0;
+      const clientX = hasViewport ? event.xFrac * vw : 0;
+      const clientY = hasViewport ? event.yFrac * vh : 0;
+
+      if (event.phase === 'end') {
+        lastTouchDragMsRef.current = performance.now();
+        controllerRef.current?.handleExternalHoverPoint('end', clientX, clientY);
+        return;
+      }
+
+      if (!talkBackRegionActiveRef.current) {
+        controllerRef.current?.handleExternalHoverPoint('end', clientX, clientY);
+        return;
+      }
+
+      if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
+        syncCachedLayoutRectsRef.current();
+      }
+      if (bottomDockRefRef.current) {
+        controllerRef.current?.setBottomDockElement(bottomDockRefRef.current.current);
+      }
+
+      if (event.phase === 'start') {
+        if (!audioUnlockedRef.current && !hapticsOnlyRef.current) {
+          void handleUnlockAudioRef.current();
+        }
+      } else {
+        lastTouchDragMsRef.current = performance.now();
+      }
+
+      if (hasViewport) {
+        controllerRef.current?.handleExternalHoverPoint(event.phase, clientX, clientY);
+      }
+    });
+
+    return () => {
+      unsubscribeHover();
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', handleBoundsSignal);
+      window.removeEventListener('scroll', handleBoundsSignal, true);
+      window.visualViewport?.removeEventListener('resize', handleBoundsSignal);
+      window.visualViewport?.removeEventListener('scroll', handleBoundsSignal);
+      document.removeEventListener('visibilitychange', handleBoundsSignal);
+      syncTalkBackBoundsRef.current = () => {};
+      if (talkBackRegionActiveRef.current) {
+        talkBackRegionActiveRef.current = false;
+        controllerRef.current?.handleExternalHoverPoint('end', 0, 0);
+      }
+      void setTalkBackCanvasRegion(INACTIVE_TALKBACK_BOUNDS);
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    syncTalkBackBoundsRef.current(threeReliefOpen);
+  }, [threeReliefOpen]);
 
   const finishTrackedPointer = useCallback(
     (pointerId: number, cancelled: boolean) => {
@@ -2189,7 +2454,10 @@ export function TactileSvgCanvas({
       const atSummary = localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`;
       const isVoiceMuted = useVoiceStore.getState().muted;
       if (hapticsOnly || isVoiceMuted || !controllerRef.current) {
-        announceToAT(atSummary, 'normal', containerRef.current);
+        announceToAT(atSummary, 'normal', containerRef.current, {
+          channel: 'canvas',
+          forceFallback: true,
+        });
         if (!controllerRef.current) {
           useVoiceStore.getState().setLastSpokenText(spoken);
         }
