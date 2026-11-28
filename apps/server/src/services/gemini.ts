@@ -570,28 +570,222 @@ function evaluateDecisionFallback(input: DecisionGateInput): DecisionGateResult 
   };
 }
 
-function getChoiceAnswer(
-  answers: Record<string, Decisions.Answer> | undefined,
-  key: string
-): string | undefined {
-  if (!answers) {
-    return undefined;
-  }
-  const map = new Map<string, Decisions.Answer>(Object.entries(answers));
-  const answer = map.get(key);
-  return answer?.type === 'choice' ? answer.choice : undefined;
+const DECISION_ROUTING_CONFIDENCE_THRESHOLD = 0.75;
+const DECISION_SECONDARY_CONFIDENCE_THRESHOLD = 0.65;
+const DECISION_HAZARD_ESCALATION_PROB = 0.5;
+const DECISION_HAZARD_CHOICE_PROB_FLOOR = 0.3;
+
+interface ChoiceDecisionAnswer {
+  readonly choice: string;
+  readonly confidence: number;
+  readonly probabilities: Readonly<Record<string, number>>;
 }
 
-function getNoulAnswer(
+interface NoulDecisionAnswer {
+  readonly noul: number;
+  readonly confidence: number;
+}
+
+function getChoiceDecision(
   answers: Record<string, Decisions.Answer> | undefined,
   key: string
-): number | undefined {
+): ChoiceDecisionAnswer | undefined {
   if (!answers) {
     return undefined;
   }
   const map = new Map<string, Decisions.Answer>(Object.entries(answers));
   const answer = map.get(key);
-  return answer?.type === 'noul' ? answer.noul : undefined;
+  if (answer?.type !== 'choice') {
+    return undefined;
+  }
+  const confidence = Number.isFinite(answer.confidence) ? answer.confidence : 0;
+  return {
+    choice: answer.choice,
+    confidence,
+    probabilities: answer.probabilities ?? {},
+  };
+}
+
+function getNoulDecision(
+  answers: Record<string, Decisions.Answer> | undefined,
+  key: string
+): NoulDecisionAnswer | undefined {
+  if (!answers) {
+    return undefined;
+  }
+  const map = new Map<string, Decisions.Answer>(Object.entries(answers));
+  const answer = map.get(key);
+  if (answer?.type !== 'noul') {
+    return undefined;
+  }
+  const noul = Number.isFinite(answer.noul) ? answer.noul : 0.5;
+  const confidence = Number.isFinite(answer.confidence)
+    ? answer.confidence
+    : Math.max(noul, 1 - noul);
+  return { noul, confidence };
+}
+
+export interface ResolvedDecisionGate {
+  readonly result: DecisionGateResult;
+  readonly escalated: boolean;
+  readonly utilityConfidence?: number;
+  readonly hazardProb?: number;
+}
+
+/**
+ * Pure confidence-gated resolver for `gemini-decision-1` answers.
+ * Follows Google DeepMind Decisions API guidelines:
+ * - Treats explicit `other` catch-all choices and confidence < 0.75 as escalation triggers.
+ * - Enforces Geometry Truth safety on camera inputs whenever `has_spatial_hazard` > 0.50,
+ *   `spatial_hazard_scene` probability >= 0.30, or routing certainty is low.
+ */
+export function resolveDecisionGateAnswers(params: {
+  readonly answers: Record<string, Decisions.Answer> | undefined;
+  readonly hasImage: boolean;
+  readonly fallback: DecisionGateResult;
+}): ResolvedDecisionGate {
+  const { answers, hasImage, fallback } = params;
+
+  const utilityAnswer = getChoiceDecision(answers, 'utility_category');
+  const needsSvgAnswer = getNoulDecision(answers, 'needs_tactile_svg');
+  const kindAnswer = getChoiceDecision(answers, 'espresso_kind');
+  const liveWebAnswer = getNoulDecision(answers, 'needs_live_web_context');
+  const langAnswer = getChoiceDecision(answers, 'user_language');
+  const frameAnswer = getChoiceDecision(answers, 'frame_quality');
+  const hazardAnswer = getNoulDecision(answers, 'has_spatial_hazard');
+
+  const userLanguage: AppLocale =
+    langAnswer &&
+    langAnswer.confidence >= DECISION_SECONDARY_CONFIDENCE_THRESHOLD &&
+    (langAnswer.choice === 'de' || langAnswer.choice === 'en')
+      ? langAnswer.choice
+      : fallback.userLanguage;
+
+  const utilityConfident =
+    utilityAnswer !== undefined &&
+    utilityAnswer.choice !== 'other' &&
+    utilityAnswer.confidence >= DECISION_ROUTING_CONFIDENCE_THRESHOLD;
+  const effectiveUtilityCategory = utilityConfident ? utilityAnswer.choice : undefined;
+
+  const needsSvgConfident =
+    needsSvgAnswer !== undefined &&
+    needsSvgAnswer.confidence >= DECISION_SECONDARY_CONFIDENCE_THRESHOLD;
+
+  const needsTactileSvg =
+    needsSvgAnswer !== undefined
+      ? needsSvgConfident || utilityConfident
+        ? needsSvgAnswer.noul >= 0.45 && effectiveUtilityCategory !== 'pure_text_or_held_object'
+        : fallback.needsTactileSvg
+      : fallback.needsTactileSvg;
+
+  const needsLiveWebContext =
+    liveWebAnswer !== undefined ? liveWebAnswer.noul >= 0.55 : fallback.needsLiveWebContext;
+
+  const kindConfident =
+    kindAnswer !== undefined &&
+    kindAnswer.choice !== 'other' &&
+    kindAnswer.confidence >= DECISION_ROUTING_CONFIDENCE_THRESHOLD;
+
+  const espressoKind: DecisionGateResult['espressoKind'] =
+    kindConfident &&
+    (kindAnswer.choice === 'drawing' ||
+      kindAnswer.choice === 'diagram' ||
+      kindAnswer.choice === 'chart' ||
+      kindAnswer.choice === 'map' ||
+      kindAnswer.choice === 'none')
+      ? kindAnswer.choice
+      : fallback.espressoKind;
+
+  const hazardProb = hazardAnswer?.noul ?? 0;
+  const spatialHazardChoiceProb = utilityAnswer?.probabilities['spatial_hazard_scene'] ?? 0;
+  const hazardTriggered =
+    hasImage &&
+    (hazardProb > DECISION_HAZARD_ESCALATION_PROB ||
+      spatialHazardChoiceProb >= DECISION_HAZARD_CHOICE_PROB_FLOOR ||
+      effectiveUtilityCategory === 'spatial_hazard_scene');
+
+  let lane: RoutingLane;
+  let escalated = false;
+
+  if (hasImage) {
+    if (hazardTriggered) {
+      lane = 'lane_2_polygons';
+      escalated =
+        hazardProb > DECISION_HAZARD_ESCALATION_PROB ||
+        (spatialHazardChoiceProb >= DECISION_HAZARD_CHOICE_PROB_FLOOR &&
+          effectiveUtilityCategory !== 'spatial_hazard_scene');
+    } else if (!utilityConfident) {
+      if (
+        needsSvgAnswer !== undefined &&
+        needsSvgAnswer.noul < 0.45 &&
+        needsSvgAnswer.confidence >= DECISION_ROUTING_CONFIDENCE_THRESHOLD
+      ) {
+        lane = 'lane_1_voice';
+      } else {
+        // Low-certainty or `other` camera frame fails safe to 1:1 true geometry
+        lane = 'lane_2_polygons';
+        escalated = true;
+      }
+    } else if (!needsTactileSvg || effectiveUtilityCategory === 'pure_text_or_held_object') {
+      lane = 'lane_1_voice';
+    } else if (
+      effectiveUtilityCategory === 'visual_object_or_art' ||
+      espressoKind === 'drawing'
+    ) {
+      lane = 'lane_3a_ref_drawing';
+    } else {
+      lane = 'lane_3b_text_espresso';
+    }
+  } else if (
+    effectiveUtilityCategory === 'pure_text_or_held_object' ||
+    (!needsTactileSvg && (needsSvgAnswer?.confidence ?? 1) >= DECISION_ROUTING_CONFIDENCE_THRESHOLD)
+  ) {
+    lane = 'lane_1_voice';
+  } else if (!utilityConfident) {
+    // Escalate ambiguous text prompts to Gemini 4 Neon (`compileEspressoPrompt`) unless
+    // both heuristic fallback and low tactile probability clearly agree on voice-only.
+    if (fallback.lane === 'lane_1_voice' && (needsSvgAnswer?.noul ?? 0) < 0.45) {
+      lane = 'lane_1_voice';
+    } else {
+      lane = 'lane_3b_text_espresso';
+      escalated = true;
+    }
+  } else {
+    lane = 'lane_3b_text_espresso';
+  }
+
+  const frameQualityConfident =
+    frameAnswer !== undefined &&
+    frameAnswer.choice !== 'other' &&
+    frameAnswer.confidence >= DECISION_SECONDARY_CONFIDENCE_THRESHOLD;
+
+  const frameQuality: DecisionGateResult['frameQuality'] = !hasImage
+    ? undefined
+    : frameQualityConfident &&
+        (frameAnswer.choice === 'good' ||
+          frameAnswer.choice === 'blurry' ||
+          frameAnswer.choice === 'too_close' ||
+          frameAnswer.choice === 'too_dark' ||
+          frameAnswer.choice === 'off_center')
+      ? frameAnswer.choice
+      : 'good';
+
+  const coachingTip = frameQuality ? buildCoachingTip(frameQuality, userLanguage) : undefined;
+
+  return {
+    result: {
+      lane,
+      needsTactileSvg: lane !== 'lane_1_voice',
+      espressoKind: lane === 'lane_1_voice' || lane === 'lane_2_polygons' ? 'none' : espressoKind,
+      needsLiveWebContext,
+      userLanguage,
+      ...(frameQuality ? { frameQuality } : {}),
+      ...(coachingTip ? { coachingTip } : {}),
+    },
+    escalated,
+    ...(utilityAnswer ? { utilityConfidence: utilityAnswer.confidence } : {}),
+    ...(hazardAnswer ? { hazardProb } : {}),
+  };
 }
 
 const polygonPointSchema = z.object({
@@ -1247,12 +1441,19 @@ export class GeminiTriadService {
             'Poster, menu, slide, packaging, or transit sign combining text and visual structure.',
           pure_text_or_held_object:
             'Pure linear prose like a receipt, letter, book page, or quick factual question with no 2D spatial benefit.',
+          other: 'Ambiguous, unreadable, or outside these tactile categories.',
         },
       },
       needs_tactile_svg: {
         type: 'noul',
         instructions:
           'Does a 2D tactile vector graphic add clear spatial, geometric, or safety value over a brief spoken answer alone?',
+        criteria: {
+          true_description:
+            'A 2D tactile graphic, contour layout, diagram, chart, or map conveys spatial structure that speech alone cannot.',
+          false_description:
+            'Pure linear text, receipt, translation, definition, or brief factual question where voice alone is clearer.',
+        },
       },
       espresso_kind: {
         type: 'choice',
@@ -1263,12 +1464,19 @@ export class GeminiTriadService {
           chart: 'Data chart, plot, graph, timeline, flowchart, or matrix.',
           map: 'City, neighborhood, country, or river map.',
           none: 'No Espresso generation needed (pure voice or 1:1 hazard polygons only).',
+          other: 'Ambiguous or does not clearly fit one specific Espresso picture kind.',
         },
       },
       needs_live_web_context: {
         type: 'noul',
         instructions:
           'Would recent real-world statistics, current figures, or Berlin BVG transit elevator alerts materially improve accuracy?',
+        criteria: {
+          true_description:
+            'Depends on recent statistics, current figures, dates/events, or live Berlin BVG transit and elevator status.',
+          false_description:
+            'Timeless anatomy, science diagram, static object shape, or local tabletop scene that needs no live web lookup.',
+        },
       },
       user_language: {
         type: 'choice',
@@ -1281,6 +1489,17 @@ export class GeminiTriadService {
     };
 
     if (input.image) {
+      questions['has_spatial_hazard'] = {
+        type: 'noul',
+        instructions:
+          'Does the photo show a personal tabletop, stove, hot beverage, liquid spill, sharp obstacle, or flat appliance touch panel where exact 1:1 physical position matters for safety?',
+        criteria: {
+          true_description:
+            'Personal tabletop, kitchen surface, hot drink, spill, obstacle, or flat touch buttons needing exact 1:1 geometry.',
+          false_description:
+            'Single isolated object, artwork, landmark, animal, instrument, or printed textbook diagram with no spatial hazard.',
+        },
+      };
       questions['frame_quality'] = {
         type: 'choice',
         instructions:
@@ -1291,6 +1510,7 @@ export class GeminiTriadService {
           too_close: 'Subject is cropped tightly against edges.',
           too_dark: 'Underexposed or too dark to discern boundaries.',
           off_center: 'Primary subject is mostly pushed to one edge.',
+          other: 'Unreadable, occluded, or cannot reliably determine camera framing quality.',
         },
       };
     }
@@ -1303,67 +1523,25 @@ export class GeminiTriadService {
         questions,
       });
 
-      const answers = response.answers;
-      const utilityCategory = getChoiceAnswer(answers, 'utility_category');
-      const needsSvgProb = getNoulAnswer(answers, 'needs_tactile_svg');
-      const rawKind = getChoiceAnswer(answers, 'espresso_kind');
-      const liveWebProb = getNoulAnswer(answers, 'needs_live_web_context');
-      const langChoice = getChoiceAnswer(answers, 'user_language');
-      const frameChoice = getChoiceAnswer(answers, 'frame_quality');
+      const resolved = resolveDecisionGateAnswers({
+        answers: response.answers,
+        hasImage: Boolean(input.image),
+        fallback,
+      });
 
-      const userLanguage: AppLocale =
-        langChoice === 'de' || langChoice === 'en' ? langChoice : fallback.userLanguage;
-      const needsTactileSvg =
-        typeof needsSvgProb === 'number'
-          ? needsSvgProb >= 0.45 && utilityCategory !== 'pure_text_or_held_object'
-          : fallback.needsTactileSvg;
-      const needsLiveWebContext =
-        typeof liveWebProb === 'number' ? liveWebProb >= 0.55 : fallback.needsLiveWebContext;
-
-      const espressoKind: DecisionGateResult['espressoKind'] =
-        rawKind === 'drawing' ||
-        rawKind === 'diagram' ||
-        rawKind === 'chart' ||
-        rawKind === 'map' ||
-        rawKind === 'none'
-          ? rawKind
-          : fallback.espressoKind;
-
-      let lane: RoutingLane;
-      if (!needsTactileSvg || utilityCategory === 'pure_text_or_held_object') {
-        lane = 'lane_1_voice';
-      } else if (input.image && utilityCategory === 'spatial_hazard_scene') {
-        lane = 'lane_2_polygons';
-      } else if (
-        input.image &&
-        (utilityCategory === 'visual_object_or_art' || espressoKind === 'drawing')
-      ) {
-        lane = 'lane_3a_ref_drawing';
-      } else {
-        lane = 'lane_3b_text_espresso';
+      if (resolved.escalated) {
+        this.logger?.info?.(
+          {
+            lane: resolved.result.lane,
+            hasImage: Boolean(input.image),
+            utilityConfidence: resolved.utilityConfidence,
+            hazardProb: resolved.hazardProb,
+          },
+          'gemini-decision-1 escalated low-certainty or safety-critical routing'
+        );
       }
 
-      const frameQuality: DecisionGateResult['frameQuality'] =
-        frameChoice === 'good' ||
-        frameChoice === 'blurry' ||
-        frameChoice === 'too_close' ||
-        frameChoice === 'too_dark' ||
-        frameChoice === 'off_center'
-          ? frameChoice
-          : input.image
-            ? 'good'
-            : undefined;
-      const coachingTip = frameQuality ? buildCoachingTip(frameQuality, userLanguage) : undefined;
-
-      return {
-        lane,
-        needsTactileSvg,
-        espressoKind: lane === 'lane_1_voice' ? 'none' : espressoKind,
-        needsLiveWebContext,
-        userLanguage,
-        ...(frameQuality ? { frameQuality } : {}),
-        ...(coachingTip ? { coachingTip } : {}),
-      };
+      return resolved.result;
     } catch (err) {
       this.logger?.warn?.(
         { reason: err instanceof Error ? err.message : 'decisions_error' },

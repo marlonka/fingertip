@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "fde79ed2cb00bade",
+  "graphDigest": "f7508043d5980d91",
   "counts": {
-    "modules": 71,
-    "endpoints": 18,
-    "wsChannels": 2,
+    "modules": 75,
+    "endpoints": 20,
+    "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
-    "assets": 25,
-    "edges": 382,
-    "errors": 24,
+    "assets": 26,
+    "edges": 446,
+    "errors": 14,
     "warnings": 0
   },
   "workspaces": [
@@ -167,6 +167,41 @@
   },
   "nodes": [
     {
+      "id": "apps/server/__tests__/decisionGate.test.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "7f231121db129513",
+      "loc": 155,
+      "exports": [],
+      "externalPackages": [
+        "@google/genai",
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/server/__tests__/routes.test.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "3eeb22f6fcfca593",
+      "loc": 634,
+      "exports": [],
+      "externalPackages": [
+        "node:crypto",
+        "node:fs",
+        "node:http",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:url",
+        "vitest",
+        "ws"
+      ]
+    },
+    {
       "id": "apps/server/__tests__/svgSanitizer.test.ts",
       "kind": "module",
       "workspace": "server",
@@ -186,8 +221,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "ba53bf94a1cc321c",
-      "loc": 257,
+      "sha256": "7c2c0d3d989b355d",
+      "loc": 258,
       "exports": [
         {
           "name": "computeJudgeCookieToken",
@@ -323,7 +358,7 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "4fce7e0f6029c995",
+      "sha256": "6144edd124de359f",
       "loc": 627,
       "exports": [
         {
@@ -867,8 +902,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "1e321b2ba9d79e7e",
-      "loc": 2213,
+      "sha256": "10a46447fe9c28d8",
+      "loc": 2374,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -921,6 +956,14 @@
         {
           "name": "PrewalkMapPlanResult",
           "kind": "interface"
+        },
+        {
+          "name": "ResolvedDecisionGate",
+          "kind": "interface"
+        },
+        {
+          "name": "resolveDecisionGateAnswers",
+          "kind": "function"
         },
         {
           "name": "ScenePolygonSegmentResult",
@@ -1156,8 +1199,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "6b4170b83aa7e5eb",
-      "loc": 399,
+      "sha256": "ee1706d49fe4707c",
+      "loc": 375,
       "exports": [
         {
           "name": "AccessibilityDrawer",
@@ -1294,7 +1337,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "bcdb6df67e8ced37",
+      "sha256": "e8d9857871f41dbc",
       "loc": 1147,
       "exports": [
         {
@@ -1806,8 +1849,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "4b3c34995fac2d53",
-      "loc": 350,
+      "sha256": "936ba9972d0c3695",
+      "loc": 341,
       "exports": [
         {
           "name": "CommonsPage",
@@ -1903,8 +1946,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "b96608b4d7867ce3",
-      "loc": 1004,
+      "sha256": "0bb41bf413f4e470",
+      "loc": 1056,
       "exports": [
         {
           "name": "CorePageProps",
@@ -1952,8 +1995,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "615c8795198970d4",
-      "loc": 472,
+      "sha256": "52d39d82e8e86541",
+      "loc": 459,
       "exports": [
         {
           "name": "default",
@@ -1974,8 +2017,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "4595886b3d17f28d",
-      "loc": 377,
+      "sha256": "ecb0e08fd330997f",
+      "loc": 386,
       "exports": [
         {
           "name": "default",
@@ -2099,7 +2142,7 @@
       "workspace": "web",
       "layer": "web-cold-state",
       "isEntrypoint": false,
-      "sha256": "6baf752c7e5299af",
+      "sha256": "fc68d04e806b65e4",
       "loc": 200,
       "exports": [
         {
@@ -2191,7 +2234,7 @@
       "id": "asset:/plates/acoustic-guitar.json",
       "kind": "asset",
       "path": "/plates/acoustic-guitar.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/acoustic-guitar.png",
@@ -2203,7 +2246,7 @@
       "id": "asset:/plates/berlin-mitte.json",
       "kind": "asset",
       "path": "/plates/berlin-mitte.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/berlin-mitte.png",
@@ -2215,7 +2258,7 @@
       "id": "asset:/plates/berlin-tv-tower.json",
       "kind": "asset",
       "path": "/plates/berlin-tv-tower.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/berlin-tv-tower.png",
@@ -2227,7 +2270,7 @@
       "id": "asset:/plates/brandenburg-gate.json",
       "kind": "asset",
       "path": "/plates/brandenburg-gate.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/brandenburg-gate.png",
@@ -2239,7 +2282,7 @@
       "id": "asset:/plates/dna-double-helix.json",
       "kind": "asset",
       "path": "/plates/dna-double-helix.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/dna-double-helix.png",
@@ -2251,7 +2294,7 @@
       "id": "asset:/plates/espresso-machine.json",
       "kind": "asset",
       "path": "/plates/espresso-machine.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/espresso-machine.png",
@@ -2263,7 +2306,7 @@
       "id": "asset:/plates/germany-map.json",
       "kind": "asset",
       "path": "/plates/germany-map.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/germany-map.png",
@@ -2275,7 +2318,7 @@
       "id": "asset:/plates/human-heart.json",
       "kind": "asset",
       "path": "/plates/human-heart.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/human-heart.png",
@@ -2284,10 +2327,16 @@
       "exists": false
     },
     {
+      "id": "asset:/plates/manifest.json",
+      "kind": "asset",
+      "path": "/plates/manifest.json",
+      "exists": true
+    },
+    {
       "id": "asset:/plates/plant-cell.json",
       "kind": "asset",
       "path": "/plates/plant-cell.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/plant-cell.png",
@@ -2299,7 +2348,7 @@
       "id": "asset:/plates/renewable-chart.json",
       "kind": "asset",
       "path": "/plates/renewable-chart.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/renewable-chart.png",
@@ -2311,7 +2360,7 @@
       "id": "asset:/plates/solar-system.json",
       "kind": "asset",
       "path": "/plates/solar-system.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/solar-system.png",
@@ -2323,7 +2372,7 @@
       "id": "asset:/plates/water-cycle.json",
       "kind": "asset",
       "path": "/plates/water-cycle.json",
-      "exists": false
+      "exists": true
     },
     {
       "id": "asset:/plates/water-cycle.png",
@@ -2451,8 +2500,21 @@
       "workspace": "shared",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "8f297e6faa054959",
-      "loc": 210,
+      "sha256": "514eee98e5bbbef3",
+      "loc": 212,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "packages/shared/__tests__/schemas.test.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "4eda4121c1a1f596",
+      "loc": 249,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -3041,7 +3103,8 @@
       "name": "espresso",
       "details": [
         "ESPRESSO_API_KEY",
-        "ESPRESSO_BASE_URL"
+        "ESPRESSO_BASE_URL",
+        "model:espresso"
       ]
     },
     {
@@ -3125,6 +3188,16 @@
       "registered": true
     },
     {
+      "id": "route:GET /api/commons/human-heart",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/commons/human-heart",
+      "rawPaths": [
+        "/api/commons/human-heart"
+      ],
+      "registered": false
+    },
+    {
       "id": "route:GET /commons/:param",
       "kind": "endpoint",
       "method": "GET",
@@ -3143,6 +3216,16 @@
         "/feel/:id"
       ],
       "registered": true
+    },
+    {
+      "id": "route:GET /feel/secret-sub-card",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/feel/secret-sub-card",
+      "rawPaths": [
+        "/feel/secret-sub-card"
+      ],
+      "registered": false
     },
     {
       "id": "route:GET /healthz",
@@ -3255,6 +3338,19 @@
       "registered": true
     },
     {
+      "id": "scripts/seedPlates.ts",
+      "kind": "module",
+      "workspace": "scripts",
+      "layer": "script",
+      "isEntrypoint": true,
+      "sha256": "a690d275e549c3e2",
+      "loc": 1989,
+      "exports": [],
+      "externalPackages": [
+        "node:fs"
+      ]
+    },
+    {
       "id": "table:captures",
       "kind": "db_table",
       "name": "captures"
@@ -3278,9 +3374,297 @@
       "id": "ws:/ws/stage",
       "kind": "ws_channel",
       "channel": "/ws/stage"
+    },
+    {
+      "id": "ws:wss://api.gradium.ai",
+      "kind": "ws_channel",
+      "channel": "wss://api.gradium.ai"
     }
   ],
   "edges": [
+    {
+      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "@google/genai",
+      "line": 1
+    },
+    {
+      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "resolveDecisionGateAnswers"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DecisionGateResult"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "partner:espresso",
+      "kind": "CALLS_PARTNER",
+      "detail": "model:espresso",
+      "line": 96
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "partner:gradium",
+      "kind": "CALLS_PARTNER",
+      "detail": "api.gradium.ai",
+      "line": 304
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:GET /api/commons",
+      "kind": "CALLS_ROUTE",
+      "line": 186
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:GET /api/commons/human-heart",
+      "kind": "CALLS_ROUTE",
+      "line": 684
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:GET /feel/secret-sub-card",
+      "kind": "CALLS_ROUTE",
+      "line": 481
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/auth/judge-unlock",
+      "kind": "CALLS_ROUTE",
+      "line": 270
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/explore",
+      "kind": "CALLS_ROUTE",
+      "line": 325
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/lens/analyze",
+      "kind": "CALLS_ROUTE",
+      "line": 374
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/lens/upgrade",
+      "kind": "CALLS_ROUTE",
+      "line": 407
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/voice/token",
+      "kind": "CALLS_ROUTE",
+      "line": 218
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "ws:/ws/experience",
+      "kind": "HANDLES_WS",
+      "line": 30
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "ws:/ws/stage",
+      "kind": "HANDLES_WS",
+      "line": 518
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "ws:wss://api.gradium.ai",
+      "kind": "HANDLES_WS",
+      "line": 304
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "loadConfig"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createBackendCoreRuntime"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "unprocessableEntityError"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 27
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GradiumService"
+      ],
+      "line": 28
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TavilyService"
+      ],
+      "line": 29
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "BackendCoreRuntime"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoGenerateInput",
+        "EspressoGenerateOutput",
+        "EspressoService"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "UpgradeCapableHttpServer"
+      ],
+      "line": 30
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ExploreSseEvent",
+        "LensAnalyzeResponse",
+        "PlateSummary",
+        "ProblemDetails",
+        "StageServerMessage",
+        "TactilePlate",
+        "VoiceTokenResponse"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/commons.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/lens.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/routes/voice.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
     {
       "from": "apps/server/__tests__/svgSanitizer.test.ts",
       "to": "apps/server/src/lib/errors.ts",
@@ -3341,7 +3725,7 @@
       "from": "apps/server/src/app.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "REGISTERS_ROUTE",
-      "line": 172
+      "line": 175
     },
     {
       "from": "apps/server/src/app.ts",
@@ -3359,7 +3743,7 @@
       "from": "apps/server/src/app.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "REGISTERS_ROUTE",
-      "line": 179
+      "line": 182
     },
     {
       "from": "apps/server/src/config.ts",
@@ -4668,7 +5052,7 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 1126
+      "line": 1320
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -6288,7 +6672,7 @@
       "symbols": [
         "AppShell"
       ],
-      "line": 11
+      "line": 12
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6297,7 +6681,7 @@
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6307,7 +6691,7 @@
         "ApiProblemError",
         "fetchMapsPrewalk"
       ],
-      "line": 14
+      "line": 15
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6316,7 +6700,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 15
+      "line": 16
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6325,7 +6709,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 16
+      "line": 17
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6334,7 +6718,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6343,7 +6727,7 @@
       "symbols": [
         "TactileSessionController"
       ],
-      "line": 13
+      "line": 14
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6352,7 +6736,7 @@
       "symbols": [
         "CorePageProps"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/web/src/pages/MapsPage.tsx",
@@ -6361,7 +6745,7 @@
       "symbols": [
         "MapsPrewalkResponse"
       ],
-      "line": 10
+      "line": 11
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
@@ -6581,6 +6965,32 @@
       "kind": "TESTS"
     },
     {
+      "from": "packages/shared/__tests__/schemas.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "audienceClientMessageSchema",
+        "captureIdSchema",
+        "detectImageMagicBytes",
+        "exploreRequestSchema",
+        "flowPathSpecSchema",
+        "httpsUrlSchema",
+        "imageBase64InputSchema",
+        "isValidOpenCubicFlowPath",
+        "plateIdSchema",
+        "plateSlugSchema",
+        "publishArtifactRequestSchema",
+        "stageHostMessageSchema"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/__tests__/schemas.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
       "from": "packages/shared/src/braille.ts",
       "to": "packages/shared/src/brandTokens.ts",
       "kind": "IMPORTS",
@@ -6707,17 +7117,179 @@
         "EspressoLanguage"
       ],
       "line": 1
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "apps/server/src/security/svgSanitizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sanitizeSvg"
+      ],
+      "line": 29
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "GRADIUM_CONSTANTS",
+        "TACTILE_CONSTANTS",
+        "buildSortedChartLut",
+        "decodeBase64ToBytes",
+        "detectImageMagicBytes",
+        "isValidOpenCubicFlowPath",
+        "livingAidSpecSchema",
+        "plateIdSchema",
+        "plateSlugSchema",
+        "transitAlertSchema",
+        "verifiedCitationSchema"
+      ],
+      "line": 2
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ChartComparisonMarker",
+        "EspressoLanguage",
+        "FlowPathSpec",
+        "LivingAidSpec",
+        "PlateCategory",
+        "PlateKind",
+        "PlateSummary",
+        "SemanticRegion",
+        "StringInstrumentSpec",
+        "SvgPoint",
+        "TactilePlate",
+        "TransitAlert",
+        "VerifiedCitation"
+      ],
+      "line": 2
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/acoustic-guitar.json",
+      "kind": "LOADS_ASSET",
+      "line": 38
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/acoustic-guitar.png",
+      "kind": "LOADS_ASSET",
+      "line": 39
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/berlin-mitte.json",
+      "kind": "LOADS_ASSET",
+      "line": 40
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/berlin-mitte.png",
+      "kind": "LOADS_ASSET",
+      "line": 41
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/berlin-tv-tower.json",
+      "kind": "LOADS_ASSET",
+      "line": 45
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/brandenburg-gate.json",
+      "kind": "LOADS_ASSET",
+      "line": 44
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/dna-double-helix.json",
+      "kind": "LOADS_ASSET",
+      "line": 49
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/espresso-machine.json",
+      "kind": "LOADS_ASSET",
+      "line": 48
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/germany-map.json",
+      "kind": "LOADS_ASSET",
+      "line": 51
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/human-heart.json",
+      "kind": "LOADS_ASSET",
+      "line": 36
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/human-heart.png",
+      "kind": "LOADS_ASSET",
+      "line": 37
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/manifest.json",
+      "kind": "LOADS_ASSET",
+      "line": 52
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/plant-cell.json",
+      "kind": "LOADS_ASSET",
+      "line": 46
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/renewable-chart.json",
+      "kind": "LOADS_ASSET",
+      "line": 42
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/renewable-chart.png",
+      "kind": "LOADS_ASSET",
+      "line": 43
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/solar-system.json",
+      "kind": "LOADS_ASSET",
+      "line": 47
+    },
+    {
+      "from": "scripts/seedPlates.ts",
+      "to": "asset:/plates/water-cycle.json",
+      "kind": "LOADS_ASSET",
+      "line": 50
     }
   ],
   "diagnostics": [
     {
       "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/acoustic-guitar.json",
-      "message": "Referenced public asset \"/plates/acoustic-guitar.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/acoustic-guitar.json or fix the asset URL in apps/server/src/index.ts.",
+      "code": "BROKEN_ROUTE_CALL",
+      "nodeId": "route:GET /api/commons/human-heart",
+      "message": "Route GET /api/commons/human-heart is called by apps/server/__tests__/routes.test.ts but not registered on server.",
+      "fixHint": "Register GET /api/commons/human-heart on the Hono server (and wire it in apps/server/src/app.ts) or fix the client URL typo.",
       "relatedIds": [
-        "apps/server/src/index.ts"
+        "apps/server/__tests__/routes.test.ts"
+      ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "BROKEN_ROUTE_CALL",
+      "nodeId": "route:GET /feel/secret-sub-card",
+      "message": "Route GET /feel/secret-sub-card is called by apps/server/__tests__/routes.test.ts but not registered on server.",
+      "fixHint": "Register GET /feel/secret-sub-card on the Hono server (and wire it in apps/server/src/app.ts) or fix the client URL typo.",
+      "relatedIds": [
+        "apps/server/__tests__/routes.test.ts"
       ]
     },
     {
@@ -6725,19 +7297,10 @@
       "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/acoustic-guitar.png",
       "message": "Referenced public asset \"/plates/acoustic-guitar.png\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/acoustic-guitar.png or fix the asset URL in apps/server/src/index.ts.",
+      "fixHint": "Create apps/web/public/plates/acoustic-guitar.png or fix the asset URL in apps/server/src/index.ts, scripts/seedPlates.ts.",
       "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/berlin-mitte.json",
-      "message": "Referenced public asset \"/plates/berlin-mitte.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/berlin-mitte.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
+        "apps/server/src/index.ts",
+        "scripts/seedPlates.ts"
       ]
     },
     {
@@ -6745,19 +7308,10 @@
       "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/berlin-mitte.png",
       "message": "Referenced public asset \"/plates/berlin-mitte.png\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/berlin-mitte.png or fix the asset URL in apps/server/src/index.ts.",
+      "fixHint": "Create apps/web/public/plates/berlin-mitte.png or fix the asset URL in apps/server/src/index.ts, scripts/seedPlates.ts.",
       "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/berlin-tv-tower.json",
-      "message": "Referenced public asset \"/plates/berlin-tv-tower.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/berlin-tv-tower.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
+        "apps/server/src/index.ts",
+        "scripts/seedPlates.ts"
       ]
     },
     {
@@ -6766,16 +7320,6 @@
       "nodeId": "asset:/plates/berlin-tv-tower.png",
       "message": "Referenced public asset \"/plates/berlin-tv-tower.png\" does not exist under apps/web/public/.",
       "fixHint": "Create apps/web/public/plates/berlin-tv-tower.png or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/brandenburg-gate.json",
-      "message": "Referenced public asset \"/plates/brandenburg-gate.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/brandenburg-gate.json or fix the asset URL in apps/server/src/index.ts.",
       "relatedIds": [
         "apps/server/src/index.ts"
       ]
@@ -6793,29 +7337,9 @@
     {
       "severity": "ERROR",
       "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/dna-double-helix.json",
-      "message": "Referenced public asset \"/plates/dna-double-helix.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/dna-double-helix.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/dna-double-helix.png",
       "message": "Referenced public asset \"/plates/dna-double-helix.png\" does not exist under apps/web/public/.",
       "fixHint": "Create apps/web/public/plates/dna-double-helix.png or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/espresso-machine.json",
-      "message": "Referenced public asset \"/plates/espresso-machine.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/espresso-machine.json or fix the asset URL in apps/server/src/index.ts.",
       "relatedIds": [
         "apps/server/src/index.ts"
       ]
@@ -6833,16 +7357,6 @@
     {
       "severity": "ERROR",
       "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/germany-map.json",
-      "message": "Referenced public asset \"/plates/germany-map.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/germany-map.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/germany-map.png",
       "message": "Referenced public asset \"/plates/germany-map.png\" does not exist under apps/web/public/.",
       "fixHint": "Create apps/web/public/plates/germany-map.png or fix the asset URL in apps/server/src/index.ts.",
@@ -6853,31 +7367,12 @@
     {
       "severity": "ERROR",
       "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/human-heart.json",
-      "message": "Referenced public asset \"/plates/human-heart.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/human-heart.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/human-heart.png",
       "message": "Referenced public asset \"/plates/human-heart.png\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/human-heart.png or fix the asset URL in apps/server/src/index.ts.",
+      "fixHint": "Create apps/web/public/plates/human-heart.png or fix the asset URL in apps/server/src/index.ts, scripts/seedPlates.ts.",
       "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/plant-cell.json",
-      "message": "Referenced public asset \"/plates/plant-cell.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/plant-cell.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
+        "apps/server/src/index.ts",
+        "scripts/seedPlates.ts"
       ]
     },
     {
@@ -6893,31 +7388,12 @@
     {
       "severity": "ERROR",
       "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/renewable-chart.json",
-      "message": "Referenced public asset \"/plates/renewable-chart.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/renewable-chart.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
       "nodeId": "asset:/plates/renewable-chart.png",
       "message": "Referenced public asset \"/plates/renewable-chart.png\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/renewable-chart.png or fix the asset URL in apps/server/src/index.ts.",
+      "fixHint": "Create apps/web/public/plates/renewable-chart.png or fix the asset URL in apps/server/src/index.ts, scripts/seedPlates.ts.",
       "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/solar-system.json",
-      "message": "Referenced public asset \"/plates/solar-system.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/solar-system.json or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
+        "apps/server/src/index.ts",
+        "scripts/seedPlates.ts"
       ]
     },
     {
@@ -6926,16 +7402,6 @@
       "nodeId": "asset:/plates/solar-system.png",
       "message": "Referenced public asset \"/plates/solar-system.png\" does not exist under apps/web/public/.",
       "fixHint": "Create apps/web/public/plates/solar-system.png or fix the asset URL in apps/server/src/index.ts.",
-      "relatedIds": [
-        "apps/server/src/index.ts"
-      ]
-    },
-    {
-      "severity": "ERROR",
-      "code": "MISSING_STATIC_ASSET",
-      "nodeId": "asset:/plates/water-cycle.json",
-      "message": "Referenced public asset \"/plates/water-cycle.json\" does not exist under apps/web/public/.",
-      "fixHint": "Create apps/web/public/plates/water-cycle.json or fix the asset URL in apps/server/src/index.ts.",
       "relatedIds": [
         "apps/server/src/index.ts"
       ]
@@ -6953,55 +7419,7 @@
     {
       "severity": "INFO",
       "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/app.ts",
-      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/config.ts",
-      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/index.ts",
-      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
       "nodeId": "apps/server/src/routes/artifacts.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/commons.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/explore.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/lens.ts",
       "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
       "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
       "relatedIds": []
@@ -7011,22 +7429,6 @@
       "code": "UNTESTED_CRITICAL_NODE",
       "nodeId": "apps/server/src/routes/maps.ts",
       "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/voice.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/ws/experienceHub.ts",
-      "message": "Security/core node (server-ws) has 0 incoming TESTS edges.",
       "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
       "relatedIds": []
     }
