@@ -94,20 +94,39 @@ export const TACTILE_SILHOUETTE_DIRECTIVE =
 export const TACTILE_LABELED_OUTLINE_DIRECTIVE =
   'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks, zero hatching, zero shading textures, zero decorative clutter';
 
+export const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
+  'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+
+export const TACTILE_REFERENCE_LABELED_DIRECTIVE =
+  'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+
 const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
+
+const ZERO_LABELS_GUARD_TAIL =
+  'strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise';
 
 const LABEL_WORD_RE =
   /\b(?:labelled|labeled|with labels|beschrifteten|beschrifteter|beschriftetes|beschriftetem|beschriftete|beschriftet)\b/gi;
 
 export function applyTactileOutlinePromptStyle(
   rawPrompt: string,
-  options: { readonly labels?: boolean } = {}
+  options: { readonly labels?: boolean; readonly hasReferenceImage?: boolean } = {}
 ): string {
   const trimmed = rawPrompt.trim();
-  if (trimmed.length === 0) {
-    return '';
-  }
   const wantsLabels = options.labels === true;
+  const isReference = options.hasReferenceImage === true;
+  const directive = isReference
+    ? wantsLabels
+      ? TACTILE_REFERENCE_LABELED_DIRECTIVE
+      : TACTILE_REFERENCE_DETAIL_DIRECTIVE
+    : wantsLabels
+      ? TACTILE_LABELED_OUTLINE_DIRECTIVE
+      : TACTILE_SILHOUETTE_DIRECTIVE;
+
+  if (trimmed.length === 0) {
+    return isReference ? directive.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS) : '';
+  }
+
   const cleanedBase = wantsLabels
     ? trimmed
     : trimmed
@@ -118,12 +137,16 @@ export function applyTactileOutlinePromptStyle(
         .join(', ') || trimmed;
 
   if (ALREADY_TACTILE_STYLE_RE.test(cleanedBase)) {
-    return cleanedBase.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+    if (wantsLabels || /zero text labels/i.test(cleanedBase)) {
+      return cleanedBase.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+    }
+    const maxAlreadyLen = Math.max(16, ESPRESSO_LIMITS.MAX_TEXT_CHARS - ZERO_LABELS_GUARD_TAIL.length - 2);
+    return `${cleanedBase.slice(0, maxAlreadyLen)}, ${ZERO_LABELS_GUARD_TAIL}`.slice(
+      0,
+      ESPRESSO_LIMITS.MAX_TEXT_CHARS
+    );
   }
 
-  const directive = wantsLabels
-    ? TACTILE_LABELED_OUTLINE_DIRECTIVE
-    : TACTILE_SILHOUETTE_DIRECTIVE;
   const maxBaseLen = Math.max(16, ESPRESSO_LIMITS.MAX_TEXT_CHARS - directive.length - 2);
   return `${cleanedBase.slice(0, maxBaseLen)}, ${directive}`.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
 }
@@ -273,11 +296,15 @@ export class EspressoService {
     }
 
     // Blind-first tactile defaults: zero text labels & zero aligned photo unless caller opts in
+    const hasReferenceImage = Boolean(refImage);
     const effectiveLabels = input.labels ?? false;
     const effectivePhoto = input.photo ?? false;
     const prompt =
-      rawPrompt.length > 0
-        ? applyTactileOutlinePromptStyle(rawPrompt, { labels: effectiveLabels })
+      rawPrompt.length > 0 || hasReferenceImage
+        ? applyTactileOutlinePromptStyle(rawPrompt, {
+            labels: effectiveLabels,
+            hasReferenceImage,
+          })
         : '';
 
     let userContent:
