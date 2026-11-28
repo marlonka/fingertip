@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import { Link } from 'wouter';
 import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import { announceToAT } from '../platform/a11yAnnouncer';
@@ -7,6 +18,10 @@ import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { FingertipMark } from './F13Icons';
+
+const LazyGesturesHelpModal = lazy(() => import('./GesturesHelpModal'));
+
+export const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
 
 export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
 
@@ -18,9 +33,29 @@ export interface AppShellProps {
   onOpenJudgeUnlock?: () => void;
 }
 
+const ROUTE_TITLES = {
+  en: {
+    explore: 'Explore · Fingertip',
+    lens: 'Lens · Fingertip',
+    maps: 'Maps · Fingertip',
+    commons: 'Commons · Fingertip',
+  },
+  de: {
+    explore: 'Erkunden · Fingertip',
+    lens: 'Kamera · Fingertip',
+    maps: 'Karten · Fingertip',
+    commons: 'Bibliothek · Fingertip',
+  },
+} as const satisfies Record<'en' | 'de', Record<AppPrimaryTab, string>>;
+
+// Module-level route tracker survives per-page AppShell unmount/remount on SPA tab switches
+// while ensuring initial page load never steals focus.
+let lastMountedRouteKey: string | null = null;
+
 const NAV_COPY = {
   en: {
     skip: 'Skip to main content',
+    skipToPlate: 'Skip to tactile plate',
     primaryNav: 'Primary',
     mobileNav: 'Workspace tabs',
     explore: 'Explore',
@@ -45,6 +80,7 @@ const NAV_COPY = {
   },
   de: {
     skip: 'Zum Hauptinhalt springen',
+    skipToPlate: 'Direkt zur Tastgrafik',
     primaryNav: 'Hauptnavigation',
     mobileNav: 'Arbeitsbereiche',
     explore: 'Erkunden',
@@ -81,6 +117,7 @@ export function AppShell({
   onOpenJudgeUnlock,
 }: AppShellProps): JSX.Element {
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const wordCursorRef = useRef<number>(0);
   const prevNarrationRef = useRef<string>('');
 
@@ -103,8 +140,49 @@ export function AppShell({
   const setMuted = useVoiceStore((s) => s.setMuted);
 
   const [activeTokenIndex, setActiveTokenIndex] = useState<number>(-1);
+  const [gesturesHelpOpen, setGesturesHelpOpen] = useState<boolean>(false);
 
   const t = NAV_COPY[locale];
+
+  // Dynamic localized document.title per primary workspace tab (re-applied on microtask after parent effects)
+  useEffect(() => {
+    if (!activeTab || typeof document === 'undefined') {
+      return;
+    }
+    const nextTitle = ROUTE_TITLES[locale][activeTab];
+    document.title = nextTitle;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        document.title = nextTitle;
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, locale]);
+
+  // SPA route-change focus management: move focus to <main> and announce tab label on tab switches
+  // after initial mount (never steal focus on initial page load).
+  useEffect(() => {
+    const routeKey =
+      activeTab ?? (typeof window !== 'undefined' ? window.location.pathname : 'unknown');
+    if (lastMountedRouteKey === null) {
+      lastMountedRouteKey = routeKey;
+      return;
+    }
+    if (lastMountedRouteKey === routeKey) {
+      return;
+    }
+    lastMountedRouteKey = routeKey;
+    if (!activeTab || hideChrome) {
+      return;
+    }
+    const currentLocale = useA11yStore.getState().locale;
+    const tabLabel = NAV_COPY[currentLocale][activeTab];
+    mainRef.current?.focus({ preventScroll: true });
+    announceToAT(tabLabel, 'normal', shellRef.current, { allowDuringGradiumSpeech: true });
+  }, [activeTab, hideChrome]);
 
   const handleToggleCurtain = useCallback(() => {
     const state = useA11yStore.getState();
@@ -119,9 +197,21 @@ export function AppShell({
     );
   }, [toggleScreenCurtain]);
 
-  // Global hardware / keyboard shortcuts for Screen Curtain & Accessible Region List
+  const handleSkipToPlate = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
+    const target =
+      document.querySelector<HTMLElement>('#tactile-plate [data-ft-plate-stage="true"]') ??
+      document.getElementById('tactile-plate');
+    if (!target) {
+      return;
+    }
+    event.preventDefault();
+    target.scrollIntoView({ block: 'nearest' });
+    target.focus();
+  }, []);
+
+  // Global hardware / keyboard shortcuts for Screen Curtain, Accessible Region List & Gestures Guide
   useEffect(() => {
-    return subscribeHardwareActions((action) => {
+    const unsubscribe = subscribeHardwareActions((action) => {
       if (action === 'toggle_curtain') {
         handleToggleCurtain();
       } else if (action === 'toggle_region_list') {
@@ -135,8 +225,20 @@ export function AppShell({
           shellRef.current,
           { allowDuringGradiumSpeech: true }
         );
+      } else if (action === 'show_shortcuts') {
+        setGesturesHelpOpen(true);
       }
     });
+
+    const handleOpenGesturesEvent = () => {
+      setGesturesHelpOpen(true);
+    };
+    window.addEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
+    };
   }, [handleToggleCurtain]);
 
   const narrationTokens = useMemo(
@@ -246,9 +348,17 @@ export function AppShell({
         >
           {t.skip}
         </a>
-        <main id="main-content" tabIndex={-1}>
+        <main ref={mainRef} id="main-content" tabIndex={-1}>
           {children}
         </main>
+        {gesturesHelpOpen ? (
+          <Suspense fallback={null}>
+            <LazyGesturesHelpModal
+              open={gesturesHelpOpen}
+              onClose={() => setGesturesHelpOpen(false)}
+            />
+          </Suspense>
+        ) : null}
       </div>
     );
   }
@@ -273,6 +383,13 @@ export function AppShell({
         className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
       >
         {t.skip}
+      </a>
+      <a
+        href="#tactile-plate"
+        onClick={handleSkipToPlate}
+        className="visually-hidden fixed left-2 top-14 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
+      >
+        {t.skipToPlate}
       </a>
 
       {/* Screen Curtain screen-reader / keyboard recovery button */}
@@ -340,7 +457,10 @@ export function AppShell({
           {/* Right Utility Controls (clean edge-to-edge top hairline seam when wrapped at 200% zoom) */}
           <div className="flex flex-1 flex-wrap items-stretch justify-end border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
             {regionTotal > 0 ? (
-              <div className="f13-tnum hidden min-h-[48px] items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] lg:flex">
+              <div
+                aria-hidden="true"
+                className="f13-tnum hidden min-h-[48px] items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] lg:flex"
+              >
                 ({String(regionIndex).padStart(2, '0')}) / {String(regionTotal).padStart(2, '0')}
               </div>
             ) : null}
@@ -387,7 +507,12 @@ export function AppShell({
       </header>
 
       {/* Main Workspace Area (leaves room for sticky Narration Strip + Flush-Edge Mobile Dock) */}
-      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col pb-[7.5rem] md:pb-[3.75rem]">
+      <main
+        ref={mainRef}
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-1 flex-col pb-[7.5rem] md:pb-[3.75rem]"
+      >
         {children}
       </main>
 
@@ -481,6 +606,15 @@ export function AppShell({
           </div>
         </nav>
       </div>
+
+      {gesturesHelpOpen ? (
+        <Suspense fallback={null}>
+          <LazyGesturesHelpModal
+            open={gesturesHelpOpen}
+            onClose={() => setGesturesHelpOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
