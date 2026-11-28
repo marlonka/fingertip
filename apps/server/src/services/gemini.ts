@@ -41,7 +41,7 @@ import {
 import { AppError, upstreamError } from '../lib/errors.js';
 import { applyTactileOutlinePromptStyle } from './espresso.js';
 
-const MAX_CLUSTER_JSON_BYTES = 14_500;
+const MAX_CLUSTER_JSON_BYTES = 14_800;
 const BERLIN_DEFAULT_LATITUDE = 52.520008;
 const BERLIN_DEFAULT_LONGITUDE = 13.404954;
 
@@ -117,6 +117,10 @@ export interface ClusterHint {
   readonly centroid: SvgPoint;
   readonly pathIds?: readonly string[];
   readonly nonRendered?: boolean;
+  readonly strokeWidth?: number;
+  readonly closed?: boolean;
+  readonly outerHint?: boolean;
+  readonly clockPos?: string;
 }
 
 export interface BindLivingAidInput {
@@ -258,7 +262,7 @@ export const VOICE_AGENT_TOOLS: readonly VoiceToolDeclaration[] = [
     type: 'function',
     name: 'generate_espresso_tactile_svg',
     description:
-      'Generate an ultra-simple raised-line tactile silhouette vector plate via F13 Espresso (one bold thick black outer contour plus 2 to 4 thin interior dividing lines, zero text labels by default). For single objects/art photos, pass the opaque server-side capture_id; for diagrams, charts, and maps, omit capture_id and provide a text request.',
+      'Generate a clean raised-line tactile illustration diagram via F13 Espresso (extra-thick bold black primary outer outline ~3.5x thicker than 4 to 7 thin interior structural landmark lines, canonical view on pure white, zero text labels by default). For single objects/art photos, pass the opaque server-side capture_id; for diagrams, charts, and maps, omit capture_id and provide a text request.',
     parameters: {
       type: 'object',
       properties: {
@@ -1206,6 +1210,152 @@ function buildPolygonSceneSvg(regions: readonly z.infer<typeof rawPolygonRegionS
   return { rawSvg, semanticRegions, hasHazard };
 }
 
+interface SpatialClockBearing {
+  readonly en: string;
+  readonly de: string;
+  readonly zoneEn: string;
+  readonly zoneDe: string;
+}
+
+function deriveSpatialClockBearing(nx: number, ny: number): SpatialClockBearing {
+  const dx = nx - 500;
+  const dy = ny - 500;
+  if (Math.hypot(dx, dy) < 120) {
+    return { en: 'center', de: 'Mitte', zoneEn: 'Central', zoneDe: 'Zentraler' };
+  }
+  const deg = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+  const hour = Math.round(deg / 30) % 12 || 12;
+  switch (hour) {
+    case 12:
+      return { en: "12 o'clock", de: '12 Uhr', zoneEn: 'Upper center', zoneDe: 'Oberer Bereich' };
+    case 1:
+      return { en: "1 o'clock", de: '1 Uhr', zoneEn: 'Upper right', zoneDe: 'Oben rechts' };
+    case 2:
+      return { en: "2 o'clock", de: '2 Uhr', zoneEn: 'Upper right', zoneDe: 'Oben rechts' };
+    case 3:
+      return { en: "3 o'clock", de: '3 Uhr', zoneEn: 'Right side', zoneDe: 'Rechte Seite' };
+    case 4:
+      return { en: "4 o'clock", de: '4 Uhr', zoneEn: 'Lower right', zoneDe: 'Unten rechts' };
+    case 5:
+      return { en: "5 o'clock", de: '5 Uhr', zoneEn: 'Lower right', zoneDe: 'Unten rechts' };
+    case 6:
+      return { en: "6 o'clock", de: '6 Uhr', zoneEn: 'Bottom', zoneDe: 'Unterer Bereich' };
+    case 7:
+      return { en: "7 o'clock", de: '7 Uhr', zoneEn: 'Lower left', zoneDe: 'Unten links' };
+    case 8:
+      return { en: "8 o'clock", de: '8 Uhr', zoneEn: 'Lower left', zoneDe: 'Unten links' };
+    case 9:
+      return { en: "9 o'clock", de: '9 Uhr', zoneEn: 'Left side', zoneDe: 'Linke Seite' };
+    case 10:
+      return { en: "10 o'clock", de: '10 Uhr', zoneEn: 'Upper left', zoneDe: 'Oben links' };
+    default:
+      return { en: "11 o'clock", de: '11 Uhr', zoneEn: 'Upper left', zoneDe: 'Oben links' };
+  }
+}
+
+function isSummaryBackdropItem(item: {
+  readonly tag?: unknown;
+  readonly b?: unknown;
+  readonly fill?: unknown;
+  readonly stroke?: unknown;
+}): boolean {
+  if (item.tag !== 'rect' || !Array.isArray(item.b) || item.b.length < 4) {
+    return false;
+  }
+  const width = Number(item.b.at(2)) - Number(item.b.at(0));
+  const height = Number(item.b.at(3)) - Number(item.b.at(1));
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 960 || height < 960) {
+    return false;
+  }
+  const fill = typeof item.fill === 'string' ? item.fill.trim().toLowerCase() : 'none';
+  const stroke = typeof item.stroke === 'string' ? item.stroke.trim().toLowerCase() : 'none';
+  const isWhiteFill = fill === '' || fill === 'none' || fill === 'white' || fill === '#fff' || fill === '#ffffff';
+  const isBlankStroke = stroke === '' || stroke === 'none' || stroke === 'white' || stroke === '#fff' || stroke === '#ffffff';
+  return isWhiteFill && isBlankStroke;
+}
+
+function parseEnrichedSummaryClusters(
+  clusterSummaryJson: string | undefined,
+  viewBox: SvgViewBox
+): ClusterHint[] {
+  if (!clusterSummaryJson || clusterSummaryJson.trim().length === 0) {
+    return [];
+  }
+  const parsed = safeJsonParse(clusterSummaryJson);
+  if (typeof parsed !== 'object' || parsed === null) {
+    return [];
+  }
+  const rawClusters = (parsed as { clusters?: unknown }).clusters;
+  if (!Array.isArray(rawClusters)) {
+    return [];
+  }
+
+  const out: ClusterHint[] = [];
+  for (const raw of rawClusters.slice(0, 64)) {
+    if (typeof raw !== 'object' || raw === null) {
+      continue;
+    }
+    const item = raw as {
+      id?: unknown;
+      tag?: unknown;
+      b?: unknown;
+      fill?: unknown;
+      stroke?: unknown;
+      sw?: unknown;
+      closed?: unknown;
+      outerHint?: unknown;
+      clockPos?: unknown;
+    };
+    if (typeof item.id !== 'string' || item.id.length === 0 || isSummaryBackdropItem(item)) {
+      continue;
+    }
+    if (!Array.isArray(item.b) || item.b.length < 4) {
+      continue;
+    }
+    const nMinX = Number(item.b.at(0));
+    const nMinY = Number(item.b.at(1));
+    const nMaxX = Number(item.b.at(2));
+    const nMaxY = Number(item.b.at(3));
+    if (
+      !Number.isFinite(nMinX) ||
+      !Number.isFinite(nMinY) ||
+      !Number.isFinite(nMaxX) ||
+      !Number.isFinite(nMaxY)
+    ) {
+      continue;
+    }
+    const minX = denormX(nMinX, viewBox);
+    const minY = denormY(nMinY, viewBox);
+    const maxX = denormX(nMaxX, viewBox);
+    const maxY = denormY(nMaxY, viewBox);
+    out.push({
+      id: item.id,
+      ...(typeof item.tag === 'string' ? { tag: item.tag } : {}),
+      bbox: {
+        minX: Math.min(minX, maxX),
+        minY: Math.min(minY, maxY),
+        maxX: Math.max(minX, maxX),
+        maxY: Math.max(minY, maxY),
+      },
+      centroid: {
+        x: roundCoord((minX + maxX) / 2),
+        y: roundCoord((minY + maxY) / 2),
+      },
+      pathIds: [item.id],
+      nonRendered: false,
+      ...(typeof item.sw === 'number' && Number.isFinite(item.sw) && item.sw > 0
+        ? { strokeWidth: item.sw }
+        : {}),
+      ...(typeof item.closed === 'boolean' ? { closed: item.closed } : {}),
+      ...(typeof item.outerHint === 'boolean' ? { outerHint: item.outerHint } : {}),
+      ...(typeof item.clockPos === 'string' && item.clockPos.length > 0
+        ? { clockPos: item.clockPos }
+        : {}),
+    });
+  }
+  return out;
+}
+
 function buildCompactClusterJson(input: BindLivingAidInput): string {
   if (input.clusterSummaryJson && input.clusterSummaryJson.trim().length > 0) {
     const trimmed = input.clusterSummaryJson.trim();
@@ -1228,13 +1378,17 @@ function buildCompactClusterJson(input: BindLivingAidInput): string {
       tag: c.tag ?? 'path',
       ...(c.text ? { text: c.text.slice(0, 80) } : {}),
       ...(c.role ? { role: c.role } : {}),
-      bbox: [
+      b: [
         normX(c.bbox.minX),
         normY(c.bbox.minY),
         normX(c.bbox.maxX),
         normY(c.bbox.maxY),
       ],
       centroid: [normX(c.centroid.x), normY(c.centroid.y)],
+      ...(c.strokeWidth !== undefined ? { sw: c.strokeWidth } : {}),
+      ...(c.closed !== undefined ? { closed: c.closed } : {}),
+      ...(c.outerHint !== undefined ? { outerHint: c.outerHint } : {}),
+      ...(c.clockPos ? { clockPos: c.clockPos } : {}),
       pathIds: (c.pathIds ?? [c.id]).slice(0, 12),
     }));
 
@@ -1250,7 +1404,8 @@ function buildCompactClusterJson(input: BindLivingAidInput): string {
 }
 
 function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
-  const lower = `${input.title} ${input.prompt}`.toLowerCase();
+  const cleanTitle = input.title.trim().replace(/!+/g, '') || 'Tactile illustration';
+  const lower = `${cleanTitle} ${input.prompt}`.toLowerCase();
   let mode: LivingAidSpec['mode'] = 'static';
   if (input.kind === 'scene_polygons') {
     mode = 'hazard_scene';
@@ -1266,22 +1421,131 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
     mode = 'strings';
   }
 
+  const vw = Math.max(1, input.viewBox.width);
+  const vh = Math.max(1, input.viewBox.height);
+  const toNormX = (x: number): number =>
+    Math.max(0, Math.min(1000, ((x - input.viewBox.x) / vw) * 1000));
+  const toNormY = (y: number): number =>
+    Math.max(0, Math.min(1000, ((y - input.viewBox.y) / vh) * 1000));
+
+  const summaryClusters = parseEnrichedSummaryClusters(input.clusterSummaryJson, input.viewBox);
+  const summaryById = new Map(summaryClusters.map((c) => [c.id, c]));
+
+  const rawRenderedClusters: ClusterHint[] =
+    input.clusters && input.clusters.some((c) => !c.nonRendered)
+      ? input.clusters
+          .filter((c) => !c.nonRendered)
+          .map((c) => {
+            const enriched = summaryById.get(c.id);
+            if (!enriched) {
+              return c;
+            }
+            return {
+              ...c,
+              ...(c.strokeWidth === undefined && enriched.strokeWidth !== undefined
+                ? { strokeWidth: enriched.strokeWidth }
+                : {}),
+              ...(c.closed === undefined && enriched.closed !== undefined
+                ? { closed: enriched.closed }
+                : {}),
+              ...(c.outerHint === undefined && enriched.outerHint !== undefined
+                ? { outerHint: enriched.outerHint }
+                : {}),
+              ...(c.clockPos === undefined && enriched.clockPos !== undefined
+                ? { clockPos: enriched.clockPos }
+                : {}),
+            };
+          })
+      : summaryClusters;
+
+  const prioritizedClusters = [...rawRenderedClusters]
+    .filter((c) => {
+      // Skip full-canvas white backdrop rects that carry no outer silhouette hint
+      const wNorm = toNormX(c.bbox.maxX) - toNormX(c.bbox.minX);
+      const hNorm = toNormY(c.bbox.maxY) - toNormY(c.bbox.minY);
+      return !(c.tag === 'rect' && wNorm >= 960 && hNorm >= 960 && c.outerHint === false);
+    })
+    .sort((a, b) => {
+      const aOuter = a.outerHint ? 1 : 0;
+      const bOuter = b.outerHint ? 1 : 0;
+      if (aOuter !== bOuter) {
+        return bOuter - aOuter;
+      }
+      const areaA = Math.max(1, (a.bbox.maxX - a.bbox.minX) * (a.bbox.maxY - a.bbox.minY));
+      const areaB = Math.max(1, (b.bbox.maxX - b.bbox.minX) * (b.bbox.maxY - b.bbox.minY));
+      return areaB - areaA;
+    });
+
   const regions: SemanticRegion[] = [];
-  for (const [index, cluster] of (input.clusters ?? []).slice(0, 32).entries()) {
-    if (cluster.nonRendered) {
-      continue;
+  const usedLabels = new Set<string>();
+  const defaultMaterial: SemanticRegion['material'] =
+    mode === 'strings' ? 'string' : mode === 'cardiac' ? 'organic' : 'paper';
+
+  for (const cluster of prioritizedClusters.slice(0, 12)) {
+    const cxNorm = toNormX(cluster.centroid.x);
+    const cyNorm = toNormY(cluster.centroid.y);
+    const bearing = deriveSpatialClockBearing(cxNorm, cyNorm);
+    const isOuter = cluster.outerHint === true;
+    const rawText = cluster.text?.trim();
+
+    let label: string;
+    let labelDe: string;
+    let description: string;
+    let descriptionDe: string;
+    let neighborHint: string;
+
+    if (rawText && rawText.length > 0) {
+      label = rawText.slice(0, 110);
+      labelDe = label;
+      description = `${label} sits at ${bearing.en} on the ${cleanTitle} illustration, marked by raised tactile contours.`;
+      descriptionDe = `${label} liegt bei ${bearing.de} auf der Darstellung von ${cleanTitle} und ist als erhabene Kontur ertastbar.`;
+      neighborHint = `positioned near ${bearing.en} inside the outer contour`;
+    } else if (isOuter) {
+      const baseLabel = `Outer contour of ${cleanTitle}`;
+      label = usedLabels.has(baseLabel)
+        ? `${bearing.zoneEn} outer boundary (${bearing.en})`
+        : baseLabel;
+      labelDe = usedLabels.has(baseLabel)
+        ? `${bearing.zoneDe} Außenrand (${bearing.de})`
+        : `Außenkontur von ${cleanTitle}`;
+      description = `Bold thick outer contour of ${cleanTitle} spanning ${bearing.en === 'center' ? 'the main vertical frame' : bearing.en}, giving the unmistakable primary silhouette.`;
+      descriptionDe = `Kräftige dicke Außenkontur von ${cleanTitle} ${bearing.de === 'Mitte' ? 'über die Hauptfläche' : `bei ${bearing.de}`}, die die Hauptform klar abgrenzt.`;
+      neighborHint = 'encloses the finer interior structural lines inside the shape';
+    } else {
+      const baseLabel =
+        bearing.en === 'center'
+          ? 'Central interior structure'
+          : `${bearing.zoneEn} interior detail (${bearing.en})`;
+      label = usedLabels.has(baseLabel)
+        ? `${bearing.zoneEn} structural line (${bearing.en})`
+        : baseLabel;
+      labelDe =
+        bearing.de === 'Mitte'
+          ? 'Zentrale Innenstruktur'
+          : `${bearing.zoneDe} Innendetail (${bearing.de})`;
+      description = `Crisp thinner interior structural line of ${cleanTitle} at ${bearing.en}, contrasting clearly against the heavier outer boundary.`;
+      descriptionDe = `Feinere innere Struktur- und Tastlinie von ${cleanTitle} bei ${bearing.de}, deutlich abgesetzt von der kräftigen Außenkontur.`;
+      neighborHint = `inside the thick outer contour near ${bearing.en}`;
     }
-    const label = cluster.text?.trim() || `Region ${String(index + 1)}`;
+
+    usedLabels.add(label);
+
     const parsed = semanticRegionSchema.safeParse({
       id: cluster.id,
       label: label.slice(0, 110),
-      description: `${label} within ${input.title}.`,
-      role: cluster.role ?? (cluster.text ? 'text' : 'region'),
-      material: mode === 'strings' ? 'string' : mode === 'cardiac' ? 'organic' : 'paper',
+      labelDe: labelDe.slice(0, 110),
+      description: description.slice(0, 560),
+      descriptionDe: descriptionDe.slice(0, 560),
+      role: isOuter
+        ? 'contour'
+        : (cluster.role ?? (rawText ? 'text' : cluster.closed ? 'region' : 'path')),
+      material: defaultMaterial,
       bbox: cluster.bbox,
       centroid: cluster.centroid,
       pathIds:
         cluster.pathIds && cluster.pathIds.length > 0 ? [...cluster.pathIds] : [cluster.id],
+      clockBearing: bearing.en,
+      neighborHint,
     });
     if (parsed.success) {
       regions.push(parsed.data);
@@ -1293,10 +1557,12 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
     const cy = Math.round(input.viewBox.y + input.viewBox.height / 2);
     regions.push({
       id: 'plate_primary',
-      label: input.title.slice(0, 110) || 'Tactile Plate',
-      description: `Primary tactile geometry of ${input.title}.`,
-      role: 'region',
-      material: 'paper',
+      label: `Outer contour of ${cleanTitle}`.slice(0, 110),
+      labelDe: `Außenkontur von ${cleanTitle}`.slice(0, 110),
+      description: `Bold primary tactile silhouette of ${cleanTitle} centered on the vertical canvas.`,
+      descriptionDe: `Kräftige äußere Tastkontur von ${cleanTitle}, mittig auf der vertikalen Fläche.`,
+      role: 'contour',
+      material: defaultMaterial,
       bbox: {
         minX: input.viewBox.x,
         minY: input.viewBox.y,
@@ -1305,6 +1571,8 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
       },
       centroid: { x: cx, y: cy },
       pathIds: ['plate_primary'],
+      clockBearing: 'center',
+      neighborHint: 'main vertical outline filling the screen',
     });
   }
 
@@ -1369,6 +1637,33 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
     }
   }
 
+  const interiorBearingsEn: string[] = [];
+  const interiorBearingsDe: string[] = [];
+  for (const r of regions) {
+    if (r.role === 'contour') {
+      continue;
+    }
+    const bEn = r.clockBearing ?? 'center';
+    if (!interiorBearingsEn.includes(bEn)) {
+      interiorBearingsEn.push(bEn);
+      const bDe = bEn === 'center' ? 'der Mitte' : bEn.replace(" o'clock", ' Uhr');
+      interiorBearingsDe.push(bDe);
+    }
+    if (interiorBearingsEn.length >= 3) {
+      break;
+    }
+  }
+
+  const overviewSummary =
+    interiorBearingsEn.length > 0
+      ? `${cleanTitle} fills the upright canvas with a bold thick outer contour framing the main silhouette. Finer interior structural lines sit near ${interiorBearingsEn.join(', ')} so you can trace the outline first and then explore inner parts.`
+      : `${cleanTitle} stands centered on the upright canvas with a bold thick outer contour defining its primary silhouette. Sweep slowly along the heavy outer ridge first, then move inward to feel finer structural details.`;
+
+  const overviewSummaryDe =
+    interiorBearingsDe.length > 0
+      ? `${cleanTitle} füllt die vertikale Fläche mit einer kräftigen dicken Außenkontur als Hauptform. Feinere innere Strukturdetails liegen bei ${interiorBearingsDe.join(', ')}, damit du erst den Umriss und danach das Innere ertasten kannst.`
+      : `${cleanTitle} liegt mittig auf der vertikalen Fläche mit einer kräftigen dicken Außenkontur für die Hauptform. Folge zuerst langsam der starken Außenlinie und bewege den Finger dann nach innen zu den feineren Details.`;
+
   return {
     mode,
     ...(mode === 'cardiac'
@@ -1379,8 +1674,8 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
     chartLut: [],
     comparisonMarkers,
     regions,
-    overviewSummary: `${input.title}. Sweep slowly to feel outer contours and pause on named regions for detail.`,
-    overviewSummaryDe: `${input.title}. Fahre langsam über die Kanten und verweile auf benannten Bereichen für Details.`,
+    overviewSummary,
+    overviewSummaryDe,
   };
 }
 
@@ -1521,7 +1816,13 @@ export function sanitizeLivingAidFromModel(
     for (const item of obj['regions']) {
       const parsed = semanticRegionSchema.safeParse(item);
       if (parsed.success) {
-        validRegions.push(parsed.data);
+        validRegions.push({
+          ...parsed.data,
+          description: parsed.data.description.replace(/!+/g, '.').trim(),
+          ...(parsed.data.descriptionDe
+            ? { descriptionDe: parsed.data.descriptionDe.replace(/!+/g, '.').trim() }
+            : {}),
+        });
       }
     }
   }
@@ -1592,11 +1893,11 @@ export function sanitizeLivingAidFromModel(
     regions: validRegions.length > 0 ? validRegions : fallback.regions,
     overviewSummary:
       typeof obj['overviewSummary'] === 'string' && obj['overviewSummary'].trim().length > 0
-        ? obj['overviewSummary'].trim().slice(0, 950)
+        ? obj['overviewSummary'].replace(/!+/g, '.').trim().slice(0, 950)
         : fallback.overviewSummary,
     ...(typeof obj['overviewSummaryDe'] === 'string' &&
     obj['overviewSummaryDe'].trim().length > 0
-      ? { overviewSummaryDe: obj['overviewSummaryDe'].trim().slice(0, 950) }
+      ? { overviewSummaryDe: obj['overviewSummaryDe'].replace(/!+/g, '.').trim().slice(0, 950) }
       : fallback.overviewSummaryDe
         ? { overviewSummaryDe: fallback.overviewSummaryDe }
         : {}),
@@ -2477,30 +2778,29 @@ export class GeminiTriadService {
     };
 
     const instructions: string[] = [
-      'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration on a tall smartphone screen.',
-      'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Draw a sailing boat" -> "a sailing boat").',
-      'Mandatory blind tactile visual style for EVERY compiled prompt:',
-      '- Tall upright 9:16 vertical portrait composition with tight margins so the drawing fills a smartphone screen vertically.',
-      '- Ultra-simple raised-line tactile silhouette drawing on a pure white background.',
-      '- ONE bold, unbroken, thick black outer silhouette contour (heavy clean closed outer outline).',
-      '- At most 2 to 4 rare, essential interior structural dividing lines drawn with a noticeably thinner black stroke than the outer contour so outer vs inner tactile contrast is unmistakable.',
+      'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean illustration diagrams on a tall smartphone screen.',
+      'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual — never drift into abstract fluff.',
+      'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
+      '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
+      '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
+      '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
       wantsLabels
         ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
         : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
-      'Espresso kind rules: prefer "drawing" for real objects, animals, vehicles, landmarks, and tactile silhouettes; name "line chart of ..." / "bar chart of ..." with inline figures for data charts, or "map of ... with ... marked" for maps.',
+      'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map.',
     ];
 
     if (forceReference) {
       instructions.push(
-        'This request will attach the user photo as an Espresso reference image (which always draws that exact picture). Output kind="drawing" and a concise subject caption (3 to 10 words) paired with the bold outer-contour tactile outline style.'
+        'This request will attach the user photo as an Espresso reference image (which always draws that exact picture). Output kind="drawing" and a concise subject caption (3 to 10 words) paired with the extra-thick outer-contour tactile illustration style.'
       );
     } else if (forceTextOnly && input.image) {
       instructions.push(
-        'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a radically simplified text-only Espresso prompt with bold outer outline and only the 2 to 4 essential structural lines.'
+        'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a clean text-only Espresso illustration prompt with extra-thick primary outer outlines (~3.5x thicker) and 4 to 7 crisp thinner interior structural lines.'
       );
     } else {
       instructions.push(
-        'For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline while keeping lines bold and uncluttered.'
+        'For scientific or anatomical concepts, prefer clean cross-section or canonical view "diagram" framing. For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline while keeping lines bold and uncluttered.'
       );
     }
 
@@ -2574,7 +2874,9 @@ export class GeminiTriadService {
   async rephraseRejectedEspressoPrompt(originalPrompt: string): Promise<string> {
     const baseSubject = extractDrawableSubject(
       originalPrompt
-        .split(/,\s*(?:tall upright 9:16 vertical portrait|ultra-simple raised-line tactile)/i)
+        .split(
+          /,\s*(?:clean raised-line tactile|tall upright 9:16 vertical portrait|ultra-simple raised-line tactile)/i
+        )
         .at(0) ?? originalPrompt
     ).slice(0, 320);
     const fallbackCandidate = applyTactileOutlinePromptStyle(
@@ -2771,13 +3073,16 @@ export class GeminiTriadService {
     };
 
     const textPrompt = [
-      `Bind a LivingAidSpec for the tactile plate (kind: ${input.kind}).`,
-      'The SVG is an uncluttered raised-line tactile silhouette (bold outer silhouette contour + 2 to 4 essential interior structural lines, zero text labels). Name the outer silhouette plus each major tactile landmark clearly for blind touch narration.',
-      'Emit ALL region bbox, centroid, flowPaths, and strings coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid matching the cluster summary (the server projects them deterministically into SVG viewBox coordinates).',
-      'For cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150.',
-      'For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates.',
-      'For charts with live citations, optionally emit comparisonMarkers using ONLY verified https:// URLs from the provided citations.',
-      'Provide calm English and German overview summaries with zero emojis and zero exclamation marks.',
+      `Bind a rich, spatially accurate LivingAidSpec for this blind-first tactile illustration (kind: ${input.kind}).`,
+      'How to read svg_cluster_summary: each cluster entry has id (exact SVG element/group id), tag, b ([minX, minY, maxX, maxY] in [0..1000]), optional sw (stroke width — heavier values mark the extra-thick primary outer contours), closed (true for closed contours), outerHint (true for primary outer silhouette walls), and clockPos ("top", "upper-left", "center", "lower-right", etc.). Use outerHint, sw, closed, and clockPos together to identify which cluster is the bold outer contour vs each interior structural landmark even when no photo or text labels are attached.',
+      'REQUIRED OUTPUT QUALITY:',
+      '1. overviewSummary (English) AND overviewSummaryDe (German): write exactly 2 calm, vivid spoken sentences (20 to 45 words each, strictly zero exclamation marks, zero emojis, zero markdown). Immediately describe the overall unmistakable 2D shape, where the bold thick outer outline sits on the tall canvas, and where the key interior structural parts sit by clock-face position (e.g. 12 o\'clock, 3 o\'clock, 6 o\'clock, center) so a blind explorer forms a clear mental picture before touching the screen.',
+      '2. regions: emit 5 to 9 well-separated, non-overlapping semantic regions covering the primary thick outer silhouette (role: "contour") plus the major top, middle, bottom, left, and right structural landmarks of the subject:',
+      '   - pathIds: copy exact cluster id strings from svg_cluster_summary.clusters whenever available so touch hit-testing and single-part highlighting align 1:1 with the real SVG paths.',
+      '   - bbox and centroid: emit ALL coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid closely matching the real cluster positions (the server projects them deterministically into SVG viewBox coordinates).',
+      '   - clockBearing (e.g. "12 o\'clock", "2 o\'clock", "3 o\'clock", "6 o\'clock", "9 o\'clock", "center") and concrete neighborHint (e.g. "just below the aortic arch", "inside the outer shell to the right of the center") on EVERY region.',
+      '   - label, labelDe, description (EN), and descriptionDe (DE) on EVERY region: each description must be 1 crisp, genuinely informative sentence (zero exclamation marks, zero emojis) describing BOTH how the structure feels/is shaped in 2D space AND what it is or does — NEVER write generic filler like "Part of the illustration" or "Region 1".',
+      '3. Domain living aids: for cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150. For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates. For charts with live citations, optionally emit comparisonMarkers using ONLY verified https:// URLs from the provided citations.',
       wrapUntrustedData('plate_title', input.title.slice(0, 160)),
       wrapUntrustedData('plate_prompt', input.prompt.slice(0, 1_000)),
       wrapUntrustedData('svg_cluster_summary', compactClusterJson),
@@ -3332,7 +3637,7 @@ export class GeminiTriadService {
           action: 'switch_language',
           targetLocale: 'de',
           spokenReply:
-            'Sprache auf Deutsch gewechselt. Halte einfach die untere Taste gedrückt, wenn du sprechen oder etwas Neues ertasten möchtest.',
+            'Sprache auf Deutsch gewechselt. Sag mir einfach, was du als Nächstes ertasten oder erklärt bekommen möchtest.',
         };
       }
       if (
@@ -3347,9 +3652,71 @@ export class GeminiTriadService {
           action: 'switch_language',
           targetLocale: 'en',
           spokenReply:
-            'Switched to English. Press and hold the bottom button whenever you want to talk or feel something new.',
+            'Switched to English. Just tell me what you would like to feel or have explained next.',
         };
       }
+
+      // Rock-solid room side-talk / ambient fragment filter (never draws background chatter)
+      const ambientFillerWords = new Set<string>([
+        'uh',
+        'um',
+        'hmm',
+        'hm',
+        'yeah',
+        'yep',
+        'ok',
+        'okay',
+        'ja',
+        'äh',
+        'ähm',
+        'mhm',
+        'genau',
+        'so',
+        'well',
+      ]);
+      const ambientRoomPhrases: readonly string[] = [
+        'hey guys',
+        'hold on guys',
+        'wait florian',
+        'wait marlon',
+        'hey florian',
+        'hey marlon',
+        'pass me the',
+        'can you pass',
+        'wait a second',
+        'one second',
+        'talking to my',
+        'not talking to you',
+        'ignore that',
+        'never mind',
+        'nevermind',
+        'mic check',
+        'check the mic',
+        'testing one two',
+        'did you push',
+        'let me grab',
+        'wart kurz',
+        'warte kurz',
+        'moment mal',
+        'gib mir mal',
+        'nicht mit dir',
+        'vergiss es',
+        'hallo zusammen',
+      ];
+      if (
+        norm.length === 0 ||
+        ambientFillerWords.has(norm) ||
+        ambientRoomPhrases.some((phrase) => norm.includes(phrase))
+      ) {
+        return {
+          action: 'ignore_ambient',
+          spokenReply:
+            input.language === 'de'
+              ? 'Ich bleibe ruhig im Hintergrund, bis du mich direkt ansprichst.'
+              : 'Staying quiet until you speak to me directly.',
+        };
+      }
+
       if (
         norm === 'tour' ||
         norm.includes('guided tour') ||
@@ -3379,6 +3746,119 @@ export class GeminiTriadService {
               : 'Here is what sits around your fingertip.',
         };
       }
+
+      const regions = input.regions ?? [];
+      const activeRegion = regions.find((r) => r.id === input.activeRegionId);
+      const formatNextStep = (currentId: string | undefined): string => {
+        const next = regions.find((r) => r.id !== currentId && r.clockBearing);
+        if (!next || !next.clockBearing) {
+          return '';
+        }
+        return input.language === 'de'
+          ? ` Gleite als Nächstes Richtung ${next.clockBearing.replace(" o'clock", ' Uhr')}, um ${next.label} zu ertasten.`
+          : ` Next, slide toward ${next.clockBearing} to feel ${next.label}.`;
+      };
+
+      // Named part query on the active illustration (e.g. "Where is the aortic arch?")
+      const isPartQuestion =
+        cleanTranscript.includes('?') ||
+        /\b(where|what|which|explain|tell me about|how does|how is|feeling|touching|parts|wo|was|welch|erklär|erkläre|wie funktioniert|teile|fühle|berühre)\b/i.test(
+          norm
+        );
+
+      if (isPartQuestion && regions.length > 0) {
+        const namedRegion = regions.find((r) => {
+          const cleanLabel = r.label
+            .toLowerCase()
+            .replace(/[^a-z0-9äöüß\s]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (cleanLabel.length >= 3 && norm.includes(cleanLabel)) {
+            return true;
+          }
+          const tokens = cleanLabel.split(' ').filter((tok) => tok.length >= 4);
+          return tokens.length > 0 && tokens.every((tok) => norm.includes(tok));
+        });
+        if (namedRegion) {
+          const where = namedRegion.clockBearing
+            ? input.language === 'de'
+              ? ` bei ${namedRegion.clockBearing.replace(" o'clock", ' Uhr')}`
+              : ` at ${namedRegion.clockBearing}`
+            : '';
+          const detail = namedRegion.description ? ` ${namedRegion.description}` : '';
+          const reply = `${namedRegion.label} sits${where}.${detail}${formatNextStep(namedRegion.id)}`;
+          const replyDe = `${namedRegion.label} liegt${where}.${detail}${formatNextStep(namedRegion.id)}`;
+          return {
+            action: 'chat',
+            spokenReply: (input.language === 'de' ? replyDe : reply).replace(/!+/g, '.').slice(0, 520),
+            highlightRegionIds: [namedRegion.id],
+          };
+        }
+      }
+
+      // Active fingertip question ("What am I feeling here?", "Explain this part")
+      if (activeRegion && isPartQuestion) {
+        const where = activeRegion.clockBearing
+          ? input.language === 'de'
+            ? ` bei ${activeRegion.clockBearing.replace(" o'clock", ' Uhr')}`
+            : ` at ${activeRegion.clockBearing}`
+          : '';
+        const detail = activeRegion.description
+          ? ` ${activeRegion.description}`
+          : input.language === 'de'
+            ? ' Du fühlst hier eine klare Struktur innerhalb der dicken Außenkontur.'
+            : ' You are tracing a distinct structure framed inside the thick outer contour.';
+        const reply =
+          input.language === 'de'
+            ? `Unter deinem Finger liegt ${activeRegion.label}${where}.${detail}${formatNextStep(activeRegion.id)}`
+            : `Under your finger is ${activeRegion.label}${where}.${detail}${formatNextStep(activeRegion.id)}`;
+        return {
+          action: 'chat',
+          spokenReply: reply.replace(/!+/g, '.').slice(0, 520),
+          highlightRegionIds: [activeRegion.id],
+        };
+      }
+
+      // Full illustration explanation ("Explain what this looks like", "Explain the parts", "How does this work?")
+      const asksToExplainIllustration =
+        norm.includes('explain') ||
+        norm.includes('how does this') ||
+        norm.includes('what does this look like') ||
+        norm.includes('what are the parts') ||
+        norm.includes('walk me through') ||
+        norm.includes('tell me about this') ||
+        norm.includes('erklär') ||
+        norm.includes('wie funktioniert') ||
+        norm.includes('welche teile');
+
+      if (asksToExplainIllustration && (input.plateTitle || input.plateSummary || regions.length > 0)) {
+        const featured = regions.slice(0, 3);
+        const featuredIds = featured.map((r) => r.id);
+        const partsList = featured
+          .map((r) =>
+            r.clockBearing
+              ? `${r.label} (${input.language === 'de' ? r.clockBearing.replace(" o'clock", ' Uhr') : r.clockBearing})`
+              : r.label
+          )
+          .join(', ');
+        const lead =
+          input.plateSummary?.trim() ||
+          (input.language === 'de'
+            ? `${input.plateTitle ?? 'Dieses Tastbild'} zeigt eine kräftige Außenkontur mit feineren inneren Strukturdetails.`
+            : `${input.plateTitle ?? 'This illustration'} uses a bold thick outer outline with finer interior lines for key parts.`);
+        const guide =
+          partsList.length > 0
+            ? input.language === 'de'
+              ? ` Folge zuerst der dicken Außenlinie und ertaste dann ${partsList}.`
+              : ` Start along the thick outer contour, then explore ${partsList}.`
+            : '';
+        return {
+          action: 'chat',
+          spokenReply: `${lead}${guide}`.replace(/!+/g, '.').slice(0, 520),
+          ...(featuredIds.length > 0 ? { highlightRegionIds: featuredIds } : {}),
+        };
+      }
+
       if (
         norm === 'describe' ||
         norm === 'describe this' ||
@@ -3435,6 +3915,8 @@ export class GeminiTriadService {
         'ich möchte ',
         'ich will ',
       ];
+      const uiMetaKeywordsRe =
+        /\b(?:ui|ux|interface|button|app|code|bug|layout|prompt|microphone|mic|settings|menu|taste|knopf|oberfläche)\b/i;
       const matchedDrawPrefix = explicitDrawPrefixes.find((p) => stripped.startsWith(p));
       if (matchedDrawPrefix) {
         let subject = stripped.slice(matchedDrawPrefix.length).trim();
@@ -3443,36 +3925,25 @@ export class GeminiTriadService {
             subject = subject.slice(0, subject.length - trailing.length).trim();
           }
         }
-        if (subject.length >= 2 && subject.length <= 80) {
+        if (subject.length >= 2 && subject.length <= 80 && !uiMetaKeywordsRe.test(subject)) {
           return {
             action: 'draw',
             drawSubject: subject,
             drawPrompt: subject,
             spokenReply:
               input.language === 'de'
-                ? `Sehr gern, ich zeichne ${subject} für deine Finger.`
-                : `I would love to show you ${subject}. Drawing it for your fingertips now.`,
+                ? `Sehr gern, ich zeichne ${subject} als klares Tastbild für deine Finger.`
+                : `Drawing a clear tactile illustration of ${subject} for your fingertips now.`,
           };
         }
-      }
-
-      const activeRegion = input.regions?.find((r) => r.id === input.activeRegionId);
-      if (activeRegion && (cleanTranscript.includes('?') || /\b(what|which|where|was|wo|welch)/i.test(norm))) {
-        return {
-          action: 'chat',
-          spokenReply: activeRegion.description
-            ? `${activeRegion.label}. ${activeRegion.description}`
-            : activeRegion.label,
-          highlightRegionIds: [activeRegion.id],
-        };
       }
 
       return {
         action: 'chat',
         spokenReply:
           input.language === 'de'
-            ? 'Ich bin ganz Ohr. Nenn mir einfach ein konkretes Objekt, Tier oder Bauwerk — wie einen Schmetterling oder den Eiffelturm — dann zeichne ich es zum Ertasten.'
-            : 'I am listening. Just name any concrete object, animal, landmark, or diagram — like a butterfly, guitar, or the Eiffel Tower — and I will draw it for your fingertips.',
+            ? 'Ich bin ganz Ohr. Frag mich nach dem aktuellen Bild oder nenn ein konkretes Objekt, Tier oder Diagramm zum Ertasten.'
+            : 'I am listening. Ask me to explain the current illustration, or name any concrete object, animal, landmark, or diagram to feel.',
       };
     };
 
@@ -3490,7 +3961,7 @@ export class GeminiTriadService {
         'switch_language',
         'ignore_ambient',
       ]),
-      spokenReply: z.string().trim().min(1).max(420),
+      spokenReply: z.string().trim().min(1).max(520),
       drawSubject: z.string().trim().max(100).optional(),
       drawPrompt: z.string().trim().max(400).optional(),
       targetLocale: z.enum(['en', 'de']).optional(),
@@ -3527,21 +3998,24 @@ export class GeminiTriadService {
       id: r.id,
       label: r.label,
       clockBearing: r.clockBearing,
-      description: r.description?.slice(0, 160),
+      description: r.description?.slice(0, 220),
     }));
     const activeRegion = input.regions?.find((r) => r.id === input.activeRegionId);
+    const pointerBearing = input.pointerNorm
+      ? deriveSpatialClockBearing(input.pointerNorm.x * 1000, input.pointerNorm.y * 1000)
+      : undefined;
 
     const systemInstruction = [
       SYSTEM_BOUNDARY_PREAMBLE,
-      'You are Fingertip, a warm, natural, genuinely human-sounding voice companion for a blind or visually impaired person exploring tactile graphics on their smartphone.',
-      'Speak in calm, natural, concise spoken language (1 to 2 short sentences, under 35 words). Never use markdown, bullet lists, emojis, exclamation marks, or robotic chatbot filler like "Certainly" or "As an AI".',
+      'You are Fingertip, a gifted, warm tactile museum and science guide for a blind or visually impaired person exploring tactile illustration diagrams on their smartphone.',
+      'Speak in natural, clear spoken language with zero markdown, zero bullet lists, zero emojis, zero exclamation marks, and zero robotic chatbot filler like "Certainly" or "As an AI".',
       'Always respond in the user language unless action is switch_language (then respond in targetLocale).',
       'CRITICAL INTENT RULES:',
-      '1. Choose action="draw" ONLY when the user genuinely wants to feel, touch, see, or draw a CONCRETE VISUAL thing (an animal, object, anatomy, landmark, building, vehicle, instrument, map, scientific diagram, or data chart). Extract a clean visual drawSubject (1-4 words) and concrete visual drawPrompt — never pass raw conversational chatter as a prompt.',
-      '2. Choose action="chat" for greetings, questions about Fingertip, questions about the current diagram or what their finger is touching, general conversation, app/UI feedback (like "let us improve the UI"), or abstract non-visual ideas. Answer warmly like a real friend and gently invite them to name any concrete shape or object they want to feel.',
-      '3. Choose action="ignore_ambient" when the transcript clearly sounds like side-conversation directed at another person in the room (for example talking to a teammate or friend, incomplete background fragments, or talking about testing/fixing the app rather than asking Fingertip to draw). Reply briefly and warmly in 1 short sentence without drawing anything.',
-      '4. Choose action="describe" when they ask what is currently on screen; action="tour" for a guided tour; action="around_me" for what is around their finger; action="switch_language" when switching between English (en) and German (de).',
-      '5. If answering a question about a specific structure on the current plate, include its exact id in highlightRegionIds (only from plate_regions). If they ask to speed up or slow down a heart rate, set bpmOverride (150 for sprint/fast, 72 for resting).',
+      '1. Choose action="draw" STRICTLY when the user asks to feel, touch, see, or draw a CONCRETE VISUAL subject or illustration diagram (an animal, physical object, anatomy, landmark, building, vehicle, instrument, scientific cross-section, or data chart). Extract a clean visual drawSubject (1-4 words) and a clean visual drawPrompt focused on a clear tactile illustration diagram — NEVER draw room chatter, abstract feelings, or UI/app feedback.',
+      '2. Choose action="chat" when the user asks to understand or explain the current illustration ("Explain what this looks like", "Explain the parts", "What am I feeling here?", "How does this work?", "Where is the [part]?") OR for greetings, general dialogue, and UI/app feedback. When explaining the illustration, speak in 2 to 3 warm, vivid spoken sentences (up to ~55 words): anchor on the exact structure under their finger when activeRegionId or pointerNorm is present, explain how it feels (bold thick outer contour versus finer interior lines) and what it does, and guide them by clock direction (e.g. "slide up to 12 o\'clock") to feel the next connected part. Keep non-explanation small talk to 1 to 2 short sentences.',
+      '3. Choose action="ignore_ambient" whenever the transcript sounds like room side-talk directed at another person in the room (talking to a teammate or friend, passing hardware/cables, mic checks, incomplete background fragments, or sidebar discussion about testing/fixing the app rather than asking Fingertip). Reply briefly in 1 calm sentence without drawing anything.',
+      '4. Choose action="describe" when they ask for a quick overview of what is on screen; action="tour" for a guided tour; action="around_me" for what sits around their finger; action="switch_language" when switching between English (en) and German (de).',
+      '5. Whenever you mention, locate, or explain specific parts of the current illustration, ALWAYS include their exact id(s) from plate_regions in highlightRegionIds so the app plays the spatial verification beacon on those exact parts. If they ask to speed up or slow down a heart rate, set bpmOverride (150 for sprint/fast, 72 for resting).',
       'Return strict JSON matching the schema.',
     ].join(' ');
 
@@ -3551,13 +4025,13 @@ export class GeminiTriadService {
         ? wrapUntrustedData('current_plate_title', input.plateTitle.slice(0, 160))
         : 'No active plate loaded.',
       input.plateSummary
-        ? wrapUntrustedData('current_plate_summary', input.plateSummary.slice(0, 360))
+        ? wrapUntrustedData('current_plate_summary', input.plateSummary.slice(0, 480))
         : '',
       activeRegion
-        ? `User fingertip is currently on region "${activeRegion.id}" (${activeRegion.label}).`
+        ? `User fingertip is currently on region "${activeRegion.id}" (${activeRegion.label}${activeRegion.clockBearing ? `, ${activeRegion.clockBearing}` : ''}).`
         : '',
-      input.pointerNorm
-        ? `Fingertip normalized coordinates: x=${input.pointerNorm.x.toFixed(2)}, y=${input.pointerNorm.y.toFixed(2)}.`
+      input.pointerNorm && pointerBearing
+        ? `Fingertip position: near ${pointerBearing.en} (x=${input.pointerNorm.x.toFixed(2)}, y=${input.pointerNorm.y.toFixed(2)}).`
         : '',
       compactRegions.length > 0
         ? wrapUntrustedData('plate_regions', JSON.stringify(compactRegions))

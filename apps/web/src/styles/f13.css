@@ -332,6 +332,18 @@ dialog::backdrop {
   vector-effect: non-scaling-stroke;
 }
 
+/* Tactile 2-tier contours scale proportionally from framedMinDim viewBox units */
+.f13-svg-host svg [data-ft-edge-tier="outer"],
+.f13-svg-host svg [data-ft-edge-tier="inner"] {
+  vector-effect: none;
+}
+
+/* Crisp F13 visual feedback when finger slides from drawing onto the bottom Talk bar */
+[data-voice-agent-bar="true"][data-finger-over="true"] {
+  border-top-width: 3px;
+  background-color: #ffdc5e;
+}
+
 /* High-contrast inner fiducial dot override for dark instrument stage (#111111) */
 .f13-fiducial-on-dark {
   background-color: var(--ft-espresso-ink);

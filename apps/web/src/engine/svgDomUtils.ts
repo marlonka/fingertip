@@ -702,7 +702,7 @@ function measureElementRootBBox(
     }
 
     const sw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
-    const strokePad = Number.isFinite(sw) && sw > 0 ? sw * 0.55 : 0;
+    const strokePad = Number.isFinite(sw) && sw > 0 ? sw * 0.65 : 0;
 
     return {
       minX: minX - strokePad,
@@ -808,10 +808,21 @@ export function autoFrameSvgViewBox(
       fb.maxX > fb.minX &&
       fb.maxY > fb.minY
     ) {
-      minX = fb.minX;
-      minY = fb.minY;
-      maxX = fb.maxX;
-      maxY = fb.maxY;
+      let maxSw = 0;
+      for (const el of targetElements) {
+        if (isSvgElementNonRendered(el, svgEl)) {
+          continue;
+        }
+        const sw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+        if (Number.isFinite(sw) && sw > maxSw) {
+          maxSw = sw;
+        }
+      }
+      const fbStrokePad = maxSw > 0 ? maxSw * 0.65 : 0;
+      minX = fb.minX - fbStrokePad;
+      minY = fb.minY - fbStrokePad;
+      maxX = fb.maxX + fbStrokePad;
+      maxY = fb.maxY + fbStrokePad;
       measuredCount = 1;
     }
   }
@@ -879,13 +890,82 @@ function setStrokeWidthSafely(el: Element, widthPx: number): void {
   }
 }
 
+function resolveFramedContourMinDim(
+  svgEl: SVGSVGElement,
+  outerSet: ReadonlySet<Element> | undefined,
+  innerSet: ReadonlySet<Element> | undefined,
+  fallbackContourBBox: SimplifySvgForTactileOptions['fallbackContourBBox'],
+  fallbackMinDim: number
+): number {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let measuredCount = 0;
+
+  const candidates: Element[] = [];
+  if (outerSet && outerSet.size > 0) {
+    for (const el of outerSet) {
+      candidates.push(el);
+    }
+  }
+  if (innerSet && innerSet.size > 0) {
+    for (const el of innerSet) {
+      if (!outerSet?.has(el)) {
+        candidates.push(el);
+      }
+    }
+  }
+
+  for (const el of candidates) {
+    if (isSvgElementNonRendered(el, svgEl)) {
+      continue;
+    }
+    const box = measureElementRootBBox(el, svgEl);
+    if (!box) {
+      continue;
+    }
+    if (box.minX < minX) minX = box.minX;
+    if (box.minY < minY) minY = box.minY;
+    if (box.maxX > maxX) maxX = box.maxX;
+    if (box.maxY > maxY) maxY = box.maxY;
+    measuredCount += 1;
+  }
+
+  if (measuredCount > 0 && Number.isFinite(minX) && Number.isFinite(maxX)) {
+    const rawW = maxX - minX;
+    const rawH = maxY - minY;
+    if (Number.isFinite(rawW) && Number.isFinite(rawH) && rawW >= 2 && rawH >= 2) {
+      return Math.min(rawW, rawH);
+    }
+  }
+
+  if (
+    fallbackContourBBox &&
+    [
+      fallbackContourBBox.minX,
+      fallbackContourBBox.minY,
+      fallbackContourBBox.maxX,
+      fallbackContourBBox.maxY,
+    ].every(Number.isFinite)
+  ) {
+    const fbW = fallbackContourBBox.maxX - fallbackContourBBox.minX;
+    const fbH = fallbackContourBBox.maxY - fallbackContourBBox.minY;
+    if (fbW >= 2 && fbH >= 2) {
+      return Math.min(fbW, fbH);
+    }
+  }
+
+  return fallbackMinDim;
+}
+
 /**
  * Pure-outline visual cleaning pass (strictly presentation/data attributes, zero inline `style`):
  * - Hides cluttered `<text>` / `<tspan>` callouts, leader ticks, callout dots, legend boxes,
  *   and discarded interior micro-noise so sighted viewers and blind users share the exact same
  *   uncluttered tactile raised-wire plate.
  * - Renders primary `'outer'` silhouette contours bold & unmistakable (#111111) and rare `'inner'`
- *   structural lines crisply thinner so the 2-tier visual & tactile hierarchy is 1:1 aligned.
+ *   structural lines crisply thinner (~3.5x contrast) so the 2-tier visual & tactile hierarchy is 1:1 aligned.
  */
 export function simplifySvgForTactileDisplay(
   svgEl: SVGSVGElement,
@@ -946,10 +1026,18 @@ export function simplifySvgForTactileDisplay(
     }
   }
 
-  const targetOuterSw = Math.max(2.5, minDim * 0.022);
-  const minOuterSw = Math.max(2.0, minDim * 0.015);
-  const targetInnerSw = Math.max(1.2, minDim * 0.0085);
-  const maxInnerSw = Math.max(1.5, targetOuterSw * 0.45);
+  const framedMinDim = resolveFramedContourMinDim(
+    svgEl,
+    outerSet,
+    innerSet,
+    options.fallbackContourBBox,
+    minDim
+  );
+  const targetOuterSw = Math.max(4.5, framedMinDim * 0.036);
+  const minOuterSw = Math.max(4.0, framedMinDim * 0.030);
+  const enforcedOuterSw = Math.max(minOuterSw, targetOuterSw);
+  const targetInnerSw = Math.max(1.2, framedMinDim * 0.0095);
+  const maxInnerSw = Math.max(1.6, targetOuterSw * 0.30);
 
   if (outerSet) {
     for (const el of outerSet) {
@@ -961,14 +1049,9 @@ export function simplifySvgForTactileDisplay(
       const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
       const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
 
-      if (!hasDarkStroke) {
-        el.setAttribute('stroke', '#111111');
-        setStrokeWidthSafely(el, targetOuterSw);
-      } else {
-        el.setAttribute('stroke', '#111111');
-        if (!Number.isFinite(existingSw) || existingSw < minOuterSw) {
-          setStrokeWidthSafely(el, targetOuterSw);
-        }
+      el.setAttribute('stroke', '#111111');
+      if (!hasDarkStroke || !Number.isFinite(existingSw) || existingSw < enforcedOuterSw) {
+        setStrokeWidthSafely(el, enforcedOuterSw);
       }
 
       el.setAttribute('stroke-linecap', 'round');
@@ -1001,7 +1084,7 @@ export function simplifySvgForTactileDisplay(
         setStrokeWidthSafely(el, targetInnerSw);
       }
 
-      el.setAttribute('stroke-opacity', '0.72');
+      el.setAttribute('stroke-opacity', '0.65');
       el.setAttribute('stroke-linecap', 'round');
       el.setAttribute('stroke-linejoin', 'round');
 

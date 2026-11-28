@@ -21,8 +21,8 @@ export interface EdgeTickOptions {
   sharpness?: number;
   /** Optional pulse duration clamped to [1, 250] ms. */
   durationMs?: number;
-  /** Optional 2-tier contour classification ('outer' primary silhouette vs rare 'inner' line). */
-  tier?: TactileEdgeTier;
+  /** Optional contour/control classification ('outer' primary silhouette, 'inner' structural line, or 'dock' boundary seam). */
+  tier?: TactileEdgeTier | 'dock';
 }
 
 export interface SurfaceTextureOptions {

@@ -9,6 +9,7 @@ import {
   clampDurationMs,
   clampUnit,
   sanitizeHapticMaterial,
+  type EdgeTickOptions,
   type HapticCapabilities,
   type TactileEdgeTier,
   type TactileHapticsPluginInterface,
@@ -32,6 +33,13 @@ const INNER_EDGE_TICK_MAX_SHARPNESS = 0.88;
 const INNER_EDGE_TICK_MIN_DURATION_MS = 22;
 const INNER_EDGE_TICK_MAX_DURATION_MS = 30;
 const INNER_EDGE_COOLDOWN_MS = 75;
+const DOCK_GLIDE_SPACING_MM = 12;
+const DOCK_GLIDE_INTENSITY = 0.38;
+const DOCK_GLIDE_SHARPNESS = 0.62;
+const DOCK_GLIDE_DURATION_MS = 10;
+const DOCK_PRESS_INTENSITY = 0.88;
+const DOCK_PRESS_SHARPNESS = 0.9;
+const DOCK_PRESS_DURATION_MS = 24;
 
 export interface RidgeHapticProfile {
   readonly tier: TactileEdgeTier;
@@ -130,13 +138,15 @@ export class HapticScheduler {
   private readonly onEvent?: HapticEventListener;
   private readonly minGlobalIntervalMs: number;
   private lastFireMs = 0;
-  private lastFireTier: TactileEdgeTier | null = null;
+  private lastFireTier: EdgeTickOptions['tier'] | null = null;
   private lastFireIntensity = 0;
   private lastInnerTickMs = 0;
   private lastOuterRidgeX = Number.NaN;
   private lastOuterRidgeY = Number.NaN;
   private lastStitchX = Number.NaN;
   private lastStitchY = Number.NaN;
+  private lastDockGlideX = Number.NaN;
+  private lastDockGlideY = Number.NaN;
   private lastTextureMs = 0;
   private lastTextureX = Number.NaN;
   private lastTextureY = Number.NaN;
@@ -442,6 +452,132 @@ export class HapticScheduler {
     this.lastStitchY = Number.NaN;
   }
 
+  /**
+   * Unmistakable triple-beat dock boundary seam felt when sliding from the tactile canvas
+   * onto the bottom Talk button (`tier: 'dock'`). Preempts non-dock drawing ticks after 28ms
+   * so crossing off a bottom contour onto the Talk bar never drops the boundary cue.
+   */
+  fireDockSeam(nowMs = performance.now()): boolean {
+    if (isWebVibrateBlockedByActivation()) {
+      return false;
+    }
+    const elapsed = nowMs - this.lastFireMs;
+    const minInterval =
+      this.lastFireTier === 'dock'
+        ? this.minGlobalIntervalMs
+        : Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS);
+    if (elapsed < minInterval) {
+      return false;
+    }
+
+    this.lastFireMs = nowMs;
+    this.lastFireTier = 'dock';
+    this.lastFireIntensity = 0.95;
+
+    void this.plugin
+      .edgeTick({
+        intensity: 0.95,
+        sharpness: 0.95,
+        durationMs: 28,
+        tier: 'dock',
+      })
+      .catch(() => undefined);
+
+    this.onEvent?.('edge', 0.95);
+    return true;
+  }
+
+  /**
+   * Subtle 12mm-spaced tactile confirmation ticks while sliding horizontally across the bottom Talk button.
+   */
+  fireDockGlideTick(
+    clientX: number,
+    clientY: number,
+    pxPerMm: number,
+    nowMs = performance.now()
+  ): boolean {
+    if (!this.canFireGlobal(nowMs)) {
+      return false;
+    }
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      return false;
+    }
+    const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : DEFAULT_PX_PER_MM;
+    const spacingPx = Math.max(18, DOCK_GLIDE_SPACING_MM * safePxPerMm);
+
+    if (Number.isFinite(this.lastDockGlideX) && Number.isFinite(this.lastDockGlideY)) {
+      const displacement = Math.hypot(clientX - this.lastDockGlideX, clientY - this.lastDockGlideY);
+      if (displacement < spacingPx) {
+        return false;
+      }
+    }
+
+    this.lastFireMs = nowMs;
+    this.lastFireTier = 'inner';
+    this.lastFireIntensity = DOCK_GLIDE_INTENSITY;
+    this.lastDockGlideX = clientX;
+    this.lastDockGlideY = clientY;
+
+    void this.plugin
+      .edgeTick({
+        intensity: DOCK_GLIDE_INTENSITY,
+        sharpness: DOCK_GLIDE_SHARPNESS,
+        durationMs: DOCK_GLIDE_DURATION_MS,
+        tier: 'inner',
+      })
+      .catch(() => undefined);
+
+    this.onEvent?.('edge', DOCK_GLIDE_INTENSITY);
+    return true;
+  }
+
+  /**
+   * Crisp mechanical press feedback (`0.88 / 24ms`) when engaging the bottom Talk button.
+   */
+  fireDockPress(nowMs = performance.now()): boolean {
+    if (isWebVibrateBlockedByActivation()) {
+      return false;
+    }
+    const elapsed = nowMs - this.lastFireMs;
+    const minInterval =
+      this.lastFireIntensity < OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD
+        ? Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS)
+        : this.minGlobalIntervalMs;
+    if (elapsed < minInterval) {
+      return false;
+    }
+
+    this.lastFireMs = nowMs;
+    this.lastFireTier = null;
+    this.lastFireIntensity = DOCK_PRESS_INTENSITY;
+
+    void this.plugin
+      .edgeTick({
+        intensity: DOCK_PRESS_INTENSITY,
+        sharpness: DOCK_PRESS_SHARPNESS,
+        durationMs: DOCK_PRESS_DURATION_MS,
+      })
+      .catch(() => undefined);
+
+    this.onEvent?.('edge', DOCK_PRESS_INTENSITY);
+    return true;
+  }
+
+  resetDockGlideTracking(clientX?: number, clientY?: number): void {
+    if (
+      typeof clientX === 'number' &&
+      typeof clientY === 'number' &&
+      Number.isFinite(clientX) &&
+      Number.isFinite(clientY)
+    ) {
+      this.lastDockGlideX = clientX;
+      this.lastDockGlideY = clientY;
+      return;
+    }
+    this.lastDockGlideX = Number.NaN;
+    this.lastDockGlideY = Number.NaN;
+  }
+
   fireRegionTexture(
     material: SurfaceMaterial,
     clientX: number,
@@ -545,6 +681,8 @@ export class HapticScheduler {
     this.lastOuterRidgeY = Number.NaN;
     this.lastStitchX = Number.NaN;
     this.lastStitchY = Number.NaN;
+    this.lastDockGlideX = Number.NaN;
+    this.lastDockGlideY = Number.NaN;
     this.lastTextureX = Number.NaN;
     this.lastTextureY = Number.NaN;
   }

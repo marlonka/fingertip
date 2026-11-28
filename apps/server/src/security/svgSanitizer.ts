@@ -30,6 +30,10 @@ export interface SvgClusterItem {
   readonly bboxNorm: SvgBBox;
   readonly fill?: string;
   readonly stroke?: string;
+  readonly strokeWidth?: number;
+  readonly closed: boolean;
+  readonly outerHint: boolean;
+  readonly clockPos: string;
 }
 
 export interface SanitizedSvgResult {
@@ -1045,14 +1049,190 @@ function collectNodeText(node: AstNode): string {
   return pieces.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+const CLOSED_PRIMITIVE_TAGS = new Set<string>(['circle', 'ellipse', 'rect', 'polygon']);
+
+const OUTER_ID_HINT_TOKENS = new Set<string>([
+  'outer',
+  'silhouette',
+  'outline',
+  'contour',
+  'boundary',
+  'perimeter',
+  'shell',
+  'hull',
+]);
+
+const WHITE_OR_NONE_COLORS = new Set<string>([
+  'none',
+  'transparent',
+  'white',
+  '#fff',
+  '#ffffff',
+  'rgb(255,255,255)',
+  'rgb(255, 255, 255)',
+]);
+
+function deriveClusterClockPos(bboxNorm: SvgBBox): string {
+  const cx = (bboxNorm.minX + bboxNorm.maxX) / 2;
+  const cy = (bboxNorm.minY + bboxNorm.maxY) / 2;
+  const vert = cy < 333 ? 'upper' : cy > 667 ? 'lower' : 'middle';
+  const horiz = cx < 333 ? 'left' : cx > 667 ? 'right' : 'center';
+  if (vert === 'middle' && horiz === 'center') {
+    return 'center';
+  }
+  if (vert === 'middle') {
+    return horiz;
+  }
+  if (horiz === 'center') {
+    return vert === 'upper' ? 'top' : 'bottom';
+  }
+  return `${vert}-${horiz}`;
+}
+
+function hasExplicitOuterIdHint(clusterId: string): boolean {
+  const tokens = clusterId.toLowerCase().split(/[^a-z0-9]+/);
+  return tokens.some((tok) => OUTER_ID_HINT_TOKENS.has(tok));
+}
+
+function isWhiteOrNoneColor(color: string | undefined): boolean {
+  if (!color) {
+    return true;
+  }
+  return WHITE_OR_NONE_COLORS.has(color.trim().toLowerCase());
+}
+
+function isCanvasBackdropCluster(c: {
+  readonly tag: string;
+  readonly bboxNorm: SvgBBox;
+  readonly fill?: string;
+  readonly stroke?: string;
+}): boolean {
+  if (c.tag !== 'rect') {
+    return false;
+  }
+  const width = c.bboxNorm.maxX - c.bboxNorm.minX;
+  const height = c.bboxNorm.maxY - c.bboxNorm.minY;
+  if (width < 960 || height < 960) {
+    return false;
+  }
+  return isWhiteOrNoneColor(c.fill) && isWhiteOrNoneColor(c.stroke);
+}
+
+function finalizeClusters(
+  rawClusters: ReadonlyArray<{
+    readonly id: string;
+    readonly tag: string;
+    readonly count: number;
+    readonly bboxNorm: SvgBBox;
+    readonly fill?: string;
+    readonly stroke?: string;
+    readonly strokeWidth?: number;
+    readonly closed: boolean;
+  }>
+): SvgClusterItem[] {
+  let maxStrokeWidth = 0;
+  let minPositiveStrokeWidth = Number.POSITIVE_INFINITY;
+  for (const c of rawClusters) {
+    if (isCanvasBackdropCluster(c)) {
+      continue;
+    }
+    if (c.strokeWidth !== undefined && c.strokeWidth > 0) {
+      if (c.strokeWidth > maxStrokeWidth) {
+        maxStrokeWidth = c.strokeWidth;
+      }
+      if (c.strokeWidth < minPositiveStrokeWidth) {
+        minPositiveStrokeWidth = c.strokeWidth;
+      }
+    }
+  }
+  const hasStrokeHierarchy =
+    Number.isFinite(minPositiveStrokeWidth) &&
+    maxStrokeWidth >= minPositiveStrokeWidth * 1.65 &&
+    maxStrokeWidth >= 3;
+
+  const preliminary = rawClusters.map((c) => {
+    const backdrop = isCanvasBackdropCluster(c);
+    const width = c.bboxNorm.maxX - c.bboxNorm.minX;
+    const height = c.bboxNorm.maxY - c.bboxNorm.minY;
+    const area = width * height;
+    const explicitOuter = !backdrop && hasExplicitOuterIdHint(c.id);
+    const heavyStroke =
+      !backdrop &&
+      c.strokeWidth !== undefined &&
+      ((hasStrokeHierarchy && c.strokeWidth >= minPositiveStrokeWidth * 1.65) ||
+        (c.strokeWidth >= 5 && c.strokeWidth >= maxStrokeWidth * 0.78));
+    const explicitlyThinInterior =
+      hasStrokeHierarchy &&
+      c.strokeWidth !== undefined &&
+      c.strokeWidth < minPositiveStrokeWidth * 1.4;
+    const dominantContour =
+      !backdrop &&
+      (!explicitlyThinInterior
+        ? area >= 220_000 || (c.closed && area >= 120_000 && (width >= 380 || height >= 380))
+        : area >= 480_000 && c.closed);
+
+    return {
+      item: {
+        id: c.id,
+        tag: c.tag,
+        count: c.count,
+        bboxNorm: c.bboxNorm,
+        ...(c.fill ? { fill: c.fill } : {}),
+        ...(c.stroke ? { stroke: c.stroke } : {}),
+        ...(c.strokeWidth !== undefined ? { strokeWidth: Math.round(c.strokeWidth * 10) / 10 } : {}),
+        closed: c.closed,
+        outerHint: explicitOuter || heavyStroke || dominantContour,
+        clockPos: deriveClusterClockPos(c.bboxNorm),
+      } satisfies SvgClusterItem,
+      backdrop,
+      area,
+      span: Math.max(width, height),
+    };
+  });
+
+  // If no cluster triggered outerHint via explicit id/heavy stroke/large area, promote the single
+  // largest non-backdrop shape spanning >= 25% of the viewBox so Gemini always has an outer anchor.
+  if (!preliminary.some((entry) => entry.item.outerHint)) {
+    let bestIdx = -1;
+    let bestArea = 0;
+    for (let i = 0; i < preliminary.length; i += 1) {
+      const entry = preliminary.at(i);
+      if (!entry || entry.backdrop) {
+        continue;
+      }
+      if (entry.area >= 40_000 && entry.span >= 250 && entry.area > bestArea) {
+        bestArea = entry.area;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      const target = preliminary.at(bestIdx);
+      if (target) {
+        target.item = { ...target.item, outerHint: true };
+      }
+    }
+  }
+
+  return preliminary.map((entry) => entry.item);
+}
+
 function buildClusterSummaryJson(
   viewBox: SvgViewBox,
   elementCount: number,
   texts: readonly SvgTextSummary[],
   clusters: readonly SvgClusterItem[]
 ): string {
-  // Sort clusters by area descending so most prominent visual regions always survive budget trims
+  // Sort primary outer contours first, then non-backdrop clusters by area descending, and
+  // full-canvas white backdrops last so salient structural parts always survive budget trims.
   const sortedClusters = [...clusters].sort((a, b) => {
+    const backdropA = isCanvasBackdropCluster(a) ? 1 : 0;
+    const backdropB = isCanvasBackdropCluster(b) ? 1 : 0;
+    if (backdropA !== backdropB) {
+      return backdropA - backdropB;
+    }
+    if (a.outerHint !== b.outerHint) {
+      return a.outerHint ? -1 : 1;
+    }
     const areaA = (a.bboxNorm.maxX - a.bboxNorm.minX + 1) * (a.bboxNorm.maxY - a.bboxNorm.minY + 1);
     const areaB = (b.bboxNorm.maxX - b.bboxNorm.minX + 1) * (b.bboxNorm.maxY - b.bboxNorm.minY + 1);
     return areaB - areaA;
@@ -1078,6 +1258,10 @@ function buildClusterSummaryJson(
         b: [c.bboxNorm.minX, c.bboxNorm.minY, c.bboxNorm.maxX, c.bboxNorm.maxY],
         ...(c.fill ? { fill: c.fill } : {}),
         ...(c.stroke ? { stroke: c.stroke } : {}),
+        ...(c.strokeWidth !== undefined ? { sw: c.strokeWidth } : {}),
+        closed: c.closed,
+        outerHint: c.outerHint,
+        clockPos: c.clockPos,
       })),
     };
     const json = JSON.stringify(payload);
@@ -1096,6 +1280,9 @@ function buildClusterSummaryJson(
         clusters: sortedClusters.slice(0, 4).map((c) => ({
           id: c.id,
           b: [c.bboxNorm.minX, c.bboxNorm.minY, c.bboxNorm.maxX, c.bboxNorm.maxY],
+          ...(c.strokeWidth !== undefined ? { sw: c.strokeWidth } : {}),
+          outerHint: c.outerHint,
+          clockPos: c.clockPos,
         })),
       });
     }
@@ -1505,7 +1692,16 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
   const texts: SvgTextSummary[] = [];
   const clusterMap = new Map<
     string,
-    { id: string; tag: string; count: number; bboxNorm: SvgBBox; fill?: string; stroke?: string }
+    {
+      id: string;
+      tag: string;
+      count: number;
+      bboxNorm: SvgBBox;
+      fill?: string;
+      stroke?: string;
+      strokeWidth?: number;
+      closed: boolean;
+    }
   >();
   let survivingElementCount = 0;
 
@@ -1514,7 +1710,9 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
     ancestorNonRendered: boolean,
     offsetX: number,
     offsetY: number,
-    groupKey: string | null
+    groupKey: string | null,
+    inheritedStroke: string | undefined,
+    inheritedStrokeWidth: number | undefined
   ): void => {
     survivingElementCount += 1;
 
@@ -1527,6 +1725,14 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
     const ownId = node.attrs.get('id') ?? null;
     const rawBBox = !nonRendered ? estimateNodeBBox(node, offsetX, offsetY) : null;
     const bboxNorm = rawBBox ? normalizeBBox(rawBBox, viewBox) : undefined;
+
+    const ownStroke = node.attrs.get('stroke');
+    const effectiveStroke = ownStroke ?? inheritedStroke;
+    const parsedOwnStrokeWidth = parseNumber(node.attrs.get('stroke-width'));
+    const effectiveStrokeWidth =
+      parsedOwnStrokeWidth !== null && parsedOwnStrokeWidth > 0
+        ? parsedOwnStrokeWidth
+        : inheritedStrokeWidth;
 
     if (node.tag === 'text' && !nonRendered) {
       const textContent = collectNodeText(node);
@@ -1562,13 +1768,35 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
       node.tag !== 'title' &&
       node.tag !== 'desc'
     ) {
-      const clusterId = groupKey ?? ownId ?? `${node.tag}_${String(Math.floor(bboxNorm.minX / 125))}_${String(Math.floor(bboxNorm.minY / 125))}`;
+      const clusterId =
+        ownId ??
+        groupKey ??
+        `${node.tag}_${String(Math.floor(bboxNorm.minX / 125))}_${String(Math.floor(bboxNorm.minY / 125))}`;
       const existing = clusterMap.get(clusterId);
       const fill = node.attrs.get('fill');
-      const stroke = node.attrs.get('stroke');
+      const pathData = node.tag === 'path' ? (node.attrs.get('d') ?? '') : '';
+      const isClosed =
+        CLOSED_PRIMITIVE_TAGS.has(node.tag) ||
+        (node.tag === 'path' && (pathData.includes('Z') || pathData.includes('z')));
+
       if (existing) {
         existing.count += 1;
         existing.bboxNorm = mergeBBoxes(existing.bboxNorm, bboxNorm);
+        if (isClosed) {
+          existing.closed = true;
+        }
+        if (
+          effectiveStrokeWidth !== undefined &&
+          (existing.strokeWidth === undefined || effectiveStrokeWidth > existing.strokeWidth)
+        ) {
+          existing.strokeWidth = effectiveStrokeWidth;
+        }
+        if (!existing.fill && fill && fill !== 'none') {
+          existing.fill = fill;
+        }
+        if (!existing.stroke && effectiveStroke && effectiveStroke !== 'none') {
+          existing.stroke = effectiveStroke;
+        }
       } else {
         clusterMap.set(clusterId, {
           id: clusterId,
@@ -1576,7 +1804,9 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
           count: 1,
           bboxNorm,
           ...(fill && fill !== 'none' ? { fill } : {}),
-          ...(stroke && stroke !== 'none' ? { stroke } : {}),
+          ...(effectiveStroke && effectiveStroke !== 'none' ? { stroke: effectiveStroke } : {}),
+          ...(effectiveStrokeWidth !== undefined ? { strokeWidth: effectiveStrokeWidth } : {}),
+          closed: isClosed,
         });
       }
     }
@@ -1591,11 +1821,19 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
 
     for (const child of node.children) {
       if (typeof child !== 'string') {
-        extractMetadata(child, nonRendered, nextOffsetX, nextOffsetY, nextGroupKey);
+        extractMetadata(
+          child,
+          nonRendered,
+          nextOffsetX,
+          nextOffsetY,
+          nextGroupKey,
+          effectiveStroke,
+          effectiveStrokeWidth
+        );
       }
     }
   };
-  extractMetadata(rootNode, false, 0, 0, null);
+  extractMetadata(rootNode, false, 0, 0, null, undefined, undefined);
 
   // Pass 2e: Safe XML re-serialization with strict entity escaping
   const serializeNode = (node: AstNode, isRoot: boolean): string => {
@@ -1618,11 +1856,12 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
   };
 
   const sanitizedSvg = serializeNode(rootNode, true);
+  const finalizedClusters = finalizeClusters(Array.from(clusterMap.values()));
   const clusterSummaryJson = buildClusterSummaryJson(
     viewBox,
     survivingElementCount,
     texts,
-    Array.from(clusterMap.values())
+    finalizedClusters
   );
 
   return {
