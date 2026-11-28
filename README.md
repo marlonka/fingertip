@@ -4,7 +4,7 @@
 
 *Voice-first tactile vector graphics, sub-10ms friction audio, distinct haptic textures, and real-time voice guidance that let blind and visually impaired people explore visual information independently.*
 
-Built by **Team Ship Happens** for the **Big Berlin Hackathon 2026** (TECH EUROPE) — targeting **F13 Main Track**, **Google DeepMind ("Best Use of Gemini")**, **Aikido Security ("Most Secure Build")**, **Gradium**, and **Tavily**.
+Built end-to-end with **Gemini 4 Neon** in **Google Antigravity** by **Team Ship Happens** for the **Big Berlin Hackathon 2026** (TECH EUROPE) — targeting **F13 Main Track**, **Google DeepMind ("Best Use of Gemini")**, **Aikido Security ("Most Secure Build")**, **Gradium**, and **Tavily**.
 
 - **Live Demo (Google Cloud Run · `europe-west3`):** https://<redacted-cloud-run-url>
 - **Blind-First Eyes-Closed Postcard Demo:** https://<redacted-cloud-run-url>/feel/human-heart
@@ -75,6 +75,19 @@ flowchart LR
 - **Automated Quality & Security Gates:** `npm run verify` (`tsc -b`, `eslint --max-warnings=0`, **112/112** Vitest tests, production builds, `npm audit` = 0 vulns), **34/34** Playwright + `@axe-core/playwright` E2E tests (desktop + mobile, AA + both AAA themes + OLED Screen Curtain + 200% zoom reflow), Aikido MCP SAST/OSS = **0 findings**, `gitleaks` = **0 leaks**, SHA-pinned GitHub Actions (`CI`, `Build Android APK`, `Security Gates`, `Secret Scan`).
 
 See [SECURITY.md](./SECURITY.md), [GEMINI_MODELS.md](./GEMINI_MODELS.md), [docs/ARCHITECTURE-AND-PACKAGES.md](./docs/ARCHITECTURE-AND-PACKAGES.md), and [docs/examples/](./docs/examples/).
+
+---
+
+## Built with Gemini 4 Neon in Google Antigravity
+
+Fingertip was engineered end-to-end by **Team Ship Happens** (Marlon Kaulich & Florian Kohlhase) using **Gemini 4 Neon** inside **Google Antigravity** — from initial architecture and shared contracts through native mobile haptics, security hardening, accessibility verification, and production deployment.
+
+- **Full-Stack Web & Server Monorepo:** Built across `packages/shared`, `apps/server` (Hono 4, `node:sqlite`, 300-phone WebSocket hub, Gemini 4 / F13 Espresso / Gradium / Tavily pipelines), and `apps/web` (React 19, Vite 8, `RBush` spatial hit-testing, `<10ms` `AudioWorklet` synthesis, lazy Three.js relief, and DIN 32976 / STL fabrication).
+- **Native Pixel 11 Pro Capacitor & Kotlin Layer:** Authored the Capacitor 8 Android wrapper and custom `TactileHapticsPlugin.kt` LRA vibration driver (`VibratorManager` / `VibrationEffect` primitives across 9 tactile materials) alongside automated GitHub Actions APK builds (`apk-latest`).
+- **Aikido Zero-Vulnerability Hardening:** Implemented the 6-layer `saxes` SVG allowlist re-serializer, client `DOMParser` mounting, strict CSP/SSRF guards, parameterized SQLite queries, and Aikido MCP SAST/OSS + `gitleaks` gates to maintain zero findings.
+- **Multi-Agent `/swarm` Code Quality & Design Reviews:** Orchestrated parallel specialist `/swarm` agents in Google Antigravity for adversarial security and correctness audits, F13 Swiss visual-system reviews, dead-code simplification, and living knowledge-graph synchronization (`docs/knowledge-graph/`).
+- **Playwright WCAG 2.2 AA/AAA Verification:** Authored and executed Playwright + `@axe-core/playwright` suites across all 8 routes (desktop and mobile viewports, AA, dual AAA high-contrast themes, OLED Screen Curtain, and 200% zoom reflow).
+- **Google Cloud Run Deployment:** Containerized with a SHA-256 digest-pinned multi-stage `Dockerfile` and deployed to `europe-west3` (`min=1, max=1`, concurrency `600`, `360s` timeout) with live verification against the production endpoint.
 
 ---
 
