@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `5581006c2804f9a8` (schema `1.0.0`)
-- **Nodes:** 83 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
-- **Edges:** 510 total · **Diagnostics:** 12 errors, 0 warnings
+- **Graph Digest:** `35efae11c6a3c08c` (schema `1.0.0`)
+- **Nodes:** 86 modules · 20 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
+- **Edges:** 514 total · **Diagnostics:** 12 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -23,13 +23,13 @@ flowchart LR
   L_test["test (7)"]
   L_web_3d_lazy["web-3d-lazy (1)"]
   L_web_cold_state["web-cold-state (3)"]
-  L_web_component["web-component (6)"]
+  L_web_component["web-component (8)"]
   L_web_config["web-config (2)"]
   L_web_engine_contract["web-engine-contract (1)"]
   L_web_export["web-export (3)"]
   L_web_hot_path["web-hot-path (13)"]
   L_web_page["web-page (10)"]
-  L_web_platform["web-platform (4)"]
+  L_web_platform["web-platform (5)"]
   X_http["HTTP Endpoints (20)"]
   X_ws["WebSocket Channels (3)"]
   X_partners["External Partners (4)"]
@@ -82,6 +82,7 @@ flowchart LR
   L_test -->|calls| X_http
   L_test -->|ws| X_ws
   L_web_3d_lazy --> L_shared_contract
+  L_web_3d_lazy --> L_web_cold_state
   L_web_3d_lazy --> L_web_hot_path
   L_web_cold_state --> L_shared_contract
   L_web_component --> L_shared_contract
@@ -99,6 +100,7 @@ flowchart LR
   L_web_hot_path --> L_web_cold_state
   L_web_hot_path --> L_web_engine_contract
   L_web_hot_path --> L_web_platform
+  L_web_hot_path --> X_partners
   L_web_page --> L_shared_contract
   L_web_page --> L_web_3d_lazy
   L_web_page --> L_web_cold_state
@@ -151,26 +153,28 @@ flowchart LR
 | `apps/web/src/App.tsx` | `web-page` | 297 | 2 | 1 | 14 | 0 |
 | `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 582 | 3 | 1 | 5 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 573 | 5 | 5 | 8 | 0 |
-| `apps/web/src/components/F13Icons.tsx` | `web-component` | 174 | 10 | 7 | 0 | 0 |
+| `apps/web/src/components/ElapsedStopwatch.tsx` | `web-component` | 48 | 2 | 0 | 0 | 0 |
+| `apps/web/src/components/F13Icons.tsx` | `web-component` | 94 | 4 | 7 | 0 | 0 |
 | `apps/web/src/components/GesturesHelpModal.tsx` | `web-component` | 360 | 3 | 1 | 2 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 885 | 4 | 3 | 10 | 0 |
+| `apps/web/src/components/SharpQrCode.tsx` | `web-component` | 64 | 2 | 0 | 0 | 0 |
 | `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1987 | 3 | 5 | 17 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
-| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1295 | 3 | 2 | 4 | 0 |
-| `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 191 | 2 | 1 | 5 | 0 |
+| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1343 | 3 | 2 | 4 | 0 |
+| `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 184 | 2 | 1 | 5 | 0 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 102 | 7 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 85 | 11 | 8 | 1 | 0 |
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 174 | 1 | 1 | 2 | 0 |
-| `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 243 | 11 | 5 | 2 | 1 |
-| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 652 | 5 | 2 | 3 | 0 |
-| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 441 | 11 | 7 | 1 | 0 |
+| `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 298 | 11 | 5 | 2 | 1 |
+| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 642 | 4 | 2 | 3 | 0 |
+| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 522 | 14 | 7 | 1 | 0 |
 | `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 244 | 3 | 3 | 2 | 0 |
-| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 757 | 5 | 4 | 5 | 0 |
-| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1152 | 2 | 1 | 4 | 0 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1626 | 7 | 7 | 15 | 0 |
-| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 882 | 3 | 3 | 3 | 0 |
+| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 754 | 5 | 4 | 5 | 0 |
+| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1070 | 1 | 1 | 4 | 0 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1640 | 5 | 7 | 16 | 0 |
+| `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 896 | 3 | 3 | 4 | 0 |
 | `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
-| `apps/web/src/export/stlExporter.ts` | `web-export` | 302 | 4 | 1 | 3 | 0 |
+| `apps/web/src/export/stlExporter.ts` | `web-export` | 310 | 4 | 1 | 3 | 0 |
 | `apps/web/src/export/swellPaperCompiler.ts` | `web-export` | 921 | 4 | 3 | 2 | 0 |
 | `apps/web/src/main.tsx` | `web-page` | 13 | 0 | 0 | 1 | 0 |
 | `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 394 | 3 | 1 | 8 | 0 |
@@ -182,10 +186,11 @@ flowchart LR
 | `apps/web/src/pages/LensPage.tsx` | `web-page` | 653 | 2 | 1 | 13 | 0 |
 | `apps/web/src/pages/MapsPage.tsx` | `web-page` | 574 | 2 | 1 | 10 | 0 |
 | `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 13 | 1 | 0 |
-| `apps/web/src/platform/apiClient.ts` | `web-platform` | 519 | 15 | 12 | 2 | 0 |
+| `apps/web/src/platform/apiClient.ts` | `web-platform` | 663 | 17 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
-| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 200 | 3 | 5 | 0 | 0 |
-| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 337 | 4 | 18 | 2 | 0 |
+| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 217 | 4 | 5 | 0 | 0 |
+| `apps/web/src/platform/useDialogSync.ts` | `web-platform` | 138 | 2 | 0 | 0 | 0 |
+| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 337 | 4 | 20 | 2 | 0 |
 | `apps/web/src/state/plateStore.ts` | `web-cold-state` | 801 | 4 | 16 | 2 | 0 |
 | `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 9 | 0 | 0 |
 | `apps/web/vite.config.ts` | `web-config` | 54 | 1 | 0 | 0 | 0 |
@@ -232,6 +237,7 @@ flowchart LR
 | --- | --- | --- |
 | `APP_ORIGIN` | `server-config` | `apps/server/src/config.ts` |
 | `DB_PATH` | `server-config` | `apps/server/src/config.ts` |
+| `DEV` | `public-client` | `apps/web/src/platform/apiClient.ts` |
 | `ESPRESSO_API_KEY` | `server-secret` | `apps/server/src/config.ts` |
 | `ESPRESSO_BASE_URL` | `server-config` | `apps/server/src/config.ts` |
 | `EXTRA_ALLOWED_ORIGINS` | `server-config` | `apps/server/src/config.ts` |
@@ -260,7 +266,7 @@ flowchart LR
 | --- | --- | --- |
 | `espresso` | `ESPRESSO_API_KEY`, `ESPRESSO_BASE_URL`, `model:espresso` | `apps/server/__tests__/routes.test.ts`, `apps/server/src/config.ts` |
 | `gemini` | `@google/genai`, `GEMINI_API_KEY`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-decision-1` | `apps/server/__tests__/decisionGate.test.ts`, `apps/server/src/config.ts`, `apps/server/src/services/gemini.ts`, `packages/shared/src/constants.ts` |
-| `gradium` | `GRADIUM_API_KEY`, `api.gradium.ai` | `apps/server/__tests__/routes.test.ts`, `apps/server/src/config.ts`, `apps/server/src/services/gradium.ts`, `packages/shared/src/constants.ts` |
+| `gradium` | `GRADIUM_API_KEY`, `api.gradium.ai` | `apps/server/__tests__/routes.test.ts`, `apps/server/src/config.ts`, `apps/server/src/services/gradium.ts`, `apps/web/src/engine/gradiumClient.ts`, `packages/shared/src/constants.ts` |
 | `tavily` | `TAVILY_API_KEY`, `api.tavily.com` | `apps/server/src/config.ts`, `apps/server/src/services/tavily.ts` |
 
 ### SQLite Tables
