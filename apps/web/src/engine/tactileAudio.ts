@@ -1,0 +1,757 @@
+import {
+  TACTILE_CONSTANTS,
+  type SurfaceMaterial,
+  type SvgPoint,
+} from '@fingertip/shared';
+import { FourierTimbreSynth } from './fourierTimbre';
+import type { FrameEdge } from './orientationAids';
+
+interface MaterialFrictionPreset {
+  readonly id: number;
+  readonly brightness: number;
+  readonly resonance: number;
+  readonly grainHz: number;
+  readonly grainDepth: number;
+  readonly gain: number;
+}
+
+const MATERIAL_PRESETS: Record<SurfaceMaterial, MaterialFrictionPreset> = {
+  smooth: { id: 0, brightness: 1050, resonance: 0.9, grainHz: 24, grainDepth: 0.12, gain: 0.34 },
+  paper: { id: 1, brightness: 2650, resonance: 1.6, grainHz: 78, grainDepth: 0.38, gain: 0.42 },
+  metal: { id: 2, brightness: 4100, resonance: 5.5, grainHz: 112, grainDepth: 0.32, gain: 0.36 },
+  organic: { id: 3, brightness: 920, resonance: 1.3, grainHz: 32, grainDepth: 0.24, gain: 0.44 },
+  water: { id: 4, brightness: 1650, resonance: 3.4, grainHz: 46, grainDepth: 0.36, gain: 0.40 },
+  wood: { id: 5, brightness: 1380, resonance: 2.2, grainHz: 58, grainDepth: 0.48, gain: 0.46 },
+  stone: { id: 6, brightness: 2950, resonance: 1.9, grainHz: 96, grainDepth: 0.56, gain: 0.42 },
+  hazard: { id: 7, brightness: 2200, resonance: 3.8, grainHz: 145, grainDepth: 0.65, gain: 0.46 },
+  string: { id: 8, brightness: 3400, resonance: 4.8, grainHz: 120, grainDepth: 0.28, gain: 0.32 },
+};
+
+// -14 dB ducking gain while Gradium TTS speaks
+const VOICE_DUCK_GAIN = Math.pow(10, -14 / 20);
+const WORKLET_URL = '/worklets/tactile-friction.js';
+
+interface AudioSessionNavigator extends Navigator {
+  audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
+}
+
+export function setSafariAudioSessionType(type: 'playback' | 'play-and-record'): void {
+  if (typeof navigator === 'undefined') {
+    return;
+  }
+  const nav = navigator as AudioSessionNavigator;
+  if (nav.audioSession && nav.audioSession.type !== type) {
+    try {
+      nav.audioSession.type = type;
+    } catch {
+      // Ignore unsupported audioSession transitions.
+    }
+  }
+}
+
+/**
+ * Sub-10ms Web Audio tactile synthesizer:
+ * - Static AudioWorklet velocity-coupled surface friction
+ * - 18ms woodblock ridge tick + 80Hz chassis thump
+ * - Karplus-Strong plucked acoustic strings
+ * - <15ms Fourier contour harmonic synth
+ * - Continuous chart x-pitch glide
+ * - 72-150 BPM cardiac lub-dub pulse
+ * - Sonoice sonar & 90Hz bezel frame knock
+ * - -14 dB synth ducking while Gradium speaks
+ * - iOS Safari navigator.audioSession loudspeaker guard
+ */
+export class TactileAudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private synthBus: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private frictionNode: AudioWorkletNode | null = null;
+  private frictionPanner: StereoPannerNode | null = null;
+  private fourierSynth: FourierTimbreSynth | null = null;
+
+  private chartOsc: OscillatorNode | null = null;
+  private chartHarmOsc: OscillatorNode | null = null;
+  private chartGain: GainNode | null = null;
+  private chartPanner: StereoPannerNode | null = null;
+
+  private workletLoaded = false;
+  private workletLoadingPromise: Promise<boolean> | null = null;
+  private muted = false;
+  private ducked = false;
+  private disposed = false;
+
+  getContext(): AudioContext | null {
+    return this.ctx;
+  }
+
+  getMasterOutput(): AudioNode | null {
+    return this.masterGain;
+  }
+
+  isWorkletLoaded(): boolean {
+    return this.workletLoaded;
+  }
+
+  async unlock(): Promise<AudioContext | null> {
+    if (this.disposed || typeof window === 'undefined') {
+      return null;
+    }
+
+    // iOS Safari loudspeaker guard: default to 'playback' on first user tap.
+    setSafariAudioSessionType('playback');
+
+    if (!this.ctx) {
+      const AudioCtxCtor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtxCtor) {
+        return null;
+      }
+      this.ctx = new AudioCtxCtor({ latencyHint: 'interactive' });
+
+      const compressor = this.ctx.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.12;
+
+      const masterGain = this.ctx.createGain();
+      masterGain.gain.value = this.muted ? 0 : 0.92;
+
+      const synthBus = this.ctx.createGain();
+      synthBus.gain.value = this.ducked ? VOICE_DUCK_GAIN : 1;
+
+      synthBus.connect(masterGain);
+      masterGain.connect(compressor);
+      compressor.connect(this.ctx.destination);
+
+      this.compressor = compressor;
+      this.masterGain = masterGain;
+      this.synthBus = synthBus;
+      this.fourierSynth = new FourierTimbreSynth(this.ctx, synthBus);
+    }
+
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Resume may still require a direct user gesture.
+      }
+    }
+
+    await this.ensureWorkletLoaded();
+    return this.ctx;
+  }
+
+  async ensureWorkletLoaded(): Promise<boolean> {
+    if (this.workletLoaded) {
+      return true;
+    }
+    if (!this.ctx || !this.ctx.audioWorklet || !this.synthBus) {
+      return false;
+    }
+    if (this.workletLoadingPromise) {
+      return this.workletLoadingPromise;
+    }
+
+    this.workletLoadingPromise = (async () => {
+      try {
+        await this.ctx!.audioWorklet.addModule(WORKLET_URL);
+        if (this.disposed || !this.ctx || !this.synthBus) {
+          return false;
+        }
+        const node = new AudioWorkletNode(this.ctx, 'tactile-friction-processor', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+        });
+
+        if (typeof this.ctx.createStereoPanner === 'function') {
+          const panner = this.ctx.createStereoPanner();
+          panner.pan.value = 0;
+          node.connect(panner);
+          panner.connect(this.synthBus);
+          this.frictionPanner = panner;
+        } else {
+          node.connect(this.synthBus);
+          this.frictionPanner = null;
+        }
+
+        this.frictionNode = node;
+        this.workletLoaded = true;
+        return true;
+      } catch {
+        this.workletLoaded = false;
+        return false;
+      } finally {
+        this.workletLoadingPromise = null;
+      }
+    })();
+
+    return this.workletLoadingPromise;
+  }
+
+  enterMicCaptureMode(): void {
+    setSafariAudioSessionType('play-and-record');
+  }
+
+  exitMicCaptureMode(): void {
+    setSafariAudioSessionType('playback');
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.92, this.ctx.currentTime, 0.015);
+    }
+    if (muted) {
+      this.silenceContinuous();
+    }
+  }
+
+  setVoiceDucking(speaking: boolean): void {
+    this.ducked = speaking;
+    const target = speaking ? VOICE_DUCK_GAIN : 1;
+    if (this.ctx && this.synthBus) {
+      this.synthBus.gain.setTargetAtTime(target, this.ctx.currentTime, speaking ? 0.02 : 0.08);
+    }
+    if (this.ctx && this.frictionNode) {
+      const duckParam = this.frictionNode.parameters.get('ducking');
+      duckParam?.setTargetAtTime(target, this.ctx.currentTime, 0.025);
+    }
+  }
+
+  updateFriction(
+    material: SurfaceMaterial,
+    velocityPxPerSec: number,
+    pan = 0,
+    active = true
+  ): void {
+    if (!this.ctx || !this.frictionNode || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const preset = MATERIAL_PRESETS[material];
+    const moving = active && velocityPxPerSec >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC;
+    const velNorm = moving ? Math.min(1, velocityPxPerSec / 360) : 0;
+
+    const params = this.frictionNode.parameters;
+    params.get('velocity')?.setTargetAtTime(velNorm, now, 0.012);
+    params.get('gain')?.setTargetAtTime(moving ? preset.gain : 0, now, 0.015);
+    params.get('brightness')?.setTargetAtTime(preset.brightness, now, 0.02);
+    params.get('resonance')?.setTargetAtTime(preset.resonance, now, 0.02);
+    params.get('grainHz')?.setTargetAtTime(preset.grainHz, now, 0.02);
+    params.get('grainDepth')?.setTargetAtTime(preset.grainDepth, now, 0.02);
+    params.get('materialId')?.setValueAtTime(preset.id, now);
+
+    if (this.frictionPanner) {
+      this.frictionPanner.pan.setTargetAtTime(Math.min(0.85, Math.max(-0.85, pan)), now, 0.02);
+    }
+  }
+
+  /**
+   * 18ms woodblock ridge notch + 80Hz chassis thump (works on iOS Safari without vibrate API).
+   */
+  playEdgeTick(intensity = 0.85, pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const clamped = Math.min(1, Math.max(0.15, intensity));
+
+    // 1. 18ms crisp woodblock ridge tick (~1380 Hz)
+    const tickOsc = this.ctx.createOscillator();
+    const tickFilter = this.ctx.createBiquadFilter();
+    const tickGain = this.ctx.createGain();
+    tickOsc.type = 'triangle';
+    tickOsc.frequency.setValueAtTime(1420, now);
+    tickOsc.frequency.exponentialRampToValueAtTime(920, now + 0.018);
+    tickFilter.type = 'bandpass';
+    tickFilter.frequency.setValueAtTime(1350, now);
+    tickFilter.Q.setValueAtTime(3.2, now);
+    tickGain.gain.setValueAtTime(0.0001, now);
+    tickGain.gain.linearRampToValueAtTime(0.28 * clamped, now + 0.002);
+    tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+
+    // 2. 80Hz chassis tactile thump
+    const thumpOsc = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thumpOsc.type = 'sine';
+    thumpOsc.frequency.setValueAtTime(92, now);
+    thumpOsc.frequency.exponentialRampToValueAtTime(64, now + 0.042);
+    thumpGain.gain.setValueAtTime(0.0001, now);
+    thumpGain.gain.linearRampToValueAtTime(0.32 * clamped, now + 0.003);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+    const dest: AudioNode =
+      typeof this.ctx.createStereoPanner === 'function'
+        ? (() => {
+            const p = this.ctx!.createStereoPanner();
+            p.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
+            p.connect(this.synthBus!);
+            return p;
+          })()
+        : this.synthBus;
+
+    tickOsc.connect(tickFilter);
+    tickFilter.connect(tickGain);
+    tickGain.connect(dest);
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(dest);
+
+    thumpOsc.onended = () => {
+      tickOsc.disconnect();
+      tickFilter.disconnect();
+      tickGain.disconnect();
+      thumpOsc.disconnect();
+      thumpGain.disconnect();
+      if (dest !== this.synthBus) {
+        dest.disconnect();
+      }
+    };
+
+    tickOsc.start(now);
+    tickOsc.stop(now + 0.022);
+    thumpOsc.start(now);
+    thumpOsc.stop(now + 0.05);
+  }
+
+  /**
+   * Karplus-Strong physical-modeling plucked acoustic string.
+   */
+  pluckString(noteHz: number, velocityNorm = 0.75, pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const safeHz = Number.isFinite(noteHz) ? Math.min(2000, Math.max(55, noteHz)) : 220;
+    const sr = this.ctx.sampleRate;
+    const durationSec = 2.0;
+    const totalSamples = Math.floor(sr * durationSec);
+    const delayLen = Math.max(8, Math.round(sr / safeHz));
+
+    const buffer = this.ctx.createBuffer(1, totalSamples, sr);
+    const channel = buffer.getChannelData(0);
+
+    // Deterministic burst excitation (xorshift) smoothed for warm nylon/steel acoustic attack
+    let seed = Math.round(safeHz * 1000) ^ 0x9e3779b9;
+    const ring = new Float32Array(delayLen);
+    let prevNoise = 0;
+    for (let i = 0; i < delayLen; i += 1) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      const white = ((seed >>> 0) / 0xffffffff) * 2 - 1;
+      prevNoise = 0.65 * prevNoise + 0.35 * white;
+      ring.fill(prevNoise, i, i + 1);
+    }
+
+    const damping = 0.994 - Math.min(0.012, (safeHz - 80) * 0.000018);
+    let idx = 0;
+    for (let i = 0; i < totalSamples; i += 1) {
+      const nextIdx = (idx + 1) % delayLen;
+      const sample = ring.at(idx) ?? 0;
+      const nextSample = ring.at(nextIdx) ?? 0;
+      channel.fill(sample, i, i + 1);
+      ring.fill(0.5 * (sample + nextSample) * damping, idx, idx + 1);
+      idx = nextIdx;
+    }
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const bodyFilter = this.ctx.createBiquadFilter();
+    bodyFilter.type = 'peaking';
+    bodyFilter.frequency.setValueAtTime(210, now);
+    bodyFilter.Q.setValueAtTime(1.4, now);
+    bodyFilter.gain.setValueAtTime(4.5, now);
+
+    const gain = this.ctx.createGain();
+    const level = 0.24 + Math.min(1, Math.max(0.15, velocityNorm)) * 0.24;
+    gain.gain.setValueAtTime(level, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+
+    src.connect(bodyFilter);
+    bodyFilter.connect(gain);
+
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
+      gain.connect(panner);
+      panner.connect(this.synthBus);
+      src.onended = () => {
+        src.disconnect();
+        bodyFilter.disconnect();
+        gain.disconnect();
+        panner.disconnect();
+      };
+    } else {
+      gain.connect(this.synthBus);
+      src.onended = () => {
+        src.disconnect();
+        bodyFilter.disconnect();
+        gain.disconnect();
+      };
+    }
+
+    src.start(now);
+  }
+
+  updateContourTimbre(
+    contourKey: string,
+    points: readonly SvgPoint[],
+    velocityNorm: number,
+    pan = 0,
+    baseHz = 220
+  ): void {
+    if (!this.fourierSynth || this.muted) {
+      return;
+    }
+    this.fourierSynth.update(contourKey, points, velocityNorm, pan, baseHz);
+  }
+
+  triggerContourAccent(
+    contourKey: string,
+    points: readonly SvgPoint[],
+    pan = 0,
+    baseHz = 240
+  ): void {
+    if (!this.fourierSynth || this.muted) {
+      return;
+    }
+    this.fourierSynth.triggerAccent(contourKey, points, pan, baseHz);
+  }
+
+  /**
+   * Continuous x-to-pitch sonification for line charts driven by sampleChartLutY().
+   * yNorm = 0 at bottom (low pitch ~196 Hz G3), yNorm = 1 at top (high pitch ~1174 Hz D6).
+   */
+  updateChartPitch(yNorm: number, pan = 0, active = true): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+
+    if (!active) {
+      if (this.chartGain) {
+        this.chartGain.gain.setTargetAtTime(0.0001, now, 0.025);
+      }
+      return;
+    }
+
+    if (!this.chartOsc || !this.chartHarmOsc || !this.chartGain) {
+      const osc = this.ctx.createOscillator();
+      const harmOsc = this.ctx.createOscillator();
+      const harmGain = this.ctx.createGain();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      harmOsc.type = 'triangle';
+      harmGain.gain.value = 0.22;
+      gain.gain.value = 0.0001;
+
+      osc.connect(gain);
+      harmOsc.connect(harmGain);
+      harmGain.connect(gain);
+
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = 0;
+        gain.connect(panner);
+        panner.connect(this.synthBus);
+        this.chartPanner = panner;
+      } else {
+        gain.connect(this.synthBus);
+      }
+
+      osc.start();
+      harmOsc.start();
+      this.chartOsc = osc;
+      this.chartHarmOsc = harmOsc;
+      this.chartGain = gain;
+    }
+
+    const clampedY = Math.min(1, Math.max(0, yNorm));
+    // Musical 2.5-octave exponential climb (G3 196 Hz -> D6 1174 Hz)
+    const freqHz = 196 * Math.pow(6, clampedY);
+    this.chartOsc.frequency.setTargetAtTime(freqHz, now, 0.018);
+    this.chartHarmOsc.frequency.setTargetAtTime(freqHz * 2, now, 0.018);
+    this.chartGain.gain.setTargetAtTime(0.14, now, 0.02);
+    if (this.chartPanner) {
+      this.chartPanner.pan.setTargetAtTime(Math.min(0.85, Math.max(-0.85, pan)), now, 0.02);
+    }
+  }
+
+  /**
+   * 72-150 BPM physiological lub-dub cardiac acoustic pulse.
+   */
+  playHeartbeat(bpm: number, intensity = 0.72): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const safeBpm = Number.isFinite(bpm) ? Math.min(220, Math.max(40, bpm)) : 72;
+    const beatPeriodSec = 60 / safeBpm;
+    const dubOffsetSec = Math.min(0.24, Math.max(0.11, beatPeriodSec * 0.26));
+    const level = Math.min(1, Math.max(0.15, intensity));
+    const now = this.ctx.currentTime;
+
+    const triggerBeat = (offset: number, startHz: number, endHz: number, amp: number, dur: number): void => {
+      if (!this.ctx || !this.synthBus) {
+        return;
+      }
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startHz, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(endHz, now + offset + dur);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(140, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.linearRampToValueAtTime(amp * level, now + offset + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now + offset);
+      osc.stop(now + offset + dur + 0.01);
+    };
+
+    // S1 "lub" + S2 "dub"
+    triggerBeat(0, 68, 42, 0.34, 0.11);
+    triggerBeat(dubOffsetSec, 86, 52, 0.24, 0.085);
+  }
+
+  /**
+   * Sonoice parking-sensor acoustic compass ping (1.5 Hz -> 12 Hz).
+   */
+  playSonarPing(proximity: number, pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const prox = Math.min(1, Math.max(0, proximity));
+    const freqHz = 520 + prox * 580;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqHz, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.11 + prox * 0.07, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+
+    osc.connect(gain);
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now);
+      gain.connect(panner);
+      panner.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+        panner.disconnect();
+      };
+    } else {
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    }
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  /**
+   * 90Hz bezel perimeter wooden frame knock.
+   */
+  playFrameBump(edge: FrameEdge): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const pan = edge === 'left' ? -0.85 : edge === 'right' ? 0.85 : 0;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(edge === 'top' ? 104 : 90, now);
+    osc.frequency.exponentialRampToValueAtTime(54, now + 0.065);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+    osc.connect(gain);
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(pan, now);
+      gain.connect(panner);
+      panner.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+        panner.disconnect();
+      };
+    } else {
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    }
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  playHazardCue(severity: 'caution' | 'hot' = 'hot', pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const pulses = severity === 'hot' ? [0, 0.09] : [0];
+    for (const offset of pulses) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(severity === 'hot' ? 440 : 330, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.14, now + offset + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.065);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1100, now + offset);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.min(0.85, Math.max(-0.85, pan)), now + offset);
+        gain.connect(panner);
+        panner.connect(this.synthBus);
+        osc.onended = () => {
+          osc.disconnect();
+          lp.disconnect();
+          gain.disconnect();
+          panner.disconnect();
+        };
+      } else {
+        gain.connect(this.synthBus);
+        osc.onended = () => {
+          osc.disconnect();
+          lp.disconnect();
+          gain.disconnect();
+        };
+      }
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.07);
+    }
+  }
+
+  playReadyChime(): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const notes = [440, 659.25];
+    notes.forEach((hz, idx) => {
+      if (!this.ctx || !this.synthBus) {
+        return;
+      }
+      const start = now + idx * 0.085;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(this.synthBus);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+  }
+
+  silenceContinuous(): void {
+    if (this.ctx && this.frictionNode) {
+      const now = this.ctx.currentTime;
+      this.frictionNode.parameters.get('velocity')?.setTargetAtTime(0, now, 0.015);
+      this.frictionNode.parameters.get('gain')?.setTargetAtTime(0, now, 0.015);
+    }
+    if (this.ctx && this.chartGain) {
+      this.chartGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
+    }
+    this.fourierSynth?.silence();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.silenceContinuous();
+    this.fourierSynth?.dispose();
+    this.fourierSynth = null;
+
+    if (this.frictionNode) {
+      try {
+        this.frictionNode.port.postMessage({ type: 'dispose' });
+        this.frictionNode.disconnect();
+      } catch {
+        // Ignore worklet teardown error.
+      }
+      this.frictionNode = null;
+    }
+    this.frictionPanner?.disconnect();
+    this.frictionPanner = null;
+
+    if (this.chartOsc) {
+      try {
+        this.chartOsc.stop();
+        this.chartOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator.
+      }
+      this.chartOsc = null;
+    }
+    if (this.chartHarmOsc) {
+      try {
+        this.chartHarmOsc.stop();
+        this.chartHarmOsc.disconnect();
+      } catch {
+        // Ignore already-stopped oscillator.
+      }
+      this.chartHarmOsc = null;
+    }
+    this.chartGain?.disconnect();
+    this.chartPanner?.disconnect();
+    this.chartGain = null;
+    this.chartPanner = null;
+
+    this.synthBus?.disconnect();
+    this.masterGain?.disconnect();
+    this.compressor?.disconnect();
+    this.synthBus = null;
+    this.masterGain = null;
+    this.compressor = null;
+
+    if (this.ctx) {
+      void this.ctx.close().catch(() => undefined);
+      this.ctx = null;
+    }
+    this.workletLoaded = false;
+  }
+}

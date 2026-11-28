@@ -1,0 +1,572 @@
+import {
+  ESPRESSO_LIMITS,
+  type ExploreRequest,
+  type ExploreSseEvent,
+  type FingerQueryRequest,
+  type FingerQueryResponse,
+  type JudgeUnlockRequest,
+  type JudgeUnlockResponse,
+  type LensAnalyzeRequest,
+  type LensAnalyzeResponse,
+  type LensUpgradeRequest,
+  type MapsPrewalkRequest,
+  type MapsPrewalkResponse,
+  type PlateCategory,
+  type PlateSummary,
+  type ProblemDetails,
+  type PublishArtifactRequest,
+  type PublishArtifactResponse,
+  type TactilePlate,
+  type VoiceTokenRequest,
+  type VoiceTokenResponse,
+} from '@fingertip/shared';
+
+export class ApiProblemError extends Error {
+  readonly problem: ProblemDetails;
+
+  constructor(problem: ProblemDetails, options?: ErrorOptions) {
+    super(problem.detail || problem.title || `HTTP ${String(problem.status)}`, options);
+    this.name = 'ApiProblemError';
+    this.problem = problem;
+  }
+}
+
+const DEFAULT_JSON_TIMEOUT_MS = 30_000;
+const HEAVY_AI_TIMEOUT_MS = 60_000;
+const ESPRESSO_TIMEOUT_MS = ESPRESSO_LIMITS.TIMEOUT_MS + 15_000;
+
+/**
+ * Only VITE_API_BASE_URL is ever read from import.meta.env on the client.
+ * Zero partner keys or secrets are permitted in client bundles.
+ */
+export function getApiBaseUrl(): string {
+  const raw = import.meta.env.VITE_API_BASE_URL;
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (trimmed.length === 0) {
+    return '';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '';
+    }
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+export function getWsUrl(path: '/ws/experience' | '/ws/stage'): string {
+  const base = getApiBaseUrl();
+  if (base.length > 0) {
+    const parsed = new URL(base);
+    const protocol =
+      parsed.protocol === 'https:' || !isLoopbackHost(parsed.hostname) ? 'wss:' : 'ws:';
+    return `${protocol}//${parsed.host}${path}`;
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    const { protocol, host, hostname } = window.location;
+    const wsProtocol = protocol === 'https:' || !isLoopbackHost(hostname) ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${host}${path}`;
+  }
+  return `ws://127.0.0.1:3000${path}`;
+}
+
+export function resolveAssetUrl(path: string | null): string | null {
+  if (!path) {
+    return null;
+  }
+  const trimmed = path.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('data:text/html') ||
+    lower.startsWith('data:image/svg')
+  ) {
+    return null;
+  }
+  if (trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('http://')) {
+    try {
+      const parsed = new URL(trimmed);
+      return isLoopbackHost(parsed.hostname) ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+  if (trimmed.startsWith('data:image/png;base64,') || trimmed.startsWith('data:image/jpeg;base64,') || trimmed.startsWith('data:image/webp;base64,')) {
+    return trimmed;
+  }
+  const base = getApiBaseUrl();
+  if (trimmed.startsWith('/')) {
+    return `${base}${trimmed}`;
+  }
+  return `${base}/${trimmed}`;
+}
+
+function createDeadlineSignal(timeoutMs: number, userSignal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!userSignal) {
+    return timeoutSignal;
+  }
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([userSignal, timeoutSignal]);
+  }
+  return userSignal;
+}
+
+function isProblemDetails(value: unknown): value is ProblemDetails {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'status' in value &&
+    typeof (value as { status?: unknown }).status === 'number' &&
+    'detail' in value &&
+    typeof (value as { detail?: unknown }).detail === 'string'
+  );
+}
+
+async function parseProblemResponse(response: Response): Promise<ProblemDetails> {
+  const retryAfterRaw = response.headers.get('Retry-After');
+  const retryAfterParsed = retryAfterRaw ? Number(retryAfterRaw) : Number.NaN;
+  const retryAfterSeconds =
+    Number.isFinite(retryAfterParsed) && retryAfterParsed > 0 ? retryAfterParsed : undefined;
+
+  try {
+    const body: unknown = await response.json();
+    if (isProblemDetails(body)) {
+      return {
+        ...body,
+        status: body.status || response.status,
+        retryAfterSeconds: body.retryAfterSeconds ?? retryAfterSeconds,
+      };
+    }
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'detail' in body &&
+      typeof (body as { detail?: unknown }).detail === 'string'
+    ) {
+      return {
+        type: 'https://fingertip.app/problems/http-error',
+        title: response.statusText || 'Request failed',
+        status: response.status,
+        detail: (body as { detail: string }).detail,
+        retryAfterSeconds,
+      };
+    }
+  } catch {
+    // Non-JSON error body.
+  }
+
+  return {
+    type: 'https://fingertip.app/problems/http-error',
+    title: response.statusText || 'Request failed',
+    status: response.status,
+    detail: defaultDetailForStatus(response.status),
+    retryAfterSeconds,
+  };
+}
+
+function defaultDetailForStatus(status: number): string {
+  switch (status) {
+    case 400:
+      return 'Unsupported file or request. Check the input and try again.';
+    case 401:
+      return 'Access required. Enter the judge passcode to continue.';
+    case 413:
+      return 'File exceeds the 8 MB limit. Capture a closer, smaller frame.';
+    case 422:
+      return 'Cannot draw this request. Name a concrete object, diagram, chart or map.';
+    case 429:
+      return 'Queue busy. Retrying shortly.';
+    case 502:
+    case 504:
+      return 'Vector generation did not complete. Retry or open an offline plate.';
+    default:
+      return 'Request could not be completed. Retry or open an offline plate.';
+  }
+}
+
+function wrapTransportError(err: unknown, url: string): ApiProblemError {
+  if (err instanceof ApiProblemError) {
+    return err;
+  }
+  if (err instanceof DOMException && err.name === 'TimeoutError') {
+    return new ApiProblemError(
+      {
+        type: 'https://fingertip.app/problems/timeout',
+        title: 'Request timed out',
+        status: 504,
+        detail: 'Vector generation did not complete in time. Retry or open an offline plate.',
+        instance: url,
+        code: 'timeout',
+      },
+      { cause: err }
+    );
+  }
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return new ApiProblemError(
+      {
+        type: 'https://fingertip.app/problems/aborted',
+        title: 'Request cancelled',
+        status: 499,
+        detail: 'Request was cancelled.',
+        instance: url,
+        code: 'aborted',
+      },
+      { cause: err }
+    );
+  }
+  return new ApiProblemError(
+    {
+      type: 'https://fingertip.app/problems/network-error',
+      title: 'Offline',
+      status: 0,
+      detail: 'Network unavailable. Offline tactile plates remain active on device.',
+      instance: url,
+      code: 'network_error',
+    },
+    { cause: err }
+  );
+}
+
+async function fetchJson<T>(
+  path: string,
+  init: RequestInit,
+  timeoutMs = DEFAULT_JSON_TIMEOUT_MS,
+  userSignal?: AbortSignal
+): Promise<T> {
+  const url = `${getApiBaseUrl()}${path}`;
+  const signal = createDeadlineSignal(timeoutMs, userSignal);
+
+  try {
+    const response = await fetch(url, {
+      ...init,
+      credentials: 'include',
+      signal,
+      headers: {
+        Accept: 'application/json',
+        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.headers ?? {}),
+      },
+    });
+
+    if (!response.ok) {
+      const problem = await parseProblemResponse(response);
+      throw new ApiProblemError(problem);
+    }
+
+    return (await response.json()) as T;
+  } catch (err) {
+    throw wrapTransportError(err, url);
+  }
+}
+
+function extractPlate(raw: unknown): TactilePlate {
+  if (
+    typeof raw === 'object' &&
+    raw !== null &&
+    'plate' in raw &&
+    typeof (raw as { plate?: unknown }).plate === 'object' &&
+    (raw as { plate?: unknown }).plate !== null
+  ) {
+    return (raw as { plate: TactilePlate }).plate;
+  }
+  return raw as TactilePlate;
+}
+
+function parseSseDataBlock(block: string): ExploreSseEvent | null {
+  const lines = block.split(/\r?\n/);
+  const dataLines: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith(':') || line.trim().length === 0) {
+      continue;
+    }
+    if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+  if (dataLines.length === 0) {
+    return null;
+  }
+  const payload = dataLines.join('\n').trim();
+  if (payload.length === 0 || payload === '[DONE]') {
+    return null;
+  }
+  try {
+    return JSON.parse(payload) as ExploreSseEvent;
+  } catch {
+    return null;
+  }
+}
+
+export async function streamExplore(
+  req: ExploreRequest,
+  onEvent: (event: ExploreSseEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const base = getApiBaseUrl();
+  const primaryUrl = `${base}/api/explore`;
+  const deadline = createDeadlineSignal(ESPRESSO_TIMEOUT_MS, signal);
+
+  let response: Response;
+  try {
+    response = await fetch(primaryUrl, {
+      method: 'POST',
+      credentials: 'include',
+      signal: deadline,
+      headers: {
+        Accept: 'text/event-stream, application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(req),
+    });
+
+    if (response.status === 404) {
+      response = await fetch(`${base}/api/explore/stream`, {
+        method: 'POST',
+        credentials: 'include',
+        signal: deadline,
+        headers: {
+          Accept: 'text/event-stream, application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(req),
+      });
+    }
+  } catch (err) {
+    throw wrapTransportError(err, primaryUrl);
+  }
+
+  if (!response.ok) {
+    const problem = await parseProblemResponse(response);
+    throw new ApiProblemError(problem);
+  }
+
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('application/json') || !response.body) {
+    const data: unknown = await response.json();
+    const plate = extractPlate(data);
+    onEvent({ type: 'plate_ready', plate });
+    onEvent({ type: 'done', elapsedMs: plate.generationMs ?? 0 });
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+
+      let sepIndex = buffer.search(/\r?\n\r?\n/);
+      while (sepIndex !== -1) {
+        const block = buffer.slice(0, sepIndex);
+        const match = buffer.slice(sepIndex).match(/^\r?\n\r?\n/);
+        buffer = buffer.slice(sepIndex + (match ? match[0].length : 2));
+
+        const parsed = parseSseDataBlock(block);
+        if (parsed) {
+          onEvent(parsed);
+        }
+        sepIndex = buffer.search(/\r?\n\r?\n/);
+      }
+    }
+
+    buffer += decoder.decode();
+    if (buffer.trim().length > 0) {
+      const parsed = parseSseDataBlock(buffer);
+      if (parsed) {
+        onEvent(parsed);
+      }
+    }
+  } catch (err) {
+    throw wrapTransportError(err, primaryUrl);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function analyzeLens(
+  req: LensAnalyzeRequest,
+  signal?: AbortSignal
+): Promise<LensAnalyzeResponse> {
+  return fetchJson<LensAnalyzeResponse>(
+    '/api/lens/analyze',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    HEAVY_AI_TIMEOUT_MS,
+    signal
+  );
+}
+
+export async function upgradeLens(
+  req: LensUpgradeRequest,
+  signal?: AbortSignal
+): Promise<TactilePlate> {
+  const raw = await fetchJson<unknown>(
+    '/api/lens/upgrade',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    ESPRESSO_TIMEOUT_MS,
+    signal
+  );
+  return extractPlate(raw);
+}
+
+export async function fetchMapsPrewalk(
+  req: MapsPrewalkRequest,
+  signal?: AbortSignal
+): Promise<MapsPrewalkResponse> {
+  return fetchJson<MapsPrewalkResponse>(
+    '/api/maps/prewalk',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    ESPRESSO_TIMEOUT_MS,
+    signal
+  );
+}
+
+export async function askFingerQuery(
+  req: FingerQueryRequest,
+  signal?: AbortSignal
+): Promise<FingerQueryResponse> {
+  try {
+    return await fetchJson<FingerQueryResponse>(
+      '/api/explore/query',
+      {
+        method: 'POST',
+        body: JSON.stringify(req),
+      },
+      HEAVY_AI_TIMEOUT_MS,
+      signal
+    );
+  } catch (err) {
+    if (err instanceof ApiProblemError && err.problem.status === 404) {
+      return fetchJson<FingerQueryResponse>(
+        '/api/finger-query',
+        {
+          method: 'POST',
+          body: JSON.stringify(req),
+        },
+        HEAVY_AI_TIMEOUT_MS,
+        signal
+      );
+    }
+    throw err;
+  }
+}
+
+export async function fetchVoiceToken(
+  req: VoiceTokenRequest,
+  signal?: AbortSignal
+): Promise<VoiceTokenResponse> {
+  return fetchJson<VoiceTokenResponse>(
+    '/api/voice/token',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    12_000,
+    signal
+  );
+}
+
+export async function fetchCommons(category?: PlateCategory): Promise<PlateSummary[]> {
+  const params = new URLSearchParams();
+  if (category) {
+    params.set('category', category);
+  }
+  const suffix = params.toString();
+  const path = suffix.length > 0 ? `/api/commons?${suffix}` : '/api/commons';
+  const raw = await fetchJson<unknown>(path, { method: 'GET' }, 15_000);
+  if (Array.isArray(raw)) {
+    return raw as PlateSummary[];
+  }
+  if (typeof raw === 'object' && raw !== null) {
+    if ('items' in raw && Array.isArray((raw as { items?: unknown }).items)) {
+      return (raw as { items: PlateSummary[] }).items;
+    }
+    if ('plates' in raw && Array.isArray((raw as { plates?: unknown }).plates)) {
+      return (raw as { plates: PlateSummary[] }).plates;
+    }
+  }
+  return [];
+}
+
+export async function fetchPlateBySlug(slugOrId: string): Promise<TactilePlate> {
+  const clean = encodeURIComponent(slugOrId.trim());
+  try {
+    const raw = await fetchJson<unknown>(`/api/artifacts/${clean}`, { method: 'GET' }, 15_000);
+    return extractPlate(raw);
+  } catch (apiErr) {
+    // Fall back to static pre-baked offline plate bundled under /plates/<slug>.json
+    try {
+      const response = await fetch(`/plates/${clean}.json`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (response.ok) {
+        const staticData: unknown = await response.json();
+        return extractPlate(staticData);
+      }
+    } catch {
+      // Rethrow primary API error so callers can decide whether to use in-memory fallback.
+    }
+    throw apiErr;
+  }
+}
+
+export async function publishArtifact(
+  req: PublishArtifactRequest
+): Promise<PublishArtifactResponse> {
+  return fetchJson<PublishArtifactResponse>(
+    '/api/artifacts',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    20_000
+  );
+}
+
+export async function getJudgeStatus(): Promise<JudgeUnlockResponse> {
+  return fetchJson<JudgeUnlockResponse>('/api/auth/judge-status', { method: 'GET' }, 10_000);
+}
+
+export async function unlockJudge(req: JudgeUnlockRequest): Promise<JudgeUnlockResponse> {
+  return fetchJson<JudgeUnlockResponse>(
+    '/api/auth/judge-unlock',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    10_000
+  );
+}
