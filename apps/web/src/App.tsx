@@ -117,7 +117,10 @@ function getDocumentTitle(path: string, locale: AppLocale): string {
 
 function RouteFallback(): JSX.Element {
   return (
-    <div className="flex min-h-[50dvh] items-center justify-center bg-[var(--ft-bg)] text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+    <div
+      data-ft-route-fallback="true"
+      className="flex min-h-[50dvh] items-center justify-center bg-[var(--ft-bg)] text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]"
+    >
       Loading plate...
     </div>
   );
@@ -207,12 +210,25 @@ export function App(): JSX.Element {
     let cancelled = false;
     let rafId = 0;
     let observer: MutationObserver | null = null;
+    let stopTimer = 0;
 
     const focusMainIfReady = (): boolean => {
       if (cancelled) {
         return true;
       }
-      const mainEl = document.querySelector<HTMLElement>('main#main-content, main');
+      // Wait while a lazy route chunk is suspended behind RouteFallback
+      if (document.querySelector('[data-ft-route-fallback="true"]')) {
+        return false;
+      }
+      const candidates = Array.from(
+        document.querySelectorAll<HTMLElement>('main#main-content, main')
+      );
+      const mainEl = candidates.find(
+        (el) =>
+          el.isConnected &&
+          el.getClientRects().length > 0 &&
+          window.getComputedStyle(el).display !== 'none'
+      );
       if (!mainEl) {
         return false;
       }
@@ -223,14 +239,14 @@ export function App(): JSX.Element {
         }
         mainEl.focus({ preventScroll: true });
       }
-      return true;
+      return document.activeElement === mainEl || mainEl.contains(document.activeElement);
     };
 
     rafId = window.requestAnimationFrame(() => {
       if (focusMainIfReady()) {
         return;
       }
-      // Wait for lazy Suspense route chunk to mount its <main>
+      // Wait for lazy Suspense route chunk to mount or reveal its <main>
       const rootEl = document.getElementById('root') ?? document.body;
       if (typeof MutationObserver !== 'undefined' && rootEl) {
         observer = new MutationObserver(() => {
@@ -242,13 +258,23 @@ export function App(): JSX.Element {
             }
           });
         });
-        observer.observe(rootEl, { childList: true, subtree: true });
+        observer.observe(rootEl, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style', 'hidden'],
+        });
+        stopTimer = window.setTimeout(() => {
+          observer?.disconnect();
+          observer = null;
+        }, 4000);
       }
     });
 
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(stopTimer);
       observer?.disconnect();
     };
   }, [location]);
