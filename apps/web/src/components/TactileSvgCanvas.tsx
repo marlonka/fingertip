@@ -86,6 +86,7 @@ export interface TactileSvgCanvasProps {
   onControllerReady?: (controller: TactileSessionController) => void;
   onPointerTelemetry?: (telemetry: TactilePointerTelemetry) => void;
   onAskRegionQuestion?: (region: SemanticRegion) => void;
+  onFrameBump?: (edge: 'left' | 'right' | 'top' | 'bottom') => void;
   className?: string;
 }
 
@@ -120,6 +121,16 @@ function tagSvgDepthLayers(svgEl: SVGSVGElement, plate: TactilePlate): void {
     svgEl.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon')
   );
   if (shapes.length <= 1) {
+    return;
+  }
+
+  if (plate.kind === 'braille' || plate.livingAid.mode === 'braille') {
+    for (const shape of shapes) {
+      const roleAttr = shape.getAttribute('data-role') ?? '';
+      if (roleAttr === 'braille-socket' || roleAttr === 'braille-divider') {
+        shape.setAttribute('data-ft-interior', 'true');
+      }
+    }
     return;
   }
 
@@ -332,6 +343,7 @@ export function TactileSvgCanvas({
   onControllerReady,
   onPointerTelemetry,
   onAskRegionQuestion,
+  onFrameBump,
   className = '',
 }: TactileSvgCanvasProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -416,6 +428,8 @@ export function TactileSvgCanvas({
   onControllerReadyRef.current = onControllerReady;
   const onPointerTelemetryRef = useRef(onPointerTelemetry);
   onPointerTelemetryRef.current = onPointerTelemetry;
+  const onFrameBumpRef = useRef(onFrameBump);
+  onFrameBumpRef.current = onFrameBump;
   const plateRef = useRef(plate);
   plateRef.current = plate;
   const hapticsOnlyRef = useRef(hapticsOnly);
@@ -893,12 +907,21 @@ export function TactileSvgCanvas({
               }
             },
             onFrameBump: (edge) => {
-              const copy = CANVAS_COPY[useA11yStore.getState().locale];
-              announceToAT(
-                `${copy.frameEdgeBump}: ${copy.edges[edge]}.`,
-                'high',
-                containerRef.current
-              );
+              onFrameBumpRef.current?.(edge);
+              const activePlate = plateRef.current;
+              const isBrailleFlowStep =
+                (activePlate.kind === 'braille' || activePlate.livingAid.mode === 'braille') &&
+                useA11yStore.getState().tactileDepth === 'flow' &&
+                (edge === 'left' || edge === 'right') &&
+                Boolean(onFrameBumpRef.current);
+              if (!isBrailleFlowStep) {
+                const copy = CANVAS_COPY[useA11yStore.getState().locale];
+                announceToAT(
+                  `${copy.frameEdgeBump}: ${copy.edges[edge]}.`,
+                  'high',
+                  containerRef.current
+                );
+              }
             },
           },
         });
@@ -1082,6 +1105,7 @@ export function TactileSvgCanvas({
       if (dataRegion.length > 0) domDataRegions.add(dataRegion);
     }
 
+    const isBraillePlate = plate.kind === 'braille' || plate.livingAid.mode === 'braille';
     const unmatchedRegions: SemanticRegion[] = [];
     let isolatedHasDomMatch = false;
     for (const region of plate.livingAid.regions) {
@@ -1093,7 +1117,7 @@ export function TactileSvgCanvas({
       if (region.id === isolatedRegionId && hasDomMatch) {
         isolatedHasDomMatch = true;
       }
-      if (!hasDomMatch) {
+      if (!hasDomMatch && !isBraillePlate) {
         unmatchedRegions.push(region);
       }
     }
@@ -1136,7 +1160,7 @@ export function TactileSvgCanvas({
       }
     }
 
-    if (showBezierAnchors) {
+    if (showBezierAnchors && !isBraillePlate) {
       const activeReg =
         plate.livingAid.regions.find((r) => r.id === activeRegionId) ??
         plate.livingAid.regions.find((r) => r.id === isolatedRegionId) ??
