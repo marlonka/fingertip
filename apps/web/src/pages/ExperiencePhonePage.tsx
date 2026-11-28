@@ -8,7 +8,9 @@ import {
   type ExperiencePhase,
   type TactilePlate,
 } from '@fingertip/shared';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { fetchPlateBySlug, getWsUrl } from '../platform/apiClient';
+import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
 import type {
@@ -67,6 +69,10 @@ function getPhoneCopy(locale: AppLocale) {
       darkHint: 'Augen schließen. Ein Finger folgt der Kante. Telefon bleibt stumm.',
       darkDimToggleShow: 'Konturen kurz zeigen',
       darkDimToggleHide: 'Dunkelmodus',
+      darkPeekShown: 'Konturen sichtbar.',
+      darkPeekHidden: 'Dunkelmodus aktiv.',
+      phaseLobbyAnnounce: 'Lobby. Tippe auf Bereit.',
+      phaseDarkAnnounce: 'Dunkle Erkundung gestartet. Augen schließen. Ein Finger folgt der Kante.',
       revealTitle: 'Das hast du ertastet.',
       completeTitle: 'Erkundung abgeschlossen.',
       reelCta: 'Wonder Reel exportieren',
@@ -102,6 +108,10 @@ function getPhoneCopy(locale: AppLocale) {
     darkHint: 'Close your eyes. Rest one finger on the glass. Phone audio stays silent.',
     darkDimToggleShow: 'Show contours',
     darkDimToggleHide: 'Dark glass',
+    darkPeekShown: 'Contours visible.',
+    darkPeekHidden: 'Dark glass active.',
+    phaseLobbyAnnounce: 'Lobby. Tap Ready to join.',
+    phaseDarkAnnounce: 'Dark exploration started. Close your eyes. Rest one finger on the glass.',
     revealTitle: 'What your fingertip traced.',
     completeTitle: 'Session complete.',
     reelCta: 'Export Wonder Reel',
@@ -174,6 +184,10 @@ export function ExperiencePhonePage() {
   const wasActiveRef = useRef<boolean>(false);
   const traceRef = useRef<WonderTracePoint[]>([]);
   const traceStartRef = useRef<number>(0);
+  const copyRef = useRef(copy);
+  const prevPhaseRef = useRef<ExperiencePhase>(phase);
+
+  copyRef.current = copy;
 
   // Load plate whenever server changes slug
   useEffect(() => {
@@ -201,6 +215,32 @@ export function ExperiencePhonePage() {
     controllerRef.current?.setBpm(bpm);
     usePlateStore.getState().setActiveBpm(bpm);
   }, [bpm]);
+
+  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
+  const plateTitleRef = useRef<string>(plateTitle);
+  plateTitleRef.current = plateTitle;
+
+  // Announce phase transitions cleanly via ariaNotify / centralized live fallback
+  useEffect(() => {
+    if (prevPhaseRef.current === phase) {
+      return;
+    }
+    prevPhaseRef.current = phase;
+
+    const currentCopy = copyRef.current;
+    let message: string;
+    if (phase === 'dark_explore') {
+      message = currentCopy.phaseDarkAnnounce;
+    } else if (phase === 'reveal_reality') {
+      message = `${currentCopy.revealTitle} ${plateTitleRef.current}`;
+    } else if (phase === 'complete') {
+      message = `${currentCopy.completeTitle} ${plateTitleRef.current}`;
+    } else {
+      message = currentCopy.phaseLobbyAnnounce;
+    }
+
+    announceToAT(message, 'normal', undefined, { allowDuringGradiumSpeech: true });
+  }, [phase]);
 
   const sendMessage = useCallback((msg: AudienceClientMessage) => {
     const ws = wsRef.current;
@@ -272,7 +312,11 @@ export function ExperiencePhonePage() {
         } else if (msg.type === 'bpm_change') {
           setBpm(msg.bpm);
         } else if (msg.type === 'narration') {
-          setNarrationText(msg.text);
+          const text = msg.text.trim();
+          setNarrationText(text);
+          if (text.length > 0) {
+            announceToAT(text, 'normal', undefined, { allowDuringGradiumSpeech: true });
+          }
           if (msg.highlightRegionId) {
             usePlateStore.getState().setHighlightedRegions([msg.highlightRegionId]);
           }
@@ -327,6 +371,9 @@ export function ExperiencePhonePage() {
 
   const handleReadyTap = useCallback(async () => {
     setIsReady(true);
+    announceToAT(copyRef.current.readyConfirmed, 'normal', undefined, {
+      allowDuringGradiumSpeech: true,
+    });
     try {
       await controllerRef.current?.unlockAudio();
       controllerRef.current?.setHapticsOnly(true);
@@ -344,6 +391,36 @@ export function ExperiencePhonePage() {
     sendMessage({ type: 'ready' });
   }, [sendMessage]);
 
+  const handleTogglePeekContours = useCallback(() => {
+    setPeekContours((prev) => {
+      const next = !prev;
+      announceToAT(
+        next ? copyRef.current.darkPeekShown : copyRef.current.darkPeekHidden,
+        'normal',
+        undefined,
+        { allowDuringGradiumSpeech: true }
+      );
+      return next;
+    });
+  }, []);
+
+  const isDarkMode = phase === 'dark_explore' || (phase === 'lobby' && localPractice);
+  const isRevealOrComplete = phase === 'reveal_reality' || phase === 'complete';
+
+  // Hands-free hardware Volume Up ('capture'): taps Ready in Lobby or toggles Contour Peek in Dark Explore
+  useEffect(() => {
+    return subscribeHardwareActions((action) => {
+      if (action !== 'capture') {
+        return;
+      }
+      if (phase === 'lobby' && !localPractice) {
+        void handleReadyTap();
+      } else if (isDarkMode) {
+        handleTogglePeekContours();
+      }
+    });
+  }, [phase, localPractice, isDarkMode, handleReadyTap, handleTogglePeekContours]);
+
   const handlePointerTelemetry = useCallback(
     (telemetry: TactilePointerTelemetry) => {
       const now = performance.now();
@@ -359,7 +436,10 @@ export function ExperiencePhonePage() {
       const y = quantizeUnit(telemetry.yNorm);
       const velocity = Math.min(
         5_000,
-        Math.max(0, Math.round(Number.isFinite(telemetry.velocityPxPerSec) ? telemetry.velocityPxPerSec : 0))
+        Math.max(
+          0,
+          Math.round(Number.isFinite(telemetry.velocityPxPerSec) ? telemetry.velocityPxPerSec : 0)
+        )
       );
 
       sendMessage({
@@ -403,16 +483,13 @@ export function ExperiencePhonePage() {
       });
       downloadWonderReel(result);
       setReelStatus(copy.reelDone);
+      announceToAT(copy.reelDone, 'normal', undefined, { allowDuringGradiumSpeech: true });
     } catch {
       setReelError(copy.reelErr);
     } finally {
       setExportingReel(false);
     }
   }, [exportingReel, plate, locale, copy.reelDone, copy.reelErr]);
-
-  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
-  const isDarkMode = phase === 'dark_explore' || (phase === 'lobby' && localPractice);
-  const isRevealOrComplete = phase === 'reveal_reality' || phase === 'complete';
 
   const connectionLabel =
     connectionState === 'open'
@@ -425,55 +502,73 @@ export function ExperiencePhonePage() {
 
   return (
     <div
-      className={`flex min-h-dvh w-full flex-col transition-[background-color,color] duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`flex min-h-dvh w-full flex-col motion-safe:transition-[background-color,color] motion-safe:duration-[600ms] motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isDarkMode
           ? 'h-dvh overflow-hidden bg-[#000000] text-[#FFFFFF]'
           : isRevealOrComplete
-            ? 'bg-[#F8F9F7] text-[#20231F]'
-            : 'bg-[#FFFFFF] text-[#000000]'
+            ? 'bg-[var(--ft-deck-canvas)] text-[var(--ft-deck-ink)]'
+            : 'bg-[var(--ft-bg)] text-[var(--ft-fg)]'
       }`}
     >
       {/* Top Status Strip */}
       <header
-        className={`flex min-h-[48px] shrink-0 items-center justify-between border-b-[0.5px] px-4 ${
+        className={`flex min-h-[48px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b-[length:var(--ft-hairline-width)] px-4 py-2 ${
           isDarkMode
             ? 'border-[#333333] bg-[#000000]'
             : isRevealOrComplete
-              ? 'border-[#D7DAD5] bg-[#F8F9F7]'
-              : 'border-[#8C8C8C] bg-[#FFFFFF]'
+              ? 'border-[var(--ft-deck-rule)] bg-[var(--ft-deck-canvas)]'
+              : 'border-[var(--ft-hairline)] bg-[var(--ft-bg)]'
         }`}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
           <F13Mark
-            className={`h-auto w-[18px] ${
-              isDarkMode ? 'text-[#FFFFFF]' : isRevealOrComplete ? 'text-[#20231F]' : 'text-[#000000]'
+            className={`h-auto w-[18px] shrink-0 ${
+              isDarkMode
+                ? 'text-[#FFFFFF]'
+                : isRevealOrComplete
+                  ? 'text-[var(--ft-deck-ink)]'
+                  : 'text-[var(--ft-fg)]'
             }`}
           />
-          <span className="text-[12px] font-medium tracking-[0.24px]">Fingertip</span>
+          <span className="text-[0.8125rem] font-medium tracking-[0.24px]">Fingertip</span>
           <span
-            className={`text-[11px] tracking-[0.2px] ${
-              isDarkMode ? 'text-[#8C8C8C]' : 'text-[#595959]'
+            className={`min-w-0 break-words text-[0.75rem] tracking-[0.2px] ${
+              isDarkMode
+                ? 'text-[#BFBFBF]'
+                : isRevealOrComplete
+                  ? 'text-[var(--ft-deck-muted)]'
+                  : 'text-[var(--ft-ink-secondary)]'
             }`}
           >
             {copy.eyebrow}
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] tabular-nums">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.75rem] tabular-nums">
           <span
             className={
               connectionState === 'open'
                 ? isDarkMode
                   ? 'text-[#2CE65C]'
-                  : 'text-[#05661E]'
+                  : 'text-[var(--ft-success-text)]'
                 : isDarkMode
                   ? 'text-[#BFBFBF]'
-                  : 'text-[#595959]'
+                  : isRevealOrComplete
+                    ? 'text-[var(--ft-deck-muted)]'
+                    : 'text-[var(--ft-ink-secondary)]'
             }
           >
             {connectionLabel}
           </span>
-          <span className={isDarkMode ? 'text-[#BFBFBF]' : 'text-[#595959]'}>
+          <span
+            className={
+              isDarkMode
+                ? 'text-[#BFBFBF]'
+                : isRevealOrComplete
+                  ? 'text-[var(--ft-deck-muted)]'
+                  : 'text-[var(--ft-ink-secondary)]'
+            }
+          >
             {participantCount} {copy.handsJoined}
           </span>
         </div>
@@ -482,13 +577,13 @@ export function ExperiencePhonePage() {
       {wsErrorText && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between gap-3 border-b-[0.5px] border-[#B30000] bg-[#FFFFFF] px-4 py-2 text-[12px] leading-[1.35] text-[#B30000]"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-alert-text)]"
         >
-          <span>{wsErrorText}</span>
+          <span className="min-w-0 flex-1 break-words">{wsErrorText}</span>
           <button
             type="button"
             onClick={() => setWsError(null)}
-            className="min-h-[32px] shrink-0 rounded-none border-[0.5px] border-[#B30000] bg-[#FFFFFF] px-2.5 text-[11px] font-normal text-[#B30000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+            className="min-h-[48px] shrink-0 rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 text-[0.75rem] font-normal text-[var(--ft-alert-text)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
           >
             {copy.dismissAlert}
           </button>
@@ -497,18 +592,20 @@ export function ExperiencePhonePage() {
 
       {/* PHASE 1: LOBBY */}
       {phase === 'lobby' && !localPractice && (
-        <main className="mx-auto flex w-full max-w-[520px] flex-col justify-center px-5 py-12">
-          <div className="border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] p-6">
-            <h1 className="text-[24px] font-normal leading-[1.16] tracking-[-0.01em] text-[#000000]">
+        <main className="mx-auto flex w-full max-w-[520px] flex-col justify-center px-4 py-8 sm:px-5 sm:py-12">
+          <div className="w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-4 sm:p-6">
+            <h1 className="break-words text-[1.5rem] font-normal leading-[1.16] tracking-[-0.01em] text-[var(--ft-fg)]">
               {copy.lobbyTitle}
             </h1>
-            <p className="mt-3 text-[13px] leading-[1.45] text-[#595959]">{copy.lobbyBody}</p>
+            <p className="mt-3 break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-ink-secondary)]">
+              {copy.lobbyBody}
+            </p>
 
-            <div className="mt-6 border-t-[0.5px] border-[#8C8C8C] pt-4 text-[12px] tabular-nums text-[#595959]">
-              <span>{plateTitle}</span>
-              <span className="mx-2">·</span>
+            <div className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-4 text-[0.8125rem] tabular-nums text-[var(--ft-ink-secondary)]">
+              <span className="break-words">{plateTitle}</span>
+              <span aria-hidden="true">·</span>
               <span>{bpm} BPM</span>
-              <span className="mx-2">·</span>
+              <span aria-hidden="true">·</span>
               <span>
                 {activeTouchCount} / {participantCount}
               </span>
@@ -517,8 +614,9 @@ export function ExperiencePhonePage() {
             <div className="mt-6 flex flex-col gap-3">
               <button
                 type="button"
+                aria-pressed={isReady}
                 onClick={() => void handleReadyTap()}
-                className="min-h-[56px] w-full rounded-none border-[0.5px] border-[#000000] bg-[#FFCF22] px-5 text-[14px] font-normal tracking-[0.24px] text-[#000000] hover:bg-[#FFDC5E]"
+                className="min-h-[56px] w-full whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-5 py-2 text-center text-[0.9375rem] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
               >
                 {copy.readyCta}
               </button>
@@ -529,17 +627,14 @@ export function ExperiencePhonePage() {
                   void handleReadyTap();
                   setLocalPractice(true);
                 }}
-                className="min-h-[48px] w-full rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+                className="min-h-[48px] w-full whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-center text-[0.8125rem] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
               >
                 {copy.practiceCta}
               </button>
             </div>
 
             {isReady && (
-              <p
-                role="status"
-                className="mt-4 border-[0.5px] border-[#8C8C8C] bg-[#F5F5F5] px-3 py-2 text-[12px] text-[#05661E]"
-              >
+              <p className="mt-4 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[0.8125rem] text-[var(--ft-success-text)]">
                 {copy.readyConfirmed}
               </p>
             )}
@@ -550,13 +645,17 @@ export function ExperiencePhonePage() {
       {/* PHASE 2: DARK EXPLORE (OLED PITCH-BLACK HAPTICS-ONLY SURFACE) */}
       {isDarkMode && (
         <main className="flex min-h-0 flex-1 flex-col bg-[#000000]">
-          <div className="flex items-center justify-between border-b-[0.5px] border-[#222222] px-4 py-2 text-[11px] text-[#8C8C8C]">
-            <span>{copy.darkHint}</span>
-            <div className="flex items-center gap-2">
+          <h1 className="sr-only">
+            {plateTitle} · {copy.darkHint}
+          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[#222222] px-4 py-2 text-[0.75rem] text-[#BFBFBF]">
+            <span className="min-w-0 flex-1 break-words">{copy.darkHint}</span>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPeekContours((prev) => !prev)}
-                className="min-h-[36px] border-[0.5px] border-[#444444] bg-[#000000] px-2.5 text-[11px] text-[#BFBFBF]"
+                aria-pressed={peekContours}
+                onClick={handleTogglePeekContours}
+                className="min-h-[48px] max-w-full whitespace-normal break-words border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#000000] px-3 py-1.5 text-[0.75rem] text-[#FFFFFF]"
               >
                 {peekContours ? copy.darkDimToggleHide : copy.darkDimToggleShow}
               </button>
@@ -564,7 +663,7 @@ export function ExperiencePhonePage() {
                 <button
                   type="button"
                   onClick={() => setLocalPractice(false)}
-                  className="min-h-[36px] border-[0.5px] border-[#444444] bg-[#000000] px-2.5 text-[11px] text-[#BFBFBF]"
+                  className="min-h-[48px] max-w-full whitespace-normal break-words border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#000000] px-3 py-1.5 text-[0.75rem] text-[#FFFFFF]"
                 >
                   {copy.practiceStop}
                 </button>
@@ -572,7 +671,7 @@ export function ExperiencePhonePage() {
             </div>
           </div>
 
-          <div className="relative flex-1 bg-[#000000]">
+          <div className="relative min-h-0 flex-1 bg-[#000000]">
             <div
               className={`h-full w-full transition-opacity duration-300 ${
                 peekContours ? 'opacity-100' : 'opacity-[0.02]'
@@ -594,9 +693,8 @@ export function ExperiencePhonePage() {
 
           {narrationText.length > 0 && (
             <div
-              role="status"
-              aria-live="polite"
-              className="border-t-[0.5px] border-[#333333] bg-[#222222] px-4 py-3 text-[12px] leading-[1.35] text-[#FFFFFF]"
+              data-ft-stage-narration="true"
+              className="break-words border-t-[length:var(--ft-hairline-width)] border-[#333333] bg-[#222222] px-4 py-3 text-[0.8125rem] leading-[1.35] text-[#FFFFFF]"
             >
               {narrationText}
             </div>
@@ -606,23 +704,23 @@ export function ExperiencePhonePage() {
 
       {/* PHASE 3 & 4: REVEAL REALITY / COMPLETE (REGISTER B SPECIMEN TRAY) */}
       {isRevealOrComplete && (
-        <main className="mx-auto max-w-[680px] px-4 py-6">
-          <h1 className="text-[24px] font-normal leading-[1.15] tracking-[-0.02em] text-[#20231F]">
+        <main className="mx-auto w-full max-w-[680px] px-4 py-6">
+          <h1 className="break-words text-[1.5rem] font-normal leading-[1.15] tracking-[-0.02em] text-[var(--ft-deck-ink)]">
             {phase === 'complete' ? copy.completeTitle : copy.revealTitle}
           </h1>
 
-          {/* Register B Borderless Specimen Tray with 4 inner #20231F fiducial dots */}
-          <div className="relative mt-5 bg-[#EFF0ED] p-6">
+          {/* Register B Borderless Specimen Tray with 4 inner fiducial dots */}
+          <div className="relative mt-5 bg-[var(--ft-deck-tray)] p-4 sm:p-6">
             <F13FiducialDots variant="inner" />
 
             <div className="mb-2 flex justify-end">
-              <div className="bg-[#222521] px-3 py-1.5 text-[12px] text-[#FAFBF9]">
+              <div className="max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-prompt-bar)] px-3 py-1.5 text-[0.75rem] text-[var(--ft-espresso-ink)]">
                 {plateTitle}
               </div>
             </div>
 
-            <div className="bg-[#FBFCFA] p-4">
-              <div className="aspect-square w-full bg-[#F4F5F2]">
+            <div className="bg-[var(--ft-deck-paper)] p-3 sm:p-4">
+              <div className="aspect-square w-full bg-[var(--ft-deck-paper)]">
                 <TactileSvgCanvas
                   plate={plate}
                   mode="specimen"
@@ -636,8 +734,10 @@ export function ExperiencePhonePage() {
                 />
               </div>
 
-              <p className="mt-3 text-[15px] font-normal text-[#20231F]">{plateTitle}</p>
-              <p className="mt-1 text-[12px] leading-[1.4] text-[#434843]">
+              <p className="mt-3 break-words text-[0.9375rem] font-normal text-[var(--ft-deck-ink)]">
+                {plateTitle}
+              </p>
+              <p className="mt-1 break-words text-[0.8125rem] leading-[1.4] text-[var(--ft-deck-muted)]">
                 {locale === 'de'
                   ? (plate.livingAid.overviewSummaryDe ?? plate.livingAid.overviewSummary)
                   : plate.livingAid.overviewSummary}
@@ -651,14 +751,14 @@ export function ExperiencePhonePage() {
               type="button"
               disabled={exportingReel}
               onClick={() => void handleExportWonderReel()}
-              className="min-h-[48px] rounded-none border-[0.5px] border-[#000000] bg-[#FFCF22] px-5 text-[12px] font-normal tracking-[0.24px] text-[#000000] hover:bg-[#FFDC5E] disabled:bg-[#D9D9D9]"
+              className="min-h-[48px] max-w-full whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-5 py-2 text-center text-[0.8125rem] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)]"
             >
               {exportingReel ? copy.reelBusy : copy.reelCta}
             </button>
 
             <Link
               href={`/feel/${plate.slug}`}
-              className="inline-flex min-h-[48px] items-center rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+              className="inline-flex min-h-[48px] max-w-full items-center whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-center text-[0.8125rem] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {copy.postcardCta}
             </Link>
@@ -666,26 +766,26 @@ export function ExperiencePhonePage() {
             <button
               type="button"
               onClick={() => setShareOpen(true)}
-              className="min-h-[48px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+              className="min-h-[48px] max-w-full whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-center text-[0.8125rem] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {copy.shareCta}
             </button>
 
             <Link
               href="/"
-              className="inline-flex min-h-[48px] items-center rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+              className="inline-flex min-h-[48px] max-w-full items-center whitespace-normal break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-center text-[0.8125rem] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {copy.exploreCta}
             </Link>
           </div>
 
           {reelStatus.length > 0 && (
-            <p role="status" className="mt-3 text-[12px] text-[#05661E]">
+            <p className="mt-3 break-words text-[0.8125rem] text-[var(--ft-success-text)]">
               {reelStatus}
             </p>
           )}
           {reelError && (
-            <p role="alert" className="mt-3 text-[12px] text-[#B30000]">
+            <p role="alert" className="mt-3 break-words text-[0.8125rem] text-[var(--ft-alert-text)]">
               {reelError}
             </p>
           )}
