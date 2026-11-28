@@ -31,6 +31,32 @@ const MAX_TTS_LRU_ENTRIES = 64;
 const MAX_CACHEABLE_LABEL_CHARS = 48;
 const TTS_ROTATE_MS = GRADIUM_CONSTANTS.TTS_ROTATE_SECONDS * 1_000;
 const WORKLET_URL = '/worklets/tactile-friction.js';
+const MIN_SPEECH_RATE = 0.8;
+const MAX_SPEECH_RATE = 2.5;
+const DEFAULT_SPEECH_RATE = 1.0;
+const MIN_GRADIUM_PADDING_BONUS = -2.0;
+const MAX_GRADIUM_PADDING_BONUS = 0.8;
+
+function clampSpeechRate(rate: number): number {
+  if (!Number.isFinite(rate)) {
+    return DEFAULT_SPEECH_RATE;
+  }
+  return Math.round(Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, rate)) * 100) / 100;
+}
+
+/**
+ * Smoothly maps client speechRate [0.8, 2.5] into Gradium's safe json_config.padding_bonus
+ * range [-2.0, +0.8], anchoring 1.0x exactly at GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS (-0.8).
+ */
+function mapSpeechRateToPaddingBonus(speechRate: number): number {
+  const clamped = clampSpeechRate(speechRate);
+  const baseBonus = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
+  const raw =
+    clamped < DEFAULT_SPEECH_RATE
+      ? baseBonus + ((DEFAULT_SPEECH_RATE - clamped) / (DEFAULT_SPEECH_RATE - MIN_SPEECH_RATE)) * (MAX_GRADIUM_PADDING_BONUS - baseBonus)
+      : baseBonus + ((clamped - DEFAULT_SPEECH_RATE) / (MAX_SPEECH_RATE - DEFAULT_SPEECH_RATE)) * (MIN_GRADIUM_PADDING_BONUS - baseBonus);
+  return Math.round(Math.min(MAX_GRADIUM_PADDING_BONUS, Math.max(MIN_GRADIUM_PADDING_BONUS, raw)) * 100) / 100;
+}
 
 function resolveVoiceId(locale: AppLocale, tokenVoiceId?: string): string {
   if (tokenVoiceId && tokenVoiceId.trim().length > 0) {
@@ -216,6 +242,9 @@ export class GradiumClient {
   private activeSources: AudioBufferSourceNode[] = [];
   private scheduledEndTime = 0;
   private activePlaybackStartTime = 0;
+  private activePlaybackRate = DEFAULT_SPEECH_RATE;
+  private speechRate = DEFAULT_SPEECH_RATE;
+  private ttsSocketPaddingBonus: number = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
   private wordTimers: number[] = [];
   private muted = false;
   private disposed = false;
@@ -250,6 +279,19 @@ export class GradiumClient {
     if (muted) {
       this.stopSpeech();
     }
+  }
+
+  /**
+   * Sets speech playback rate clamped to [0.8, 2.5].
+   * Takes effect immediately via Web Audio playbackRate & Web Speech API utterance.rate
+   * and feeds Gradium TTS json_config.padding_bonus on the next WebSocket connect/rotation.
+   */
+  setSpeechRate(rate: number): void {
+    this.speechRate = clampSpeechRate(rate);
+  }
+
+  getSpeechRate(): number {
+    return this.speechRate;
   }
 
   private getLru(key: string): CachedTtsEntry | undefined {
@@ -295,6 +337,7 @@ export class GradiumClient {
     this.activeSources = [];
     this.scheduledEndTime = 0;
     this.activePlaybackStartTime = 0;
+    this.activePlaybackRate = this.speechRate;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -316,18 +359,21 @@ export class GradiumClient {
     const buffer = ctx.createBuffer(1, samples.length, sampleRate);
     buffer.copyToChannel(new Float32Array(samples), 0);
 
+    const rate = clampSpeechRate(this.speechRate);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = rate;
     source.connect(output);
 
     const now = ctx.currentTime;
     const startAt = Math.max(now + 0.008, this.scheduledEndTime);
     if (this.activeSources.length === 0) {
       this.activePlaybackStartTime = startAt;
+      this.activePlaybackRate = rate;
       useVoiceStore.getState().setSpeaking(true);
       this.callbacks.onSpeakingChange?.(true);
     }
-    this.scheduledEndTime = startAt + buffer.duration;
+    this.scheduledEndTime = startAt + buffer.duration / rate;
     this.activeSources.push(source);
 
     source.onended = () => {
@@ -345,10 +391,12 @@ export class GradiumClient {
 
   private scheduleWordCallback(timing: WordTiming): void {
     const ctx = this.audioCtxProvider();
+    const rate = clampSpeechRate(this.activePlaybackRate || this.speechRate);
+    const scaledStartS = timing.startS / rate;
     const delayMs =
       ctx && this.activePlaybackStartTime > 0
-        ? Math.max(0, Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000))
-        : Math.max(0, Math.round(timing.startS * 1000));
+        ? Math.max(0, Math.round((this.activePlaybackStartTime + scaledStartS - ctx.currentTime) * 1000))
+        : Math.max(0, Math.round(scaledStartS * 1000));
 
     const timerId = window.setTimeout(() => {
       if (this.disposed || this.muted) {
@@ -429,6 +477,7 @@ export class GradiumClient {
         finish(false);
       }, 6_000);
 
+      const paddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
       ws.onopen = () => {
         const cleanPronunciationId = pronunciationId?.trim();
         const setupPayload: Record<string, unknown> = {
@@ -438,7 +487,7 @@ export class GradiumClient {
           output_format: 'pcm_24000',
           close_ws_on_eos: false,
           json_config: {
-            padding_bonus: GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS,
+            padding_bonus: paddingBonus,
             rewrite_rules: locale,
           },
         };
@@ -471,6 +520,7 @@ export class GradiumClient {
           this.ttsWs = ws;
           this.ttsLocale = locale;
           this.ttsVoiceId = voiceId;
+          this.ttsSocketPaddingBonus = paddingBonus;
           this.ttsConnectedAtMs = Date.now();
           const store = useVoiceStore.getState();
           store.setConnectionState(store.connectedAsr, true);
@@ -572,7 +622,7 @@ export class GradiumClient {
         }
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = locale === 'de' ? 'de-DE' : 'en-US';
-        utterance.rate = 1.04;
+        utterance.rate = clampSpeechRate(this.speechRate);
         utterance.onstart = () => {
           useVoiceStore.getState().setSpeaking(true);
           this.callbacks.onSpeakingChange?.(true);
@@ -636,7 +686,8 @@ export class GradiumClient {
       }
     }
 
-    const voiceKey = `${locale}:${resolveVoiceId(locale, this.ttsVoiceId)}:${text}`;
+    const cacheBonusKey = this.ttsSocketPaddingBonus.toFixed(1);
+    const voiceKey = `${locale}:${resolveVoiceId(locale, this.ttsVoiceId)}:${cacheBonusKey}:${text}`;
     if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
       const cached = this.getLru(voiceKey);
       if (cached) {
@@ -678,7 +729,7 @@ export class GradiumClient {
 
     if (text.length <= MAX_CACHEABLE_LABEL_CHARS) {
       this.pendingCacheChunks.set(reqId, {
-        key: `${locale}:${this.ttsVoiceId}:${text}`,
+        key: `${locale}:${this.ttsVoiceId}:${this.ttsSocketPaddingBonus.toFixed(1)}:${text}`,
         chunks: [],
         words: [],
         sampleRate: this.ttsSampleRate,

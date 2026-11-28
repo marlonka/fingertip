@@ -688,6 +688,235 @@ export class TactileAudioEngine {
     });
   }
 
+  /**
+   * Agent-initiated earcon: crisp two-note ascending marimba interval (523 Hz -> 659 Hz, 70 ms)
+   * confirming a locked Select -> Confirm -> Ask -> Verify spatial pin.
+   */
+  playPinConfirmChime(pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const ctx = this.ctx;
+    const synthBus = this.synthBus;
+    const now = ctx.currentTime;
+    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
+    const notes: ReadonlyArray<{ hz: number; offset: number; dur: number }> = [
+      { hz: 523.25, offset: 0, dur: 0.07 },
+      { hz: 659.25, offset: 0.07, dur: 0.095 },
+    ];
+
+    for (const note of notes) {
+      const start = now + note.offset;
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      const malletOsc = ctx.createOscillator();
+      const malletGain = ctx.createGain();
+
+      bodyOsc.type = 'sine';
+      bodyOsc.frequency.setValueAtTime(note.hz, start);
+      bodyGain.gain.setValueAtTime(0.0001, start);
+      bodyGain.gain.linearRampToValueAtTime(0.16, start + 0.004);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      // Marimba 4th-harmonic wooden mallet transient (strictly harmonic, distinct from dry woodblock tick)
+      malletOsc.type = 'triangle';
+      malletOsc.frequency.setValueAtTime(note.hz * 4, start);
+      malletGain.gain.setValueAtTime(0.0001, start);
+      malletGain.gain.linearRampToValueAtTime(0.032, start + 0.002);
+      malletGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.018);
+
+      const dest: AudioNode =
+        typeof ctx.createStereoPanner === 'function'
+          ? (() => {
+              const p = ctx.createStereoPanner();
+              p.pan.setValueAtTime(clampedPan, start);
+              p.connect(synthBus);
+              return p;
+            })()
+          : synthBus;
+
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(dest);
+      malletOsc.connect(malletGain);
+      malletGain.connect(dest);
+
+      bodyOsc.onended = () => {
+        bodyOsc.disconnect();
+        bodyGain.disconnect();
+        malletOsc.disconnect();
+        malletGain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+
+      malletOsc.start(start);
+      malletOsc.stop(start + 0.022);
+      bodyOsc.start(start);
+      bodyOsc.stop(start + note.dur + 0.012);
+    }
+  }
+
+  /**
+   * Agent-initiated earcon: warm resonant harmonic bell ping (440 Hz + 880 Hz, 120 ms)
+   * guiding the blind user to verify an AI-highlighted region.
+   */
+  playVerifyBeacon(pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const ctx = this.ctx;
+    const synthBus = this.synthBus;
+    const now = ctx.currentTime;
+    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
+
+    const fundOsc = ctx.createOscillator();
+    const fundGain = ctx.createGain();
+    const octOsc = ctx.createOscillator();
+    const octGain = ctx.createGain();
+
+    fundOsc.type = 'sine';
+    fundOsc.frequency.setValueAtTime(440, now);
+    fundGain.gain.setValueAtTime(0.0001, now);
+    fundGain.gain.linearRampToValueAtTime(0.16, now + 0.007);
+    fundGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+    octOsc.type = 'sine';
+    octOsc.frequency.setValueAtTime(880, now);
+    octGain.gain.setValueAtTime(0.0001, now);
+    octGain.gain.linearRampToValueAtTime(0.08, now + 0.005);
+    octGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
+
+    const dest: AudioNode =
+      typeof ctx.createStereoPanner === 'function'
+        ? (() => {
+            const p = ctx.createStereoPanner();
+            p.pan.setValueAtTime(clampedPan, now);
+            p.connect(synthBus);
+            return p;
+          })()
+        : synthBus;
+
+    fundOsc.connect(fundGain);
+    fundGain.connect(dest);
+    octOsc.connect(octGain);
+    octGain.connect(dest);
+
+    fundOsc.onended = () => {
+      fundOsc.disconnect();
+      fundGain.disconnect();
+      octOsc.disconnect();
+      octGain.disconnect();
+      if (dest !== synthBus) {
+        dest.disconnect();
+      }
+    };
+
+    octOsc.start(now);
+    octOsc.stop(now + 0.115);
+    fundOsc.start(now);
+    fundOsc.stop(now + 0.132);
+  }
+
+  /**
+   * Tactile chart ruler detent on 0% (origin), 25%/50%/75% (quarter), and 100% (peak)
+   * horizontal axis divisions (IEEE TVCG 2026 relative measurement landmarks).
+   */
+  playChartRulerTick(kind: 'quarter' | 'origin' | 'peak', pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const ctx = this.ctx;
+    const synthBus = this.synthBus;
+    const now = ctx.currentTime;
+    const clampedPan = Math.min(0.85, Math.max(-0.85, pan));
+
+    const dest: AudioNode =
+      typeof ctx.createStereoPanner === 'function'
+        ? (() => {
+            const p = ctx.createStereoPanner();
+            p.pan.setValueAtTime(clampedPan, now);
+            p.connect(synthBus);
+            return p;
+          })()
+        : synthBus;
+
+    if (kind === 'quarter') {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.024);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.1, now + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+      osc.start(now);
+      osc.stop(now + 0.032);
+      return;
+    }
+
+    const baseHz = kind === 'peak' ? 1046.5 : 329.63;
+    const harmonicHz = kind === 'peak' ? 1567.98 : 659.25;
+    const dur = kind === 'peak' ? 0.068 : 0.055;
+
+    const fundOsc = ctx.createOscillator();
+    const fundGain = ctx.createGain();
+    const overOsc = ctx.createOscillator();
+    const overGain = ctx.createGain();
+
+    fundOsc.type = 'sine';
+    fundOsc.frequency.setValueAtTime(baseHz, now);
+    fundGain.gain.setValueAtTime(0.0001, now);
+    fundGain.gain.linearRampToValueAtTime(0.13, now + 0.003);
+    fundGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    overOsc.type = 'sine';
+    overOsc.frequency.setValueAtTime(harmonicHz, now);
+    overGain.gain.setValueAtTime(0.0001, now);
+    overGain.gain.linearRampToValueAtTime(0.05, now + 0.003);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.8);
+
+    fundOsc.connect(fundGain);
+    fundGain.connect(dest);
+    overOsc.connect(overGain);
+    overGain.connect(dest);
+
+    fundOsc.onended = () => {
+      fundOsc.disconnect();
+      fundGain.disconnect();
+      overOsc.disconnect();
+      overGain.disconnect();
+      if (dest !== synthBus) {
+        dest.disconnect();
+      }
+    };
+
+    overOsc.start(now);
+    overOsc.stop(now + dur * 0.85);
+    fundOsc.start(now);
+    fundOsc.stop(now + dur + 0.01);
+  }
+
+  /**
+   * Android 17 background audio hardening: silence continuous synths and suspend
+   * AudioContext immediately when the tab/app is hidden or backgrounded.
+   */
+  suspendForBackground(): void {
+    this.silenceContinuous();
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => undefined);
+    }
+  }
+
   silenceContourTimbre(): void {
     this.fourierSynth?.silence();
   }
