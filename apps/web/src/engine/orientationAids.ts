@@ -82,6 +82,103 @@ export function formatCompassHint(
   return `${label}. ${bearing.labelEn}, ${distanceWord}.`;
 }
 
+function isFiniteSvgPoint(point: SvgPoint | null | undefined): point is SvgPoint {
+  return Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
+}
+
+function sanitizeCalloutLabel(raw: string): string {
+  return raw.replace(/!+/g, '').replace(/\.+$/g, '').trim();
+}
+
+function resolveRegionCalloutLabel(region: SemanticRegion, locale: AppLocale): string {
+  const localized = locale === 'de' ? (region.labelDe ?? region.label) : region.label;
+  return sanitizeCalloutLabel(localized) || sanitizeCalloutLabel(region.label) || region.id;
+}
+
+/**
+ * VoiceVista / Microsoft Soundscape spatial "Around Me" callout:
+ * announces current position plus up to 3 nearest distinct neighbor regions by clock bearing.
+ */
+export function formatAroundMeCallout(
+  regions: readonly SemanticRegion[],
+  activeRegion: SemanticRegion | null,
+  fromPoint: SvgPoint,
+  viewBox: SvgViewBox,
+  locale: AppLocale
+): string {
+  const emptyMessage =
+    locale === 'de'
+      ? 'Keine benannten Bereiche auf diesem Tastblatt.'
+      : 'No named regions mapped on this plate.';
+
+  if (regions.length === 0) {
+    return emptyMessage;
+  }
+
+  const validRegions = regions.filter(
+    (region) => region.role !== 'non_rendered' && isFiniteSvgPoint(region.centroid)
+  );
+  if (validRegions.length === 0 && !activeRegion) {
+    return emptyMessage;
+  }
+
+  const safeViewBox: SvgViewBox = {
+    x: Number.isFinite(viewBox.x) ? viewBox.x : 0,
+    y: Number.isFinite(viewBox.y) ? viewBox.y : 0,
+    width: Number.isFinite(viewBox.width) && viewBox.width > 0 ? viewBox.width : 800,
+    height: Number.isFinite(viewBox.height) && viewBox.height > 0 ? viewBox.height : 800,
+  };
+  const origin: SvgPoint = isFiniteSvgPoint(fromPoint)
+    ? fromPoint
+    : {
+        x: safeViewBox.x + safeViewBox.width / 2,
+        y: safeViewBox.y + safeViewBox.height / 2,
+      };
+
+  const candidates = validRegions
+    .filter((region) => region.id !== activeRegion?.id)
+    .map((region) => ({
+      region,
+      distance: Math.hypot(region.centroid.x - origin.x, region.centroid.y - origin.y),
+    }))
+    .sort((a, b) => {
+      if (a.distance !== b.distance) {
+        return a.distance - b.distance;
+      }
+      return a.region.id.localeCompare(b.region.id);
+    });
+
+  const nearest: SemanticRegion[] = [];
+  const seenIds = new Set<string>();
+  for (const item of candidates) {
+    if (seenIds.has(item.region.id)) {
+      continue;
+    }
+    seenIds.add(item.region.id);
+    nearest.push(item.region);
+    if (nearest.length >= 3) {
+      break;
+    }
+  }
+
+  const prefix = activeRegion
+    ? locale === 'de'
+      ? `Auf ${resolveRegionCalloutLabel(activeRegion, locale)}.`
+      : `On ${resolveRegionCalloutLabel(activeRegion, locale)}.`
+    : locale === 'de'
+      ? 'Freie Fläche.'
+      : 'Open canvas.';
+
+  const neighborParts = nearest.map((neighbor) => {
+    const bearing = computeClockBearing(origin, neighbor.centroid, safeViewBox);
+    const clockLabel = locale === 'de' ? bearing.labelDe : bearing.labelEn;
+    const neighborLabel = resolveRegionCalloutLabel(neighbor, locale);
+    return `${clockLabel}: ${neighborLabel}.`;
+  });
+
+  return neighborParts.length > 0 ? `${prefix} ${neighborParts.join(' ')}` : prefix;
+}
+
 /**
  * Sonoice parking-sensor sonar rate: 1.5 Hz when distant up to 12 Hz on target lock.
  */

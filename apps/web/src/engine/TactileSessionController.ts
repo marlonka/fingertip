@@ -6,17 +6,22 @@ import {
   type SemanticRegion,
   type SurfaceMaterial,
   type SvgPoint,
+  type SvgViewBox,
   type TactilePlate,
 } from '@fingertip/shared';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
+import { useVoiceStore } from '../state/voiceStore';
 import { GradiumClient, type WordTiming } from './gradiumClient';
 import { HapticScheduler } from './hapticScheduler';
 import type { TactileHapticsPluginInterface } from './nativeHapticsTypes';
 import {
+  computeClockBearing,
   computePxPerMm,
   computeSonoiceSignal,
   detectBezelEdge,
+  formatAroundMeCallout,
   formatCompassHint,
   type FrameEdge,
 } from './orientationAids';
@@ -24,6 +29,7 @@ import {
   SvgSemanticizer,
   clientPointToSvgPoint,
   getActiveSvgViewBox,
+  sortRegionsPerceptually,
 } from './svgSemanticizer';
 import { TactileAudioEngine } from './tactileAudio';
 
@@ -72,6 +78,9 @@ const DOUBLE_TAP_MAX_DIST_PX = 28;
 const CHART_RULER_LOCKOUT_MS = 120;
 const CHART_RULER_QUARTER_MARKS: readonly number[] = [0.25, 0.5, 0.75];
 const CHART_MARKER_LOCKOUT_MS = 220;
+const GUIDED_TOUR_MIN_STEP_MS = 2_200;
+const GUIDED_TOUR_MAX_STEP_MS = 4_500;
+const PROGRESS_PULSE_INTERVAL_MS = 4_500;
 
 const MATERIAL_SPEECH_LABELS: Record<AppLocale, Record<SurfaceMaterial, string>> = {
   en: {
@@ -171,10 +180,17 @@ export class TactileSessionController {
   private lastTapX = 0;
   private lastTapY = 0;
 
-  // Cardiac pacemaker & Sonoice compass timers
+  // Cardiac pacemaker, Sonoice compass, Guided Spatial Tour & Seeing AI progress pulse timers
   private cardiacTimer: number | null = null;
   private compassTargetId: string | null = null;
   private lastSonarMs = 0;
+  private tourActive = false;
+  private tourTimer: number | null = null;
+  private tourOnEnd: (() => void) | null = null;
+  private tourEpoch = 0;
+  private progressPulseTimer: number | null = null;
+  private progressPulseStep = 0;
+  private progressPulseLifecycleBound = false;
 
   // Imperative WonderLog (flushed to cold Zustand store only on pointerup / detach)
   private traceLog: WonderTracePoint[] = [];
@@ -192,6 +208,8 @@ export class TactileSessionController {
   private readonly handleVisibilityChangeBound: () => void;
   private readonly handlePageHideBound: () => void;
   private readonly handleLayoutInvalidationBound: () => void;
+  private readonly handleProgressPulseVisibilityBound: () => void;
+  private readonly handleProgressPulsePageHideBound: () => void;
 
   constructor(options: TactileSessionControllerOptions = {}) {
     this.callbacks = options.callbacks ?? {};
@@ -234,6 +252,14 @@ export class TactileSessionController {
     this.handleVisibilityChangeBound = () => this.onVisibilityChange();
     this.handlePageHideBound = () => this.teardownForBackground();
     this.handleLayoutInvalidationBound = () => this.invalidateLayoutRect();
+    this.handleProgressPulseVisibilityBound = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        this.stopProgressPulse();
+      }
+    };
+    this.handleProgressPulsePageHideBound = () => {
+      this.stopProgressPulse();
+    };
   }
 
   invalidateLayoutRect(): void {
@@ -317,6 +343,7 @@ export class TactileSessionController {
   }
 
   detach(): void {
+    this.stopGuidedTour();
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.stopCardiacPacemaker();
@@ -541,10 +568,13 @@ export class TactileSessionController {
     locale: AppLocale,
     priority: 'barge_in' | 'queue' = 'barge_in'
   ): Promise<void> {
-    if (this.hapticsOnly || this.muted || this.disposed) {
+    if (this.isSpeechSuppressed() || this.disposed) {
       return;
     }
     await this.unlockAudio();
+    if (this.isSpeechSuppressed() || this.disposed) {
+      return;
+    }
     await this.gradium.speak(text, locale, priority);
   }
 
@@ -553,10 +583,368 @@ export class TactileSessionController {
     this.gradium.stopSpeech();
   }
 
+  /**
+   * Shneiderman gestalt overview: title + perceptual region count + summary,
+   * paired with a centered spatial ping.
+   */
+  async speakOverview(): Promise<void> {
+    if (this.disposed || !this.plate) {
+      return;
+    }
+    this.stopGuidedTour();
+
+    const locale = this.getCurrentLocale();
+    const sortedRegions = sortRegionsPerceptually(this.plate, this.plate.livingAid.regions, locale);
+    const rawTitle = locale === 'de' ? (this.plate.titleDe ?? this.plate.title) : this.plate.title;
+    const cleanTitle = rawTitle.replace(/!+/g, '').replace(/\.+$/g, '').trim();
+    const rawOverview =
+      locale === 'de'
+        ? (this.plate.livingAid.overviewSummaryDe ?? this.plate.livingAid.overviewSummary)
+        : this.plate.livingAid.overviewSummary;
+    const cleanOverview = ensureSentenceEnding(rawOverview.replace(/!+/g, '.'));
+    const countPhrase =
+      locale === 'de'
+        ? `${String(sortedRegions.length)} ${sortedRegions.length === 1 ? 'Bereich' : 'Bereiche'}.`
+        : `${String(sortedRegions.length)} ${sortedRegions.length === 1 ? 'region' : 'regions'}.`;
+    const text = [cleanTitle ? `${cleanTitle}.` : '', countPhrase, cleanOverview]
+      .filter((part) => part.length > 0)
+      .join(' ');
+
+    if (this.isSpeechSuppressed()) {
+      announceToAT(text, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      return;
+    }
+
+    await this.unlockAudio();
+    if (this.disposed || this.isSpeechSuppressed()) {
+      return;
+    }
+    this.audio.playSpatialBeaconPing(0, 0.5, false);
+    await this.speakText(text, locale, 'barge_in');
+  }
+
+  /**
+   * VoiceVista / Microsoft Soundscape "Around Me" callout announcing the current region
+   * and up to 3 nearest distinct neighbors with exact clock bearings.
+   */
+  async announceAroundMe(fromPoint?: SvgPoint): Promise<string> {
+    const locale = this.getCurrentLocale();
+    if (this.disposed || !this.plate) {
+      return formatAroundMeCallout(
+        [],
+        null,
+        { x: 0, y: 0 },
+        { x: 0, y: 0, width: 800, height: 800 },
+        locale
+      );
+    }
+
+    const vb = this.svgEl
+      ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
+      : this.plate.viewBox;
+    const activeRegion = this.resolveActiveRegion();
+    const activeCentroid =
+      activeRegion &&
+      Number.isFinite(activeRegion.centroid.x) &&
+      Number.isFinite(activeRegion.centroid.y)
+        ? activeRegion.centroid
+        : null;
+    const plateCenter: SvgPoint = {
+      x: vb.x + vb.width / 2,
+      y: vb.y + vb.height / 2,
+    };
+    const origin = fromPoint ?? this.lastSvgPoint ?? activeCentroid ?? plateCenter;
+    const callout = formatAroundMeCallout(
+      this.plate.livingAid.regions,
+      activeRegion,
+      origin,
+      vb,
+      locale
+    );
+
+    if (this.isSpeechSuppressed()) {
+      announceToAT(callout, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      return callout;
+    }
+
+    await this.speakText(callout, locale, 'barge_in');
+    return callout;
+  }
+
+  /**
+   * Desmos Audio Trace / MAIDR perceptual region stepper with real X/Y spatial beacon,
+   * crisp haptic detent, and concise localized bearing + index announcement.
+   */
+  stepPerceptualRegion(delta: -1 | 1 | 'first' | 'last'): SemanticRegion | null {
+    if (this.disposed || !this.plate) {
+      return null;
+    }
+    this.stopGuidedTour();
+
+    const locale = this.getCurrentLocale();
+    const sorted = sortRegionsPerceptually(this.plate, this.plate.livingAid.regions, locale);
+    if (sorted.length === 0) {
+      return null;
+    }
+
+    const currentId = this.currentRegion?.id ?? usePlateStore.getState().activeRegionId;
+    const currentIndex = currentId ? sorted.findIndex((r) => r.id === currentId) : -1;
+    let nextIndex: number;
+    if (delta === 'first') {
+      nextIndex = 0;
+    } else if (delta === 'last') {
+      nextIndex = sorted.length - 1;
+    } else if (delta === 1) {
+      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % sorted.length;
+    } else {
+      nextIndex = currentIndex < 0 ? sorted.length - 1 : (currentIndex - 1 + sorted.length) % sorted.length;
+    }
+
+    const target = sorted[nextIndex];
+    if (!target) {
+      return null;
+    }
+
+    const vb = this.svgEl
+      ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
+      : this.plate.viewBox;
+    this.selectRegionProgrammatically(target);
+
+    const { pan, yNorm } = this.computeRegionSpatialCoords(target, vb);
+    this.triggerSpatialBeacon(pan, yNorm, true);
+    this.haptics.fireEdgeTick(0.62, 0.78, 12);
+
+    const label = this.getRegionLabel(target, locale).replace(/!+/g, '').replace(/\.+$/g, '').trim();
+    const clockBearing = this.getRegionClockBearingLabel(target, vb, locale);
+    const spoken =
+      locale === 'de'
+        ? `${label}, ${clockBearing}, ${String(nextIndex + 1)} von ${String(sorted.length)}`
+        : `${label}, ${clockBearing}, ${String(nextIndex + 1)} of ${String(sorted.length)}`;
+
+    if (this.isSpeechSuppressed()) {
+      announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+    } else {
+      void this.speakText(spoken, locale, 'barge_in');
+    }
+
+    return target;
+  }
+
+  /**
+   * Hands-free Guided Spatial Tour stepping through perceptually sorted regions.
+   * Stops immediately on first user touch, silenceAll(), stopGuidedTour(), backgrounding, or dispose().
+   */
+  startGuidedTour(
+    onStep?: (region: SemanticRegion, index: number, total: number) => void,
+    onEnd?: () => void
+  ): void {
+    this.stopGuidedTour();
+    if (this.disposed || !this.plate) {
+      onEnd?.();
+      return;
+    }
+
+    const initialLocale = this.getCurrentLocale();
+    const sorted = sortRegionsPerceptually(this.plate, this.plate.livingAid.regions, initialLocale);
+    if (sorted.length === 0) {
+      onEnd?.();
+      return;
+    }
+
+    const epoch = ++this.tourEpoch;
+    this.tourActive = true;
+    this.tourOnEnd = onEnd ?? null;
+
+    const runStep = (index: number): void => {
+      if (this.disposed || !this.tourActive || this.tourEpoch !== epoch || !this.plate) {
+        return;
+      }
+      const region = sorted[index];
+      if (!region) {
+        this.stopGuidedTour();
+        return;
+      }
+
+      const stepLocale = this.getCurrentLocale();
+      const vb = this.svgEl
+        ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
+        : this.plate.viewBox;
+
+      this.selectRegionProgrammatically(region);
+      onStep?.(region, index, sorted.length);
+      if (this.disposed || !this.tourActive || this.tourEpoch !== epoch) {
+        return;
+      }
+
+      const { pan, yNorm } = this.computeRegionSpatialCoords(region, vb);
+      this.triggerSpatialBeacon(pan, yNorm, true);
+      this.haptics.fireEdgeTick(0.48, 0.72, 10);
+
+      const spoken = this.formatGuidedTourStepSpeech(region, vb, stepLocale);
+      if (this.isSpeechSuppressed()) {
+        announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      } else {
+        void this.speakText(spoken, stepLocale, 'barge_in');
+      }
+
+      const speechRate = Math.max(0.8, this.gradium.getSpeechRate());
+      const rawDelayMs = Math.round((600 + spoken.length * 42) / speechRate);
+      const stepDelayMs = Math.min(
+        GUIDED_TOUR_MAX_STEP_MS,
+        Math.max(GUIDED_TOUR_MIN_STEP_MS, rawDelayMs)
+      );
+
+      if (typeof window === 'undefined') {
+        this.stopGuidedTour();
+        return;
+      }
+
+      this.tourTimer = window.setTimeout(() => {
+        this.tourTimer = null;
+        if (this.disposed || !this.tourActive || this.tourEpoch !== epoch) {
+          return;
+        }
+        if (index + 1 < sorted.length) {
+          runStep(index + 1);
+        } else {
+          this.stopGuidedTour();
+        }
+      }, stepDelayMs);
+    };
+
+    runStep(0);
+  }
+
+  stopGuidedTour(): void {
+    this.tourEpoch += 1;
+    if (this.tourTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.tourTimer);
+      this.tourTimer = null;
+    }
+    const wasActive = this.tourActive;
+    const onEnd = this.tourOnEnd;
+    this.tourActive = false;
+    this.tourOnEnd = null;
+    if (wasActive && onEnd) {
+      onEnd();
+    }
+  }
+
+  isGuidedTourActive(): boolean {
+    return this.tourActive;
+  }
+
+  /**
+   * VoiceOver 2-finger single-tap instant silence: stops Guided Tour, Sonoice compass,
+   * Gradium + Web Speech, and continuous friction/timbre, then plays a subtle 28ms ack.
+   */
+  silenceAll(): void {
+    this.stopGuidedTour();
+    this.compassTargetId = null;
+    this.cancelDwellTimers();
+    this.gradium.stopSpeech();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speechSynthesis cancel failure.
+      }
+    }
+    this.audio.silenceContinuous();
+    this.haptics.stop();
+    if (!this.disposed && !this.isSpeechSuppressed()) {
+      this.audio.playSilenceAck();
+    }
+  }
+
+  /**
+   * Seeing AI mechanical camera shutter earcon for instant blind capture confirmation.
+   */
+  playShutterEarcon(): void {
+    if (this.disposed || this.isSpeechSuppressed()) {
+      return;
+    }
+    if (this.audio.getContext()) {
+      this.audio.playShutterClick();
+      return;
+    }
+    void this.unlockAudio().then(() => {
+      if (!this.disposed && !this.isSpeechSuppressed()) {
+        this.audio.playShutterClick();
+      }
+    });
+  }
+
+  /**
+   * Gentle 4.5s sonar progress heartbeat during long Espresso / vision generation.
+   */
+  startProgressPulse(): void {
+    if (this.disposed || typeof window === 'undefined') {
+      return;
+    }
+    this.stopProgressPulse();
+    this.progressPulseStep = 0;
+
+    const tick = (): void => {
+      if (
+        this.disposed ||
+        this.hapticsOnly ||
+        this.muted ||
+        useVoiceStore.getState().muted ||
+        (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+      ) {
+        return;
+      }
+      const step = this.progressPulseStep;
+      this.progressPulseStep += 1;
+      if (this.audio.getContext()) {
+        this.audio.playProgressPulse(step);
+      } else {
+        void this.unlockAudio().then(() => {
+          if (
+            !this.disposed &&
+            this.progressPulseTimer !== null &&
+            !this.hapticsOnly &&
+            !this.muted &&
+            !useVoiceStore.getState().muted &&
+            (typeof document === 'undefined' || document.visibilityState === 'visible')
+          ) {
+            this.audio.playProgressPulse(step);
+          }
+        });
+      }
+    };
+
+    this.progressPulseTimer = window.setInterval(tick, PROGRESS_PULSE_INTERVAL_MS);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleProgressPulseVisibilityBound);
+    }
+    window.addEventListener('pagehide', this.handleProgressPulsePageHideBound);
+    this.progressPulseLifecycleBound = true;
+  }
+
+  stopProgressPulse(): void {
+    if (this.progressPulseTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.progressPulseTimer);
+      this.progressPulseTimer = null;
+    }
+    if (this.progressPulseLifecycleBound) {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', this.handleProgressPulseVisibilityBound);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', this.handleProgressPulsePageHideBound);
+      }
+      this.progressPulseLifecycleBound = false;
+    }
+    this.progressPulseStep = 0;
+  }
+
   async startHoldToAsk(locale: AppLocale, keywords?: string[]): Promise<void> {
     if (this.disposed) {
       return;
     }
+    this.stopGuidedTour();
     const seq = ++this.holdToAskSeq;
     await this.unlockAudio();
     if (this.disposed || this.holdToAskSeq !== seq) {
@@ -604,9 +992,127 @@ export class TactileSessionController {
   dispose(): void {
     this.disposed = true;
     this.holdToAskSeq += 1;
+    this.stopGuidedTour();
+    this.stopProgressPulse();
     this.detach();
     this.gradium.dispose();
     this.audio.dispose();
+  }
+
+  private isSpeechSuppressed(): boolean {
+    return this.hapticsOnly || this.muted || useVoiceStore.getState().muted;
+  }
+
+  private resolveActiveRegion(): SemanticRegion | null {
+    if (this.currentRegion) {
+      return this.currentRegion;
+    }
+    const activeId = usePlateStore.getState().activeRegionId;
+    if (!activeId || !this.plate) {
+      return null;
+    }
+    return (
+      this.semanticizer.getRegionById(activeId) ??
+      this.plate.livingAid.regions.find((region) => region.id === activeId) ??
+      null
+    );
+  }
+
+  private selectRegionProgrammatically(region: SemanticRegion): void {
+    this.currentRegion = region;
+    if (Number.isFinite(region.centroid.x) && Number.isFinite(region.centroid.y)) {
+      this.lastSvgPoint = { x: region.centroid.x, y: region.centroid.y };
+    }
+    this.cancelDwellTimers();
+    const plateStore = usePlateStore.getState();
+    plateStore.setActiveRegion(region.id);
+    plateStore.setHighlightedRegions([region.id]);
+    this.callbacks.onRegionChange?.(region);
+  }
+
+  private computeRegionSpatialCoords(
+    region: SemanticRegion,
+    vb: SvgViewBox
+  ): { readonly pan: number; readonly yNorm: number } {
+    const safeWidth = Math.max(1, Number.isFinite(vb.width) ? vb.width : 800);
+    const safeHeight = Math.max(1, Number.isFinite(vb.height) ? vb.height : 800);
+    const safeX = Number.isFinite(vb.x) ? vb.x : 0;
+    const safeY = Number.isFinite(vb.y) ? vb.y : 0;
+    const cx = Number.isFinite(region.centroid.x) ? region.centroid.x : safeX + safeWidth / 2;
+    const cy = Number.isFinite(region.centroid.y) ? region.centroid.y : safeY + safeHeight / 2;
+    const xNorm = Math.min(1, Math.max(0, (cx - safeX) / safeWidth));
+    const yNorm = Math.min(1, Math.max(0, (cy - safeY) / safeHeight));
+    return {
+      pan: (xNorm - 0.5) * 1.7,
+      yNorm,
+    };
+  }
+
+  private triggerSpatialBeacon(pan: number, yNorm: number, isAccent: boolean): void {
+    if (this.disposed || this.isSpeechSuppressed()) {
+      return;
+    }
+    if (this.audio.getContext()) {
+      this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
+      return;
+    }
+    void this.unlockAudio().then(() => {
+      if (!this.disposed && !this.isSpeechSuppressed()) {
+        this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
+      }
+    });
+  }
+
+  private getRegionClockBearingLabel(
+    region: SemanticRegion,
+    vb: SvgViewBox,
+    locale: AppLocale
+  ): string {
+    if (Number.isFinite(region.centroid.x) && Number.isFinite(region.centroid.y)) {
+      const center: SvgPoint = {
+        x: vb.x + vb.width / 2,
+        y: vb.y + vb.height / 2,
+      };
+      const bearing = computeClockBearing(center, region.centroid, vb);
+      if (bearing.distanceNorm < 0.06) {
+        return locale === 'de' ? 'Mitte' : 'center';
+      }
+      return locale === 'de' ? bearing.labelDe : bearing.labelEn;
+    }
+    return region.clockBearing?.trim() || (locale === 'de' ? 'Mitte' : 'center');
+  }
+
+  private formatGuidedTourStepSpeech(
+    region: SemanticRegion,
+    vb: SvgViewBox,
+    locale: AppLocale
+  ): string {
+    const label = this.getRegionLabel(region, locale).replace(/!+/g, '').replace(/\.+$/g, '').trim();
+    const bearingLabel = this.getRegionClockBearingLabel(region, vb, locale);
+    const rawDetail =
+      this.verbosity === 'detailed'
+        ? this.formatRegionDetailSpeech(region, locale)
+        : this.getRegionDescription(region, locale);
+    let trimmedDetail = rawDetail.replace(/!+/g, '.').trim();
+
+    if (label.length > 0 && trimmedDetail.toLowerCase().startsWith(label.toLowerCase())) {
+      const afterLabel = trimmedDetail.slice(label.length).trimStart();
+      if (afterLabel.startsWith('.') || afterLabel.startsWith(':') || afterLabel.startsWith(',')) {
+        trimmedDetail = afterLabel.slice(1).trimStart();
+      }
+    }
+
+    if (this.verbosity === 'concise' && trimmedDetail.length > 0) {
+      const firstSentenceEnd = trimmedDetail.indexOf('.');
+      if (firstSentenceEnd > 0 && firstSentenceEnd < trimmedDetail.length - 1) {
+        trimmedDetail = trimmedDetail.slice(0, firstSentenceEnd + 1).trim();
+      }
+    }
+
+    const detailSentence = ensureSentenceEnding(trimmedDetail);
+    return detailSentence.length > 0
+      ? `${label}, ${bearingLabel}. ${detailSentence}`
+      : `${label}, ${bearingLabel}.`;
   }
 
   private getCurrentLocale(): AppLocale {
@@ -689,6 +1195,8 @@ export class TactileSessionController {
   }
 
   private teardownForBackground(): void {
+    this.stopGuidedTour();
+    this.stopProgressPulse();
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.stopCardiacPacemaker();
@@ -800,6 +1308,7 @@ export class TactileSessionController {
     if (!this.svgEl || !this.plate || this.disposed) {
       return;
     }
+    this.stopGuidedTour();
     if (this.activePointerId !== null && this.activePointerId !== event.pointerId) {
       return;
     }
