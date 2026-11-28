@@ -365,6 +365,9 @@ export function TactileSvgCanvas({
   const layoutRectsDirtyRef = useRef<boolean>(true);
   const pendingPointerTelemetryRef = useRef<TactilePointerTelemetry | null>(null);
   const pointerVisualRafRef = useRef<number | null>(null);
+  const fingerDotGroupRef = useRef<SVGGElement | null>(null);
+  const fingerRingRef = useRef<SVGCircleElement | null>(null);
+  const fingerCoreRef = useRef<SVGCircleElement | null>(null);
 
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
@@ -805,6 +808,34 @@ export function TactileSvgCanvas({
                   drawRaycastFrameRef.current(
                     latest.active ? { x: latest.xNorm, y: latest.yNorm } : null
                   );
+
+                  // 120Hz imperative F13 Signature Yellow fingertip indicator (visible in demo videos, zero React re-renders)
+                  const fingerGroup = fingerDotGroupRef.current;
+                  const fingerCore = fingerCoreRef.current;
+                  const fingerRing = fingerRingRef.current;
+                  if (fingerGroup && fingerCore && fingerRing) {
+                    if (latest.active && Number.isFinite(latest.svgX) && Number.isFinite(latest.svgY)) {
+                      const vbNow = currentViewBoxRef.current;
+                      const minVb = Math.max(1, Math.min(vbNow.width, vbNow.height));
+                      const isOuter = latest.edgeTier === 'outer';
+                      const isInner = latest.edgeTier === 'inner';
+                      const coreRadius = minVb * (isOuter ? 0.032 : isInner ? 0.026 : 0.024);
+                      const ringRadius = minVb * (isOuter ? 0.056 : 0.04);
+                      const cx = latest.svgX.toFixed(1);
+                      const cy = latest.svgY.toFixed(1);
+                      fingerCore.setAttribute('cx', cx);
+                      fingerCore.setAttribute('cy', cy);
+                      fingerCore.setAttribute('r', coreRadius.toFixed(2));
+                      fingerRing.setAttribute('cx', cx);
+                      fingerRing.setAttribute('cy', cy);
+                      fingerRing.setAttribute('r', ringRadius.toFixed(2));
+                      fingerRing.setAttribute('opacity', isOuter ? '0.9' : isInner ? '0.55' : '0');
+                      fingerGroup.setAttribute('opacity', '1');
+                    } else {
+                      fingerGroup.setAttribute('opacity', '0');
+                      fingerRing.setAttribute('opacity', '0');
+                    }
+                  }
 
                   const loupeEl = loupeRef.current;
                   const containerRect = cachedContainerRectRef.current;
@@ -1814,6 +1845,31 @@ export function TactileSvgCanvas({
                     />
                   </g>
                 ) : null}
+                {/* 120Hz F13 Signature Yellow fingertip contact circle (visible in screen recordings & demos) */}
+                <g ref={fingerDotGroupRef} data-ft-finger-dot="true" opacity="0">
+                  <circle
+                    ref={fingerRingRef}
+                    cx="0"
+                    cy="0"
+                    r="0"
+                    fill="none"
+                    stroke="#FFCF22"
+                    strokeWidth="2.5"
+                    vectorEffect="non-scaling-stroke"
+                    opacity="0"
+                  />
+                  <circle
+                    ref={fingerCoreRef}
+                    cx="0"
+                    cy="0"
+                    r="0"
+                    fill="#FFCF22"
+                    fillOpacity="0.9"
+                    stroke="#111111"
+                    strokeWidth="1.5"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
               </svg>
             ) : null}
 

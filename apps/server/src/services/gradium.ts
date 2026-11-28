@@ -445,6 +445,7 @@ export class GradiumService {
           json_config: {
             padding_bonus: paddingBonus,
             rewrite_rules: opts.language,
+            temp: 0.7,
           },
         }),
         timeoutMs: REST_TTS_TIMEOUT_MS,
@@ -552,7 +553,7 @@ export class GradiumService {
     }
 
     const url = new URL(GRADIUM_REST_ASR_ENDPOINT);
-    url.searchParams.set('json_config', JSON.stringify({ language }));
+    url.searchParams.set('json_config', JSON.stringify({ language, delay_in_frames: 10 }));
     const upstreamContentType = baseMime === 'audio/webm' ? 'audio/ogg' : baseMime;
     if (baseMime === 'audio/webm') {
       url.searchParams.set('input_format', 'opus');

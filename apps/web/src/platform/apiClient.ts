@@ -28,6 +28,42 @@ export interface VoiceSpeakRequest {
   readonly speechRate?: number;
 }
 
+export type VoiceConverseAction =
+  | 'chat'
+  | 'draw'
+  | 'describe'
+  | 'tour'
+  | 'around_me'
+  | 'switch_language'
+  | 'ignore_ambient';
+
+export interface VoiceConverseRequest {
+  readonly transcript: string;
+  readonly language: AppLocale;
+  readonly plateTitle?: string;
+  readonly plateSummary?: string;
+  readonly regions?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+    readonly clockBearing?: string;
+  }[];
+  readonly activeRegionId?: string;
+  readonly pointerNorm?: { readonly x: number; readonly y: number };
+  readonly previousInteractionId?: string;
+}
+
+export interface VoiceConverseResponse {
+  readonly action: VoiceConverseAction;
+  readonly spokenReply: string;
+  readonly drawSubject?: string;
+  readonly drawPrompt?: string;
+  readonly targetLocale?: AppLocale;
+  readonly highlightRegionIds?: string[];
+  readonly bpmOverride?: number;
+  readonly interactionId?: string;
+}
+
 export type VoiceTranscribeContentType = 'audio/wav' | 'audio/ogg' | 'audio/webm' | 'audio/pcm';
 
 export class ApiProblemError extends Error {
@@ -721,6 +757,21 @@ export async function transcribeVoiceAudio(
   } catch (err) {
     throw wrapTransportError(err, url);
   }
+}
+
+export async function converseVoice(
+  req: VoiceConverseRequest,
+  signal?: AbortSignal
+): Promise<VoiceConverseResponse> {
+  return fetchJson<VoiceConverseResponse>(
+    '/api/voice/converse',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    18_000,
+    signal
+  );
 }
 
 export async function fetchCommons(

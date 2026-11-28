@@ -1054,4 +1054,46 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(sseEvents.some((e) => e.type === 'voice_answer')).toBe(false);
     expect(sseEvents.some((e) => e.type === 'done')).toBe(true);
   });
+
+  it('handles /api/voice/converse conversationally without drawing literal UI chatter and extracts clean visual draw subjects', async () => {
+    const runtime = createTestRuntime();
+
+    // Conversational chatter ("we should improve the UI") MUST stay dialogue, never trigger a literal drawing
+    const chatterRes = await runtime.app.request('http://localhost/api/voice/converse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transcript: 'Hey we should improve the UI and make the button cleaner',
+        language: 'en',
+        plateTitle: 'Human heart anatomical plate',
+      }),
+    });
+    expect(chatterRes.status).toBe(200);
+    const chatterBody = (await chatterRes.json()) as {
+      action: string;
+      spokenReply: string;
+      drawPrompt?: string;
+    };
+    expect(chatterBody.action).toBe('chat');
+    expect(chatterBody.drawPrompt).toBeUndefined();
+    expect(chatterBody.spokenReply.length).toBeGreaterThan(10);
+
+    // Explicit concrete draw request extracts a clean visual subject
+    const drawRes = await runtime.app.request('http://localhost/api/voice/converse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transcript: 'Can you draw a butterfly please?',
+        language: 'en',
+      }),
+    });
+    expect(drawRes.status).toBe(200);
+    const drawBody = (await drawRes.json()) as {
+      action: string;
+      drawSubject?: string;
+      drawPrompt?: string;
+    };
+    expect(drawBody.action).toBe('draw');
+    expect(drawBody.drawSubject?.toLowerCase()).toContain('butterfly');
+  });
 });

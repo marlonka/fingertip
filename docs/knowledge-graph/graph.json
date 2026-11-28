@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "8c5972d9514631ed",
+  "graphDigest": "4a63ebb0a49d212c",
   "counts": {
-    "modules": 88,
-    "endpoints": 24,
+    "modules": 89,
+    "endpoints": 25,
     "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 551,
+    "edges": 560,
     "errors": 13,
     "warnings": 0
   },
@@ -190,8 +190,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "6b74ca2cba21d49f",
-      "loc": 969,
+      "sha256": "cb58c8630b83b1d6",
+      "loc": 1008,
       "exports": [],
       "externalPackages": [
         "node:crypto",
@@ -362,8 +362,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "f7617e45c6566840",
-      "loc": 690,
+      "sha256": "fe9e66f262895f77",
+      "loc": 691,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -824,8 +824,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "eb2753381c1651d2",
-      "loc": 332,
+      "sha256": "f1c18b9bd13e798d",
+      "loc": 447,
       "exports": [
         {
           "name": "registerVoiceRoutes",
@@ -942,8 +942,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "6179525159b66fcb",
-      "loc": 2831,
+      "sha256": "643365d020ad5565",
+      "loc": 3186,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1026,6 +1026,18 @@
           "kind": "const"
         },
         {
+          "name": "VoiceConverseAction",
+          "kind": "type"
+        },
+        {
+          "name": "VoiceConverseInput",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceConverseResult",
+          "kind": "interface"
+        },
+        {
           "name": "VoiceDirectAnswerResult",
           "kind": "interface"
         },
@@ -1053,8 +1065,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "b07e92417587b290",
-      "loc": 618,
+      "sha256": "d4382da3dea0b779",
+      "loc": 619,
       "exports": [
         {
           "name": "buildGradiumSttSetupPayload",
@@ -1315,8 +1327,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "0d5fc1d145ca6f5a",
-      "loc": 476,
+      "sha256": "b7e5cad4b7d4ea12",
+      "loc": 454,
       "exports": [
         {
           "name": "AppPrimaryTab",
@@ -1481,8 +1493,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "ee4a77430ec60546",
-      "loc": 1854,
+      "sha256": "afce582880bd34b7",
+      "loc": 1909,
       "exports": [
         {
           "name": "default",
@@ -1539,8 +1551,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "098728be60e5eb71",
-      "loc": 2067,
+      "sha256": "28721643fe44e16b",
+      "loc": 2019,
       "exports": [
         {
           "name": "GradiumClient",
@@ -2007,8 +2019,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "d642f168ae40eed1",
-      "loc": 1954,
+      "sha256": "e96c28f6e003c34b",
+      "loc": 2069,
       "exports": [
         {
           "name": "TactilePointerTelemetry",
@@ -2060,6 +2072,30 @@
         "three",
         "three/examples/jsm/loaders/SVGLoader.js"
       ]
+    },
+    {
+      "id": "apps/web/src/engine/voiceCues.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "804522d43d14cd2b",
+      "loc": 345,
+      "exports": [
+        {
+          "name": "VoiceCueId",
+          "kind": "type"
+        },
+        {
+          "name": "VoiceCuePlayer",
+          "kind": "class"
+        },
+        {
+          "name": "VoiceCuePlayerCallbacks",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
     },
     {
       "id": "apps/web/src/export/replayExporter.ts",
@@ -2266,13 +2302,9 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "1346893d4c5a634a",
-      "loc": 1124,
+      "sha256": "4a71ee5668be03af",
+      "loc": 860,
       "exports": [
-        {
-          "name": "classifyVoiceIntent",
-          "kind": "function"
-        },
         {
           "name": "CorePageProps",
           "kind": "interface"
@@ -2319,7 +2351,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "0b67daefd7c46221",
+      "sha256": "a06adf7aa9da2e4f",
       "loc": 663,
       "exports": [
         {
@@ -2341,7 +2373,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "334bb2307728062b",
+      "sha256": "a8c8fc995510c748",
       "loc": 550,
       "exports": [
         {
@@ -2387,8 +2419,8 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "fc9e7eaafe22bda5",
-      "loc": 747,
+      "sha256": "d6669417d5661c05",
+      "loc": 794,
       "exports": [
         {
           "name": "analyzeLens",
@@ -2400,6 +2432,10 @@
         },
         {
           "name": "askFingerQuery",
+          "kind": "function"
+        },
+        {
+          "name": "converseVoice",
           "kind": "function"
         },
         {
@@ -2469,6 +2505,18 @@
         {
           "name": "upgradeLens",
           "kind": "function"
+        },
+        {
+          "name": "VoiceConverseAction",
+          "kind": "type"
+        },
+        {
+          "name": "VoiceConverseRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceConverseResponse",
+          "kind": "interface"
         },
         {
           "name": "VoiceSpeakRequest",
@@ -3784,6 +3832,16 @@
       "registered": true
     },
     {
+      "id": "route:POST /api/voice/converse",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/voice/converse",
+      "rawPaths": [
+        "/api/voice/converse"
+      ],
+      "registered": true
+    },
+    {
       "id": "route:POST /api/voice/speak",
       "kind": "endpoint",
       "method": "POST",
@@ -3847,8 +3905,8 @@
       "workspace": "tests",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "d7359010e201a149",
-      "loc": 1000,
+      "sha256": "f2be37c0d13f80f9",
+      "loc": 992,
       "exports": [],
       "externalPackages": [
         "@axe-core/playwright",
@@ -4013,6 +4071,12 @@
       "to": "route:POST /api/maps/prewalk",
       "kind": "CALLS_ROUTE",
       "line": 862
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
+      "to": "route:POST /api/voice/converse",
+      "kind": "CALLS_ROUTE",
+      "line": 1062
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -5488,7 +5552,7 @@
       "symbols": [
         "GradiumServiceError"
       ],
-      "line": 11
+      "line": 12
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -5507,7 +5571,16 @@
       "symbols": [
         "RouteLogger"
       ],
-      "line": 12
+      "line": 13
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 11
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -5516,7 +5589,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 11
+      "line": 12
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -5529,21 +5602,27 @@
     },
     {
       "from": "apps/server/src/routes/voice.ts",
+      "to": "route:POST /api/voice/converse",
+      "kind": "REGISTERS_ROUTE",
+      "line": 397
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/speak",
       "kind": "REGISTERS_ROUTE",
-      "line": 150
+      "line": 176
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/token",
       "kind": "REGISTERS_ROUTE",
-      "line": 67
+      "line": 93
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/transcribe",
       "kind": "REGISTERS_ROUTE",
-      "line": 240
+      "line": 266
     },
     {
       "from": "apps/server/src/security/svgSanitizer.ts",
@@ -5727,7 +5806,7 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 1666
+      "line": 1702
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -6364,7 +6443,7 @@
       "symbols": [
         "*"
       ],
-      "line": 779
+      "line": 782
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7057,6 +7136,15 @@
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/voiceCues.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "VoiceCuePlayer"
+      ],
+      "line": 44
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
       "to": "apps/web/src/platform/a11yAnnouncer.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -7140,6 +7228,15 @@
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/voiceCues.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "VoiceCueId"
+      ],
+      "line": 44
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
@@ -7212,6 +7309,33 @@
         "SvgPoint"
       ],
       "line": 5
+    },
+    {
+      "from": "apps/web/src/engine/voiceCues.ts",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/voiceCues.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/engine/voiceCues.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale"
+      ],
+      "line": 1
     },
     {
       "from": "apps/web/src/export/replayExporter.ts",
@@ -7700,7 +7824,7 @@
       "symbols": [
         "AppShell"
       ],
-      "line": 9
+      "line": 11
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7709,7 +7833,7 @@
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 10
+      "line": 12
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7718,7 +7842,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 15
+      "line": 17
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7726,11 +7850,11 @@
       "kind": "IMPORTS",
       "symbols": [
         "ApiProblemError",
-        "askFingerQuery",
+        "converseVoice",
         "fetchPlateBySlug",
         "streamExplore"
       ],
-      "line": 16
+      "line": 18
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7739,7 +7863,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 22
+      "line": 24
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7748,7 +7872,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 23
+      "line": 25
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7757,7 +7881,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 24
+      "line": 26
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7766,7 +7890,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 25
+      "line": 27
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7776,7 +7900,7 @@
         "TactileSessionController",
         "TactileSpatialPin"
       ],
-      "line": 11
+      "line": 13
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -7787,7 +7911,7 @@
         "ExploreSseEvent",
         "TactilePlate"
       ],
-      "line": 8
+      "line": 10
     },
     {
       "from": "apps/web/src/pages/FeelPostcardPage.tsx",
@@ -8185,79 +8309,85 @@
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 757
+      "line": 808
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "CALLS_ROUTE",
-      "line": 800
+      "line": 851
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 736
+      "line": 787
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 789
+      "line": 840
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 804
+      "line": 855
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/explore",
       "kind": "CALLS_ROUTE",
-      "line": 495
+      "line": 531
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/explore/query",
       "kind": "CALLS_ROUTE",
-      "line": 613
+      "line": 649
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 567
+      "line": 603
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 582
+      "line": 618
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/maps/prewalk",
       "kind": "CALLS_ROUTE",
-      "line": 598
+      "line": 634
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/voice/converse",
+      "kind": "CALLS_ROUTE",
+      "line": 766
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/voice/token",
       "kind": "CALLS_ROUTE",
-      "line": 633
+      "line": 669
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "ws:/ws/experience",
       "kind": "CONNECTS_WS",
-      "line": 75
+      "line": 111
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "ws:/ws/stage",
       "kind": "CONNECTS_WS",
-      "line": 75
+      "line": 111
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
@@ -8301,14 +8431,14 @@
       "to": "env:DEV",
       "kind": "READS_ENV",
       "source": "import.meta.env",
-      "line": 134
+      "line": 170
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "env:VITE_API_BASE_URL",
       "kind": "READS_ENV",
       "source": "import.meta.env",
-      "line": 52
+      "line": 88
     },
     {
       "from": "apps/web/src/platform/cameraBridge.ts",

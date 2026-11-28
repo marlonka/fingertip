@@ -8,11 +8,13 @@ import {
   type VoiceTokenResponse,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import type { GeminiTriadService } from '../services/gemini.js';
 import { GradiumServiceError, type GradiumService } from '../services/gradium.js';
 import type { RouteLogger } from './explore.js';
 
 const VOICE_TOKEN_MAX_BODY_BYTES = 8 * 1024;
 const VOICE_SPEAK_MAX_BODY_BYTES = 8 * 1024;
+const VOICE_CONVERSE_MAX_BODY_BYTES = 24 * 1024;
 const VOICE_TRANSCRIBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 const ALLOWED_TRANSCRIBE_MIME_TYPES = new Set<string>([
@@ -28,8 +30,32 @@ const voiceSpeakRequestSchema = z.object({
   speechRate: z.number().finite().min(0.8).max(2.5).optional(),
 });
 
+const voiceConverseRegionSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  label: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(320).optional(),
+  clockBearing: z.string().trim().max(40).optional(),
+});
+
+const voiceConverseRequestSchema = z.object({
+  transcript: z.string().trim().min(1).max(1_000),
+  language: appLocaleSchema.default('en'),
+  plateTitle: z.string().trim().max(180).optional(),
+  plateSummary: z.string().trim().max(500).optional(),
+  regions: z.array(voiceConverseRegionSchema).max(32).optional(),
+  activeRegionId: z.string().trim().max(120).optional(),
+  pointerNorm: z
+    .object({
+      x: z.number().finite().min(0).max(1),
+      y: z.number().finite().min(0).max(1),
+    })
+    .optional(),
+  previousInteractionId: z.string().trim().max(160).optional(),
+});
+
 export interface VoiceRouteDeps {
   readonly gradium: GradiumService;
+  readonly gemini?: GeminiTriadService;
   readonly rateLimit?: MiddlewareHandler;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
   readonly logger?: RouteLogger;
@@ -347,4 +373,99 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       });
     }
   });
+
+  // 4. POST /api/voice/converse — Natural multi-turn conversational companion (Gemini 4 Neon)
+  app.use(
+    '/api/voice/converse',
+    bodyLimit({
+      maxSize: VOICE_CONVERSE_MAX_BODY_BYTES,
+      onError: (c) =>
+        problemResponse(c, {
+          type: 'https://fingertip.app/problems/payload-too-large',
+          title: 'Payload Too Large',
+          status: 413,
+          detail: 'Voice conversation request exceeds 24 KB limit.',
+          instance: c.req.path,
+          code: 'payload_too_large',
+        }),
+    })
+  );
+  if (deps.rateLimit) {
+    app.use('/api/voice/converse', deps.rateLimit);
+  }
+
+  app.post(
+    '/api/voice/converse',
+    zValidator('json', voiceConverseRequestSchema, (result, c) => {
+      if (!result.success) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/validation-error',
+          title: 'Invalid voice conversation request',
+          status: 400,
+          detail: 'Provide transcript (1 to 1000 characters) and language ("en" or "de").',
+          instance: c.req.path,
+          code: 'validation_error',
+        });
+      }
+      return undefined;
+    }),
+    async (c) => {
+      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/judge-unlock-required',
+          title: 'Judge unlock required',
+          status: 401,
+          detail: 'Unlock judge access before using the live voice companion.',
+          instance: c.req.path,
+          code: 'judge_unlock_required',
+        });
+      }
+
+      const payload = c.req.valid('json');
+      if (!deps.gemini) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/voice-companion-unavailable',
+          title: 'Voice Companion Unavailable',
+          status: 503,
+          detail: 'Conversational AI service is not configured on this server.',
+          instance: c.req.path,
+          code: 'voice_companion_unavailable',
+        });
+      }
+
+      try {
+        const turn = await deps.gemini.converseVoiceTurn({
+          transcript: payload.transcript,
+          language: payload.language,
+          ...(payload.plateTitle ? { plateTitle: payload.plateTitle } : {}),
+          ...(payload.plateSummary ? { plateSummary: payload.plateSummary } : {}),
+          ...(payload.regions ? { regions: payload.regions } : {}),
+          ...(payload.activeRegionId ? { activeRegionId: payload.activeRegionId } : {}),
+          ...(payload.pointerNorm ? { pointerNorm: payload.pointerNorm } : {}),
+          ...(payload.previousInteractionId
+            ? { previousInteractionId: payload.previousInteractionId }
+            : {}),
+        });
+        c.header('Cache-Control', 'no-store');
+        return c.json(turn, 200);
+      } catch (err) {
+        deps.logger?.error?.(
+          {
+            path: '/api/voice/converse',
+            language: payload.language,
+            reason: err instanceof Error ? err.message : 'voice_converse_error',
+          },
+          'Unexpected voice conversation error'
+        );
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/voice-converse-error',
+          title: 'Voice Conversation Error',
+          status: 502,
+          detail: 'Could not process voice conversation turn.',
+          instance: c.req.path,
+          code: 'voice_converse_error',
+        });
+      }
+    }
+  );
 }

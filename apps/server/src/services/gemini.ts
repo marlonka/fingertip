@@ -160,6 +160,42 @@ export interface VoiceDirectAnswerResult {
   readonly brailleOffered: boolean;
 }
 
+export type VoiceConverseAction =
+  | 'chat'
+  | 'draw'
+  | 'describe'
+  | 'tour'
+  | 'around_me'
+  | 'switch_language'
+  | 'ignore_ambient';
+
+export interface VoiceConverseInput {
+  readonly transcript: string;
+  readonly language: AppLocale;
+  readonly plateTitle?: string;
+  readonly plateSummary?: string;
+  readonly regions?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly description?: string;
+    readonly clockBearing?: string;
+  }[];
+  readonly activeRegionId?: string;
+  readonly pointerNorm?: SvgPoint;
+  readonly previousInteractionId?: string;
+}
+
+export interface VoiceConverseResult {
+  readonly action: VoiceConverseAction;
+  readonly spokenReply: string;
+  readonly drawSubject?: string;
+  readonly drawPrompt?: string;
+  readonly targetLocale?: AppLocale;
+  readonly highlightRegionIds?: string[];
+  readonly bpmOverride?: number;
+  readonly interactionId?: string;
+}
+
 export interface VoiceToolCallDecision {
   readonly callId: string;
   readonly name:
@@ -3006,6 +3042,345 @@ export class GeminiTriadService {
         'gemini-4-hydrogen google_maps grounding failed; using fallback map plan'
       );
       return fallback;
+    }
+  }
+
+  /**
+   * Natural conversational voice companion turn using `gemini-4-neon` (Interactions API with
+   * stateful `previous_interaction_id`). Distinguishes genuine visual draw requests from
+   * everyday conversation, app feedback, questions about the active plate, and room side-talk
+   * so Fingertip talks like a real empathetic companion and never draws literal non-visual chatter.
+   */
+  async converseVoiceTurn(input: VoiceConverseInput): Promise<VoiceConverseResult> {
+    const cleanTranscript = input.transcript.trim().slice(0, 1_000);
+    const norm = cleanTranscript
+      .toLowerCase()
+      .replace(/[.,!?;:]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const buildSafeFallback = (): VoiceConverseResult => {
+      if (
+        norm === 'german' ||
+        norm === 'deutsch' ||
+        norm.includes('switch to german') ||
+        norm.includes('speak german') ||
+        norm.includes('auf deutsch') ||
+        norm.includes('sprich deutsch')
+      ) {
+        return {
+          action: 'switch_language',
+          targetLocale: 'de',
+          spokenReply:
+            'Sprache auf Deutsch gewechselt. Halte einfach die untere Taste gedrückt, wenn du sprechen oder etwas Neues ertasten möchtest.',
+        };
+      }
+      if (
+        norm === 'english' ||
+        norm === 'englisch' ||
+        norm.includes('switch to english') ||
+        norm.includes('speak english') ||
+        norm.includes('auf englisch') ||
+        norm.includes('sprich englisch')
+      ) {
+        return {
+          action: 'switch_language',
+          targetLocale: 'en',
+          spokenReply:
+            'Switched to English. Press and hold the bottom button whenever you want to talk or feel something new.',
+        };
+      }
+      if (
+        norm === 'tour' ||
+        norm.includes('guided tour') ||
+        norm.includes('guide me') ||
+        norm === 'führung' ||
+        norm.includes('führ mich')
+      ) {
+        return {
+          action: 'tour',
+          spokenReply:
+            input.language === 'de'
+              ? 'Ich starte eine kurze Führung über das aktuelle Tastbild.'
+              : 'Starting a guided tour of the current tactile plate.',
+        };
+      }
+      if (
+        norm.includes('around me') ||
+        norm.includes('what is around') ||
+        norm.includes('um mich') ||
+        norm.includes('was ist daneben')
+      ) {
+        return {
+          action: 'around_me',
+          spokenReply:
+            input.language === 'de'
+              ? 'Ich sage dir, was rund um deinen Finger liegt.'
+              : 'Here is what sits around your fingertip.',
+        };
+      }
+      if (
+        norm === 'describe' ||
+        norm === 'describe this' ||
+        norm === 'overview' ||
+        norm === 'what is this' ||
+        norm === 'was ist das' ||
+        norm === 'überblick' ||
+        norm.startsWith('beschreib')
+      ) {
+        return {
+          action: 'describe',
+          spokenReply:
+            input.plateSummary ||
+            (input.language === 'de'
+              ? 'Hier ist der Überblick über das aktuelle Tastbild.'
+              : 'Here is an overview of the current tactile plate.'),
+        };
+      }
+
+      // Only route to draw in offline fallback when the speaker explicitly asks to draw/feel a visual thing
+      // (linear prefix stripping — zero regex backtracking / ReDoS-safe).
+      const politePrefixes = [
+        'please ',
+        'can you ',
+        'could you ',
+        'would you ',
+        'bitte ',
+        'kannst du mir ',
+        'kannst du ',
+      ];
+      let stripped = norm;
+      for (let pass = 0; pass < 2; pass += 1) {
+        const hit = politePrefixes.find((p) => stripped.startsWith(p));
+        if (!hit) {
+          break;
+        }
+        stripped = stripped.slice(hit.length).trim();
+      }
+      const explicitDrawPrefixes = [
+        'draw me ',
+        'draw ',
+        'show me ',
+        'let me feel ',
+        'i want to feel ',
+        'i would like to feel ',
+        'create ',
+        'sketch ',
+        'zeichne mir ',
+        'zeichne ',
+        'zeige mir ',
+        'zeig mir ',
+        'lass mich ',
+        'ich möchte gerne ',
+        'ich möchte ',
+        'ich will ',
+      ];
+      const matchedDrawPrefix = explicitDrawPrefixes.find((p) => stripped.startsWith(p));
+      if (matchedDrawPrefix) {
+        let subject = stripped.slice(matchedDrawPrefix.length).trim();
+        for (const trailing of [' please', ' bitte', ' fühlen', ' ertasten', ' sehen', ' zeichnen']) {
+          if (subject.endsWith(trailing) && subject.length > trailing.length + 1) {
+            subject = subject.slice(0, subject.length - trailing.length).trim();
+          }
+        }
+        if (subject.length >= 2 && subject.length <= 80) {
+          return {
+            action: 'draw',
+            drawSubject: subject,
+            drawPrompt: subject,
+            spokenReply:
+              input.language === 'de'
+                ? `Sehr gern, ich zeichne ${subject} für deine Finger.`
+                : `I would love to show you ${subject}. Drawing it for your fingertips now.`,
+          };
+        }
+      }
+
+      const activeRegion = input.regions?.find((r) => r.id === input.activeRegionId);
+      if (activeRegion && (cleanTranscript.includes('?') || /\b(what|which|where|was|wo|welch)/i.test(norm))) {
+        return {
+          action: 'chat',
+          spokenReply: activeRegion.description
+            ? `${activeRegion.label}. ${activeRegion.description}`
+            : activeRegion.label,
+          highlightRegionIds: [activeRegion.id],
+        };
+      }
+
+      return {
+        action: 'chat',
+        spokenReply:
+          input.language === 'de'
+            ? 'Ich bin ganz Ohr. Nenn mir einfach ein konkretes Objekt, Tier oder Bauwerk — wie einen Schmetterling oder den Eiffelturm — dann zeichne ich es zum Ertasten.'
+            : 'I am listening. Just name any concrete object, animal, landmark, or diagram — like a butterfly, guitar, or the Eiffel Tower — and I will draw it for your fingertips.',
+      };
+    };
+
+    if (!this.v1Client || cleanTranscript.length === 0) {
+      return buildSafeFallback();
+    }
+
+    const converseModelSchema = z.object({
+      action: z.enum([
+        'chat',
+        'draw',
+        'describe',
+        'tour',
+        'around_me',
+        'switch_language',
+        'ignore_ambient',
+      ]),
+      spokenReply: z.string().trim().min(1).max(420),
+      drawSubject: z.string().trim().max(100).optional(),
+      drawPrompt: z.string().trim().max(400).optional(),
+      targetLocale: z.enum(['en', 'de']).optional(),
+      highlightRegionIds: z.array(z.string().trim().max(120)).max(6).optional(),
+      bpmOverride: z.number().finite().min(40).max(200).optional(),
+    });
+
+    const responseSchema: Record<string, unknown> = {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: [
+            'chat',
+            'draw',
+            'describe',
+            'tour',
+            'around_me',
+            'switch_language',
+            'ignore_ambient',
+          ],
+        },
+        spokenReply: { type: 'string' },
+        drawSubject: { type: 'string' },
+        drawPrompt: { type: 'string' },
+        targetLocale: { type: 'string', enum: ['en', 'de'] },
+        highlightRegionIds: { type: 'array', items: { type: 'string' } },
+        bpmOverride: { type: 'number' },
+      },
+      required: ['action', 'spokenReply'],
+    };
+
+    const compactRegions = (input.regions ?? []).slice(0, 16).map((r) => ({
+      id: r.id,
+      label: r.label,
+      clockBearing: r.clockBearing,
+      description: r.description?.slice(0, 160),
+    }));
+    const activeRegion = input.regions?.find((r) => r.id === input.activeRegionId);
+
+    const systemInstruction = [
+      SYSTEM_BOUNDARY_PREAMBLE,
+      'You are Fingertip, a warm, natural, genuinely human-sounding voice companion for a blind or visually impaired person exploring tactile graphics on their smartphone.',
+      'Speak in calm, natural, concise spoken language (1 to 2 short sentences, under 35 words). Never use markdown, bullet lists, emojis, exclamation marks, or robotic chatbot filler like "Certainly" or "As an AI".',
+      'Always respond in the user language unless action is switch_language (then respond in targetLocale).',
+      'CRITICAL INTENT RULES:',
+      '1. Choose action="draw" ONLY when the user genuinely wants to feel, touch, see, or draw a CONCRETE VISUAL thing (an animal, object, anatomy, landmark, building, vehicle, instrument, map, scientific diagram, or data chart). Extract a clean visual drawSubject (1-4 words) and concrete visual drawPrompt — never pass raw conversational chatter as a prompt.',
+      '2. Choose action="chat" for greetings, questions about Fingertip, questions about the current diagram or what their finger is touching, general conversation, app/UI feedback (like "let us improve the UI"), or abstract non-visual ideas. Answer warmly like a real friend and gently invite them to name any concrete shape or object they want to feel.',
+      '3. Choose action="ignore_ambient" when the transcript clearly sounds like side-conversation directed at another person in the room (for example talking to a teammate or friend, incomplete background fragments, or talking about testing/fixing the app rather than asking Fingertip to draw). Reply briefly and warmly in 1 short sentence without drawing anything.',
+      '4. Choose action="describe" when they ask what is currently on screen; action="tour" for a guided tour; action="around_me" for what is around their finger; action="switch_language" when switching between English (en) and German (de).',
+      '5. If answering a question about a specific structure on the current plate, include its exact id in highlightRegionIds (only from plate_regions). If they ask to speed up or slow down a heart rate, set bpmOverride (150 for sprint/fast, 72 for resting).',
+      'Return strict JSON matching the schema.',
+    ].join(' ');
+
+    const userInput = [
+      `Active app language: ${input.language}.`,
+      input.plateTitle
+        ? wrapUntrustedData('current_plate_title', input.plateTitle.slice(0, 160))
+        : 'No active plate loaded.',
+      input.plateSummary
+        ? wrapUntrustedData('current_plate_summary', input.plateSummary.slice(0, 360))
+        : '',
+      activeRegion
+        ? `User fingertip is currently on region "${activeRegion.id}" (${activeRegion.label}).`
+        : '',
+      input.pointerNorm
+        ? `Fingertip normalized coordinates: x=${input.pointerNorm.x.toFixed(2)}, y=${input.pointerNorm.y.toFixed(2)}.`
+        : '',
+      compactRegions.length > 0
+        ? wrapUntrustedData('plate_regions', JSON.stringify(compactRegions))
+        : '',
+      wrapUntrustedData('spoken_transcript', cleanTranscript),
+    ]
+      .filter((s) => s.length > 0)
+      .join('\n');
+
+    try {
+      const interaction = await this.v1Client.interactions.create({
+        model: GEMINI_MODELS.NEON,
+        input: userInput,
+        system_instruction: systemInstruction,
+        ...(input.previousInteractionId
+          ? { previous_interaction_id: input.previousInteractionId }
+          : {}),
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: responseSchema,
+        },
+      });
+
+      const parsed = converseModelSchema.safeParse(safeJsonParse(interaction.output_text));
+      if (!parsed.success) {
+        return {
+          ...buildSafeFallback(),
+          interactionId: interaction.id,
+        };
+      }
+
+      const validRegionIds = new Set((input.regions ?? []).map((r) => r.id));
+      const highlightRegionIds = (parsed.data.highlightRegionIds ?? []).filter((id) =>
+        validRegionIds.has(id)
+      );
+      const cleanReply = parsed.data.spokenReply.replace(/!+/g, '.').trim();
+
+      if (parsed.data.action === 'draw') {
+        const subject = (parsed.data.drawSubject ?? '').trim();
+        const prompt = (parsed.data.drawPrompt ?? subject).trim();
+        if (subject.length < 2 || prompt.length < 2) {
+          return {
+            action: 'chat',
+            spokenReply: cleanReply,
+            interactionId: interaction.id,
+          };
+        }
+        return {
+          action: 'draw',
+          spokenReply: cleanReply,
+          drawSubject: subject,
+          drawPrompt: prompt,
+          interactionId: interaction.id,
+        };
+      }
+
+      if (parsed.data.action === 'switch_language') {
+        const targetLocale = parsed.data.targetLocale ?? (input.language === 'en' ? 'de' : 'en');
+        return {
+          action: 'switch_language',
+          targetLocale,
+          spokenReply: cleanReply,
+          interactionId: interaction.id,
+        };
+      }
+
+      return {
+        action: parsed.data.action,
+        spokenReply: cleanReply,
+        ...(highlightRegionIds.length > 0 ? { highlightRegionIds } : {}),
+        ...(parsed.data.bpmOverride !== undefined ? { bpmOverride: parsed.data.bpmOverride } : {}),
+        interactionId: interaction.id,
+      };
+    } catch (err) {
+      this.logger?.warn?.(
+        { reason: err instanceof Error ? err.message : 'voice_converse_error' },
+        'gemini-4-neon conversational voice turn failed; using safe dialogue fallback'
+      );
+      return buildSafeFallback();
     }
   }
 }

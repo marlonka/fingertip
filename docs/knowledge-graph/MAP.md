@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `8c5972d9514631ed` (schema `1.0.0`)
-- **Nodes:** 88 modules · 24 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
-- **Edges:** 551 total · **Diagnostics:** 13 errors, 0 warnings
+- **Graph Digest:** `4a63ebb0a49d212c` (schema `1.0.0`)
+- **Nodes:** 89 modules · 25 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
+- **Edges:** 560 total · **Diagnostics:** 13 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -27,10 +27,10 @@ flowchart LR
   L_web_config["web-config (2)"]
   L_web_engine_contract["web-engine-contract (1)"]
   L_web_export["web-export (3)"]
-  L_web_hot_path["web-hot-path (14)"]
+  L_web_hot_path["web-hot-path (15)"]
   L_web_page["web-page (10)"]
   L_web_platform["web-platform (5)"]
-  X_http["HTTP Endpoints (24)"]
+  X_http["HTTP Endpoints (25)"]
   X_ws["WebSocket Channels (3)"]
   X_partners["External Partners (4)"]
   X_db["SQLite Tables (3)"]
@@ -120,13 +120,13 @@ flowchart LR
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `apps/server/__tests__/decisionGate.test.ts` | `test` | 330 | 0 | 0 | 2 | 0 |
-| `apps/server/__tests__/routes.test.ts` | `test` | 969 | 0 | 0 | 12 | 0 |
+| `apps/server/__tests__/routes.test.ts` | `test` | 1008 | 0 | 0 | 12 | 0 |
 | `apps/server/__tests__/svgSanitizer.test.ts` | `test` | 269 | 0 | 0 | 2 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 260 | 8 | 11 | 3 | 1 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 5 | 0 | 1 |
 | `apps/server/src/db/artifactStore.ts` | `server-db` | 501 | 5 | 1 | 4 | 0 |
 | `apps/server/src/db/sqlite.ts` | `server-db` | 111 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 690 | 5 | 2 | 27 | 1 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 691 | 5 | 2 | 27 | 1 |
 | `apps/server/src/lib/errors.ts` | `server-lib` | 175 | 12 | 12 | 1 | 2 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 72 | 2 | 1 | 2 | 0 |
 | `apps/server/src/lib/httpClient.ts` | `server-lib` | 241 | 5 | 3 | 1 | 1 |
@@ -140,11 +140,11 @@ flowchart LR
 | `apps/server/src/routes/explore.ts` | `server-route` | 600 | 9 | 7 | 7 | 1 |
 | `apps/server/src/routes/lens.ts` | `server-route` | 397 | 4 | 1 | 7 | 1 |
 | `apps/server/src/routes/maps.ts` | `server-route` | 188 | 2 | 1 | 7 | 1 |
-| `apps/server/src/routes/voice.ts` | `server-route` | 332 | 2 | 1 | 6 | 1 |
+| `apps/server/src/routes/voice.ts` | `server-route` | 447 | 2 | 1 | 7 | 1 |
 | `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1487 | 6 | 3 | 3 | 1 |
 | `apps/server/src/services/espresso.ts` | `server-service` | 398 | 10 | 3 | 7 | 1 |
-| `apps/server/src/services/gemini.ts` | `server-service` | 2831 | 24 | 9 | 4 | 2 |
-| `apps/server/src/services/gradium.ts` | `server-service` | 618 | 15 | 4 | 4 | 1 |
+| `apps/server/src/services/gemini.ts` | `server-service` | 3186 | 27 | 10 | 4 | 2 |
+| `apps/server/src/services/gradium.ts` | `server-service` | 619 | 15 | 4 | 4 | 1 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 400 | 6 | 4 | 2 | 1 |
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 763 | 6 | 3 | 3 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
@@ -153,15 +153,15 @@ flowchart LR
 | `apps/web/src/__tests__/tactileField.test.ts` | `test` | 432 | 0 | 0 | 3 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 471 | 3 | 1 | 18 | 0 |
 | `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 237 | 3 | 1 | 4 | 0 |
-| `apps/web/src/components/AppShell.tsx` | `web-component` | 476 | 5 | 5 | 6 | 0 |
+| `apps/web/src/components/AppShell.tsx` | `web-component` | 454 | 5 | 5 | 6 | 0 |
 | `apps/web/src/components/ElapsedStopwatch.tsx` | `web-component` | 48 | 2 | 2 | 0 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 114 | 4 | 7 | 0 | 0 |
 | `apps/web/src/components/GesturesHelpModal.tsx` | `web-component` | 302 | 3 | 1 | 3 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 788 | 4 | 3 | 12 | 0 |
 | `apps/web/src/components/SharpQrCode.tsx` | `web-component` | 64 | 2 | 3 | 0 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1854 | 3 | 5 | 19 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1909 | 3 | 5 | 19 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
-| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2067 | 3 | 2 | 4 | 0 |
+| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2019 | 3 | 2 | 4 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 379 | 2 | 1 | 5 | 0 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 107 | 8 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 88 | 12 | 10 | 1 | 0 |
@@ -173,8 +173,9 @@ flowchart LR
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 968 | 5 | 5 | 7 | 2 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1552 | 1 | 1 | 4 | 0 |
 | `apps/web/src/engine/tactileField.ts` | `web-hot-path` | 2333 | 5 | 3 | 2 | 1 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1954 | 5 | 7 | 19 | 0 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2069 | 5 | 7 | 21 | 0 |
 | `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 896 | 3 | 3 | 4 | 0 |
+| `apps/web/src/engine/voiceCues.ts` | `web-hot-path` | 345 | 3 | 2 | 3 | 0 |
 | `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
 | `apps/web/src/export/stlExporter.ts` | `web-export` | 310 | 4 | 1 | 3 | 0 |
 | `apps/web/src/export/swellPaperCompiler.ts` | `web-export` | 921 | 4 | 3 | 2 | 0 |
@@ -183,18 +184,18 @@ flowchart LR
 | `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 340 | 2 | 1 | 4 | 0 |
 | `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 845 | 2 | 1 | 13 | 0 |
 | `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1782 | 2 | 1 | 11 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1124 | 4 | 4 | 10 | 0 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 860 | 3 | 4 | 10 | 0 |
 | `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 703 | 2 | 1 | 14 | 0 |
 | `apps/web/src/pages/LensPage.tsx` | `web-page` | 663 | 2 | 1 | 15 | 0 |
 | `apps/web/src/pages/MapsPage.tsx` | `web-page` | 550 | 2 | 1 | 12 | 0 |
 | `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 14 | 1 | 0 |
-| `apps/web/src/platform/apiClient.ts` | `web-platform` | 747 | 22 | 12 | 2 | 0 |
+| `apps/web/src/platform/apiClient.ts` | `web-platform` | 794 | 26 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
 | `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 217 | 4 | 6 | 0 | 0 |
 | `apps/web/src/platform/useDialogSync.ts` | `web-platform` | 138 | 2 | 4 | 0 | 0 |
-| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 251 | 4 | 20 | 2 | 0 |
+| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 251 | 4 | 21 | 2 | 0 |
 | `apps/web/src/state/plateStore.ts` | `web-cold-state` | 801 | 4 | 16 | 2 | 0 |
-| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 9 | 0 | 0 |
+| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 10 | 0 | 0 |
 | `apps/web/vite.config.ts` | `web-config` | 54 | 1 | 0 | 0 | 0 |
 | `packages/shared/__tests__/brailleAndFourier.test.ts` | `test` | 202 | 0 | 0 | 2 | 0 |
 | `packages/shared/__tests__/schemas.test.ts` | `test` | 249 | 0 | 0 | 1 | 0 |
@@ -202,11 +203,11 @@ flowchart LR
 | `packages/shared/src/brandTokens.ts` | `shared-contract` | 253 | 4 | 3 | 0 | 0 |
 | `packages/shared/src/constants.ts` | `shared-contract` | 142 | 12 | 4 | 0 | 0 |
 | `packages/shared/src/fourier.ts` | `shared-contract` | 299 | 11 | 1 | 1 | 0 |
-| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 93 | 6 | 6 |
+| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 94 | 6 | 6 |
 | `packages/shared/src/schemas.ts` | `shared-contract` | 409 | 42 | 1 | 2 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 415 | 46 | 2 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
-| `tests/e2e/smoke.spec.ts` | `test` | 1000 | 0 | 0 | 0 | 0 |
+| `tests/e2e/smoke.spec.ts` | `test` | 992 | 0 | 0 | 0 | 0 |
 
 ## 3. Cross-Boundary Surface
 
@@ -234,6 +235,7 @@ flowchart LR
 | `POST /api/lens/analyze` | `apps/server/src/routes/lens.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/lens/upgrade` | `apps/server/src/routes/lens.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/maps/prewalk` | `apps/server/src/routes/maps.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
+| `POST /api/voice/converse` | `apps/server/src/routes/voice.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/voice/speak` | `apps/server/src/routes/voice.ts` | _none_ |
 | `POST /api/voice/token` | `apps/server/src/routes/voice.ts` | `apps/server/__tests__/routes.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/voice/transcribe` | `apps/server/src/routes/voice.ts` | _none_ |
