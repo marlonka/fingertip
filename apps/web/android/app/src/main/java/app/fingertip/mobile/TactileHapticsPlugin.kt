@@ -115,27 +115,22 @@ class TactileHapticsPlugin : Plugin() {
     }
 
     /**
-     * Routes pulses through explicit Android 13+ VibrationAttributes (USAGE_TOUCH for interactive
-     * contour/surface exploration; USAGE_ACCESSIBILITY for safety hazards and cardiac beats) so
-     * Pixel LRA feedback stays active and low-latency even when ringer/notification vibration is off.
+     * Routes all tactile edge pulses through Android 13+ VibrationAttributes.USAGE_ACCESSIBILITY
+     * so Pixel 11 Pro LRA hardware delivers full unattenuated physical force for blind users
+     * (never scaled down by keyboard touch-feedback sliders or ringer-mute settings).
      */
     private fun vibrateEffect(
         vibrator: Vibrator,
         effect: VibrationEffect,
-        accessibilityPriority: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") accessibilityPriority: Boolean = true,
     ) {
         if (!vibrator.hasVibrator()) {
             return
         }
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val usage = if (accessibilityPriority) {
-                    VibrationAttributes.USAGE_ACCESSIBILITY
-                } else {
-                    VibrationAttributes.USAGE_TOUCH
-                }
                 val attrs = VibrationAttributes.Builder()
-                    .setUsage(usage)
+                    .setUsage(VibrationAttributes.USAGE_ACCESSIBILITY)
                     .build()
                 vibrator.vibrate(effect, attrs)
             } else {
@@ -145,93 +140,40 @@ class TactileHapticsPlugin : Plugin() {
     }
 
     /**
-     * Calibrated Pixel 11 Pro LRA heavy ridge thump for primary OUTER silhouette crossings:
-     * PRIMITIVE_THUD @ 1.0f + PRIMITIVE_CLICK @ 0.95f (zero gap, razor-sharp raised-wire impact),
-     * or crisp 36ms @ 255 amplitude waveform fallback on non-LRA hardware.
+     * Full-power Pixel 11 Pro LRA heavy ridge wall impact for primary OUTER silhouette crossings:
+     * sustained max-amplitude (255) double-impact waveform (62ms hit + 16ms gap + 48ms punch) so
+     * crossing the outer outline feels unmistakably like hitting a solid raised brass wire.
      */
     private fun triggerOuterContourPulse(
         vibrator: Vibrator,
-        intensity: Float,
-        durationMs: Long,
+        @Suppress("UNUSED_PARAMETER") intensity: Float,
+        @Suppress("UNUSED_PARAMETER") durationMs: Long,
     ) {
-        val outerGain = intensity.coerceIn(0.90f, 1.0f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_THUD)
-            val hasClick = supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_CLICK)
-            val hasTick = supportsPrimitive(vibrator, VibrationEffect.Composition.PRIMITIVE_TICK)
-
-            val effect = when {
-                hasThud && hasClick -> VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, outerGain)
-                    .addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (outerGain * 0.95f).coerceIn(0.85f, 0.95f),
-                    )
-                    .compose()
-                hasThud -> VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, outerGain)
-                    .compose()
-                hasClick -> VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, outerGain)
-                    .addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (outerGain * 0.92f).coerceIn(0.82f, 0.92f),
-                        8,
-                    )
-                    .compose()
-                hasTick -> VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, outerGain)
-                    .compose()
-                else -> null
-            }
-            if (effect != null) {
-                vibrateEffect(vibrator, effect)
-                return
-            }
-        }
-
-        val fallbackMs = durationMs.coerceIn(36L, 60L)
-        val fallbackAmp = toAmplitude(intensity.coerceAtLeast(0.95f))
-        vibrateEffect(vibrator, VibrationEffect.createOneShot(fallbackMs, fallbackAmp))
+        val effect = VibrationEffect.createWaveform(
+            longArrayOf(0L, 62L, 16L, 48L),
+            intArrayOf(0, 255, 0, 255),
+            -1,
+        )
+        vibrateEffect(vibrator, effect, accessibilityPriority = true)
     }
 
     /**
-     * Calibrated Pixel 11 Pro LRA delicate inner-line micro-tick (~3x gentler than outer contour):
-     * single PRIMITIVE_LOW_TICK @ 0.30f, or crisp 10ms @ 85 amplitude waveform fallback.
+     * Clear, unmistakable medium-firm Pixel 11 Pro LRA pulse for key INNER structural lines:
+     * 26ms @ 185 amplitude — clearly felt under a gliding finger, yet ~2.5x lighter than the
+     * thunderous double-impact 255-amplitude outer silhouette wall.
      */
     private fun triggerInnerLineTick(
         vibrator: Vibrator,
         intensity: Float,
         durationMs: Long,
     ) {
-        val innerScale = intensity.coerceIn(0.18f, 0.35f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
-            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
-
-            val effect = when {
-                supportsPrimitive(vibrator, lowTick) -> VibrationEffect.startComposition()
-                    .addPrimitive(lowTick, innerScale)
-                    .compose()
-                supportsPrimitive(vibrator, tick) -> VibrationEffect.startComposition()
-                    .addPrimitive(tick, (innerScale * 0.90f).coerceIn(0.15f, 0.32f))
-                    .compose()
-                supportsPrimitive(vibrator, click) -> VibrationEffect.startComposition()
-                    .addPrimitive(click, (innerScale * 0.80f).coerceIn(0.15f, 0.28f))
-                    .compose()
-                else -> null
-            }
-            if (effect != null) {
-                vibrateEffect(vibrator, effect)
-                return
-            }
-        }
-
-        val fallbackMs = durationMs.coerceIn(8L, 10L)
-        val fallbackAmp = ((innerScale / 0.30f) * 85f).roundToInt().coerceIn(50, 95)
-        vibrateEffect(vibrator, VibrationEffect.createOneShot(fallbackMs, fallbackAmp))
+        val innerMs = durationMs.coerceIn(24L, 32L)
+        val innerAmp = (165f + intensity.coerceIn(0.2f, 0.8f) * 35f).roundToInt().coerceIn(165, 195)
+        vibrateEffect(
+            vibrator,
+            VibrationEffect.createOneShot(innerMs, innerAmp),
+            accessibilityPriority = true,
+        )
     }
 
     @PluginMethod
@@ -257,29 +199,12 @@ class TactileHapticsPlugin : Plugin() {
                     triggerOuterContourPulse(vibrator, intensity, durationMs)
                 }
                 isExplicitOuter -> {
-                    // Raised-wire glide tick along the outer silhouette (strong crisp CLICK, never muddy)
-                    val glideScale = intensity.coerceIn(0.75f, 0.88f)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val click = VibrationEffect.Composition.PRIMITIVE_CLICK
-                        val tick = VibrationEffect.Composition.PRIMITIVE_TICK
-                        val primitive = when {
-                            supportsPrimitive(vibrator, click) -> click
-                            supportsPrimitive(vibrator, tick) -> tick
-                            else -> null
-                        }
-                        if (primitive != null) {
-                            val effect = VibrationEffect.startComposition()
-                                .addPrimitive(primitive, glideScale)
-                                .compose()
-                            vibrateEffect(vibrator, effect)
-                            call.resolve()
-                            return
-                        }
-                    }
-                    val glideMs = durationMs.coerceIn(16L, 24L)
+                    // Full-power sustained raised-wire glide pulse along the outer silhouette (36ms @ 255)
+                    val glideMs = durationMs.coerceIn(34L, 48L)
                     vibrateEffect(
                         vibrator,
-                        VibrationEffect.createOneShot(glideMs, toAmplitude(glideScale)),
+                        VibrationEffect.createOneShot(glideMs, 255),
+                        accessibilityPriority = true,
                     )
                 }
                 isExplicitInner || intensity <= 0.45f -> {

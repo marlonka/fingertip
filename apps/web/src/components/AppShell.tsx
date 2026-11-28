@@ -29,6 +29,8 @@ export interface AppShellProps {
   onOpenJudgeUnlock?: () => void;
   onSubmitPrompt?: (prompt: string) => void;
   promptBusy?: boolean;
+  alwaysOnMic?: boolean;
+  onToggleAlwaysOnMic?: () => void;
 }
 
 const SHELL_COPY = {
@@ -53,6 +55,8 @@ const SHELL_COPY = {
     languageHeading: 'Language',
     toolsHeading: 'Voice and export',
     voiceSettings: 'Voice settings',
+    alwaysOnMicOn: 'Always-on microphone: On',
+    alwaysOnMicOff: 'Always-on microphone: Off',
     muteVoice: 'Mute voice',
     unmuteVoice: 'Unmute voice',
     exportBtn: 'Export DIN 32976 / STL',
@@ -80,6 +84,8 @@ const SHELL_COPY = {
     languageHeading: 'Sprache',
     toolsHeading: 'Stimme und Export',
     voiceSettings: 'Stimmeinstellungen',
+    alwaysOnMicOn: 'Dauer-Mikrofon: Ein',
+    alwaysOnMicOff: 'Dauer-Mikrofon: Aus',
     muteVoice: 'Stimme stumm',
     unmuteVoice: 'Stimme aktivieren',
     exportBtn: 'Export DIN 32976 / STL',
@@ -97,6 +103,8 @@ export function AppShell({
   onOpenJudgeUnlock,
   onSubmitPrompt,
   promptBusy = false,
+  alwaysOnMic,
+  onToggleAlwaysOnMic,
 }: AppShellProps): JSX.Element {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const menuDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -438,6 +446,21 @@ export function AppShell({
                   >
                     <span>{t.voiceSettings}</span>
                   </button>
+
+                  {onToggleAlwaysOnMic ? (
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(alwaysOnMic)}
+                      onClick={onToggleAlwaysOnMic}
+                      className={`flex min-h-[48px] w-full items-center justify-between border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3.5 text-left text-[0.875rem] leading-[1.35] transition-colors duration-150 ${
+                        alwaysOnMic
+                          ? 'bg-[var(--ft-accent)] font-medium text-[var(--ft-accent-ink)]'
+                          : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                      }`}
+                    >
+                      <span>{alwaysOnMic ? t.alwaysOnMicOn : t.alwaysOnMicOff}</span>
+                    </button>
+                  ) : null}
 
                   <button
                     type="button"

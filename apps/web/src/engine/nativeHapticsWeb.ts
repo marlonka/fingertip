@@ -64,16 +64,21 @@ export class TactileHapticsWeb
       return;
     }
     const sharpness = clampUnit(options.sharpness ?? 0.85, 0.85);
-    let defaultMs: number;
     if (options.tier === 'outer') {
-      // Heavy unmistakable outer-silhouette crossing thump (38ms) or crisp outer ridge pulse (22ms)
-      defaultMs = intensity >= 0.88 ? 38 : 22;
-    } else if (options.tier === 'inner') {
-      // Delicate, unmistakably softer rare inner structural line tick (10ms)
-      defaultMs = 10;
-    } else {
-      defaultMs = Math.round(8 + intensity * 16 + (1 - sharpness) * 8);
+      if (intensity >= 0.88) {
+        // Full-power unmistakable outer-silhouette wall hit
+        safeVibrate([65, 16, 48]);
+        return;
+      }
+      safeVibrate(clampDurationMs(options.durationMs, 36));
+      return;
     }
+    if (options.tier === 'inner') {
+      // Clearly felt, gentler inner structural line tap
+      safeVibrate(clampDurationMs(options.durationMs, 24));
+      return;
+    }
+    const defaultMs = Math.round(14 + intensity * 24 + (1 - sharpness) * 10);
     const duration = clampDurationMs(options.durationMs, defaultMs);
     safeVibrate(duration);
   }

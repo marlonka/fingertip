@@ -1021,14 +1021,24 @@ export class TactileSessionController {
     this.progressPulseStep = 0;
   }
 
-  async startHoldToAsk(locale: AppLocale, keywords?: string[]): Promise<void> {
+  setAutoVoiceTurnHandler(handler: (() => void) | null): void {
+    this.gradium.setAutoTurnEndCallback(handler);
+  }
+
+  async startHoldToAsk(
+    locale: AppLocale,
+    keywords?: string[],
+    options?: { bargeIn?: boolean }
+  ): Promise<void> {
     if (this.disposed) {
       return;
     }
-    this.stopGuidedTour();
-    // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
-    this.cancelDwellTimers();
-    this.gradium.stopSpeech();
+    if (options?.bargeIn !== false) {
+      this.stopGuidedTour();
+      // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
+      this.cancelDwellTimers();
+      this.gradium.stopSpeech();
+    }
     const seq = ++this.holdToAskSeq;
     await this.unlockAudio();
     if (this.disposed || this.holdToAskSeq !== seq) {
@@ -1036,7 +1046,7 @@ export class TactileSessionController {
     }
     const plateKeywords = this.semanticizer.getKeywords();
     const merged = keywords && keywords.length > 0 ? [...keywords, ...plateKeywords] : [...plateKeywords];
-    await this.gradium.startHoldToAsk(locale, merged);
+    await this.gradium.startHoldToAsk(locale, merged, options);
   }
 
   async stopHoldToAsk(): Promise<string> {

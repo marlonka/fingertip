@@ -89,10 +89,10 @@ interface EspressoCompletionBody {
 }
 
 export const TACTILE_SILHOUETTE_DIRECTIVE =
-  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, ultra-simple raised-line tactile silhouette drawing on pure white background, one bold unbroken thick black outer outline contour, at most 2 to 4 rare thinner black interior structural dividing lines, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
+  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, clean recognizable raised-line tactile line drawing on pure white background, bold unbroken thick black outer outline contour showing the authentic organic shape and major parts, plus 4 to 8 crisp thinner black interior structural landmark lines so the object feels rich and unmistakable by touch, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
 
 export const TACTILE_LABELED_OUTLINE_DIRECTIVE =
-  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, ultra-simple raised-line tactile outline drawing on pure white background, one bold unbroken thick black outer outline contour, at most 2 to 4 rare thinner black interior structural dividing lines, zero hatching, zero shading textures, zero decorative clutter';
+  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, clean recognizable raised-line tactile outline drawing on pure white background, bold unbroken thick black outer outline contour plus 4 to 8 crisp thinner black interior structural landmark lines, zero hatching, zero shading textures, zero decorative clutter';
 
 const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
 
