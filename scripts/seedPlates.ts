@@ -1,6 +1,4 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ESPRESSO_LIMITS,
   GRADIUM_CONSTANTS,
@@ -30,11 +28,33 @@ import {
 } from '@fingertip/shared';
 import { sanitizeSvg } from '../apps/server/src/security/svgSanitizer.js';
 
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(SCRIPT_DIR, '..');
-const PLATES_OUT_DIR = resolve(REPO_ROOT, 'apps', 'web', 'public', 'plates');
-const EXAMPLES_OUT_DIR = resolve(REPO_ROOT, 'docs', 'examples');
+const PLATES_OUT_DIR_URL = new URL('../apps/web/public/plates/', import.meta.url);
+const EXAMPLES_OUT_DIR_URL = new URL('../docs/examples/', import.meta.url);
 const SEED_TIMESTAMP = '2026-11-28T12:00:00.000Z';
+
+const STATIC_OUTPUT_URLS = new Map<string, URL>([
+  ['plate:human-heart.json', new URL('../apps/web/public/plates/human-heart.json', import.meta.url)],
+  ['plate:human-heart.png', new URL('../apps/web/public/plates/human-heart.png', import.meta.url)],
+  ['plate:acoustic-guitar.json', new URL('../apps/web/public/plates/acoustic-guitar.json', import.meta.url)],
+  ['plate:acoustic-guitar.png', new URL('../apps/web/public/plates/acoustic-guitar.png', import.meta.url)],
+  ['plate:berlin-mitte.json', new URL('../apps/web/public/plates/berlin-mitte.json', import.meta.url)],
+  ['plate:berlin-mitte.png', new URL('../apps/web/public/plates/berlin-mitte.png', import.meta.url)],
+  ['plate:renewable-chart.json', new URL('../apps/web/public/plates/renewable-chart.json', import.meta.url)],
+  ['plate:renewable-chart.png', new URL('../apps/web/public/plates/renewable-chart.png', import.meta.url)],
+  ['plate:brandenburg-gate.json', new URL('../apps/web/public/plates/brandenburg-gate.json', import.meta.url)],
+  ['plate:berlin-tv-tower.json', new URL('../apps/web/public/plates/berlin-tv-tower.json', import.meta.url)],
+  ['plate:plant-cell.json', new URL('../apps/web/public/plates/plant-cell.json', import.meta.url)],
+  ['plate:solar-system.json', new URL('../apps/web/public/plates/solar-system.json', import.meta.url)],
+  ['plate:espresso-machine.json', new URL('../apps/web/public/plates/espresso-machine.json', import.meta.url)],
+  ['plate:dna-double-helix.json', new URL('../apps/web/public/plates/dna-double-helix.json', import.meta.url)],
+  ['plate:water-cycle.json', new URL('../apps/web/public/plates/water-cycle.json', import.meta.url)],
+  ['plate:germany-map.json', new URL('../apps/web/public/plates/germany-map.json', import.meta.url)],
+  ['plate:manifest.json', new URL('../apps/web/public/plates/manifest.json', import.meta.url)],
+  ['example:human-heart.svg', new URL('../docs/examples/human-heart.svg', import.meta.url)],
+  ['example:acoustic-guitar.svg', new URL('../docs/examples/acoustic-guitar.svg', import.meta.url)],
+  ['example:berlin-mitte.svg', new URL('../docs/examples/berlin-mitte.svg', import.meta.url)],
+  ['example:renewable-chart.svg', new URL('../docs/examples/renewable-chart.svg', import.meta.url)],
+]);
 
 const HERO_SLUGS = new Set<string>([
   'human-heart',
@@ -91,23 +111,21 @@ function computeDiagramIdPrefix(slug: string): string {
   return `ft_${diagramId}_`;
 }
 
-function writeSafeFile(rootDir: string, fileName: string, data: string | Uint8Array): string {
-  const canonicalRoot = resolve(rootDir);
-  const rootPrefix = canonicalRoot.endsWith(sep) ? canonicalRoot : `${canonicalRoot}${sep}`;
-  const targetPath = resolve(canonicalRoot, fileName);
-  if (!targetPath.startsWith(rootPrefix)) {
-    throw new Error(`Refused to write outside canonical root: ${fileName}`);
+function writeSafeOutput(kind: 'plate' | 'example', fileName: string, data: string | Uint8Array): void {
+  const targetUrl = STATIC_OUTPUT_URLS.get(`${kind}:${fileName}`);
+  if (!targetUrl) {
+    throw new Error(`Refused to write unlisted seed output: ${kind}:${fileName}`);
   }
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Canonicalized output directory inside repo.
-  mkdirSync(canonicalRoot, { recursive: true });
+  const dirUrl = kind === 'plate' ? PLATES_OUT_DIR_URL : EXAMPLES_OUT_DIR_URL;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time static URL allowlist.
+  mkdirSync(dirUrl, { recursive: true });
   if (typeof data === 'string') {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated target path inside canonicalRoot.
-    writeFileSync(targetPath, data, 'utf8');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time static URL allowlist.
+    writeFileSync(targetUrl, data, 'utf8');
   } else {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Validated target path inside canonicalRoot.
-    writeFileSync(targetPath, data);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time static URL allowlist.
+    writeFileSync(targetUrl, data);
   }
-  return targetPath;
 }
 
 function assertCalmF13Copy(text: string, fieldName: string): void {
@@ -1978,7 +1996,7 @@ async function generateOfflineVault(useLiveHeroEspresso: boolean): Promise<void>
       if (liveResult) {
         let photoUrl: string | null = null;
         if (liveResult.photoBytes) {
-          writeSafeFile(PLATES_OUT_DIR, `${spec.slug}.png`, liveResult.photoBytes);
+          writeSafeOutput('plate', `${spec.slug}.png`, liveResult.photoBytes);
           photoUrl = `/plates/${spec.slug}.png`;
         }
         liveOverride = {
@@ -1996,15 +2014,15 @@ async function generateOfflineVault(useLiveHeroEspresso: boolean): Promise<void>
     const plate = buildAndValidatePlate(spec, liveOverride);
     plates.push(plate);
 
-    writeSafeFile(PLATES_OUT_DIR, `${plate.slug}.json`, `${JSON.stringify(plate, null, 2)}\n`);
+    writeSafeOutput('plate', `${plate.slug}.json`, `${JSON.stringify(plate, null, 2)}\n`);
 
     if (HERO_SLUGS.has(plate.slug)) {
-      writeSafeFile(EXAMPLES_OUT_DIR, `${plate.slug}.svg`, `${plate.svg}\n`);
+      writeSafeOutput('example', `${plate.slug}.svg`, `${plate.svg}\n`);
     }
   }
 
   const manifest: PlateSummary[] = plates.map(toPlateSummary);
-  writeSafeFile(PLATES_OUT_DIR, 'manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+  writeSafeOutput('plate', 'manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
 
   console.log(
     `Seeded ${String(plates.length)} sanitized tactile plates into apps/web/public/plates/ (+ manifest.json) and ${String(HERO_SLUGS.size)} hero SVGs into docs/examples/.`
