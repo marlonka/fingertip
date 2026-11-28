@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { encode as encodeQr } from 'uqr';
 import {
+  EXPERIENCE_WS_LIMITS,
   F13_BRAND_SEED,
   FLOW_PATH_REGEX,
+  PLATE_SLUG_REGEX,
   TACTILE_CONSTANTS,
   type AppLocale,
   type ExperiencePhase,
@@ -24,15 +25,24 @@ import {
 } from '@fingertip/shared';
 import { extractSvgPath2dPrimitives } from '../engine/svgPath2dExtractor';
 import { announceToAT } from '../platform/a11yAnnouncer';
-import { fetchPlateBySlug, getWsUrl, resolveAssetUrl } from '../platform/apiClient';
+import {
+  fetchPlateBySlug,
+  getWsUrl,
+  resolveAssetUrl,
+  resolveSafeShareUrl,
+} from '../platform/apiClient';
+import { isEditableTarget } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
+import { SharpQrCode } from '../components/SharpQrCode';
 
 const ThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
 
 const DARK_EXPLORE_COUNTDOWN_MS = 20_000;
 const MAX_XRAY_ANCHOR_NODES = 180;
+const MAX_STAGE_HANDS = EXPERIENCE_WS_LIMITS.MAX_AUDIENCE_SOCKETS;
+const MAX_STAGE_WS_MESSAGE_CHARS = 262_144;
 const FLOW_SAMPLES_PER_CUBIC = 24;
 const STATIC_FLOW_MARKER_FRACS = [0.22, 0.5, 0.78] as const;
 const ANIMATED_FLOW_BEAD_OFFSETS = [0, 1 / 3, 2 / 3] as const;
@@ -67,10 +77,10 @@ interface ParsedFlowPath {
 }
 
 const STAGE_PLATE_PRESETS = [
-  { slug: 'human-heart', label: 'Human heart' },
-  { slug: 'acoustic-guitar', label: 'Acoustic guitar' },
-  { slug: 'berlin-mitte', label: 'Berlin Mitte' },
-  { slug: 'renewable-chart', label: 'Renewable energy' },
+  { slug: 'human-heart', label: 'Human heart', labelDe: 'Menschliches Herz' },
+  { slug: 'acoustic-guitar', label: 'Acoustic guitar', labelDe: 'Akustikgitarre' },
+  { slug: 'berlin-mitte', label: 'Berlin Mitte', labelDe: 'Berlin Mitte' },
+  { slug: 'renewable-chart', label: 'Renewable energy', labelDe: 'Erneuerbare Energie' },
 ] as const;
 
 const PHASE_LIST: readonly ExperiencePhase[] = [
@@ -79,6 +89,15 @@ const PHASE_LIST: readonly ExperiencePhase[] = [
   'reveal_reality',
   'complete',
 ];
+
+const VALID_STAGE_PHASES: ReadonlySet<ExperiencePhase> = new Set(PHASE_LIST);
+const VALID_HAPTIC_KINDS: ReadonlySet<HapticTelemetryKind> = new Set([
+  'edge',
+  'region',
+  'heartbeat',
+  'hazard',
+  'none',
+]);
 
 const PHASE_LABELS: Record<AppLocale, Record<ExperiencePhase, string>> = {
   en: {
@@ -98,6 +117,7 @@ const PHASE_LABELS: Record<AppLocale, Record<ExperiencePhase, string>> = {
 function getStageCopy(locale: AppLocale) {
   if (locale === 'de') {
     return {
+      stageTitlePrefix: 'Fingertip Bühne',
       hostSecretLabel: 'Host-Schlüssel',
       hostSecretPlaceholder: 'Host-Schlüssel',
       hostSecretRejected: 'Host-Schlüssel abgelehnt.',
@@ -109,11 +129,42 @@ function getStageCopy(locale: AppLocale) {
       phaseHeaderLabel: 'Phase',
       phaseAriaLabel: 'Bühnenphase',
       timerHeaderLabel: 'Beat',
+      handsHeaderLabel: 'Hände',
+      pulseHeaderLabel: 'Puls',
+      focusHeaderLabel: 'Fokus',
+      allContours: 'Alle Konturen',
       revealReady: 'Enthüllung bereit',
       revealReadyAnnounce: 'Zwanzig Sekunden erreicht. Enthüllung bereit.',
       vectorXrayLabel: 'Vektor-Röntgen',
       vectorXrayOn: 'Vektor-Röntgen aktiviert.',
       vectorXrayOff: 'Vektor-Röntgen deaktiviert.',
+      xrayPathsUnit: 'Pfade',
+      xrayAnchorsUnit: 'Anker',
+      xrayRegionsUnit: 'Bereiche',
+      xrayNativeSvg: 'Natives SVG',
+      oscilloscopeAriaLabel: 'Haptik-Oszilloskop',
+      oscilloscopeLegend: 'Haptik-Telemetrie · Transiente Kante · Kontinuierlicher Herzschlag',
+      revealTagline: 'Jede Linie ist ein echter Vektor. Jede Kante ist fühlbar.',
+      reliefLightLabel: 'Register-B-Gips',
+      reliefDarkLabel: 'Dunkles Bühnenrelief',
+      handsLower: 'Hände',
+      reliefFallback: '3D-Relief wird vorbereitet',
+      qrLabelPrefix: 'Publikums-QR-Code für',
+      qrInstruction: 'Code scannen. Telefon stumm lassen. Bereit tippen.',
+      phonesConnected: 'Telefone verbunden',
+      hideQr: 'QR ausblenden',
+      showQr: 'QR zeigen',
+      connectCta: 'Verbinden',
+      connectingCta: 'Verbinde',
+      hostAuthenticated: 'Host verbunden',
+      disconnectCta: 'Trennen',
+      activePlateLabel: 'Aktive Tastgrafik',
+      heartbeatBpmLabel: 'Herzschlag BPM',
+      narrationExpand: 'Ansage (+)',
+      narrationCollapse: 'Ansage (-)',
+      narrationInputLabel: 'Saal-Ansagetext',
+      broadcastCta: 'Senden',
+      cuePrefix: 'Hinweis',
       hotkeyHint: 'Tasten: 1-4 Phase · B Puls · Q QR · X Röntgen',
       phaseAnnouncePrefix: 'Bühnenphase',
       plateAnnouncePrefix: 'Aktive Platte',
@@ -121,6 +172,7 @@ function getStageCopy(locale: AppLocale) {
     };
   }
   return {
+    stageTitlePrefix: 'Fingertip Keynote Stage',
     hostSecretLabel: 'Host secret',
     hostSecretPlaceholder: 'Host secret',
     hostSecretRejected: 'Host secret rejected.',
@@ -130,11 +182,42 @@ function getStageCopy(locale: AppLocale) {
     phaseHeaderLabel: 'Phase',
     phaseAriaLabel: 'Stage phase',
     timerHeaderLabel: 'Beat',
+    handsHeaderLabel: 'Hands',
+    pulseHeaderLabel: 'Pulse',
+    focusHeaderLabel: 'Focus',
+    allContours: 'All contours',
     revealReady: 'Reveal ready',
     revealReadyAnnounce: 'Twenty seconds reached. Reveal ready.',
     vectorXrayLabel: 'Vector X-Ray',
     vectorXrayOn: 'Vector X-Ray enabled.',
     vectorXrayOff: 'Vector X-Ray disabled.',
+    xrayPathsUnit: 'paths',
+    xrayAnchorsUnit: 'anchors',
+    xrayRegionsUnit: 'regions',
+    xrayNativeSvg: 'Native SVG',
+    oscilloscopeAriaLabel: 'Haptic oscilloscope',
+    oscilloscopeLegend: 'Haptic telemetry · Transient edge · Continuous cardiac',
+    revealTagline: 'Every line is a real vector. Every boundary has a feel.',
+    reliefLightLabel: 'Register B plaster',
+    reliefDarkLabel: 'Stage dark relief',
+    handsLower: 'hands',
+    reliefFallback: 'Preparing 3D sculptural relief',
+    qrLabelPrefix: 'Audience join QR code for',
+    qrInstruction: 'Scan the plate. Keep your phone silent. Tap Ready.',
+    phonesConnected: 'phones connected',
+    hideQr: 'Hide QR',
+    showQr: 'Show QR',
+    connectCta: 'Connect',
+    connectingCta: 'Connecting',
+    hostAuthenticated: 'Host authenticated',
+    disconnectCta: 'Disconnect',
+    activePlateLabel: 'Active tactile plate',
+    heartbeatBpmLabel: 'Heartbeat BPM',
+    narrationExpand: 'Narration (+)',
+    narrationCollapse: 'Narration (-)',
+    narrationInputLabel: 'Venue narration text',
+    broadcastCta: 'Broadcast',
+    cuePrefix: 'Cue',
     hotkeyHint: 'Keys: 1-4 phase · B pulse · Q QR · X X-Ray',
     phaseAnnouncePrefix: 'Stage phase',
     plateAnnouncePrefix: 'Active plate',
@@ -142,39 +225,162 @@ function getStageCopy(locale: AppLocale) {
   };
 }
 
-const NARRATION_PRESETS = [
-  'Scan the plate. Keep your phone silent. Tap Ready and close your eyes for twenty seconds.',
-  'Hands in this room are tracing the exact same arch of the aorta — without seeing a single pixel.',
-  'Now open your eyes. Every line you felt is a real editable vector.',
-] as const;
+const NARRATION_PRESETS_BY_LOCALE: Record<AppLocale, readonly [string, string, string]> = {
+  en: [
+    'Scan the plate. Keep your phone silent. Tap Ready and close your eyes for twenty seconds.',
+    'Hands in this room are tracing the exact same arch of the aorta — without seeing a single pixel.',
+    'Now open your eyes. Every line you felt is a real editable vector.',
+  ],
+  de: [
+    'Code scannen. Telefon stumm lassen. Bereit tippen und zwanzig Sekunden die Augen schließen.',
+    'Hände in diesem Raum ertasten gerade denselben Aortenbogen — ohne einen einzigen Pixel zu sehen.',
+    'Jetzt die Augen öffnen. Jede Linie, die du gespürt hast, ist ein echter editierbarer Vektor.',
+  ],
+};
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStagePhase(value: unknown): value is ExperiencePhase {
+  return typeof value === 'string' && VALID_STAGE_PHASES.has(value as ExperiencePhase);
+}
+
+function isHapticKind(value: unknown): value is HapticTelemetryKind {
+  return typeof value === 'string' && VALID_HAPTIC_KINDS.has(value as HapticTelemetryKind);
+}
+
+function isBoundedString(value: unknown, minLen: number, maxLen: number): value is string {
+  return typeof value === 'string' && value.length >= minLen && value.length <= maxLen;
+}
+
+function isValidPlateSlug(value: unknown): value is string {
+  return typeof value === 'string' && PLATE_SLUG_REGEX.test(value);
+}
+
+function isFiniteNumberInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function parseStageHandSample(raw: unknown): StageHandSample | null {
+  if (!isPlainRecord(raw)) {
+    return null;
+  }
+  if (
+    !isBoundedString(raw.id, 1, 128) ||
+    !isFiniteNumberInRange(raw.x, 0, 1) ||
+    !isFiniteNumberInRange(raw.y, 0, 1) ||
+    typeof raw.active !== 'boolean' ||
+    !isFiniteNumberInRange(raw.velocity, 0, 5_000) ||
+    !isHapticKind(raw.hapticKind)
+  ) {
+    return null;
+  }
+  if (raw.regionId !== undefined && !isBoundedString(raw.regionId, 1, 120)) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    x: raw.x,
+    y: raw.y,
+    active: raw.active,
+    ...(typeof raw.regionId === 'string' ? { regionId: raw.regionId } : {}),
+    velocity: raw.velocity,
+    hapticKind: raw.hapticKind,
+  };
+}
 
 function parseStageServerMessage(raw: string): StageServerMessage | null {
+  if (raw.length === 0 || raw.length > MAX_STAGE_WS_MESSAGE_CHARS) {
+    return null;
+  }
+
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) {
-      return null;
-    }
-    return parsed as StageServerMessage;
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-}
 
-function isEditableElement(target: EventTarget | null): boolean {
-  if (typeof Element === 'undefined' || !(target instanceof Element)) {
-    return false;
+  if (!isPlainRecord(parsed) || typeof parsed.type !== 'string') {
+    return null;
   }
-  const tag = target.tagName.toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-    return true;
+
+  switch (parsed.type) {
+    case 'auth_ok': {
+      if (
+        !isStagePhase(parsed.phase) ||
+        !isValidPlateSlug(parsed.plateSlug) ||
+        !isFiniteNumberInRange(parsed.participantCount, 0, 10_000) ||
+        !isFiniteNumberInRange(parsed.bpm, 40, 220)
+      ) {
+        return null;
+      }
+      return {
+        type: 'auth_ok',
+        phase: parsed.phase,
+        plateSlug: parsed.plateSlug,
+        participantCount: Math.round(parsed.participantCount),
+        bpm: Math.round(parsed.bpm),
+      };
+    }
+
+    case 'auth_error': {
+      if (!isBoundedString(parsed.message, 0, 400)) {
+        return null;
+      }
+      return {
+        type: 'auth_error',
+        message: parsed.message,
+      };
+    }
+
+    case 'constellation_tick': {
+      if (
+        !isFiniteNumberInRange(parsed.serverTimeMs, 0, Number.MAX_SAFE_INTEGER) ||
+        !isStagePhase(parsed.phase) ||
+        !isValidPlateSlug(parsed.plateSlug) ||
+        !isFiniteNumberInRange(parsed.bpm, 40, 220) ||
+        !isFiniteNumberInRange(parsed.participantCount, 0, 10_000) ||
+        !isFiniteNumberInRange(parsed.activeTouchCount, 0, 10_000) ||
+        !Array.isArray(parsed.hands)
+      ) {
+        return null;
+      }
+      if (
+        parsed.dominantRegionId !== undefined &&
+        !isBoundedString(parsed.dominantRegionId, 1, 120)
+      ) {
+        return null;
+      }
+
+      const hands: StageHandSample[] = [];
+      const limit = Math.min(parsed.hands.length, MAX_STAGE_HANDS);
+      for (let i = 0; i < limit; i += 1) {
+        const sample = parseStageHandSample(parsed.hands[i]);
+        if (sample) {
+          hands.push(sample);
+        }
+      }
+
+      return {
+        type: 'constellation_tick',
+        serverTimeMs: parsed.serverTimeMs,
+        phase: parsed.phase,
+        plateSlug: parsed.plateSlug,
+        bpm: Math.round(parsed.bpm),
+        participantCount: Math.round(parsed.participantCount),
+        activeTouchCount: Math.round(parsed.activeTouchCount),
+        ...(typeof parsed.dominantRegionId === 'string'
+          ? { dominantRegionId: parsed.dominantRegionId }
+          : {}),
+        hands,
+      };
+    }
+
+    default:
+      return null;
   }
-  if (target instanceof HTMLElement && target.isContentEditable) {
-    return true;
-  }
-  return (
-    target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !==
-    null
-  );
 }
 
 function extractLinearPathNumbers(raw: string, maxNumbers = 128): number[] {
@@ -392,53 +598,12 @@ function drawDirectionalFlowMarker(
   ctx.restore();
 }
 
-function StageQrCode({ url }: { url: string }) {
-  const qr = useMemo(() => encodeQr(url, { ecc: 'M', border: 2 }), [url]);
-
-  const cells = useMemo(() => {
-    const out: Array<{ x: number; y: number }> = [];
-    for (let y = 0; y < qr.data.length; y += 1) {
-      const row = qr.data[y];
-      if (!row) {
-        continue;
-      }
-      for (let x = 0; x < row.length; x += 1) {
-        if (row[x]) {
-          out.push({ x, y });
-        }
-      }
-    }
-    return out;
-  }, [qr]);
-
-  return (
-    <svg
-      role="img"
-      aria-label={`Audience join QR code for ${url}`}
-      viewBox={`0 0 ${qr.size} ${qr.size}`}
-      shapeRendering="crispEdges"
-      className="block h-[min(42vh,320px)] w-[min(42vh,320px)] max-w-full bg-[#FBFCFA]"
-    >
-      <rect x={0} y={0} width={qr.size} height={qr.size} fill="#FBFCFA" />
-      {cells.map((cell) => (
-        <rect
-          key={`${cell.x}-${cell.y}`}
-          x={cell.x}
-          y={cell.y}
-          width={1}
-          height={1}
-          fill="#20231F"
-        />
-      ))}
-    </svg>
-  );
-}
-
 export function ExperienceStagePage() {
   const locale = useA11yStore((state) => state.locale);
   const reducedMotion = useA11yStore((state) => state.reducedMotion);
   const phaseLabels = PHASE_LABELS[locale];
   const stageCopy = useMemo(() => getStageCopy(locale), [locale]);
+  const narrationPresets = NARRATION_PRESETS_BY_LOCALE[locale];
   const tokenInputId = useId();
   const authErrorId = useId();
   const plateSelectId = useId();
@@ -458,7 +623,9 @@ export function ExperienceStagePage() {
   const [participantCount, setParticipantCount] = useState<number>(0);
   const [activeTouchCount, setActiveTouchCount] = useState<number>(0);
   const [dominantRegionId, setDominantRegionId] = useState<string | undefined>(undefined);
-  const [narrationInput, setNarrationInput] = useState<string>(NARRATION_PRESETS[0]);
+  const [narrationInput, setNarrationInput] = useState<string>(
+    () => NARRATION_PRESETS_BY_LOCALE[useA11yStore.getState().locale][0]
+  );
   const [liveBannerText, setLiveBannerText] = useState<string>('');
   const [showQrOverlay, setShowQrOverlay] = useState<boolean>(true);
   const [vectorXray, setVectorXray] = useState<boolean>(false);
@@ -488,12 +655,23 @@ export function ExperienceStagePage() {
   vectorXrayRef.current = vectorXray;
   stageCopyRef.current = stageCopy;
 
-  const experienceUrl = useMemo(() => {
-    if (typeof window !== 'undefined' && window.location?.origin) {
-      return `${window.location.origin}/experience`;
-    }
-    return 'https://fingertip.app/experience';
-  }, []);
+  // Keep preset narration cue synchronized when switching UI locale
+  useEffect(() => {
+    setNarrationInput((current) => {
+      const otherLocale: AppLocale = locale === 'en' ? 'de' : 'en';
+      const idx = NARRATION_PRESETS_BY_LOCALE[otherLocale].indexOf(current);
+      if (idx >= 0) {
+        return NARRATION_PRESETS_BY_LOCALE[locale][idx] ?? current;
+      }
+      return current;
+    });
+  }, [locale]);
+
+  const experienceUrl = useMemo(() => resolveSafeShareUrl(undefined, '/experience'), []);
+  const displayExperienceUrl = useMemo(
+    () => experienceUrl.replace(/^https?:\/\//, ''),
+    [experienceUrl]
+  );
 
   const stagePrimitives = useMemo(
     () =>
@@ -666,7 +844,7 @@ export function ExperienceStagePage() {
           const incomingIds = new Set<string>();
           let spikeImpulse = 0;
 
-          for (const sample of parsed.hands as readonly StageHandSample[]) {
+          for (const sample of parsed.hands) {
             incomingIds.add(sample.id);
             const existing = map.get(sample.id);
             if (existing) {
@@ -773,14 +951,15 @@ export function ExperienceStagePage() {
       setPlateSlug(nextSlug);
       sendHostCommand({ type: 'set_phase', phase, plateSlug: nextSlug });
       const preset = STAGE_PLATE_PRESETS.find((item) => item.slug === nextSlug);
+      const presetLabel = preset ? (locale === 'de' ? preset.labelDe : preset.label) : nextSlug;
       announceToAT(
-        `${stageCopy.plateAnnouncePrefix}: ${preset?.label ?? nextSlug}`,
+        `${stageCopy.plateAnnouncePrefix}: ${presetLabel}`,
         'normal',
         undefined,
         { allowDuringGradiumSpeech: true }
       );
     },
-    [phase, sendHostCommand, stageCopy.plateAnnouncePrefix]
+    [locale, phase, sendHostCommand, stageCopy.plateAnnouncePrefix]
   );
 
   const handleToggleBpm = useCallback(
@@ -829,7 +1008,7 @@ export function ExperienceStagePage() {
         try {
           window.speechSynthesis.cancel();
           const utterance = new SpeechSynthesisUtterance(cleaned);
-          utterance.lang = 'en-US';
+          utterance.lang = locale === 'de' ? 'de-DE' : 'en-US';
           utterance.rate = 0.96;
           window.speechSynthesis.speak(utterance);
         } catch {
@@ -837,7 +1016,7 @@ export function ExperienceStagePage() {
         }
       }
     },
-    [narrationInput, dominantRegionId, sendHostCommand]
+    [narrationInput, dominantRegionId, locale, sendHostCommand]
   );
 
   // Stage Director Hotkeys: 1-4 phase, B pulse (72 <-> 150), Q QR, X Vector X-Ray
@@ -860,7 +1039,7 @@ export function ExperienceStagePage() {
       if (document.querySelector('dialog[open]') !== null) {
         return;
       }
-      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) {
+      if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) {
         return;
       }
 
@@ -1147,7 +1326,8 @@ export function ExperienceStagePage() {
 
           // Vector X-Ray single-row bottom-left CAD telemetry readout painted cleanly on canvas
           if (isXrayActive) {
-            const telemetry = `Vector X-Ray · ${stagePrimitives.length} paths · ${xrayAnchorSummary.totalAnchors} anchors · ${plate.livingAid.regions.length} regions · <0.2 ms hit-test · Native SVG`;
+            const copy = stageCopyRef.current;
+            const telemetry = `${copy.vectorXrayLabel} · ${stagePrimitives.length} ${copy.xrayPathsUnit} · ${xrayAnchorSummary.totalAnchors} ${copy.xrayAnchorsUnit} · ${plate.livingAid.regions.length} ${copy.xrayRegionsUnit} · ${copy.xrayNativeSvg}`;
             ctx.font = '400 11px "f13-saans", "f13-inter", sans-serif';
             const measuredW = ctx.measureText(telemetry).width;
             const boxX = 16;
@@ -1267,11 +1447,6 @@ export function ExperienceStagePage() {
             }
           }
 
-          // Micro labels inside oscilloscope
-          ctx.fillStyle = '#BFBFBF';
-          ctx.font = '400 10px "f13-saans", "f13-inter", sans-serif';
-          ctx.fillText('Haptic telemetry · Transient (#FFCF22) · Continuous cardiac', 12, 16);
-
           ctx.restore();
         }
       }
@@ -1307,14 +1482,22 @@ export function ExperienceStagePage() {
     };
   }, [plate, stagePrimitives, xrayAnchorSummary, parsedFlowPaths, phase, reducedMotion]);
 
+  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
+  const plateSummary =
+    locale === 'de' && plate.livingAid.overviewSummaryDe
+      ? plate.livingAid.overviewSummaryDe
+      : plate.livingAid.overviewSummary;
+
   const dominantRegionLabel = useMemo(() => {
     if (!dominantRegionId) {
-      return 'All contours';
+      return stageCopy.allContours;
     }
-    return (
-      plate.livingAid.regions.find((r) => r.id === dominantRegionId)?.label ?? dominantRegionId
-    );
-  }, [dominantRegionId, plate.livingAid.regions]);
+    const found = plate.livingAid.regions.find((r) => r.id === dominantRegionId);
+    if (!found) {
+      return dominantRegionId;
+    }
+    return locale === 'de' && found.labelDe ? found.labelDe : found.label;
+  }, [dominantRegionId, locale, plate.livingAid.regions, stageCopy.allContours]);
 
   const isReveal = phase === 'reveal_reality';
   const resolvedPhotoUrl = resolveAssetUrl(plate.photoUrl);
@@ -1341,14 +1524,14 @@ export function ExperienceStagePage() {
             aria-hidden="true"
             className={`h-4 w-[var(--ft-hairline-width)] ${isReveal ? 'bg-[#D7DAD5]' : 'bg-[#595959]'}`}
           />
-          <span className={`text-[0.8125rem] ${isReveal ? 'text-[#434843]' : 'text-[#BFBFBF]'}`}>
-            {plate.title}
+          <span className={`text-[0.8125rem] ${isReveal ? 'text-[#434843]' : 'text-[var(--ft-espresso-meta)]'}`}>
+            {plateTitle}
           </span>
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] tabular-nums">
           <span>
-            <span className={isReveal ? 'text-[#434843]' : 'text-[#A3A3A3]'}>
+            <span className={isReveal ? 'text-[#434843]' : 'text-[var(--ft-espresso-meta)]'}>
               {stageCopy.phaseHeaderLabel}{' '}
             </span>
             <span className={isReveal ? 'text-[#20231F]' : 'text-[#FFCF22]'}>
@@ -1357,7 +1540,7 @@ export function ExperienceStagePage() {
           </span>
           {phase === 'dark_explore' && (
             <span className="tabular-nums">
-              <span className="text-[#A3A3A3]">{stageCopy.timerHeaderLabel} </span>
+              <span className="text-[var(--ft-espresso-meta)]">{stageCopy.timerHeaderLabel} </span>
               <span
                 className={
                   darkExploreRemainingMs === 0 ? 'font-medium text-[#2CE65C]' : 'text-[#FFCF22]'
@@ -1370,17 +1553,23 @@ export function ExperienceStagePage() {
             </span>
           )}
           <span>
-            <span className={isReveal ? 'text-[#434843]' : 'text-[#A3A3A3]'}>Hands </span>
+            <span className={isReveal ? 'text-[#434843]' : 'text-[var(--ft-espresso-meta)]'}>
+              {stageCopy.handsHeaderLabel}{' '}
+            </span>
             <span>
               {activeTouchCount} / {participantCount}
             </span>
           </span>
           <span>
-            <span className={isReveal ? 'text-[#434843]' : 'text-[#A3A3A3]'}>Pulse </span>
+            <span className={isReveal ? 'text-[#434843]' : 'text-[var(--ft-espresso-meta)]'}>
+              {stageCopy.pulseHeaderLabel}{' '}
+            </span>
             <span>{bpm} BPM</span>
           </span>
           <span className="hidden md:inline">
-            <span className={isReveal ? 'text-[#434843]' : 'text-[#A3A3A3]'}>Focus </span>
+            <span className={isReveal ? 'text-[#434843]' : 'text-[var(--ft-espresso-meta)]'}>
+              {stageCopy.focusHeaderLabel}{' '}
+            </span>
             <span className={isReveal ? 'text-[#20231F]' : 'text-[#FFCF22]'}>
               {dominantRegionLabel}
             </span>
@@ -1393,12 +1582,16 @@ export function ExperienceStagePage() {
         {!isReveal ? (
           <>
             <h1 className="sr-only">
-              Fingertip Keynote Stage · {plate.title}
+              {stageCopy.stageTitlePrefix} · {plateTitle}
             </h1>
             <canvas
               ref={stageCanvasRef}
               role="img"
-              aria-label={`Live constellation of ${activeTouchCount} active hands tracing ${plate.title}${vectorXray ? ' with Vector X-Ray active' : ''}`}
+              aria-label={
+                locale === 'de'
+                  ? `Live-Konstellation mit ${activeTouchCount} aktiven Händen auf ${plateTitle}${vectorXray ? ' mit aktivem Vektor-Röntgen' : ''}`
+                  : `Live constellation of ${activeTouchCount} active hands tracing ${plateTitle}${vectorXray ? ' with Vector X-Ray active' : ''}`
+              }
               className="block h-full w-full"
             />
           </>
@@ -1408,27 +1601,30 @@ export function ExperienceStagePage() {
             <div className="flex min-w-0 flex-col justify-between gap-4">
               <div>
                 <h1 className="break-words text-[2.25rem] font-normal leading-[1.04] tracking-[-0.03em] text-[#20231F] lg:text-[3.375rem]">
-                  {plate.title}
+                  {plateTitle}
                 </h1>
                 <p className="mt-5 max-w-[40ch] text-[1rem] leading-[1.45] text-[#434843]">
-                  {plate.livingAid.overviewSummary}
+                  {plateSummary}
                 </p>
               </div>
 
               <div className="space-y-3 border-t-[length:var(--ft-hairline-width)] border-[#D7DAD5] pt-4">
-                <p className="text-[0.875rem] text-[#20231F]">
-                  Every line is a real vector. Every boundary has a feel.
-                </p>
+                <p className="text-[0.875rem] text-[#20231F]">{stageCopy.revealTagline}</p>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
+                    aria-pressed={revealDarkVariant}
                     onClick={() => setRevealDarkVariant((prev) => !prev)}
-                    className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#FFFFFF] px-4 text-[0.8125rem] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+                    className={`min-h-[48px] border-[length:var(--ft-hairline-width)] px-4 text-[0.8125rem] transition-colors duration-150 ${
+                      revealDarkVariant
+                        ? 'border-[var(--ft-deck-ink)] bg-[var(--ft-deck-ink)] text-[var(--ft-deck-paper)] hover:opacity-90'
+                        : 'border-[#595959] bg-[#FFFFFF] text-[#000000] hover:bg-[#F5F5F5]'
+                    }`}
                   >
-                    {revealDarkVariant ? 'Register B plaster' : 'Stage dark relief'}
+                    {revealDarkVariant ? stageCopy.reliefLightLabel : stageCopy.reliefDarkLabel}
                   </button>
                   <span className="text-[0.8125rem] tabular-nums text-[#434843]">
-                    {participantCount} hands · {bpm} BPM
+                    {participantCount} {stageCopy.handsLower} · {bpm} BPM
                   </span>
                 </div>
               </div>
@@ -1448,7 +1644,7 @@ export function ExperienceStagePage() {
                 <Suspense
                   fallback={
                     <div className="flex h-full items-center justify-center bg-[#F4F5F2] text-[0.8125rem] text-[#434843]">
-                      Preparing 3D sculptural relief
+                      {stageCopy.reliefFallback}
                     </div>
                   }
                 >
@@ -1483,26 +1679,36 @@ export function ExperienceStagePage() {
             <div className="relative flex max-w-full flex-col items-center bg-[#EFF0ED] p-6 sm:p-8 md:p-10">
               <F13FiducialDots variant="inner" />
 
-              <div className="max-w-full border-[length:var(--ft-hairline-width)] border-[#8C8C8C] bg-[#FBFCFA] p-4 sm:p-5">
-                <StageQrCode url={experienceUrl} />
+              <div
+                data-curtain-hide="true"
+                className="max-w-full border-[length:var(--ft-hairline-width)] border-[#8C8C8C] bg-[#FBFCFA] p-4 sm:p-5"
+              >
+                <SharpQrCode
+                  value={experienceUrl}
+                  label={`${stageCopy.qrLabelPrefix} ${experienceUrl}`}
+                  sizePx={320}
+                  bgColor="#FBFCFA"
+                  fgColor="#20231F"
+                  className="h-[min(42vh,320px)] w-[min(42vh,320px)] max-w-full"
+                />
               </div>
 
               <p className="mt-5 break-all text-center text-[1.5rem] font-normal tracking-[-0.01em] text-[#20231F]">
-                fingertip.app/experience
+                {displayExperienceUrl}
               </p>
               <p className="mt-1 text-center text-[0.8125rem] text-[#434843]">
-                Scan the plate. Keep your phone silent. Tap Ready.
+                {stageCopy.qrInstruction}
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
                 <span className="text-[0.8125rem] tabular-nums text-[#20231F]">
-                  {participantCount} phones connected
+                  {participantCount} {stageCopy.phonesConnected}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowQrOverlay(false)}
-                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#000000] bg-[#FFCF22] px-4 text-[0.8125rem] text-[#000000] hover:bg-[#FFDC5E]"
+                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-ink)] bg-[var(--ft-deck-ink)] px-4 text-[0.8125rem] text-[var(--ft-deck-paper)] transition-opacity duration-150 hover:opacity-85"
                 >
-                  Hide QR
+                  {stageCopy.hideQr}
                 </button>
               </div>
             </div>
@@ -1512,13 +1718,24 @@ export function ExperienceStagePage() {
 
       {/* WWDC19 Session 207 Live Haptic Oscilloscope Strip */}
       <section
-        aria-label="Haptic oscilloscope"
-        className="h-[80px] shrink-0 border-t-[length:var(--ft-hairline-width)] border-[#595959] bg-[#191919]"
+        aria-label={stageCopy.oscilloscopeAriaLabel}
+        className="relative h-[80px] shrink-0 border-t-[length:var(--ft-hairline-width)] border-[#595959] bg-[#191919]"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1.5 z-[1] flex items-center gap-2 text-[0.75rem] leading-[1.2] text-[var(--ft-espresso-meta)]"
+        >
+          <span className="inline-block size-[6px] shrink-0 bg-[var(--ft-accent)]" />
+          <span>{stageCopy.oscilloscopeLegend}</span>
+        </div>
         <canvas
           ref={scopeCanvasRef}
           role="img"
-          aria-label={`Haptic oscilloscope at ${bpm} BPM with ${activeTouchCount} active touches`}
+          aria-label={
+            locale === 'de'
+              ? `Haptik-Oszilloskop bei ${bpm} BPM mit ${activeTouchCount} aktiven Berührungen`
+              : `Haptic oscilloscope at ${bpm} BPM with ${activeTouchCount} active touches`
+          }
           className="block h-full w-full"
         />
       </section>
@@ -1527,7 +1744,7 @@ export function ExperienceStagePage() {
       <footer className="shrink-0 border-t-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] text-[#FFFFFF]">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {/* Host Auth Form (first WS frame only) */}
+            {/* Host Auth Form (first WS frame only — sole yellow primary CTA on /stage) */}
             {authStatus !== 'authenticated' ? (
               <form onSubmit={handleHostConnect} className="flex max-w-full items-stretch">
                 <label htmlFor={tokenInputId} className="sr-only">
@@ -1546,25 +1763,25 @@ export function ExperienceStagePage() {
                     }
                   }}
                   placeholder={stageCopy.hostSecretPlaceholder}
-                  className="min-h-[48px] w-[152px] min-w-0 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[#595959] bg-[#191919] px-3 text-[0.8125rem] text-[#FFFFFF] placeholder:text-[#A3A3A3] focus:border-[#FFCF22] sm:w-[180px]"
+                  className="min-h-[48px] w-[152px] min-w-0 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[#595959] bg-[#191919] px-3 text-[0.8125rem] text-[#FFFFFF] placeholder:text-[var(--ft-espresso-meta)] focus:border-[#FFCF22] sm:w-[180px]"
                 />
                 <button
                   type="submit"
                   disabled={authStatus === 'connecting' || hostSecret.trim().length === 0}
                   className="min-h-[48px] shrink-0 rounded-none border-[length:var(--ft-hairline-width)] border-[#FFCF22] bg-[#FFCF22] px-3.5 text-[0.8125rem] text-[#000000] hover:bg-[#FFDC5E] disabled:border-[#595959] disabled:bg-[#595959] disabled:text-[#E5E5E5]"
                 >
-                  {authStatus === 'connecting' ? 'Connecting' : 'Connect'}
+                  {authStatus === 'connecting' ? stageCopy.connectingCta : stageCopy.connectCta}
                 </button>
               </form>
             ) : (
               <div className="flex items-center gap-2">
-                <span className="text-[0.75rem] text-[#2CE65C]">Host authenticated</span>
+                <span className="text-[0.75rem] text-[#2CE65C]">{stageCopy.hostAuthenticated}</span>
                 <button
                   type="button"
                   onClick={handleDisconnect}
-                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] px-3 text-[0.75rem] text-[#BFBFBF] hover:bg-[#2F2F2F]"
+                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] px-3 text-[0.75rem] text-[var(--ft-espresso-meta)] hover:bg-[#2F2F2F]"
                 >
-                  Disconnect
+                  {stageCopy.disconnectCta}
                 </button>
               </div>
             )}
@@ -1586,7 +1803,7 @@ export function ExperienceStagePage() {
                     index > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[#595959]' : ''
                   } ${
                     phase === item
-                      ? 'bg-[#FFFFFF] text-[#000000]'
+                      ? 'bg-[var(--ft-espresso-ink)] text-[var(--ft-surface-espresso)]'
                       : 'bg-[#222222] text-[#FFFFFF] hover:bg-[#303030]'
                   }`}
                 >
@@ -1597,7 +1814,7 @@ export function ExperienceStagePage() {
 
             {/* Plate Selector */}
             <label htmlFor={plateSelectId} className="sr-only">
-              Active tactile plate
+              {stageCopy.activePlateLabel}
             </label>
             <select
               id={plateSelectId}
@@ -1607,7 +1824,7 @@ export function ExperienceStagePage() {
             >
               {STAGE_PLATE_PRESETS.map((preset) => (
                 <option key={preset.slug} value={preset.slug}>
-                  {preset.label}
+                  {locale === 'de' ? preset.labelDe : preset.label}
                 </option>
               ))}
             </select>
@@ -1615,7 +1832,7 @@ export function ExperienceStagePage() {
             {/* BPM 72 <-> 150 Toggle */}
             <div
               role="radiogroup"
-              aria-label="Heartbeat BPM"
+              aria-label={stageCopy.heartbeatBpmLabel}
               className="inline-flex border-[length:var(--ft-hairline-width)] border-[#595959]"
             >
               {[TACTILE_CONSTANTS.RESTING_BPM, TACTILE_CONSTANTS.SPRINT_BPM].map((val, idx) => (
@@ -1627,7 +1844,11 @@ export function ExperienceStagePage() {
                   onClick={() => handleToggleBpm(val)}
                   className={`min-h-[48px] px-3 text-[0.75rem] tabular-nums ${
                     idx > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[#595959]' : ''
-                  } ${bpm === val ? 'bg-[#FFFFFF] text-[#000000]' : 'bg-[#222222] text-[#BFBFBF] hover:bg-[#303030]'}`}
+                  } ${
+                    bpm === val
+                      ? 'bg-[var(--ft-espresso-ink)] text-[var(--ft-surface-espresso)]'
+                      : 'bg-[#222222] text-[var(--ft-espresso-meta)] hover:bg-[#303030]'
+                  }`}
                 >
                   {val} BPM
                 </button>
@@ -1642,7 +1863,7 @@ export function ExperienceStagePage() {
               onClick={handleToggleVectorXray}
               className={`min-h-[48px] border-[length:var(--ft-hairline-width)] px-3.5 text-[0.8125rem] transition-colors duration-150 ${
                 vectorXray
-                  ? 'border-[#FFCF22] bg-[#FFCF22] text-[#000000] hover:bg-[#FFDC5E]'
+                  ? 'border-[var(--ft-espresso-ink)] bg-[var(--ft-espresso-ink)] text-[var(--ft-surface-espresso)] hover:opacity-90'
                   : 'border-[#595959] bg-[#191919] text-[#FFFFFF] hover:bg-[#303030]'
               }`}
             >
@@ -1650,17 +1871,22 @@ export function ExperienceStagePage() {
             </button>
             <button
               type="button"
+              aria-pressed={showQrOverlay}
               onClick={() => setShowQrOverlay((prev) => !prev)}
-              className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#191919] px-3.5 text-[0.8125rem] text-[#FFFFFF] hover:bg-[#303030]"
+              className={`min-h-[48px] border-[length:var(--ft-hairline-width)] px-3.5 text-[0.8125rem] transition-colors duration-150 ${
+                showQrOverlay
+                  ? 'border-[var(--ft-espresso-ink)] bg-[var(--ft-espresso-ink)] text-[var(--ft-surface-espresso)] hover:opacity-90'
+                  : 'border-[#595959] bg-[#191919] text-[#FFFFFF] hover:bg-[#303030]'
+              }`}
             >
-              {showQrOverlay ? 'Hide QR' : 'Show QR'}
+              {showQrOverlay ? stageCopy.hideQr : stageCopy.showQr}
             </button>
             <button
               type="button"
               onClick={() => setControlsCollapsed((prev) => !prev)}
-              className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#191919] px-3.5 text-[0.8125rem] text-[#BFBFBF] hover:bg-[#303030]"
+              className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#191919] px-3.5 text-[0.8125rem] text-[var(--ft-espresso-meta)] hover:bg-[#303030]"
             >
-              {controlsCollapsed ? 'Narration (+)' : 'Narration (-)'}
+              {controlsCollapsed ? stageCopy.narrationExpand : stageCopy.narrationCollapse}
             </button>
           </div>
         </div>
@@ -1679,7 +1905,7 @@ export function ExperienceStagePage() {
           <div className="border-t-[length:var(--ft-hairline-width)] border-[#3A3A3A] px-4 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={narrationInputId} className="sr-only">
-                Venue narration text
+                {stageCopy.narrationInputLabel}
               </label>
               <input
                 id={narrationInputId}
@@ -1692,11 +1918,11 @@ export function ExperienceStagePage() {
               <button
                 type="button"
                 onClick={() => handleBroadcastNarration()}
-                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#FFFFFF] bg-[#FFFFFF] px-4 text-[0.8125rem] text-[#000000] hover:bg-[#F0F0F0]"
+                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-espresso-ink)] bg-[var(--ft-espresso-ink)] px-4 text-[0.8125rem] text-[var(--ft-surface-espresso)] hover:opacity-90"
               >
-                Broadcast
+                {stageCopy.broadcastCta}
               </button>
-              {NARRATION_PRESETS.map((preset, index) => (
+              {narrationPresets.map((preset, index) => (
                 <button
                   key={preset}
                   type="button"
@@ -1704,13 +1930,15 @@ export function ExperienceStagePage() {
                     setNarrationInput(preset);
                     handleBroadcastNarration(preset);
                   }}
-                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] px-3 text-[0.75rem] tabular-nums text-[#BFBFBF] hover:bg-[#303030]"
+                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] px-3 text-[0.75rem] tabular-nums text-[var(--ft-espresso-meta)] hover:bg-[#303030]"
                 >
-                  Cue 0{index + 1}
+                  {stageCopy.cuePrefix} 0{index + 1}
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[0.75rem] text-[#A3A3A3]">{stageCopy.hotkeyHint}</p>
+            <p className="mt-1.5 text-[0.75rem] text-[var(--ft-espresso-meta)]">
+              {stageCopy.hotkeyHint}
+            </p>
           </div>
         )}
       </footer>

@@ -33,6 +33,7 @@ function getPostcardCopy(locale: AppLocale) {
       regionListOn: 'Bereichsliste an.',
       regionListOff: 'Bereichsliste aus.',
       displayBtn: 'Anzeige',
+      langToggleLabel: 'Sprache auf Englisch wechseln',
       inviteHeading: 'Schließ 15 Sekunden die Augen.',
       inviteBody: 'Leg einen Finger auf die Fläche und folge der Kante.',
       feelCta: 'Grafik ertasten',
@@ -45,6 +46,8 @@ function getPostcardCopy(locale: AppLocale) {
       modeRelief: '3D-Relief',
       printA4: 'A4 drucken',
       printReady: 'A4 Braille-Vorlage geladen',
+      brailleDotsUnit: 'Braille-Punkte',
+      layersUnit: 'Ebenen',
       reliefCta: '3D-Relief',
       sendBackCta: 'Eine zurücksenden',
       createNewCta: 'Eigene erstellen',
@@ -62,6 +65,7 @@ function getPostcardCopy(locale: AppLocale) {
     regionListOn: 'Region list on.',
     regionListOff: 'Region list off.',
     displayBtn: 'Display',
+    langToggleLabel: 'Switch language to German',
     inviteHeading: 'Close your eyes for 15 seconds.',
     inviteBody: 'Rest one finger on the plate and follow the edge.',
     feelCta: 'Feel plate',
@@ -74,6 +78,8 @@ function getPostcardCopy(locale: AppLocale) {
     modeRelief: '3D relief',
     printA4: 'Print A4',
     printReady: 'A4 Braille plate downloaded',
+    brailleDotsUnit: 'Braille dots',
+    layersUnit: 'layers',
     reliefCta: '3D relief',
     sendBackCta: 'Send one back',
     createNewCta: 'Create your own',
@@ -110,6 +116,9 @@ export function FeelPostcardPage() {
 
   const pageRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
+  const pendingDedicationRef = useRef<{ text: string; lang: AppLocale } | null>(null);
+  const pendingUnlockAudioRef = useRef<boolean>(false);
+  const pendingFocusStageRef = useRef<boolean>(false);
   const traceRef = useRef<WonderTracePoint[]>([]);
   const traceStartRef = useRef<number>(0);
   const latestPointerNormRef = useRef<SvgPoint | null>(null);
@@ -122,6 +131,26 @@ export function FeelPostcardPage() {
       : plate.livingAid.overviewSummary;
   const resolvedPhotoUrl = resolveAssetUrl(plate.photoUrl);
 
+  // Sync dynamic document.title once the postcard plate loads (preserving cleanup and locale)
+  useEffect(() => {
+    if (typeof document === 'undefined' || loading) {
+      return;
+    }
+    const previousTitle = document.title;
+    const nextTitle = `${plateTitle} · Fingertip`;
+    document.title = nextTitle;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        document.title = nextTitle;
+      }
+    });
+    return () => {
+      cancelled = true;
+      document.title = previousTitle;
+    };
+  }, [loading, plateTitle, locale]);
+
   // Fetch plate by slug with automatic offline fallback
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +160,10 @@ export function FeelPostcardPage() {
     setViewMode('trace');
     setPointerNorm(null);
     setPrintStatus('');
+    controllerRef.current = null;
+    pendingDedicationRef.current = null;
+    pendingUnlockAudioRef.current = false;
+    pendingFocusStageRef.current = false;
     traceRef.current = [];
     traceStartRef.current = 0;
     latestPointerNormRef.current = null;
@@ -165,6 +198,23 @@ export function FeelPostcardPage() {
     };
   }, [slug]);
 
+  // Move focus cleanly to the tactile stage once mounted after clicking "Feel plate"
+  useEffect(() => {
+    if (!exploring || viewMode === 'relief' || !pendingFocusStageRef.current) {
+      return;
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      const stage = pageRef.current?.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
+      if (stage) {
+        pendingFocusStageRef.current = false;
+        stage.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [exploring, viewMode]);
+
   const speakDedication = useCallback(async (text: string, lang: AppLocale) => {
     const cleaned = text.trim();
     if (cleaned.length === 0) {
@@ -198,9 +248,12 @@ export function FeelPostcardPage() {
   }, []);
 
   const handleFeelPlate = useCallback(async () => {
+    pendingFocusStageRef.current = true;
     setExploring(true);
     setViewMode('trace');
+
     const dedicationText = plate.dedication?.text?.trim() ?? '';
+    const dedicationLang = plate.dedication?.language ?? locale;
     const isMuted = useVoiceStore.getState().muted;
 
     if (dedicationText && isMuted) {
@@ -213,19 +266,59 @@ export function FeelPostcardPage() {
       });
     }
 
-    try {
-      await controllerRef.current?.unlockAudio();
-    } catch {
-      // Continue tactile mode even if audio unlock is deferred
-    }
-    if (dedicationText && !isMuted) {
-      await speakDedication(dedicationText, plate.dedication?.language ?? locale);
+    const ctrl = controllerRef.current;
+    if (ctrl) {
+      pendingUnlockAudioRef.current = false;
+      pendingDedicationRef.current = null;
+      try {
+        await ctrl.unlockAudio();
+      } catch {
+        // Continue tactile mode even if audio unlock is deferred
+      }
+      if (dedicationText && !isMuted) {
+        await speakDedication(dedicationText, dedicationLang);
+      }
+    } else {
+      // Canvas mounts on the next render: queue audio unlock & dedication for handleControllerReady
+      pendingUnlockAudioRef.current = true;
+      pendingDedicationRef.current =
+        dedicationText && !isMuted ? { text: dedicationText, lang: dedicationLang } : null;
     }
   }, [copy.feelActive, locale, plate.dedication, plateTitle, speakDedication]);
 
-  const handleControllerReady = useCallback((controller: TactileSessionController) => {
-    controllerRef.current = controller;
-  }, []);
+  const handleControllerReady = useCallback(
+    (controller: TactileSessionController) => {
+      controllerRef.current = controller;
+      const shouldUnlock = pendingUnlockAudioRef.current;
+      const pendingDedication = pendingDedicationRef.current;
+      pendingUnlockAudioRef.current = false;
+      pendingDedicationRef.current = null;
+
+      if (!shouldUnlock && !pendingDedication) {
+        return;
+      }
+
+      void (async () => {
+        try {
+          await controller.unlockAudio();
+        } catch {
+          // Continue tactile mode even if browser defers AudioContext unlock
+        }
+        if (pendingDedication && !useVoiceStore.getState().muted) {
+          try {
+            await controller.speakText(
+              pendingDedication.text,
+              pendingDedication.lang,
+              'barge_in'
+            );
+          } catch {
+            await speakDedication(pendingDedication.text, pendingDedication.lang);
+          }
+        }
+      })();
+    },
+    [speakDedication]
+  );
 
   const handlePointerTelemetry = useCallback((telemetry: TactilePointerTelemetry) => {
     if (telemetry.active) {
@@ -261,12 +354,12 @@ export function FeelPostcardPage() {
       paperFormat: 'A4',
       includeBrailleLegend: true,
     });
-    const status = `${res.filename} · ${res.brailleDotCount} Braille dots · DIN 32976`;
+    const status = `${res.filename} · ${res.brailleDotCount} ${copy.brailleDotsUnit} · ${res.layerCount} ${copy.layersUnit} · DIN 32976`;
     setPrintStatus(status);
     announceToAT(`${copy.printReady}: ${status}`, 'normal', pageRef.current, {
       allowDuringGradiumSpeech: true,
     });
-  }, [copy.printReady, locale, plate]);
+  }, [copy.brailleDotsUnit, copy.layersUnit, copy.printReady, locale, plate]);
 
   const handleSelectViewMode = useCallback(
     (nextMode: PostcardViewMode) => {
@@ -380,9 +473,10 @@ export function FeelPostcardPage() {
             <button
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
+              aria-label={copy.langToggleLabel}
               className="min-h-[48px] min-w-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
-              {locale === 'en' ? 'DE' : 'EN'}
+              {locale === 'en' ? 'De' : 'En'}
             </button>
             <Link
               href="/"
@@ -551,18 +645,24 @@ export function FeelPostcardPage() {
               {/* 4 Inner Registration Fiducial Dots */}
               <F13FiducialDots variant="inner" />
 
-              {/* Top-Right Prompt Bar */}
-              <div className="mb-2.5 flex min-w-0 justify-end">
-                <div className="max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-surface-espresso)] px-3.5 py-1.5 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-ink)]">
-                  {exploring ? plate.prompt : copy.eyebrow}
+              {/* Top-Right Prompt Bar (shown only once tactile plate is unveiled) */}
+              {exploring && plate.prompt.trim().length > 0 && (
+                <div className="mb-2.5 flex min-w-0 justify-end">
+                  <div className="max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-surface-espresso)] px-3.5 py-1.5 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-ink)]">
+                    {plate.prompt}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Nested Paper Artboard */}
               <div className="min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] p-[12px] sm:p-5">
                 <div
                   className={`relative w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-surface-inset)] ${
-                    exploring ? 'aspect-square overflow-hidden' : 'min-h-[300px] sm:aspect-square'
+                    exploring
+                      ? viewMode === 'relief'
+                        ? 'aspect-square overflow-hidden'
+                        : ''
+                      : 'min-h-[300px] sm:aspect-square'
                   }`}
                 >
                   {loading ? (
@@ -570,14 +670,11 @@ export function FeelPostcardPage() {
                       {copy.loading}
                     </div>
                   ) : !exploring ? (
-                    /* Anti-Spoiler Default Veil: invites eyes-closed tactile exploration first */
+                    /* Anti-Spoiler Default Veil: invites eyes-closed tactile exploration without duplicating editorial copy */
                     <div className="flex min-h-[300px] h-full flex-col items-center justify-center bg-[var(--ft-surface-espresso)] p-[20px] text-center text-[var(--ft-espresso-ink)] sm:p-8">
                       <div className="h-[6px] w-[6px] shrink-0 bg-[var(--ft-accent)]" aria-hidden="true" />
-                      <p className="mt-5 max-w-[30ch] break-words text-[1.125rem] font-normal leading-[1.3]">
-                        {copy.inviteHeading}
-                      </p>
-                      <p className="mt-2 max-w-[34ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-espresso-meta)]">
-                        {copy.inviteBody}
+                      <p className="f13-tnum mt-4 max-w-[30ch] break-words text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-meta)]">
+                        {plate.livingAid.regions.length} {copy.regionsLabel}
                       </p>
                       <button
                         type="button"
@@ -615,17 +712,19 @@ export function FeelPostcardPage() {
                       showBezierAnchors={true}
                       onControllerReady={handleControllerReady}
                       onPointerTelemetry={handlePointerTelemetry}
-                      className="h-full w-full"
+                      className="w-full"
                     />
                   )}
                 </div>
 
-                {/* Editorial Legend Pair below figure plate */}
+                {/* Editorial Legend below figure plate */}
                 <div className="mt-4 min-w-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-3">
-                  <p className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-deck-ink)]">
-                    {exploring ? plateTitle : copy.eyebrow}
-                  </p>
-                  <p className="f13-tnum mt-1 break-words text-[0.75rem] leading-[1.4] text-[var(--ft-deck-muted)]">
+                  {exploring && (
+                    <p className="mb-1 break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-deck-ink)]">
+                      {plateTitle}
+                    </p>
+                  )}
+                  <p className="f13-tnum break-words text-[0.75rem] leading-[1.4] text-[var(--ft-deck-muted)]">
                     {plate.livingAid.regions.length} {copy.regionsLabel} · A4 · 300 DPI · DIN 32976
                     Marburg Medium · F13 Espresso
                   </p>

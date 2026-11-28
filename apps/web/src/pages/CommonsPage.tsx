@@ -271,12 +271,12 @@ export function CommonsPage({
 
           <div className="mt-3 flex min-w-0 flex-col gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:flex-row md:items-center md:justify-between">
             <fieldset className="m-0 min-w-0 border-0 p-0">
-              <legend className="visually-hidden">{t.catLegend}</legend>
+              <legend className="sr-only">{t.catLegend}</legend>
               <div className="flex min-w-0 flex-wrap border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 {categories.map((cat) => (
                   <label
                     key={cat.id}
-                    className={`flex min-h-[48px] min-w-0 max-w-full flex-auto cursor-pointer items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 focus-within:relative focus-within:z-10 sm:flex-initial ${
+                    className={`flex min-h-[48px] min-w-0 max-w-full flex-auto cursor-pointer items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 focus-within:relative focus-within:z-10 focus-within:outline focus-within:outline-[2px] focus-within:outline-[var(--ft-focus-inner)] sm:flex-initial ${
                       category === cat.id
                         ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -288,7 +288,7 @@ export function CommonsPage({
                       value={cat.id}
                       checked={category === cat.id}
                       onChange={(e) => handleCategoryChange(cat.id, cat.label, e.currentTarget)}
-                      className="visually-hidden"
+                      className="sr-only"
                     />
                     {cat.label}
                   </label>
@@ -297,7 +297,7 @@ export function CommonsPage({
             </fieldset>
 
             <div className="w-full min-w-0 md:w-[260px] md:shrink-0">
-              <label htmlFor={searchId} className="visually-hidden">
+              <label htmlFor={searchId} className="sr-only">
                 {t.searchLabel}
               </label>
               <input
@@ -396,7 +396,7 @@ export function CommonsPage({
                           {t.exploreCta}
                         </button>
                         <Link
-                          href={`/feel/${item.slug}`}
+                          href={`/feel/${encodeURIComponent(item.slug)}`}
                           className="flex min-h-[48px] min-w-0 max-w-full flex-1 basis-auto items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                         >
                           {t.postcardCta}
