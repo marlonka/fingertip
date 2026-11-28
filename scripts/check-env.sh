@@ -89,13 +89,47 @@ elif [[ ! -f "$ENV_FILE" ]]; then
   echo "[FAIL] .env does not exist. Run: install -m 600 .env.example .env"
   fail=1
 else
-  perms="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE" 2>/dev/null || echo unknown)"
-  if [[ "$perms" == "600" || "$perms" == "400" ]]; then
-    echo "[OK]   .env permissions are ${perms} (owner-only)"
-  else
-    echo "[FAIL] .env permissions are ${perms} (expected 600 or 400). Run: chmod 600 .env"
-    fail=1
-  fi
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      env_file_win="$(cygpath -w "$ENV_FILE" 2>/dev/null || printf '%s' "$ENV_FILE")"
+      if ! command -v powershell.exe >/dev/null 2>&1; then
+        echo "[FAIL] Cannot verify .env NTFS ACLs (powershell.exe not found)."
+        fail=1
+      elif acl_err="$(CHECK_ENV_FILE="$env_file_win" powershell.exe -NoProfile -NonInteractive -Command '
+        $ErrorActionPreference = "Stop"
+        $acl = Get-Acl -LiteralPath $env:CHECK_ENV_FILE
+        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $allowed = @($me, "S-1-5-18", "S-1-5-32-544")
+        $bad = @()
+        foreach ($rule in $acl.Access) {
+          if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+          $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+          if ($allowed -notcontains $sid) {
+            $bad += "$($rule.IdentityReference) ($sid)"
+          }
+        }
+        if ($bad.Count -gt 0) {
+          Write-Output ($bad -join ", ")
+          exit 1
+        }
+        exit 0
+      ' 2>&1)"; then
+        echo "[OK]   .env NTFS ACLs are owner-only (current user / SYSTEM / Administrators)"
+      else
+        echo "[FAIL] .env NTFS ACLs allow non-owner access (${acl_err}). Run: icacls .env /inheritance:r /grant:r \"\$(whoami):(F)\" \"*S-1-5-18:(F)\" \"*S-1-5-32-544:(F)\""
+        fail=1
+      fi
+      ;;
+    *)
+      perms="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || stat -f '%Lp' "$ENV_FILE" 2>/dev/null || echo unknown)"
+      if [[ "$perms" == "600" || "$perms" == "400" ]]; then
+        echo "[OK]   .env permissions are ${perms} (owner-only)"
+      else
+        echo "[FAIL] .env permissions are ${perms} (expected 600 or 400). Run: chmod 600 .env"
+        fail=1
+      fi
+      ;;
+  esac
 
   # 4. Validate required keys inside awk ONLY (secret values never enter shell variables or stdout)
   required_keys=(
@@ -149,7 +183,7 @@ fi
 
 # 5. Run gitleaks across Git history, staged changes, and unstaged tracked diffs (fail closed)
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "[FAIL] gitleaks is not installed (install via: brew install gitleaks)"
+  echo "[FAIL] gitleaks is not installed (install via: brew install gitleaks | winget install --id Gitleaks.Gitleaks -e)"
   fail=1
 elif [[ ! -f "$GITLEAKS_CONFIG" ]]; then
   echo "[FAIL] Missing ${GITLEAKS_CONFIG}"
