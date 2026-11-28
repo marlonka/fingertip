@@ -726,8 +726,10 @@ Blind and visually impaired users orient by **physical screen edges** — F13's 
 Because Espresso is stateless and **non-streaming** (`stream: true` returns HTTP `400`, drawings can take `3–45+ s`, timeout budget `300 s`, rate limit `2 req/s`), **never** render generic spinners or fake progress bars:
 - **Drafting Canvas State:** Display `#F5F5F5` mat with animating `0.5px` `.cap-draw` construction axes, sparse `+` markers, and a live 60fps tabular stopwatch bottom-left: **`0.00 s` → `3.84 s` → `4.12 s done`** (`#0ABC39`).
 - **4-Stage Hairline Pipeline Strip:** `01 - Analyze` *(Gemini)* → `02 - Ground` *(Tavily)* → `03 - Espresso` *(SVG)* → `04 - Sanitize` *(allowlist + regions)*. Active stage shows a crisp `4×4px` `#FFCF22` indicator square; completed stages show `(+)`; pending stages stay `#8C8C8C`.
-- **Optional Espresso Parameter Strip (`28px` tall, `0.5px` cells below prompt bar):** `Labels: on` \| `Language: en (55)` \| `Aligned photo: on`.
+- **Optional Espresso Parameter Strip (`28px` tall, `0.5px` cells below prompt bar):** `Labels: on` \| `Language: en (55)` \| `Aligned photo: on` \| `Ref image: none / attached (<= 5 MB · Drawing)`.
 - **F13-Voice Error Boxes (`border-[0.5px] border-alert text-alert px-[10px] py-[8px] text-[12px]`):**
+  - `400`: `Invalid request or reference image. Use a PNG, JPEG, or WebP file up to 5 MB.`
+  - `413`: `Request exceeds 8 MB limit. Capture or upload a smaller image.`
   - `422`: `Cannot draw this request. Name a concrete object, diagram, chart, or map.`
   - `429`: `Rate limit reached. Retrying in 2 s.`
   - `502`/`504`: `Generation did not complete. Retry.` + sharp `#FFCF22` `Retry` cell.
