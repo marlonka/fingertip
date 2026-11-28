@@ -19,7 +19,9 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
+import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import { formatRegionSpokenText, localizeClockBearing } from '../engine/orientationAids';
 import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import type {
   TactilePointerTelemetry,
@@ -31,6 +33,7 @@ import {
   ApiProblemError,
   askFingerQuery,
   fetchPlateBySlug,
+  isSafeHttpsUrl,
   streamExplore,
 } from '../platform/apiClient';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
@@ -42,11 +45,6 @@ export interface CorePageProps {
   onOpenExport?: () => void;
   onOpenJudgeUnlock?: () => void;
 }
-
-type BlindNativeSessionController = TactileSessionController & {
-  startProgressPulse?: () => void;
-  stopProgressPulse?: () => void;
-};
 
 const SUPPORTS_UNTIL_FOUND =
   typeof HTMLElement !== 'undefined' && 'onbeforematch' in HTMLElement.prototype;
@@ -194,7 +192,6 @@ const COPY = {
     regionListBtn: 'Region list',
     sprintBtn: '150 BPM sprint',
     restingBtn: '72 BPM rest',
-    exportBtn: 'Export',
     qaTitle: 'Ask about this plate',
     qaLabel: 'Spatial question',
     qaPlaceholder: 'Ask about this plate or say isolate',
@@ -257,7 +254,6 @@ const COPY = {
     regionListBtn: 'Bereichsliste',
     sprintBtn: '150 BPM Sprint',
     restingBtn: '72 BPM Ruhe',
-    exportBtn: 'Exportieren',
     qaTitle: 'Frage zum Tastblatt',
     qaLabel: 'Räumliche Frage',
     qaPlaceholder: 'Zu diesem Blatt fragen oder isolieren',
@@ -279,46 +275,6 @@ const COPY = {
     voiceAnswerPrefix: 'Sprachantwort',
   },
 } as const;
-
-function isSafeHttpsUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-function ElapsedStopwatch({
-  active,
-  runId,
-  className,
-}: {
-  active: boolean;
-  runId: number;
-  className?: string;
-}): JSX.Element {
-  const spanRef = useRef<HTMLSpanElement | null>(null);
-
-  useEffect(() => {
-    if (!active) return;
-    const start = performance.now();
-    const update = () => {
-      if (spanRef.current) {
-        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(2)} s`;
-      }
-    };
-    update();
-    const id = window.setInterval(update, 100);
-    return () => window.clearInterval(id);
-  }, [active, runId]);
-
-  return (
-    <span ref={spanRef} aria-hidden="true" className={className}>
-      0.00 s
-    </span>
-  );
-}
 
 export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const promptInputId = useId();
@@ -384,7 +340,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     expandedId: string | null;
   } | null>(null);
 
-  const controllerRef = useRef<BlindNativeSessionController | null>(null);
+  const controllerRef = useRef<TactileSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const qaAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
@@ -458,7 +414,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     return () => {
       abortRef.current?.abort();
       qaAbortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse?.();
+      controllerRef.current?.stopProgressPulse();
     };
   }, []);
 
@@ -490,7 +446,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
       abortRef.current?.abort();
       qaAbortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse?.();
+      controllerRef.current?.stopProgressPulse();
       const ac = new AbortController();
       abortRef.current = ac;
 
@@ -500,7 +456,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setLastError(null);
       setVoiceOnlyAnswer(null);
       setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleaned });
-      controllerRef.current?.startProgressPulse?.();
+      controllerRef.current?.startProgressPulse();
 
       const stageAnnouncementMap = {
         analyze: t.announceAnalyze,
@@ -550,7 +506,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             void controllerRef.current?.speakText(event.headline, locale, 'barge_in');
           }
         } else if (event.type === 'voice_answer') {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           setVoiceOnlyAnswer(event.text);
           setCitations(event.citations);
           setLastSpokenText(event.text);
@@ -559,7 +515,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           }
           void controllerRef.current?.speakText(event.text, locale, 'barge_in');
         } else if (event.type === 'plate_ready') {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           controllerRef.current?.clearSpatialPin();
           updateSpatialPin(null);
           setPlate(event.plate);
@@ -576,10 +532,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               ? `${t.announcePlateReady}. ${readyTitle}. Leg deinen Finger auf das Glas.`
               : `${t.announcePlateReady}. ${readyTitle}. Rest your finger on the screen.`;
           setLastSpokenText(readyCue);
-          announceToAT(`${t.announcePlateReady}. ${readyTitle}.`, 'normal');
+          if (useVoiceStore.getState().muted || !controllerRef.current) {
+            announceToAT(`${t.announcePlateReady}. ${readyTitle}.`, 'normal');
+          }
           void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
         } else if (event.type === 'error') {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           setPromptInvalid(true);
           setLastError(event.problem.detail);
           setPipeline({ stage: 'error', elapsedMs: 0, detail: event.problem.detail });
@@ -587,7 +545,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             allowDuringGradiumSpeech: true,
           });
         } else if (event.type === 'done') {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           setPipeline({ stage: 'done', elapsedMs: event.elapsedMs, detail: t.doneLabel });
         }
       };
@@ -627,7 +585,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
       } finally {
         if (abortRef.current === ac) {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           setIsGenerating(false);
         }
       }
@@ -1001,7 +959,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     onClick={() => setOptionsOpen((v) => !v)}
                     className={`min-h-[48px] flex-auto px-2.5 text-[0.75rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
                       optionsOpen
-                        ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
+                        ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'bg-[var(--ft-bg)] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]'
                     }`}
                   >
@@ -1136,7 +1094,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           {/* Primary Tactile Specimen Canvas Column (dominates initial screen estate) */}
           <div className="f13-drafting-grid flex min-w-0 flex-col gap-2.5 p-2 sm:p-4">
-            <div className="mx-auto w-full max-w-[640px]">
+            <div className="mx-auto w-full max-w-[560px] xl:max-w-[600px]">
               <h2 className="visually-hidden">{t.tactilePlateTitle}</h2>
               <TactileSvgCanvas
                 plate={activePlate}
@@ -1191,7 +1149,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     onClick={() => setShowRaycast((v) => !v)}
                     className={`min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
                       showRaycast
-                        ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
+                        ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'hover:bg-[var(--ft-surface-inset)]'
                     }`}
                   >
@@ -1237,16 +1195,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                       className="f13-tnum min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
                     >
                       {activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM ? t.restingBtn : t.sprintBtn}
-                    </button>
-                  ) : null}
-
-                  {onOpenExport ? (
-                    <button
-                      type="button"
-                      onClick={onOpenExport}
-                      className="min-h-[48px] flex-auto border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3.5 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
-                    >
-                      {t.exportBtn}
                     </button>
                   ) : null}
                 </div>
@@ -1428,7 +1376,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     const indexLabel = String(idx + 1).padStart(2, '0');
                     const safeBase = accordionBaseId.replace(/[^A-Za-z0-9_-]/g, '');
                     const panelId = `ft-acc-${safeBase}-${region.id}`;
-                    const spatialMeta = [region.clockBearing, region.neighborHint]
+                    const localizedBearing = localizeClockBearing(region.clockBearing, locale);
+                    const localizedNeighbor = region.neighborHint
+                      ? (localizeClockBearing(region.neighborHint, locale) ?? region.neighborHint)
+                      : undefined;
+                    const spatialMeta = [localizedBearing, localizedNeighbor]
                       .filter((part): part is string => Boolean(part && part.trim().length > 0))
                       .join(' · ');
                     return (
@@ -1444,11 +1396,20 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                             });
                             setActiveRegion(region.id);
                             if (!isOpen) {
-                              void controllerRef.current?.speakText(
-                                `${label}. ${desc}`,
+                              const spoken = formatRegionSpokenText(
+                                label,
+                                desc,
                                 locale,
-                                'barge_in'
+                                localizedBearing &&
+                                  !desc.toLowerCase().includes(localizedBearing.toLowerCase())
+                                  ? localizedBearing
+                                  : undefined
                               );
+                              setLastSpokenText(spoken);
+                              if (useVoiceStore.getState().muted || !controllerRef.current) {
+                                announceToAT(spoken, 'normal');
+                              }
+                              void controllerRef.current?.speakText(spoken, locale, 'barge_in');
                             }
                           }}
                           className="flex min-h-[48px] w-full items-baseline justify-between gap-2 px-4 py-2 text-left text-[length:var(--ft-min-body-size)] leading-[1.35] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
@@ -1488,8 +1449,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                               <div className="mt-2 flex flex-wrap gap-2">
                                 <button
                                   type="button"
+                                  aria-pressed={isIsolated}
                                   onClick={() => setIsolatedRegion(isIsolated ? null : region.id)}
-                                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                                  className={`min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] ${
+                                    isIsolated
+                                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                                      : 'text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                                  }`}
                                 >
                                   {isIsolated ? t.showAll : t.isolate}
                                 </button>

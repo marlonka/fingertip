@@ -10,10 +10,12 @@ import {
 } from 'react';
 import type { AppLocale, MapsPrewalkResponse, TransitAlert } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
+import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import { formatRegionSpokenText, localizeClockBearing } from '../engine/orientationAids';
 import type { TactileSessionController } from '../engine/TactileSessionController';
 import { announceToAT } from '../platform/a11yAnnouncer';
-import { ApiProblemError, fetchMapsPrewalk } from '../platform/apiClient';
+import { ApiProblemError, fetchMapsPrewalk, isSafeHttpsUrl } from '../platform/apiClient';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -25,11 +27,6 @@ const BERLIN_PRESETS = [
   'Berlin Hauptbahnhof',
   'Potsdamer Platz, Berlin',
 ] as const;
-
-type BlindNativeSessionController = TactileSessionController & {
-  startProgressPulse?: () => void;
-  stopProgressPulse?: () => void;
-};
 
 const COPY = {
   en: {
@@ -92,14 +89,6 @@ const COPY = {
   },
 } as const;
 
-function isSafeHttpsUrl(url: string): boolean {
-  try {
-    return new URL(url).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
 function formatMapAnnouncement(
   landmarkCount: number,
   transitAlerts: readonly TransitAlert[],
@@ -137,45 +126,11 @@ function formatMapAnnouncement(
   };
 }
 
-function ElapsedStopwatch({
-  active,
-  runId,
-  decimals = 1,
-  className,
-}: {
-  active: boolean;
-  runId: number;
-  decimals?: number;
-  className?: string;
-}): JSX.Element {
-  const spanRef = useRef<HTMLSpanElement | null>(null);
-
-  useEffect(() => {
-    if (!active) return;
-    const start = performance.now();
-    const update = () => {
-      if (spanRef.current) {
-        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(decimals)} s`;
-      }
-    };
-    update();
-    const id = window.setInterval(update, 100);
-    return () => window.clearInterval(id);
-  }, [active, runId, decimals]);
-
-  return (
-    <span ref={spanRef} aria-hidden="true" className={className}>
-      {(0).toFixed(decimals)} s
-    </span>
-  );
-}
-
 export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const destInputId = useId();
   const destErrorId = useId();
   const originInputId = useId();
-  const originErrorId = useId();
-  const controllerRef = useRef<BlindNativeSessionController | null>(null);
+  const controllerRef = useRef<TactileSessionController | null>(null);
   const announcedPlateKeyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -191,7 +146,6 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [runId, setRunId] = useState<number>(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [destError, setDestError] = useState<string | null>(null);
-  const [originError, setOriginError] = useState<string | null>(null);
   const [liveData, setLiveData] = useState<MapsPrewalkResponse | null>(null);
 
   const t = COPY[locale];
@@ -203,7 +157,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       plate: fallbackPlate,
       landmarks: fallbackPlate.livingAid.regions.map((r) => ({
         name: locale === 'de' && r.labelDe ? r.labelDe : r.label,
-        clockBearing: r.clockBearing ?? t.defaultClockBearing,
+        clockBearing: localizeClockBearing(r.clockBearing, locale) ?? t.defaultClockBearing,
         distanceHint: t.defaultLandmarkHint,
         note: locale === 'de' && r.descriptionDe ? r.descriptionDe : r.description,
       })),
@@ -234,7 +188,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse?.();
+      controllerRef.current?.stopProgressPulse();
     };
   }, []);
 
@@ -248,16 +202,15 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       }
 
       abortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse?.();
+      controllerRef.current?.stopProgressPulse();
       const ac = new AbortController();
       abortRef.current = ac;
 
       setLoading(true);
       setNotice(null);
       setDestError(null);
-      setOriginError(null);
       setRunId((n) => n + 1);
-      controllerRef.current?.startProgressPulse?.();
+      controllerRef.current?.startProgressPulse();
       announceToAT(t.announceMapping, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
@@ -272,7 +225,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ac.signal
         );
         if (ac.signal.aborted || abortRef.current !== ac) return;
-        controllerRef.current?.stopProgressPulse?.();
+        controllerRef.current?.stopProgressPulse();
         setLiveData(res);
         setPlate(res.plate);
         const summary = formatMapAnnouncement(res.landmarks.length, res.transitAlerts, locale);
@@ -316,7 +269,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         }
       } finally {
         if (abortRef.current === ac) {
-          controllerRef.current?.stopProgressPulse?.();
+          controllerRef.current?.stopProgressPulse();
           setLoading(false);
         }
       }
@@ -339,7 +292,6 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   };
 
   const destHasError = Boolean(destError);
-  const originHasError = Boolean(originError);
 
   return (
     <AppShell activeTab="maps" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
@@ -403,20 +355,10 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 id={originInputId}
                 type="text"
                 value={origin}
-                aria-invalid={originHasError ? 'true' : 'false'}
-                aria-describedby={originHasError ? originErrorId : undefined}
-                onChange={(e) => {
-                  setOrigin(e.target.value);
-                  if (originError) setOriginError(null);
-                }}
+                onChange={(e) => setOrigin(e.target.value)}
                 placeholder={t.originPlaceholder}
                 className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35]"
               />
-              {originError ? (
-                <p id={originErrorId} role="alert" className="mt-1 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-alert-text)]">
-                  {originError}
-                </p>
-              ) : null}
             </div>
 
             <div className="flex items-end">
@@ -449,21 +391,29 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </label>
 
             <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto md:w-auto md:flex-wrap md:overflow-visible">
-              {BERLIN_PRESETS.map((place, idx) => (
-                <button
-                  key={place}
-                  type="button"
-                  onClick={() => {
-                    setDestination(place);
-                    setDestError(null);
-                    void runPrewalk(place);
-                  }}
-                  className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
-                >
-                  <span aria-hidden="true" className="f13-tnum mr-1">0{idx + 1}</span>
-                  <span>{place.split(',')[0]}</span>
-                </button>
-              ))}
+              {BERLIN_PRESETS.map((place, idx) => {
+                const isSelected = destination.trim().toLowerCase() === place.toLowerCase();
+                return (
+                  <button
+                    key={place}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setDestination(place);
+                      setDestError(null);
+                      void runPrewalk(place);
+                    }}
+                    className={`min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-left text-[0.75rem] leading-[1.35] transition-colors duration-150 md:whitespace-normal ${
+                      isSelected
+                        ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                        : 'text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="f13-tnum mr-1">0{idx + 1}</span>
+                    <span>{place.split(',')[0]}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -480,7 +430,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         {/* Map Canvas + Right Transit/Landmark Rail */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="f13-drafting-grid flex min-w-0 flex-col items-center p-3 sm:p-5">
-            <div className="w-full max-w-[640px]">
+            <div className="mx-auto w-full max-w-[560px] xl:max-w-[600px]">
               <h2 className="visually-hidden">{t.tactileMapHeading}</h2>
               <TactileSvgCanvas
                 plate={data.plate}
@@ -548,32 +498,53 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
               <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.landmarksTitle}</h2>
               <ul className="mt-2 m-0 list-none divide-y-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
-                {data.landmarks.map((lm, idx) => (
-                  <li key={`${lm.name}-${idx}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const spoken = `${lm.name}. ${lm.clockBearing}. ${lm.distanceHint}. ${lm.note}`;
-                        setLastSpokenText(spoken);
-                        if (useVoiceStore.getState().muted || !controllerRef.current) {
-                          announceToAT(spoken, 'normal');
-                        }
-                        void controllerRef.current?.speakText(spoken, locale, 'barge_in');
-                      }}
-                      className="flex min-h-[48px] w-full flex-col items-start justify-center px-3 py-2 text-left hover:bg-[var(--ft-surface-inset)]"
-                    >
-                      <span className="flex w-full flex-wrap items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35]">
-                        <span className="min-w-0 break-words font-medium">{lm.name}</span>
-                        <span className="f13-tnum shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                          {lm.clockBearing}
+                {data.landmarks.map((lm, idx) => {
+                  const localizedBearing =
+                    localizeClockBearing(lm.clockBearing, locale) ?? lm.clockBearing;
+                  return (
+                    <li key={`${lm.name}-${idx}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const noteClean = formatRegionSpokenText(lm.name, lm.note, locale);
+                          const labelPrefix = formatRegionSpokenText(lm.name, '', locale);
+                          const dedupedNote =
+                            labelPrefix.length > 0 && noteClean.startsWith(labelPrefix)
+                              ? noteClean.slice(labelPrefix.length).trimStart()
+                              : noteClean;
+                          const hintClean = lm.distanceHint.replace(/!+/g, '.').trim();
+                          const combinedDesc =
+                            hintClean.length > 0 &&
+                            !dedupedNote.toLowerCase().includes(hintClean.toLowerCase())
+                              ? `${hintClean.replace(/\.+$/, '')}. ${dedupedNote}`.trim()
+                              : dedupedNote;
+                          const spoken = formatRegionSpokenText(
+                            lm.name,
+                            combinedDesc,
+                            locale,
+                            localizedBearing
+                          );
+                          setLastSpokenText(spoken);
+                          if (useVoiceStore.getState().muted || !controllerRef.current) {
+                            announceToAT(spoken, 'normal');
+                          }
+                          void controllerRef.current?.speakText(spoken, locale, 'barge_in');
+                        }}
+                        className="flex min-h-[48px] w-full flex-col items-start justify-center px-3 py-2 text-left hover:bg-[var(--ft-surface-inset)]"
+                      >
+                        <span className="flex w-full flex-wrap items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35]">
+                          <span className="min-w-0 break-words font-medium">{lm.name}</span>
+                          <span className="f13-tnum shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                            {localizedBearing}
+                          </span>
                         </span>
-                      </span>
-                      <span className="mt-0.5 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                        {lm.distanceHint} · {lm.note}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                        <span className="mt-0.5 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                          {lm.distanceHint} · {lm.note}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
