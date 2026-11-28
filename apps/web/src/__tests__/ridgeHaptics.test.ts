@@ -171,5 +171,14 @@ describe('Center-weighted tactile ridge haptics', () => {
     expect(innerCenterStitch.intensity).toBeGreaterThan(innerShoulderStitch.intensity);
     expect(outerShoulderStitch.tier).toBe('outer');
     expect(outerShoulderStitch.intensity).toBeGreaterThan(innerShoulderStitch.intensity);
+
+    // Outer wall crossing preempts a recent low-intensity outer shoulder whisper after >= 28ms
+    // so sweeping blank paper -> shoulder -> outer wall never drops the double-impact wall hit.
+    expect(scheduler.fireOuterEdgeHit(1485)).toBe(true);
+    expect(ticks.at(6)).toMatchObject({ intensity: 1.0, durationMs: 65, tier: 'outer' });
+
+    // By contrast, a full-power outer crest pulse (>= 0.85) keeps the full 67ms global lockout.
+    expect(scheduler.fireOuterRidgePulse(150, 0, pxPerMm, 1600, 1.0)).toBe(true);
+    expect(scheduler.fireOuterEdgeHit(1635)).toBe(false);
   });
 });
