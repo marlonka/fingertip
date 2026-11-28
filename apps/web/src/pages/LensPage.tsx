@@ -13,6 +13,7 @@ import {
   compileBrailleCells,
   renderMacroBraillePlateSvg,
   type AppLocale,
+  type BrailleCell,
   type BrailleDocument,
   type BrailleLocale,
   type LensAnalyzeRequest,
@@ -49,7 +50,15 @@ interface PendingSpeech {
   readonly locale: AppLocale;
 }
 
+interface PendingBrailleNavCue {
+  readonly targetCursor: number;
+  readonly prevLineIndex: number | undefined;
+  readonly source: 'bar' | 'bezel';
+  readonly dir: -1 | 1;
+}
+
 const BRAILLE_FLOW_BUMP_COOLDOWN_MS = 550;
+const EMPTY_BRAILLE_CELLS: readonly BrailleCell[] = [];
 
 const FRAME_COACHING = {
   en: {
@@ -189,6 +198,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const pendingSpeechRef = useRef<PendingSpeech | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastFrameBumpMsRef = useRef<number>(0);
+  const pendingBrailleCueRef = useRef<PendingBrailleNavCue | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
@@ -244,7 +254,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     });
   }, [activeBrailleDoc, activeBlockText, brailleLocale]);
 
-  const brailleCells = compiledBraille?.cells ?? [];
+  const brailleCells = useMemo(
+    () => compiledBraille?.cells ?? EMPTY_BRAILLE_CELLS,
+    [compiledBraille]
+  );
   const safeBrailleCursor =
     brailleCells.length > 0
       ? Math.min(Math.max(0, brailleCursor), brailleCells.length - 1)
@@ -302,7 +315,38 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     }
   }, [activePlate, setPlate]);
 
+  // Fire distinct post-commit Braille navigation cues AFTER TactileSvgCanvas finishes detach()/attach()
+  useEffect(() => {
+    const pending = pendingBrailleCueRef.current;
+    if (!pending) {
+      return;
+    }
+    pendingBrailleCueRef.current = null;
+    if (!isBraillePlateActive || pending.targetCursor !== safeBrailleCursor) {
+      return;
+    }
+    const ctrl = controllerRef.current;
+    const nextCell = brailleCells[safeBrailleCursor];
+    if (!ctrl || !nextCell) {
+      return;
+    }
+    const isNewline =
+      pending.prevLineIndex !== undefined && nextCell.lineIndex !== pending.prevLineIndex;
+    const isSpace =
+      nextCell.kind === 'space' ||
+      ((nextCell.mask & 0x3f) === 0 && (!nextCell.sourceChar || nextCell.sourceChar === ' '));
+    const pan = pending.dir > 0 ? 0.5 : -0.5;
+    if (isNewline) {
+      ctrl.playBrailleCue('newline', 0);
+    } else if (isSpace) {
+      ctrl.playBrailleCue('space', pan * 0.5);
+    } else if (pending.source === 'bar') {
+      ctrl.playBrailleCue('next', pan);
+    }
+  }, [isBraillePlateActive, safeBrailleCursor, brailleCells, activePlate]);
+
   const initializeBrailleReader = useCallback((doc: BrailleDocument) => {
+    pendingBrailleCueRef.current = null;
     setBrailleLocale(doc.language);
     setCellsPerFrame(1);
     setBrailleCursor(0);
@@ -375,6 +419,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     return () => {
       abortRef.current?.abort();
       pendingSpeechRef.current = null;
+      pendingBrailleCueRef.current = null;
       controllerRef.current?.stopProgressPulse();
       standbyControllerRef.current?.stopProgressPulse();
       standbyControllerRef.current?.dispose();
@@ -383,9 +428,30 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, []);
 
   const handleSelectBrailleBlock = useCallback((blockId: string) => {
+    pendingBrailleCueRef.current = null;
     setActiveBlockId(blockId);
     setBrailleCursor(0);
   }, []);
+
+  const handleBrailleBarCursorChange = useCallback(
+    (nextCursor: number) => {
+      if (brailleCells.length === 0) {
+        return;
+      }
+      const clampedNext = Math.min(Math.max(0, nextCursor), brailleCells.length - 1);
+      if (clampedNext === safeBrailleCursor) {
+        return;
+      }
+      pendingBrailleCueRef.current = {
+        targetCursor: clampedNext,
+        prevLineIndex: brailleCells[safeBrailleCursor]?.lineIndex,
+        source: 'bar',
+        dir: clampedNext > safeBrailleCursor ? 1 : -1,
+      };
+      setBrailleCursor(clampedNext);
+    },
+    [brailleCells, safeBrailleCursor]
+  );
 
   const handleSpeakCurrentBraille = useCallback(
     (spokenText: string) => {
@@ -409,18 +475,25 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       if (now - lastFrameBumpMsRef.current < BRAILLE_FLOW_BUMP_COOLDOWN_MS) {
         return;
       }
+      const nextCursor =
+        edge === 'right'
+          ? safeBrailleCursor + cellsPerFrame >= brailleCells.length
+            ? safeBrailleCursor
+            : Math.min(brailleCells.length - 1, safeBrailleCursor + cellsPerFrame)
+          : Math.max(0, safeBrailleCursor - cellsPerFrame);
+      if (nextCursor === safeBrailleCursor) {
+        return;
+      }
       lastFrameBumpMsRef.current = now;
-      setBrailleCursor((prev) => {
-        if (edge === 'right') {
-          if (prev + cellsPerFrame >= brailleCells.length) {
-            return prev;
-          }
-          return Math.min(brailleCells.length - 1, prev + cellsPerFrame);
-        }
-        return Math.max(0, prev - cellsPerFrame);
-      });
+      pendingBrailleCueRef.current = {
+        targetCursor: nextCursor,
+        prevLineIndex: brailleCells[safeBrailleCursor]?.lineIndex,
+        source: 'bezel',
+        dir: edge === 'right' ? 1 : -1,
+      };
+      setBrailleCursor(nextCursor);
     },
-    [isBraillePlateActive, brailleCells.length, cellsPerFrame]
+    [isBraillePlateActive, brailleCells, safeBrailleCursor, cellsPerFrame]
   );
 
   const runAnalysis = useCallback(
@@ -886,7 +959,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                     uiLocale={locale}
                     blocks={activeBrailleDoc.blocks}
                     activeBlockId={activeBlockId}
-                    onCursorChange={setBrailleCursor}
+                    onCursorChange={handleBrailleBarCursorChange}
                     onCellsPerFrameChange={setCellsPerFrame}
                     onBrailleLocaleChange={setBrailleLocale}
                     onSelectBlock={handleSelectBrailleBlock}
