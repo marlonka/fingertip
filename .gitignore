@@ -9,6 +9,11 @@
 *.env.*
 !.env.example
 !*.env.example
+
+# Local-only partner API guidelines (never commit unreleased F13 Espresso API docs)
+docs/f13-espresso-api.md
+docs/*espresso*api*.md
+.local/
 .env_*
 .env-*
 .envrc

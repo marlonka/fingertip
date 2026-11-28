@@ -52,7 +52,7 @@ Built to satisfy the Big Berlin Hackathon multi-partner stack and track goals:
 
 | Partner | Role in Fingertip |
 | --- | --- |
-| **F13 (Espresso)** | Core native SVG generator producing clean, labeled drawings (from words or base64 reference images `<= 5 MB`), textbook diagrams, charts, and maps with 55-language labels and optional pixel-aligned `photo: true` PNG overlays ([API spec](./docs/f13-espresso-api.md)). |
+| **F13 (Espresso)** | Core native SVG generator producing clean, labeled drawings (from words or base64 reference images `<= 5 MB`), textbook diagrams, charts, and maps with 55-language labels and optional pixel-aligned `photo: true` PNG overlays (configured server-side via `ESPRESSO_BASE_URL`). |
 | **Gradium** | Real-time speech-to-text (hands-free commands) and ultra-low-latency text-to-speech narration anchored to the user's fingertip. |
 | **Google DeepMind Gemini** | Multimodal understanding in the live core path: interprets camera photos of textbook figures, drafts tactile-optimized prompts, and generates concise region-by-region explanations. |
 | **Tavily** | Real-time web search and factual grounding for up-to-date diagrams, geographic maps, and accurate educational annotations. |
