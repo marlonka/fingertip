@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `9ff8c17a9d483fdc` (schema `1.0.0`)
+- **Graph Digest:** `cc0ffda09af9f0c1` (schema `1.0.0`)
 - **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
-- **Edges:** 491 total · **Diagnostics:** 14 errors, 0 warnings
+- **Edges:** 501 total · **Diagnostics:** 12 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -116,14 +116,14 @@ flowchart LR
 
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `apps/server/__tests__/decisionGate.test.ts` | `test` | 155 | 0 | 0 | 2 | 0 |
-| `apps/server/__tests__/routes.test.ts` | `test` | 897 | 0 | 0 | 12 | 0 |
+| `apps/server/__tests__/decisionGate.test.ts` | `test` | 299 | 0 | 0 | 2 | 0 |
+| `apps/server/__tests__/routes.test.ts` | `test` | 898 | 0 | 0 | 12 | 0 |
 | `apps/server/__tests__/svgSanitizer.test.ts` | `test` | 269 | 0 | 0 | 2 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 260 | 8 | 11 | 3 | 1 |
-| `apps/server/src/config.ts` | `server-bootstrap` | 193 | 5 | 5 | 0 | 1 |
+| `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 5 | 0 | 1 |
 | `apps/server/src/db/artifactStore.ts` | `server-db` | 501 | 5 | 1 | 4 | 0 |
 | `apps/server/src/db/sqlite.ts` | `server-db` | 111 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 681 | 5 | 2 | 27 | 1 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 690 | 5 | 2 | 27 | 1 |
 | `apps/server/src/lib/errors.ts` | `server-lib` | 175 | 12 | 11 | 1 | 2 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 72 | 2 | 1 | 2 | 0 |
 | `apps/server/src/lib/httpClient.ts` | `server-lib` | 241 | 5 | 2 | 1 | 1 |
@@ -140,21 +140,21 @@ flowchart LR
 | `apps/server/src/routes/voice.ts` | `server-route` | 95 | 2 | 1 | 6 | 1 |
 | `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1487 | 6 | 3 | 3 | 1 |
 | `apps/server/src/services/espresso.ts` | `server-service` | 362 | 7 | 2 | 7 | 1 |
-| `apps/server/src/services/gemini.ts` | `server-service` | 2486 | 21 | 9 | 3 | 2 |
+| `apps/server/src/services/gemini.ts` | `server-service` | 2608 | 22 | 9 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 327 | 13 | 4 | 2 | 1 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 400 | 6 | 4 | 2 | 1 |
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 763 | 6 | 3 | 3 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 257 | 0 | 0 | 0 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 297 | 2 | 1 | 14 | 0 |
-| `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 537 | 3 | 1 | 5 | 0 |
-| `apps/web/src/components/AppShell.tsx` | `web-component` | 437 | 4 | 5 | 6 | 0 |
+| `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 554 | 3 | 1 | 5 | 0 |
+| `apps/web/src/components/AppShell.tsx` | `web-component` | 449 | 4 | 5 | 7 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 135 | 9 | 7 | 0 | 0 |
-| `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 848 | 4 | 3 | 9 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1402 | 3 | 5 | 17 | 0 |
+| `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 885 | 4 | 3 | 10 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1406 | 3 | 5 | 17 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
-| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1290 | 3 | 2 | 4 | 0 |
-| `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 166 | 2 | 1 | 5 | 0 |
+| `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1295 | 3 | 2 | 4 | 0 |
+| `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 191 | 2 | 1 | 5 | 0 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 102 | 7 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 85 | 11 | 8 | 1 | 0 |
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 174 | 1 | 1 | 2 | 0 |
@@ -162,7 +162,7 @@ flowchart LR
 | `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 652 | 5 | 2 | 3 | 0 |
 | `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 441 | 11 | 7 | 1 | 0 |
 | `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 244 | 3 | 3 | 2 | 0 |
-| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 725 | 5 | 3 | 4 | 0 |
+| `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 757 | 5 | 4 | 5 | 0 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 910 | 2 | 1 | 4 | 0 |
 | `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1164 | 7 | 7 | 13 | 0 |
 | `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 869 | 3 | 3 | 3 | 0 |
@@ -170,21 +170,21 @@ flowchart LR
 | `apps/web/src/export/stlExporter.ts` | `web-export` | 302 | 4 | 1 | 3 | 0 |
 | `apps/web/src/export/swellPaperCompiler.ts` | `web-export` | 921 | 4 | 3 | 2 | 0 |
 | `apps/web/src/main.tsx` | `web-page` | 13 | 0 | 0 | 1 | 0 |
-| `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 375 | 3 | 1 | 7 | 0 |
-| `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 339 | 2 | 1 | 2 | 0 |
-| `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 650 | 2 | 1 | 11 | 0 |
-| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1040 | 2 | 1 | 8 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1341 | 3 | 4 | 12 | 0 |
-| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 550 | 2 | 1 | 12 | 0 |
-| `apps/web/src/pages/LensPage.tsx` | `web-page` | 559 | 2 | 1 | 13 | 0 |
-| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 542 | 2 | 1 | 10 | 0 |
-| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 6 | 1 | 0 |
+| `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 394 | 3 | 1 | 8 | 0 |
+| `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 373 | 2 | 1 | 3 | 0 |
+| `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 743 | 2 | 1 | 13 | 0 |
+| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1567 | 2 | 1 | 9 | 0 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1383 | 3 | 4 | 12 | 0 |
+| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 609 | 2 | 1 | 14 | 0 |
+| `apps/web/src/pages/LensPage.tsx` | `web-page` | 569 | 2 | 1 | 13 | 0 |
+| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 556 | 2 | 1 | 10 | 0 |
+| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 12 | 1 | 0 |
 | `apps/web/src/platform/apiClient.ts` | `web-platform` | 519 | 15 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
-| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 126 | 3 | 4 | 0 | 0 |
-| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 325 | 4 | 16 | 2 | 0 |
+| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 132 | 3 | 5 | 0 | 0 |
+| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 337 | 4 | 17 | 2 | 0 |
 | `apps/web/src/state/plateStore.ts` | `web-cold-state` | 801 | 4 | 16 | 2 | 0 |
-| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 7 | 0 | 0 |
+| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 8 | 0 | 0 |
 | `apps/web/vite.config.ts` | `web-config` | 54 | 1 | 0 | 0 | 0 |
 | `packages/shared/__tests__/brailleAndFourier.test.ts` | `test` | 212 | 0 | 0 | 2 | 0 |
 | `packages/shared/__tests__/schemas.test.ts` | `test` | 249 | 0 | 0 | 1 | 0 |
@@ -196,7 +196,7 @@ flowchart LR
 | `packages/shared/src/schemas.ts` | `shared-contract` | 409 | 42 | 1 | 2 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 415 | 46 | 2 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
-| `tests/e2e/smoke.spec.ts` | `test` | 692 | 0 | 0 | 0 | 0 |
+| `tests/e2e/smoke.spec.ts` | `test` | 897 | 0 | 0 | 0 | 0 |
 
 ## 3. Cross-Boundary Surface
 
@@ -289,14 +289,12 @@ flowchart LR
 | --- | --- | --- | --- |
 | **ERROR** | `BROKEN_ROUTE_CALL` | `route:GET /api/commons/human-heart` | Route GET /api/commons/human-heart is called by apps/server/__tests__/routes.test.ts but not registered on server. |
 | **ERROR** | `BROKEN_ROUTE_CALL` | `route:GET /feel/secret-sub-card` | Route GET /feel/secret-sub-card is called by apps/server/__tests__/routes.test.ts but not registered on server. |
-| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/acoustic-guitar.png` | Referenced public asset "/plates/acoustic-guitar.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-mitte.png` | Referenced public asset "/plates/berlin-mitte.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/berlin-tv-tower.png` | Referenced public asset "/plates/berlin-tv-tower.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/brandenburg-gate.png` | Referenced public asset "/plates/brandenburg-gate.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/dna-double-helix.png` | Referenced public asset "/plates/dna-double-helix.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/espresso-machine.png` | Referenced public asset "/plates/espresso-machine.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/germany-map.png` | Referenced public asset "/plates/germany-map.png" does not exist under apps/web/public/. |
-| **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/human-heart.png` | Referenced public asset "/plates/human-heart.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/plant-cell.png` | Referenced public asset "/plates/plant-cell.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/renewable-chart.png` | Referenced public asset "/plates/renewable-chart.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/solar-system.png` | Referenced public asset "/plates/solar-system.png" does not exist under apps/web/public/. |
