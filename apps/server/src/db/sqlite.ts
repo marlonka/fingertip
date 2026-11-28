@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS plates (
   photo_width INTEGER,
   photo_height INTEGER,
   living_aid_json TEXT NOT NULL,
+  braille_document_json TEXT,
   citations_json TEXT NOT NULL,
   transit_alerts_json TEXT,
   dedication_json TEXT,
@@ -97,6 +98,14 @@ export class SqliteStore {
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec(SCHEMA_SQL);
+    this.ensurePlatesColumns();
+  }
+
+  private ensurePlatesColumns(): void {
+    const columns = this.db.prepare('PRAGMA table_info(plates)').all() as Array<{ name?: string }>;
+    if (!columns.some((col) => col.name === 'braille_document_json')) {
+      this.db.exec('ALTER TABLE plates ADD COLUMN braille_document_json TEXT');
+    }
   }
 
   ping(): boolean {
