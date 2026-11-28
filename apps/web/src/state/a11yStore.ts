@@ -161,6 +161,10 @@ function resolveOsPreferredTheme(): ThemeId {
 function applyThemeToDocument(theme: ThemeId): void {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.theme = theme;
+    const colorScheme = F13_BRAND_SEED.themes[theme].colorScheme;
+    document
+      .querySelector('meta[name="color-scheme"]')
+      ?.setAttribute('content', colorScheme);
   }
 }
 
@@ -340,7 +344,11 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   },
 }));
 
-if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+function subscribeOsMediaPreferences(): void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return;
+  }
+
   const reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
   const onReducedMotionChange = (event: MediaQueryListEvent) => {
     useA11yStore.setState({ reducedMotion: event.matches });
@@ -349,8 +357,7 @@ if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     reducedMotionMql.addEventListener('change', onReducedMotionChange);
   }
 
-  const contrastMql = window.matchMedia('(prefers-contrast: more)');
-  const onContrastChange = () => {
+  const onOsThemePreferenceChange = () => {
     if (hasStoredThemeOverride()) {
       return;
     }
@@ -365,7 +372,16 @@ if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       strokeScale: F13_BRAND_SEED.themes[nextTheme].strokeScale,
     });
   };
+
+  const contrastMql = window.matchMedia('(prefers-contrast: more)');
   if (typeof contrastMql.addEventListener === 'function') {
-    contrastMql.addEventListener('change', onContrastChange);
+    contrastMql.addEventListener('change', onOsThemePreferenceChange);
+  }
+
+  const darkSchemeMql = window.matchMedia('(prefers-color-scheme: dark)');
+  if (typeof darkSchemeMql.addEventListener === 'function') {
+    darkSchemeMql.addEventListener('change', onOsThemePreferenceChange);
   }
 }
+
+subscribeOsMediaPreferences();

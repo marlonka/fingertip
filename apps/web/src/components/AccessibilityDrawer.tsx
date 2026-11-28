@@ -65,12 +65,27 @@ const COPY = {
   },
 } as const;
 
-const THEME_SWATCH_CLASS: Record<ThemeId, string> = {
-  'f13-signature': 'bg-[#ffffff]',
-  'f13-high-contrast-aaa': 'bg-[#ffffff] border-[2px] border-[#000000]',
-  'obsidian-gold-aaa': 'bg-[#000000] border-[#ffcf22]',
-  'amber-night': 'bg-[#0a0804] border-[#ffb000]',
-  'oled-screen-curtain': 'bg-[#000000]',
+const THEME_SWATCH_STYLES: Record<ThemeId, { readonly outer: string; readonly inner: string }> = {
+  'f13-signature': {
+    outer: 'border-[2px] border-[#8c8c8c] bg-[#ffffff]',
+    inner: 'size-[6px] bg-[#000000]',
+  },
+  'f13-high-contrast-aaa': {
+    outer: 'border-[2px] border-[#000000] bg-[#ffffff]',
+    inner: 'size-[8px] border-[2px] border-[#000000] bg-[#ffcf22]',
+  },
+  'obsidian-gold-aaa': {
+    outer: 'border-[2px] border-[#ffcf22] bg-[#000000]',
+    inner: 'size-[6px] bg-[#ffcf22]',
+  },
+  'amber-night': {
+    outer: 'border-[2px] border-[#ffb000] bg-[#0a0804]',
+    inner: 'size-[6px] bg-[#ffd670]',
+  },
+  'oled-screen-curtain': {
+    outer: 'border-[2px] border-[#595959] bg-[#000000]',
+    inner: 'size-[4px] border border-[#595959] bg-[#000000]',
+  },
 };
 
 export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps): JSX.Element {
@@ -243,10 +258,10 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
             </button>
           </div>
 
-          <div className="flex flex-1 flex-col gap-5 p-4">
+          <div className="flex flex-1 flex-col gap-3 p-3">
             {/* Language Selection */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-1 text-[0.875rem] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.languageLegend}
               </legend>
               <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -303,7 +318,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
 
             {/* 5-Theme Selector synced 1:1 to F13_BRAND_SEED.themes */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-1 text-[0.875rem] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.themeLegend}
               </legend>
               <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -313,10 +328,11 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   const labelText = locale === 'de' ? spec.labelDe : spec.label;
                   const indexStr = String(idx + 1).padStart(2, '0');
                   const radioId = `ft-theme-${themeId}`;
+                  const swatch = THEME_SWATCH_STYLES[themeId];
                   return (
                     <div
                       key={themeId}
-                      className={`flex min-h-[48px] items-center justify-between px-3 text-[0.875rem] leading-[1.35] ${
+                      className={`flex min-h-[48px] items-center justify-between px-3 text-[0.875rem] leading-[1.3] ${
                         idx > 0
                           ? `border-t-[length:var(--ft-hairline-width)] ${
                               selected
@@ -342,7 +358,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                         />
                         <label
                           htmlFor={radioId}
-                          className="flex flex-1 cursor-pointer items-center gap-2 py-2"
+                          className="flex flex-1 cursor-pointer items-center gap-2 py-1.5"
                         >
                           <span className="f13-tnum text-[var(--ft-ink-secondary)]">{indexStr}</span>
                           <span>{labelText}</span>
@@ -350,35 +366,19 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                       </div>
                       <span
                         aria-hidden="true"
-                        className={`inline-block size-[14px] shrink-0 border-[length:var(--ft-hairline-width)] ${
-                          selected
-                            ? 'border-[var(--ft-border-interactive-tinted)]'
-                            : 'border-[var(--ft-hairline)]'
-                        } ${THEME_SWATCH_CLASS[themeId]}`}
-                      />
+                        className={`inline-flex size-[18px] shrink-0 items-center justify-center ${swatch.outer}`}
+                      >
+                        <span className={`block ${swatch.inner}`} />
+                      </span>
                     </div>
                   );
                 })}
               </div>
             </fieldset>
 
-            {/* Quick Screen Curtain Toggle */}
-            <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
-              <button
-                type="button"
-                onClick={handleToggleCurtain}
-                className="flex min-h-[48px] w-full items-center justify-center bg-[var(--ft-accent)] px-4 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
-              >
-                {isCurtain ? t.curtainOff : t.curtainOn}
-              </button>
-              <p className="mt-2 text-[0.875rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                {t.curtainNote}
-              </p>
-            </div>
-
             {/* Speech Verbosity 2-Cell Segmented Radio Group */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-1 text-[0.875rem] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.verbosityLegend}
               </legend>
               <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -423,9 +423,46 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
               </div>
             </fieldset>
 
+            {/* Primary Speech Rate Control (0.8x-2.5x — positioned directly beneath Verbosity above fold) */}
+            <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2">
+              <div className="mb-0.5 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.3]">
+                <label htmlFor={speechRateId} className="font-medium">
+                  {t.speechRateLabel}
+                </label>
+                <span className="f13-tnum text-[var(--ft-ink-secondary)]">
+                  {speechRate.toFixed(1)}x
+                </span>
+              </div>
+              <input
+                id={speechRateId}
+                type="range"
+                min={0.8}
+                max={2.5}
+                step={0.1}
+                value={speechRate}
+                aria-valuetext={`${speechRate.toFixed(1)}x`}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+                className="min-h-[44px] w-full accent-[var(--ft-fg)]"
+              />
+            </div>
+
+            {/* Quick Screen Curtain Toggle */}
+            <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-2.5">
+              <button
+                type="button"
+                onClick={handleToggleCurtain}
+                className="flex min-h-[48px] w-full items-center justify-center bg-[var(--ft-accent)] px-4 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+              >
+                {isCurtain ? t.curtainOff : t.curtainOn}
+              </button>
+              <p className="mt-1.5 text-[0.8125rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                {t.curtainNote}
+              </p>
+            </div>
+
             {/* Tactile & Low-Vision Checkboxes */}
             <fieldset className="m-0 border-0 p-0">
-              <legend className="mb-2 text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
+              <legend className="mb-1 text-[0.875rem] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                 {t.aidsLegend}
               </legend>
               <div className="flex flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
@@ -439,7 +476,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   />
                   <label
                     htmlFor={regionListId}
-                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                    className="flex-1 cursor-pointer py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
                   >
                     {t.regionList}
                   </label>
@@ -455,7 +492,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   />
                   <label
                     htmlFor={loupeId}
-                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                    className="flex-1 cursor-pointer py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
                   >
                     {t.loupe}
                   </label>
@@ -471,7 +508,7 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   />
                   <label
                     htmlFor={threeReliefId}
-                    className="flex-1 cursor-pointer py-3 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
+                    className="flex-1 cursor-pointer py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]"
                   >
                     {t.threeRelief}
                   </label>
@@ -479,30 +516,10 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
               </div>
             </fieldset>
 
-            {/* Sliders: Speech Rate, Contour Thickness, Vector-Photo Blend & Calibration */}
-            <div className="flex flex-col gap-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
+            {/* Secondary Calibration Sliders: Contour Thickness, Vector-Photo Blend & Handset Width */}
+            <div className="flex flex-col gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3">
               <div>
-                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
-                  <label htmlFor={speechRateId}>{t.speechRateLabel}</label>
-                  <span className="f13-tnum text-[var(--ft-ink-secondary)]">
-                    {speechRate.toFixed(1)}x
-                  </span>
-                </div>
-                <input
-                  id={speechRateId}
-                  type="range"
-                  min={0.8}
-                  max={2.5}
-                  step={0.1}
-                  value={speechRate}
-                  aria-valuetext={`${speechRate.toFixed(1)}x`}
-                  onChange={(e) => setSpeechRate(Number(e.target.value))}
-                  className="min-h-[44px] w-full accent-[var(--ft-fg)]"
-                />
-              </div>
-
-              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.3]">
                   <label htmlFor={strokeId}>{t.strokeLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {strokeScale.toFixed(1)}x
@@ -521,8 +538,8 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 />
               </div>
 
-              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
+              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2.5">
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.3]">
                   <label htmlFor={blendId}>{t.blendLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {Math.round(vectorPhotoBlend)} %
@@ -541,8 +558,8 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 />
               </div>
 
-              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3">
-                <div className="mb-1 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.35]">
+              <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2.5">
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[0.875rem] leading-[1.3]">
                   <label htmlFor={mmId}>{t.calibrationLabel}</label>
                   <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                     {Math.round(deviceShortEdgeMm)} mm

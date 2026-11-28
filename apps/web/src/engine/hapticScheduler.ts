@@ -29,6 +29,26 @@ export interface HapticEventListener {
   (kind: HapticTelemetryKind, intensity: number): void;
 }
 
+function isWebVibrateBlockedByActivation(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+  if (typeof window !== 'undefined') {
+    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    try {
+      if (typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform()) {
+        return false;
+      }
+    } catch {
+      // Fall through to browser userActivation guard.
+    }
+  }
+  if ('userActivation' in navigator && !navigator.userActivation.hasBeenActive) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Spatial-displacement & temporal-lockout haptic scheduler.
  * Enforces <= 15 Hz native bridge rate, >= 65 ms temporal lockout,
@@ -64,6 +84,9 @@ export class HapticScheduler {
   }
 
   private canFireGlobal(nowMs: number): boolean {
+    if (isWebVibrateBlockedByActivation()) {
+      return false;
+    }
     return this.enabled && nowMs - this.lastFireMs >= this.minGlobalIntervalMs;
   }
 
@@ -185,6 +208,9 @@ export class HapticScheduler {
 
   stop(): void {
     this.resetPointerTracking();
+    if (isWebVibrateBlockedByActivation()) {
+      return;
+    }
     void this.plugin.stop().catch(() => undefined);
   }
 }

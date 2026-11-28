@@ -195,6 +195,7 @@
   --ft-accent: #ffcf22;
   --ft-accent-ink: #000000;
   --ft-accent-hover: #ffdc5e;
+  --ft-disabled: #242424;
   --ft-alert-text: #ff7a7a;
   --ft-alert-border: #ff7a7a;
   --ft-success-text: #2ce65c;
@@ -230,6 +231,7 @@
   --ft-accent: #ffb000;
   --ft-accent-ink: #0a0804;
   --ft-accent-hover: #ffd670;
+  --ft-disabled: #261d10;
   --ft-alert-text: #ff9e66;
   --ft-alert-border: #ff9e66;
   --ft-success-text: #ffd670;
@@ -265,6 +267,7 @@
   --ft-accent: #000000;
   --ft-accent-ink: #000000;
   --ft-accent-hover: #000000;
+  --ft-disabled: #000000;
   --ft-alert-text: #000000;
   --ft-alert-border: #000000;
   --ft-success-text: #000000;
@@ -511,12 +514,80 @@ dialog::backdrop {
   vector-effect: non-scaling-stroke;
 }
 
-/* Android 16 Outline Text halo for SVG labels over photos & high-contrast themes */
-.f13-svg-host[data-label-halo="true"] svg text {
+/* High-contrast inner fiducial dot override for dark instrument stage (#222222) */
+.f13-fiducial-on-dark {
+  background-color: var(--ft-espresso-ink);
+}
+
+/* Crisp Outline Text halo on all SVG labels so labels over strokes & photos stay razor-legible */
+.f13-svg-host svg text {
   paint-order: stroke fill;
   stroke: var(--ft-bg);
-  stroke-width: 3.5px;
+  stroke-width: 3px;
   stroke-linejoin: round;
+}
+
+.f13-svg-host[data-label-halo="true"] svg text {
+  stroke-width: 3.5px;
+}
+
+/* Dark-theme OLED & Amber Night vector SVG adaptation (eliminates blinding #FFFFFF slabs while keeping gold accents) */
+:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
+  rect[id$="_canvas_bg"],
+  [fill="#FFFFFF" i],
+  [fill="#FFF" i],
+  [fill="white" i],
+  [fill="#F8F9F7" i],
+  [fill="#F5F5F5" i],
+  [fill="#EFF0ED" i],
+  [fill="#FBFCFA" i],
+  [fill="#F4F5F2" i]
+),
+:root[data-theme="amber-night"] .f13-svg-host svg :is(
+  rect[id$="_canvas_bg"],
+  [fill="#FFFFFF" i],
+  [fill="#FFF" i],
+  [fill="white" i],
+  [fill="#F8F9F7" i],
+  [fill="#F5F5F5" i],
+  [fill="#EFF0ED" i],
+  [fill="#FBFCFA" i],
+  [fill="#F4F5F2" i]
+) {
+  fill: var(--ft-bg);
+}
+
+:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
+  [fill="#D3D9D3" i],
+  [fill="#E5E7EB" i]
+),
+:root[data-theme="amber-night"] .f13-svg-host svg :is(
+  [fill="#D3D9D3" i],
+  [fill="#E5E7EB" i]
+) {
+  fill: var(--ft-surface-inset);
+}
+
+:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
+  [stroke="#000000" i],
+  [stroke="#000" i],
+  [stroke="black" i],
+  [stroke="#20231F" i]
+),
+:root[data-theme="amber-night"] .f13-svg-host svg :is(
+  [stroke="#000000" i],
+  [stroke="#000" i],
+  [stroke="black" i],
+  [stroke="#20231F" i]
+) {
+  stroke: var(--ft-fg);
+}
+
+:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg text,
+:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg tspan,
+:root[data-theme="amber-night"] .f13-svg-host svg text,
+:root[data-theme="amber-night"] .f13-svg-host svg tspan {
+  fill: var(--ft-fg);
 }
 
 /* 3-Layer Tactile Depth visual scaffolding (Frame / Regions / Flow) */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
+import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
@@ -193,18 +194,28 @@ export function AppShell({
     setActiveTokenIndex(matched);
   }, [activeWord, lastSpokenText, narrationTokens]);
 
-  const activeRegion = currentPlate?.livingAid.regions.find((r) => r.id === activeRegionId) ?? null;
+  const sortedRegions = useMemo(
+    () =>
+      currentPlate
+        ? sortRegionsPerceptually(currentPlate, currentPlate.livingAid.regions, locale)
+        : [],
+    [currentPlate, locale]
+  );
+
+  const activeRegion = useMemo(
+    () => sortedRegions.find((r) => r.id === activeRegionId) ?? null,
+    [sortedRegions, activeRegionId]
+  );
   const activeRegionLabel = activeRegion
     ? locale === 'de' && activeRegion.labelDe
       ? activeRegion.labelDe
       : activeRegion.label
     : null;
 
-  const regionIndex =
-    activeRegion && currentPlate
-      ? currentPlate.livingAid.regions.findIndex((r) => r.id === activeRegion.id) + 1
-      : 0;
-  const regionTotal = currentPlate?.livingAid.regions.length ?? 0;
+  const regionIndex = activeRegion
+    ? sortedRegions.findIndex((r) => r.id === activeRegion.id) + 1
+    : 0;
+  const regionTotal = sortedRegions.length;
 
   const tabs: ReadonlyArray<{ id: AppPrimaryTab; href: string; label: string; index: string }> = [
     { id: 'explore', href: '/explore', label: t.explore, index: '(01)' },
@@ -276,10 +287,10 @@ export function AppShell({
       ) : null}
 
       {/* Top Precision F13 Segmented Header (min-h 48px reflow-safe at 200% zoom) */}
-      <header className="sticky top-0 z-20 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-        <div className="mx-auto flex min-h-[48px] w-full max-w-[1320px] flex-wrap items-stretch justify-between">
+      <header className="sticky top-0 z-20 overflow-hidden border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+        <div className="mx-auto -mt-[var(--ft-hairline-width)] flex min-h-[48px] w-full max-w-[1320px] flex-wrap items-stretch justify-between">
           {/* Co-Brand Lockup: Fingertip | Espresso · F13 */}
-          <div className="flex min-w-0 flex-wrap items-stretch">
+          <div className="flex min-w-0 flex-wrap items-stretch border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
             <Link
               href="/explore"
               aria-label="Fingertip home"
@@ -326,8 +337,8 @@ export function AppShell({
             </nav>
           </div>
 
-          {/* Right Utility Controls */}
-          <div className="flex flex-wrap items-stretch">
+          {/* Right Utility Controls (clean edge-to-edge top hairline seam when wrapped at 200% zoom) */}
+          <div className="flex flex-1 flex-wrap items-stretch justify-end border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
             {regionTotal > 0 ? (
               <div className="f13-tnum hidden min-h-[48px] items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] lg:flex">
                 ({String(regionIndex).padStart(2, '0')}) / {String(regionTotal).padStart(2, '0')}
@@ -382,29 +393,31 @@ export function AppShell({
 
       {/* Fixed Bottom Stack: #222222 Word-Synced Live Narration Strip + Flush-Edge Mobile Dock */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
-        {/* Localized Espresso Dark Word-Synced Live Narration Strip */}
+        {/* Localized Espresso Dark Word-Synced Live Narration Strip (non-live region prevents word-by-word AT flooding) */}
         <div
-          className="flex min-h-[48px] items-center justify-between gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-1 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)]"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
+          className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-1.5 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)]"
+          role="region"
+          aria-label={locale === 'de' ? 'Aktuelle Sprachausgabe' : 'Live narration'}
+          data-ft-narration-strip="true"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-            <span
-              aria-hidden="true"
-              className={`size-[6px] shrink-0 ${
-                listening || speaking ? 'bg-[var(--ft-accent)]' : 'bg-[var(--ft-espresso-meta)]'
-              }`}
-            />
-            <span className="shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)]">
-              {listening ? t.listening : speaking ? t.speaking : t.standby}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={`size-[6px] shrink-0 ${
+                  listening || speaking ? 'bg-[var(--ft-accent)]' : 'bg-[var(--ft-espresso-meta)]'
+                }`}
+              />
+              <span className="text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)]">
+                {listening ? t.listening : speaking ? t.speaking : t.standby}
+              </span>
             </span>
             {activeRegionLabel ? (
               <span className="shrink-0 font-medium text-[var(--ft-accent)]">
                 {activeRegionLabel}
               </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-[var(--ft-espresso-ink)]">
+            <span className="line-clamp-2 min-w-[min(100%,10rem)] flex-1 break-words text-[var(--ft-espresso-ink)]">
               {lastSpokenText ? (
                 narrationTokens.map((token, idx) =>
                   idx === activeTokenIndex ? (
@@ -433,39 +446,39 @@ export function AppShell({
             type="button"
             onClick={() => setMuted(!muted)}
             aria-pressed={muted}
-            className="ml-2 flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-end text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]"
+            className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-end text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]"
           >
             {muted ? t.unmuteVoice : t.muteVoice}
           </button>
         </div>
 
-        {/* Flush-Edge Mobile Bottom Dock (reading-flow: flex-visual + Capacitor 8 safe-area-inset-bottom) */}
+        {/* Flush-Edge Mobile Bottom Dock (1x4 at 100%, clean 2x2 reflow at 200% zoom with collapsed hairlines) */}
         <nav
           aria-label={t.mobileNav}
-          className="f13-dock-nav f13-safe-bottom flex flex-wrap border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
+          className="f13-dock-nav f13-safe-bottom overflow-hidden border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
         >
-          {tabs.map((tab, idx) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <Link
-                key={tab.id}
-                href={tab.href}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-[56px] min-w-[48px] flex-1 basis-[25%] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-center text-[0.75rem] leading-[1.25] tracking-[0.24px] ${
-                  idx > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]' : ''
-                } ${
-                  isActive
-                    ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
-                    : 'bg-[var(--ft-bg)] text-[var(--ft-fg)]'
-                }`}
-              >
-                <span aria-hidden="true" className="f13-tnum text-[0.625rem] leading-none opacity-70">
-                  {tab.index}
-                </span>
-                <span>{tab.label}</span>
-              </Link>
-            );
-          })}
+          <div className="-ml-[var(--ft-hairline-width)] -mt-[var(--ft-hairline-width)] flex flex-wrap">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <Link
+                  key={tab.id}
+                  href={tab.href}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex min-h-[56px] min-w-[min(50%,5.5rem)] flex-1 basis-[25%] flex-col items-center justify-center gap-0.5 overflow-hidden border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 py-1.5 text-center text-[0.75rem] leading-[1.25] tracking-[0.24px] ${
+                    isActive
+                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      : 'bg-[var(--ft-bg)] text-[var(--ft-fg)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="f13-tnum text-[0.625rem] leading-none opacity-70">
+                    {tab.index}
+                  </span>
+                  <span className="max-w-full truncate">{tab.label}</span>
+                </Link>
+              );
+            })}
+          </div>
         </nav>
       </div>
     </div>
