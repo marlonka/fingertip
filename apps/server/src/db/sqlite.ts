@@ -56,6 +56,13 @@ CREATE TABLE IF NOT EXISTS captures (
 
 CREATE INDEX IF NOT EXISTS idx_captures_expires
   ON captures (expires_at);
+
+CREATE TABLE IF NOT EXISTS photos (
+  sha256 TEXT PRIMARY KEY,
+  png_bytes BLOB NOT NULL,
+  byte_length INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
 `;
 
 function ensureParentDirectory(resolvedFilePath: string): void {
