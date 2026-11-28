@@ -1,0 +1,534 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   1. SELF-HOSTED F13 TYPOGRAPHY (Weights 400 & 500 ONLY — Zero External CDN)
+   Drop-in Saans slots: if licensed Saans-Regular.woff2 / Saans-Medium.woff2
+   are placed in apps/web/public/fonts/, swap url() below before Inter.
+   ========================================================================== */
+@font-face {
+  font-family: "f13-saans";
+  src:
+    local("Saans Regular"),
+    local("Saans"),
+    url("/fonts/Inter-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 101%;
+  descent-override: 11.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "f13-saans";
+  src:
+    local("Saans Medium"),
+    url("/fonts/Inter-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 101%;
+  descent-override: 11.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "f13-saans-fallback";
+  src: local("Helvetica Neue"), local("Arial");
+  ascent-override: 101.04%;
+  descent-override: 29.01%;
+  line-gap-override: 0%;
+  size-adjust: 99.96%;
+}
+
+/* ==========================================================================
+   2. F13 CORE TOKENS & 5-THEME SYSTEM (Synced 1:1 to F13_BRAND_SEED)
+   ========================================================================== */
+:root,
+:root[data-theme="f13-signature"] {
+  color-scheme: light;
+
+  --ft-bg: #ffffff;
+  --ft-fg: #000000;
+  --ft-muted: #8c8c8c;
+  --ft-ink-secondary: #595959;
+  --ft-ink-on-stage: #4d4d4d;
+  --ft-ink-slate: #020617;
+  --ft-hairline: #8c8c8c;
+  --ft-hairline-width: 0.5px;
+  --ft-surface-stage: #f0f0f0;
+  --ft-surface-inset: #f5f5f5;
+  --ft-surface-espresso: #222222;
+  --ft-espresso-ink: #ffffff;
+  --ft-espresso-meta: #bfbfbf;
+  --ft-accent: #ffcf22;
+  --ft-accent-ink: #000000;
+  --ft-accent-hover: #ffdc5e;
+  --ft-disabled: #d9d9d9;
+  --ft-alert-text: #b30000;
+  --ft-alert-border: #ff1f17;
+  --ft-success-text: #05661e;
+  --ft-success-dark: #2ce65c;
+  --ft-scrim: rgba(0, 0, 0, 0.3);
+  --ft-grid-line: rgba(140, 140, 140, 0.16);
+  --ft-grid-opacity: 1;
+  --ft-focus-outer: #000000;
+  --ft-focus-inner: #ffcf22;
+  --ft-font-weight-default: 400;
+  --ft-min-body-size: 12px;
+  --ft-stroke-scale: 1;
+
+  /* Register B — Lithographic Specimen Trays (/commons, /feel/:id, print) */
+  --ft-deck-canvas: #f8f9f7;
+  --ft-deck-tray: #eff0ed;
+  --ft-deck-paper: #fbfcfa;
+  --ft-deck-plate: #f4f5f2;
+  --ft-deck-ink: #20231f;
+  --ft-deck-muted: #434843;
+  --ft-deck-rule: #d7dad5;
+  --ft-deck-prompt-bar: #222521;
+  --ft-deck-accent: #f6c537;
+  --ft-deck-handle: #f2c65a;
+  --ft-deck-handle-stroke: #a6844a;
+
+  /* Alias tokens matching f13-website-design.md */
+  --background: var(--ft-bg);
+  --foreground: var(--ft-fg);
+  --muted: var(--ft-muted);
+  --hairline: var(--ft-hairline);
+  --surface-active: var(--ft-surface-stage);
+  --surface-inset: var(--ft-surface-inset);
+  --surface-espresso: var(--ft-surface-espresso);
+  --accent: var(--ft-accent);
+  --accent-hover: var(--ft-accent-hover);
+  --disabled: var(--ft-disabled);
+  --alert: var(--ft-alert-text);
+  --success: var(--ft-success-text);
+  --ink-secondary-aaa: var(--ft-ink-secondary);
+  --font-saans: "f13-saans", "f13-saans-fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /* Motion Curves (Strictly Monotonic — Zero Overshoot) */
+  --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-cubic-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-ui: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-instant: 0ms;
+  --dur-fast: 150ms;
+  --dur-base: 300ms;
+  --dur-ticker: 600ms;
+  --dur-accordion: 700ms;
+  --dur-draw: 900ms;
+}
+
+:root[data-theme="f13-high-contrast-aaa"] {
+  color-scheme: light;
+  --ft-bg: #ffffff;
+  --ft-fg: #000000;
+  --ft-muted: #000000;
+  --ft-ink-secondary: #000000;
+  --ft-ink-on-stage: #000000;
+  --ft-hairline: #000000;
+  --ft-hairline-width: 2px;
+  --ft-surface-stage: #ffffff;
+  --ft-surface-inset: #ffffff;
+  --ft-surface-espresso: #000000;
+  --ft-espresso-ink: #ffffff;
+  --ft-espresso-meta: #ffffff;
+  --ft-accent: #ffcf22;
+  --ft-accent-ink: #000000;
+  --ft-accent-hover: #ffdc5e;
+  --ft-alert-text: #b30000;
+  --ft-alert-border: #b30000;
+  --ft-success-text: #05661e;
+  --ft-grid-opacity: 0;
+  --ft-focus-outer: #000000;
+  --ft-focus-inner: #ffcf22;
+  --ft-font-weight-default: 500;
+  --ft-min-body-size: 16px;
+  --ft-stroke-scale: 2;
+  --ft-deck-canvas: #ffffff;
+  --ft-deck-tray: #ffffff;
+  --ft-deck-paper: #ffffff;
+  --ft-deck-ink: #000000;
+  --ft-deck-muted: #000000;
+  --ft-deck-rule: #000000;
+}
+
+:root[data-theme="obsidian-gold-aaa"] {
+  color-scheme: dark;
+  --ft-bg: #000000;
+  --ft-fg: #ffffff;
+  --ft-muted: #ffcf22;
+  --ft-ink-secondary: #ffcf22;
+  --ft-ink-on-stage: #ffffff;
+  --ft-hairline: #ffcf22;
+  --ft-hairline-width: 1.5px;
+  --ft-surface-stage: #000000;
+  --ft-surface-inset: #121212;
+  --ft-surface-espresso: #000000;
+  --ft-espresso-ink: #ffffff;
+  --ft-espresso-meta: #ffcf22;
+  --ft-accent: #ffcf22;
+  --ft-accent-ink: #000000;
+  --ft-accent-hover: #ffdc5e;
+  --ft-alert-text: #ff7a7a;
+  --ft-alert-border: #ff7a7a;
+  --ft-success-text: #2ce65c;
+  --ft-grid-opacity: 0;
+  --ft-focus-outer: #ffffff;
+  --ft-focus-inner: #ffcf22;
+  --ft-font-weight-default: 500;
+  --ft-min-body-size: 16px;
+  --ft-stroke-scale: 2.5;
+  --ft-deck-canvas: #000000;
+  --ft-deck-tray: #121212;
+  --ft-deck-paper: #000000;
+  --ft-deck-ink: #ffffff;
+  --ft-deck-muted: #ffcf22;
+  --ft-deck-rule: #ffcf22;
+}
+
+:root[data-theme="amber-night"] {
+  color-scheme: dark;
+  --ft-bg: #0a0804;
+  --ft-fg: #ffd670;
+  --ft-muted: #ffb000;
+  --ft-ink-secondary: #ffb000;
+  --ft-ink-on-stage: #ffd670;
+  --ft-hairline: #ffb000;
+  --ft-hairline-width: 1.5px;
+  --ft-surface-stage: #0a0804;
+  --ft-surface-inset: #161108;
+  --ft-surface-espresso: #0a0804;
+  --ft-espresso-ink: #ffd670;
+  --ft-espresso-meta: #ffb000;
+  --ft-accent: #ffb000;
+  --ft-accent-ink: #0a0804;
+  --ft-accent-hover: #ffd670;
+  --ft-alert-text: #ff9e66;
+  --ft-alert-border: #ff9e66;
+  --ft-success-text: #ffd670;
+  --ft-grid-opacity: 0;
+  --ft-focus-outer: #ffd670;
+  --ft-focus-inner: #ffb000;
+  --ft-font-weight-default: 500;
+  --ft-min-body-size: 16px;
+  --ft-stroke-scale: 2;
+  --ft-deck-canvas: #0a0804;
+  --ft-deck-tray: #161108;
+  --ft-deck-paper: #0a0804;
+  --ft-deck-ink: #ffd670;
+  --ft-deck-muted: #ffb000;
+  --ft-deck-rule: #ffb000;
+}
+
+:root[data-theme="oled-screen-curtain"] {
+  color-scheme: dark;
+  --ft-bg: #000000;
+  --ft-fg: #000000;
+  --ft-muted: #000000;
+  --ft-ink-secondary: #000000;
+  --ft-ink-on-stage: #000000;
+  --ft-hairline: #000000;
+  --ft-hairline-width: 0px;
+  --ft-surface-stage: #000000;
+  --ft-surface-inset: #000000;
+  --ft-surface-espresso: #000000;
+  --ft-espresso-ink: #000000;
+  --ft-espresso-meta: #000000;
+  --ft-accent: #000000;
+  --ft-accent-ink: #000000;
+  --ft-accent-hover: #000000;
+  --ft-alert-text: #000000;
+  --ft-alert-border: #000000;
+  --ft-success-text: #000000;
+  --ft-grid-opacity: 0;
+  --ft-focus-outer: #000000;
+  --ft-focus-inner: #000000;
+  --ft-font-weight-default: 400;
+  --ft-min-body-size: 14px;
+  --ft-stroke-scale: 1;
+  --ft-deck-canvas: #000000;
+  --ft-deck-tray: #000000;
+  --ft-deck-paper: #000000;
+  --ft-deck-ink: #000000;
+  --ft-deck-muted: #000000;
+  --ft-deck-rule: #000000;
+}
+
+/* ==========================================================================
+   3. TAILWIND V4 THEME BINDING
+   ========================================================================== */
+@theme inline {
+  --color-background: var(--ft-bg);
+  --color-foreground: var(--ft-fg);
+  --color-muted: var(--ft-muted);
+  --color-hairline: var(--ft-hairline);
+  --color-surface-active: var(--ft-surface-stage);
+  --color-surface-inset: var(--ft-surface-inset);
+  --color-surface-espresso: var(--ft-surface-espresso);
+  --color-accent: var(--ft-accent);
+  --color-accent-hover: var(--ft-accent-hover);
+  --color-disabled: var(--ft-disabled);
+  --color-alert: var(--ft-alert-text);
+  --color-success: var(--ft-success-text);
+  --color-ink-secondary: var(--ft-ink-secondary);
+  --radius-none: 0px;
+  --font-sans: var(--font-saans);
+}
+
+/* ==========================================================================
+   4. BASE F13 INVARIANTS (0px radius, 400/500 weights, zero shadows)
+   ========================================================================== */
+@layer base {
+  html {
+    height: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--ft-bg);
+    color: var(--ft-fg);
+  }
+
+  body {
+    min-height: 100%;
+    margin: 0;
+    background: var(--ft-bg);
+    color: var(--ft-fg);
+    font-family: var(--font-saans);
+    font-weight: var(--ft-font-weight-default);
+    font-size: var(--ft-min-body-size);
+    line-height: 1.28;
+    letter-spacing: 0.24px;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-shadow: none;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    border-radius: 0px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* Double-contrast 0px focus ring (outer 2px + inner 2px yellow) */
+  :focus-visible {
+    outline: 2px solid var(--ft-focus-outer);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--ft-focus-inner);
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    border-color: var(--ft-fg);
+  }
+
+  ::placeholder {
+    color: var(--ft-ink-secondary);
+    opacity: 1;
+  }
+}
+
+/* OLED Screen Curtain: visually 0-nit black while DOM, ARIA & touch stay 100% live */
+:root[data-theme="oled-screen-curtain"] img,
+:root[data-theme="oled-screen-curtain"] canvas,
+:root[data-theme="oled-screen-curtain"] svg {
+  opacity: 0;
+}
+
+/* ==========================================================================
+   5. NATIVE MODAL DIALOG SCROLL CONTAINMENT (modern-web-guidance)
+   ========================================================================== */
+dialog:modal {
+  overscroll-behavior: contain;
+  border-radius: 0px;
+  box-shadow: none;
+}
+
+dialog::backdrop {
+  background: var(--ft-scrim);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ==========================================================================
+   6. ACCESSIBILITY, TACTILE SURFACE & F13 UTILITY CLASSES
+   ========================================================================== */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.f13-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.f13-hairline-border {
+  border: var(--ft-hairline-width) solid var(--ft-hairline);
+}
+
+.f13-hairline-b {
+  border-bottom: var(--ft-hairline-width) solid var(--ft-hairline);
+}
+
+.f13-hairline-t {
+  border-top: var(--ft-hairline-width) solid var(--ft-hairline);
+}
+
+.f13-hairline-r {
+  border-right: var(--ft-hairline-width) solid var(--ft-hairline);
+}
+
+.f13-hairline-l {
+  border-left: var(--ft-hairline-width) solid var(--ft-hairline);
+}
+
+.f13-drafting-grid {
+  background-size: 96px 80px;
+  background-image:
+    linear-gradient(to right, var(--ft-grid-line) 0.5px, transparent 0.5px),
+    linear-gradient(to bottom, var(--ft-grid-line) 0.5px, transparent 0.5px);
+}
+
+.f13-dot-stage {
+  background-color: var(--ft-surface-inset);
+  background-image: radial-gradient(circle, var(--ft-disabled) 1px, transparent 1.3px);
+  background-size: 17.4px 17.4px;
+}
+
+/* Mobile-hardened tactile touch surface */
+.f13-tactile-surface {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* 36px X / 18px Y bezel dead-zone gutter (prevents OS swipe-back) */
+.f13-bezel-gutter {
+  padding: 18px 36px;
+}
+
+/* Flush-edge Capacitor 8 Android edge-to-edge bottom dock inset */
+.f13-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Zero-JS Height Accordion (700ms cubic-bezier(0.16, 1, 0.3, 1)) */
+.f13-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-accordion) var(--ease-expo-out);
+}
+
+.f13-accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.f13-accordion-body > div {
+  overflow: hidden;
+}
+
+/* Sanitized SVG viewport styling (scales contour strokes for low-vision themes) */
+.f13-svg-host svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.f13-svg-host svg path,
+.f13-svg-host svg line,
+.f13-svg-host svg polyline,
+.f13-svg-host svg polygon,
+.f13-svg-host svg rect,
+.f13-svg-host svg circle,
+.f13-svg-host svg ellipse {
+  vector-effect: non-scaling-stroke;
+}
+
+.f13-svg-host svg [data-ft-dimmed="true"] {
+  opacity: 0.18;
+}
+
+.f13-svg-host svg [data-ft-active="true"] {
+  stroke: #ffcf22 !important;
+  stroke-width: 3px !important;
+}
+
+/* F13 Verbatim Keyframes */
+@keyframes cap-pop {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cap-fade {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cap-draw {
+  0% {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1px;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+.cap-pop {
+  animation-name: cap-pop;
+}
+
+.cap-draw {
+  animation-name: cap-draw;
+}
+
+.cap-fade {
+  animation-name: cap-fade;
+}
+
+/* Reduced Motion Honesty */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .cap-pop,
+  .cap-draw,
+  .cap-fade {
+    animation: none !important;
+  }
+
+  .f13-accordion-body {
+    transition-duration: 0.01ms !important;
+  }
+}
