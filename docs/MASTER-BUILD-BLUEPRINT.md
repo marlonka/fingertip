@@ -30,11 +30,11 @@ Every public viral route serves persisted `node:sqlite` + `/data/photos` payload
 
 ---
 
-## 2. Mobile Stack Verdict: Capacitor 7 + Vite / React 19 / TypeScript (vs. Flutter)
+## 2. Mobile Stack Verdict: Capacitor 8 + Vite 8 / React 19 / TypeScript (vs. Flutter)
 
 Evaluating Flutter against Fingertip's exact SVG, DSP, viral web, and Aikido security requirements yields a decisive architecture verdict:
 
-| Decision Axis | **Capacitor 7 + React/TS (WINNER)** | **Pure Flutter (Dart)** | **React Native / Expo** | **Dual-Client (Flutter + Web)** |
+| Decision Axis | **Capacitor 8 + React/TS (WINNER)** | **Pure Flutter (Dart)** | **React Native / Expo** | **Dual-Client (Flutter + Web)** |
 | --- | --- | --- | --- | --- |
 | **Interactive F13 SVG DOM (`getPointAtLength`, `<text>`, hit-test)** | **10/10 Native** (`DOMParser` + `RBush` `<30ms`) | **FATAL BLOCKER** (`flutter_svg` flattens SVGs to opaque Skia `Picture`s; no DOM or `<text>` bboxes) | **Poor** (`react-native-svg` lacks full DOM geometry) | Still hits Flutter SVG blocker + 2× bugs |
 | **Sub-10ms Procedural Audio (Friction, `<15ms` FFT, Karplus-Strong)** | **10/10 Native** (Web Audio `AudioWorklet` C++ thread) | **FATAL BLOCKER** (no Web Audio; needs custom C++ Oboe/CoreAudio FFI) | Split Web vs. native C++ dev client | Double DSP codebase |
@@ -47,14 +47,14 @@ Evaluating Flutter against Fingertip's exact SVG, DSP, viral web, and Aikido sec
    - **Android (`TactileHapticsPlugin.kt`):** `VibratorManager` (API 31+) + `VibrationEffect.startComposition()` (`PRIMITIVE_TICK`, `PRIMITIVE_LOW_TICK`, `PRIMITIVE_CLICK` on API 30+; `createWaveform` fallback on API 26–29).
    - **iOS (`TactileHapticsPlugin.swift`):** Persistent `CHHapticEngine` with auto-recovery + continuous velocity-modulated `CHHapticDynamicParameter` (`.hapticIntensityControl`, `.hapticSharpnessControl`).
    - **JS Bridge (`apps/web/src/engine/nativeHaptics.ts`):** `edgeTick`, `surfaceTexture`, `heartbeat`, `hazardPulse`, `stop` — strictly clamped inputs (`intensity/sharpness` in `[0, 1]`, `durationMs` in `1..250`, enum allowlist), fire-and-forget at `<= 15 Hz` via our Spatial-Displacement Scheduler (`>= 28px` / `>= 65ms` lockout), always firing `AudioWorklet` **first** (`<10ms`), falling back to `navigator.vibrate()` (Android Web) or `65–140Hz` chassis thumps (iOS Safari).
-2. **Mandatory Android WebView Mic/Camera Fix (`MainActivity.kt`):** Capacitor's default WebView silently rejects `getUserMedia`. Override `BridgeWebChromeClient.onPermissionRequest()` to verify `request.origin.toString() == "https://localhost"`, request runtime `RECORD_AUDIO` + `CAMERA` permissions, and grant **only** `RESOURCE_AUDIO_CAPTURE` / `RESOURCE_VIDEO_CAPTURE` (never blind `request.grant(request.resources)`). Keep `server.androidScheme: 'https'`, serve the `AudioWorklet` processor statically from `apps/web/public/worklets/tactile-friction.js`, and explicitly allowlist `https://localhost` & `capacitor://localhost` in Hono CORS.
+2. **Mandatory Android WebView Mic/Camera Fix (`MainActivity.kt`) & Capacitor 8 Edge-to-Edge:** Capacitor's default WebView silently rejects `getUserMedia`. Override `BridgeWebChromeClient.onPermissionRequest()` to verify `request.origin.toString() == "https://localhost"`, request runtime `RECORD_AUDIO` + `CAMERA` permissions, and grant **only** `RESOURCE_AUDIO_CAPTURE` / `RESOURCE_VIDEO_CAPTURE` (never blind `request.grant(request.resources)`). Keep `server.androidScheme: 'https'`, serve the `AudioWorklet` processor statically from `apps/web/public/worklets/tactile-friction.js`, explicitly allowlist `https://localhost` & `capacitor://localhost` in Hono CORS, and apply `env(safe-area-inset-bottom)` on the flush-edge bottom dock to support Capacitor 8's default Android edge-to-edge layout (Android API 36 / AGP 8.13+ / Gradle 8.14.3).
 3. **Offline-Resilient `.apk` & `<4-Minute` GitHub Actions Delivery:**
    - Bundle `apps/web/dist` + 12 pre-seeded offline Commons plates directly inside `fingertip.apk` (~12–18 MB) so core exploration, audio, and haptics keep working even if venue Wi-Fi drops (`VITE_API_BASE_URL` points to our deployed Fly.io HTTPS backend; zero secrets in APK).
-   - `.github/workflows/build-apk.yml` on `ubuntu-latest` (SHA-pinned Actions, **Node `26.13.0` Active LTS + Temurin JDK 21 + cached Gradle** -> **2.5–4 min warm builds**) publishes via preinstalled `gh release` CLI to rolling release `https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk`, linked by permanent QR on `/download` and `README.md`.
+   - `.github/workflows/build-apk.yml` on `ubuntu-latest` (SHA-pinned Actions, **Node `26.13.1` Active LTS + Temurin JDK 21 + cached Gradle** -> **2.5–4 min warm builds**) publishes via preinstalled `gh release` CLI to rolling release `https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk`, linked by permanent QR on `/download` and `README.md`.
 4. **Honest Two-Tier iOS Path (Developing on Windows Without a Mac):**
    - *Apple platform rule (identical for Flutter and Capacitor):* signed `.ipa` distribution requires macOS + Xcode + Apple Developer enrollment.
    - **Tier 1 (Live Today on Any iPhone, $0, Zero Mac):** Safari -> **Add to Home Screen PWA** (`AudioWorklet` DSP, `65–140Hz` chassis thumps, Gradium WS voice, Camera, 3D relief, `/experience` all work immediately).
-   - **Tier 2 (Native CoreHaptics Ready in Repo):** `apps/web/ios/` + `TactileHapticsPlugin.swift` + `Info.plist` + `.github/workflows/build-ios.yml` (`workflow_dispatch` on `macos-latest`, ready for TestFlight once `APP_STORE_CONNECT_API_KEY_P8` is added).
+   - **Tier 2 (Native CoreHaptics Ready in Repo):** `apps/web/ios/` (Swift Package Manager default in Capacitor 8) + `TactileHapticsPlugin.swift` + `Info.plist` + `.github/workflows/build-ios.yml` (`workflow_dispatch` on `macos-latest`, ready for TestFlight once `APP_STORE_CONNECT_API_KEY_P8` is added).
 
 ---
 
@@ -266,7 +266,7 @@ Distilled from **40 verified global disability hackathon winners (2018–2026)**
 | Tough Judge Question | Crisp 1-Sentence Stage Defense |
 | --- | --- |
 | **"Why couldn't you build this with Nano Banana / Flux + SAM-2 masks?"** | Raster masks cannot animate open-Bézier `72 ↔ 150 BPM` blood flow or pluck Karplus-Strong vector strings, cannot zoom `1×–8×` losslessly without pixelation, bake garbled text into pixels instead of Espresso's text-free aligned `photo: true`, and produce scorched mush rather than DIN 32976 swell-paper vectors. |
-| **"How does touch work for blind users when mobile TalkBack/VoiceOver intercepts drags in web PWAs?"** | Because mobile browsers lack a web Direct-Touch API, Fingertip pairs a native VoiceOver/TalkBack-safe **Accessible Region List Mode** on web routes (`/feel/:id`, `/commons`, PWA) with our native **Capacitor 7** Android `.apk` / CoreHaptics shell for direct tactile control. |
+| **"How does touch work for blind users when mobile TalkBack/VoiceOver intercepts drags in web PWAs?"** | Because mobile browsers lack a web Direct-Touch API, Fingertip pairs a native VoiceOver/TalkBack-safe **Accessible Region List Mode** on web routes (`/feel/:id`, `/commons`, PWA) with our native **Capacitor 8** Android `.apk` / CoreHaptics shell for direct tactile control. |
 | **"Doesn't Germany's BFSG allow publishers § 17 exemptions and 2030 legacy timelines?"** | Exactly—publishers invoke **§ 17 ("Disproportionate Burden")** on dense STEM schoolbooks specifically because manual transcription costs `$5k–$6k/book`, and Fingertip collapses that cost barrier to seconds ahead of the 2030 § 38 horizon. |
 | **"Isn't ISO 17351 pharmaceutical carton Braille (`0.20 mm`) rather than paper tactile graphics?"** | Yes—we adopt Marburg Medium `2.5 / 6.0 / 10.0 mm` pitch calibrated specifically to **DIN 32976** (`>= 0.5 mm` / target `0.6–0.7 mm` tactile reading height) + **BANA Guidelines**, using `r = 0.60 mm` (`1.2 mm` pre-swell) thermal compensation, anti-scorch hatches, and 3-layer `6.0 mm` white knockout halos. |
 
