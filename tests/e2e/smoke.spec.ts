@@ -431,8 +431,9 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     const firstRegionBtn = regionSection.locator('ul li button[aria-pressed]').first();
     await expect(firstRegionBtn).toBeVisible();
     const aortaRegionBtn = regionSection
-      .locator('ul li button[aria-pressed]')
-      .filter({ hasText: 'Aorta' })
+      .locator('ul li button[aria-pressed]', {
+        has: page.locator('span.font-medium', { hasText: /^Aorta$/ }),
+      })
       .first();
     await expect(aortaRegionBtn).toBeVisible();
     await aortaRegionBtn.click();
@@ -679,16 +680,13 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
   test('Late-2026 controls parity: 3-layer tactile depth, Speech Rate + Verbosity reload persistence, keyboard Vector/Photo slider, and until-found accordion', async ({
     page,
   }) => {
-    // Ensure an aligned photo URL is served under same-origin CSP so Vector<->Photo slider mounts deterministically
-    await page.route('**/api/artifacts/human-heart/e2e-photo.png', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'image/png',
-        body: TINY_PNG_BYTES,
-      });
-    });
-    await page.route('**/api/artifacts/human-heart', async (route) => {
+    // Ensure an aligned photo URL is served under same-origin CSP regardless of static vault vs API hydration
+    const injectAlignedPhoto = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
       const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
       const raw = (await response.json()) as Record<string, unknown>;
       const target =
         typeof raw['plate'] === 'object' && raw['plate'] !== null
@@ -701,6 +699,15 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
         response,
         contentType: 'application/json',
         body: JSON.stringify(raw),
+      });
+    };
+    await page.route('**/api/artifacts/human-heart', injectAlignedPhoto);
+    await page.route('**/plates/human-heart.json', injectAlignedPhoto);
+    await page.route('**/api/artifacts/human-heart/e2e-photo.png', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: TINY_PNG_BYTES,
       });
     });
 
