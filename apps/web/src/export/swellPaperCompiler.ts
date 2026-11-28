@@ -823,6 +823,10 @@ export function compileSwellPaperSvg(
       ? plate.titleDe.trim()
       : plate.title.trim();
 
+  const brailleDoc = plate.kind === 'braille' ? plate.brailleDocument : undefined;
+  const isBrailleDocumentPlate = Boolean(brailleDoc && brailleDoc.fullText.trim().length > 0);
+  const effectiveBrailleLocale: AppLocale = brailleDoc?.language ?? locale;
+
   const usableWidthMm = page.widthMm - marginMm * 2;
   const maxTitleCells = Math.max(
     8,
@@ -836,6 +840,8 @@ export function compileSwellPaperSvg(
     dotPitchMm: TACTILE_CONSTANTS.BRAILLE_DOT_PITCH_MM,
     cellPitchMm: TACTILE_CONSTANTS.BRAILLE_CELL_PITCH_MM,
     linePitchMm: TACTILE_CONSTANTS.BRAILLE_LINE_PITCH_MM,
+    includeCapitalSign: isBrailleDocumentPlate,
+    locale: effectiveBrailleLocale,
   };
   const titleBrailleLayout = compileBrailleCells(title, titleBrailleOptions);
   const titleBrailleSvg = renderUnitlessBrailleGroup(
@@ -844,6 +850,88 @@ export function compileSwellPaperSvg(
     title,
     inkBlack
   );
+
+  // Top-right 12.0 mm tactile orientation notch (right-angle raised marker).
+  const notchRightX = page.widthMm - marginMm;
+  const notchTopY = marginMm;
+  const notchSvg = `<path id="tactile-orientation-notch" d="M${fmt(notchRightX - notchMm)} ${fmt(notchTopY)} L${fmt(notchRightX)} ${fmt(notchTopY)} L${fmt(notchRightX)} ${fmt(notchTopY + notchMm)} Z" fill="${inkBlack}" stroke="${inkBlack}" stroke-width="${fmt(contourStrokeMm)}" stroke-linejoin="miter" />`;
+
+  const specFooterReserveMm = 14;
+  const specRuleY = page.heightMm - marginMm - 7;
+  const specTextY = page.heightMm - marginMm - 2;
+
+  if (isBrailleDocumentPlate && brailleDoc) {
+    const bodyOriginYMm = Math.max(
+      marginMm + notchMm + 6,
+      marginMm + titleBrailleLayout.heightMm + 10
+    );
+    const maxBodyCells = Math.max(
+      10,
+      Math.floor(usableWidthMm / TACTILE_CONSTANTS.BRAILLE_CELL_PITCH_MM)
+    );
+    const rawBodyLayout = compileBrailleCells(brailleDoc.fullText.trim(), {
+      originXMm: marginMm,
+      originYMm: bodyOriginYMm,
+      maxCellsPerLine: maxBodyCells,
+      dotRadiusMm: TACTILE_CONSTANTS.BRAILLE_DOT_PRE_SWELL_RADIUS_MM,
+      dotPitchMm: TACTILE_CONSTANTS.BRAILLE_DOT_PITCH_MM,
+      cellPitchMm: TACTILE_CONSTANTS.BRAILLE_CELL_PITCH_MM,
+      linePitchMm: TACTILE_CONSTANTS.BRAILLE_LINE_PITCH_MM,
+      includeCapitalSign: true,
+      locale: effectiveBrailleLocale,
+    });
+    const maxDotBottomMm = specRuleY - 3;
+    const boundedDots = rawBodyLayout.dots.filter((dot) => dot.cyMm + dot.rMm <= maxDotBottomMm);
+    const boundedBodyLayout: BrailleLayoutResult = {
+      ...rawBodyLayout,
+      dots: boundedDots,
+    };
+    const bodyBrailleSvg = renderUnitlessBrailleGroup(
+      boundedBodyLayout,
+      'braille-body',
+      effectiveBrailleLocale === 'de' ? 'Blindenschrift-Text' : 'Braille document text',
+      inkBlack
+    );
+    const brailleDotCount = titleBrailleLayout.dots.length + boundedDots.length;
+    const specLine = `${title} · ${paperFormat} · 300 DPI · DIN 32976 Marburg Medium (${effectiveBrailleLocale.toUpperCase()}) · Fingertip Braille`;
+    const dividerY = bodyOriginYMm - 4;
+
+    const svg = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(page.widthMm)}mm" height="${fmt(page.heightMm)}mm" viewBox="0 0 ${fmt(page.widthMm)} ${fmt(page.heightMm)}" role="img" aria-label="${escapeXml(specLine)}">`,
+      `  <title>${escapeXml(title)}</title>`,
+      `  <defs>`,
+      `    <pattern id="${HATCH_PATTERN_ID}" width="3" height="3" patternUnits="userSpaceOnUse">`,
+      `      <line x1="0" y1="1.5" x2="1.5" y2="0" stroke="${inkBlack}" stroke-width="0.35" stroke-linecap="square" />`,
+      `      <line x1="1.5" y1="3" x2="3" y2="1.5" stroke="${inkBlack}" stroke-width="0.35" stroke-linecap="square" />`,
+      `    </pattern>`,
+      `  </defs>`,
+      `  <rect x="0" y="0" width="${fmt(page.widthMm)}" height="${fmt(page.heightMm)}" fill="#FFFFFF" />`,
+      `  <g id="layer-1-fills">`,
+      `  </g>`,
+      `  <g id="layer-2-knockouts">`,
+      `  </g>`,
+      `  <g id="layer-3-contours-braille">`,
+      `    ${notchSvg}`,
+      `    ${titleBrailleSvg}`,
+      `    <line x1="${fmt(marginMm)}" y1="${fmt(dividerY)}" x2="${fmt(page.widthMm - marginMm)}" y2="${fmt(dividerY)}" stroke="${inkBlack}" stroke-width="${fmt(contourStrokeMm)}" stroke-linecap="square" />`,
+      `    ${bodyBrailleSvg}`,
+      `    <line x1="${fmt(marginMm)}" y1="${fmt(specRuleY)}" x2="${fmt(page.widthMm - marginMm)}" y2="${fmt(specRuleY)}" stroke="#8C8C8C" stroke-width="0.25" />`,
+      `    <text x="${fmt(marginMm)}" y="${fmt(specTextY)}" fill="#595959" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="3.2" font-weight="400">${escapeXml(specLine)}</text>`,
+      `  </g>`,
+      `</svg>`,
+    ].join('\n');
+
+    const filename = `${sanitizeFilenameSlug(plate.slug || plate.title)}-braille-${paperFormat.toLowerCase()}.svg`;
+
+    return {
+      svg,
+      filename,
+      brailleDotCount,
+      layerCount: 3,
+      specLine,
+    };
+  }
 
   // Build optional Braille region legend at bottom above the F13 drafting spec line.
   const legendEntries = includeBrailleLegend
@@ -866,10 +954,9 @@ export function compileSwellPaperSvg(
   const legendText = legendEntries.join('\n');
   const legendMeasure =
     legendText.length > 0
-      ? compileBrailleCells(legendText, { maxCellsPerLine: maxLegendCells })
+      ? compileBrailleCells(legendText, { maxCellsPerLine: maxLegendCells, locale: effectiveBrailleLocale })
       : null;
 
-  const specFooterReserveMm = 14;
   const legendHeightMm = legendMeasure ? Math.min(68, legendMeasure.heightMm + 6) : 0;
   const artTopMm = Math.max(marginMm + notchMm + 4, marginMm + titleBrailleLayout.heightMm + 8);
   const artBottomMm = page.heightMm - marginMm - specFooterReserveMm - legendHeightMm;
@@ -884,6 +971,7 @@ export function compileSwellPaperSvg(
     dotPitchMm: TACTILE_CONSTANTS.BRAILLE_DOT_PITCH_MM,
     cellPitchMm: TACTILE_CONSTANTS.BRAILLE_CELL_PITCH_MM,
     linePitchMm: TACTILE_CONSTANTS.BRAILLE_LINE_PITCH_MM,
+    locale: effectiveBrailleLocale,
   };
   const legendBrailleLayout =
     legendText.length > 0 ? compileBrailleCells(legendText, legendBrailleOptions) : null;
@@ -956,14 +1044,7 @@ export function compileSwellPaperSvg(
     );
   }
 
-  // Top-right 12.0 mm tactile orientation notch (right-angle raised marker).
-  const notchRightX = page.widthMm - marginMm;
-  const notchTopY = marginMm;
-  const notchSvg = `<path id="tactile-orientation-notch" d="M${fmt(notchRightX - notchMm)} ${fmt(notchTopY)} L${fmt(notchRightX)} ${fmt(notchTopY)} L${fmt(notchRightX)} ${fmt(notchTopY + notchMm)} Z" fill="${inkBlack}" stroke="${inkBlack}" stroke-width="${fmt(contourStrokeMm)}" stroke-linejoin="miter" />`;
-
   const specLine = `${title} · ${paperFormat} · 300 DPI · DIN 32976 Marburg Medium · F13 Espresso`;
-  const specRuleY = page.heightMm - marginMm - 7;
-  const specTextY = page.heightMm - marginMm - 2;
 
   const svg = [
     `<?xml version="1.0" encoding="UTF-8"?>`,

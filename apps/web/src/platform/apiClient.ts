@@ -615,13 +615,14 @@ export async function upgradeLens(
   req: LensUpgradeRequest,
   signal?: AbortSignal
 ): Promise<TactilePlate> {
+  const timeoutMs = req.mode === 'braille' ? HEAVY_AI_TIMEOUT_MS : ESPRESSO_TIMEOUT_MS;
   const raw = await fetchJson<unknown>(
     '/api/lens/upgrade',
     {
       method: 'POST',
       body: JSON.stringify(req),
     },
-    ESPRESSO_TIMEOUT_MS,
+    timeoutMs,
     signal
   );
   return extractPlate(raw);
