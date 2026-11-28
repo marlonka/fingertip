@@ -10,6 +10,10 @@ import type { CorePageProps } from './ExplorePage';
 
 type CategoryFilter = 'all' | PlateCategory;
 
+export interface CommonsPageProps extends CorePageProps {
+  initialSlug?: string;
+}
+
 const COPY = {
   en: {
     title: 'Open tactile commons.',
@@ -31,6 +35,8 @@ const COPY = {
     postcardCta: 'Postcard',
     exportCta: 'Export',
     empty: 'No matching plates in this filter.',
+    openingSlug: 'Opening plate',
+    slugNotFound: 'Requested plate was not found. Choose a plate from the commons below.',
   },
   de: {
     title: 'Offene Tastbibliothek.',
@@ -52,10 +58,16 @@ const COPY = {
     postcardCta: 'Postkarte',
     exportCta: 'Exportieren',
     empty: 'Keine passenden Tastblätter in diesem Filter.',
+    openingSlug: 'Tastblatt wird geöffnet',
+    slugNotFound: 'Angefordertes Tastblatt wurde nicht gefunden. Wähle ein Tastblatt aus der Bibliothek.',
   },
 } as const;
 
-export function CommonsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
+export function CommonsPage({
+  initialSlug,
+  onOpenExport,
+  onOpenJudgeUnlock,
+}: CommonsPageProps): JSX.Element {
   const searchId = useId();
   const [, navigate] = useLocation();
 
@@ -69,8 +81,48 @@ export function CommonsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState<string>('');
   const [loadingSlug, setLoadingSlug] = useState<string | null>(null);
+  const [missingSlug, setMissingSlug] = useState<string | null>(null);
 
   const t = COPY[locale];
+
+  // Deep-link /commons/:slug hydration — open the requested plate cleanly in Explore
+  useEffect(() => {
+    const slug = initialSlug?.trim();
+    if (!slug) {
+      setMissingSlug(null);
+      return;
+    }
+
+    let cancelled = false;
+    setMissingSlug(null);
+    setLoadingSlug(slug);
+
+    void fetchPlateBySlug(slug)
+      .then((plate) => {
+        if (cancelled) return;
+        setPlate(plate);
+        navigate('/explore', { replace: true });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const hasFallback = getFallbackCommons().some((item) => item.slug === slug);
+        if (hasFallback) {
+          setPlate(getFallbackPlate(slug));
+          navigate('/explore', { replace: true });
+        } else {
+          setMissingSlug(slug);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingSlug(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSlug, getFallbackCommons, getFallbackPlate, navigate, setPlate]);
 
   // Seed offline plates immediately, then hydrate from /api/commons (0 Espresso calls)
   useEffect(() => {
@@ -215,6 +267,22 @@ export function CommonsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
         {/* Register B Lithographic Specimen Tray Grid */}
         <section className="flex-1 p-4 sm:p-6">
+          {loadingSlug && initialSlug ? (
+            <p
+              role="status"
+              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
+            >
+              {t.openingSlug}: {loadingSlug}
+            </p>
+          ) : null}
+          {missingSlug ? (
+            <p
+              role="status"
+              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
+            >
+              {t.slugNotFound} ({missingSlug})
+            </p>
+          ) : null}
           {filtered.length === 0 ? (
             <p className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6 text-[12px] text-[var(--ft-ink-secondary)]">
               {t.empty}
