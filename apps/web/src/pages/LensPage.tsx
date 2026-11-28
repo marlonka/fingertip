@@ -1,0 +1,501 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type JSX,
+} from 'react';
+import type { LensAnalyzeResponse } from '@fingertip/shared';
+import { AppShell } from '../components/AppShell';
+import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import type { TactileSessionController } from '../engine/TactileSessionController';
+import {
+  ApiProblemError,
+  analyzeLens,
+  upgradeLens,
+} from '../platform/apiClient';
+import {
+  captureFromCameraOrFile,
+  resizeImageFileToDataUrl,
+  type CapturedPhoto,
+} from '../platform/cameraBridge';
+import { useA11yStore } from '../state/a11yStore';
+import { usePlateStore } from '../state/plateStore';
+import { useVoiceStore } from '../state/voiceStore';
+import type { CorePageProps } from './ExplorePage';
+
+type LensModeOption = 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram';
+
+const FRAME_COACHING = {
+  en: {
+    good: 'Hold steady. Frame captured cleanly.',
+    blurry: 'Frame slightly blurred. Hold steady and capture again.',
+    too_close: 'Pull back slightly.',
+    too_dark: 'Tilt slightly. Low light or glare on the surface.',
+    off_center: 'Shift slightly. Level the camera over the subject.',
+  },
+  de: {
+    good: 'Ruhig gehalten. Aufnahme klar erfasst.',
+    blurry: 'Bild leicht unscharf. Ruhig halten und erneut aufnehmen.',
+    too_close: 'Etwas weiter weg halten.',
+    too_dark: 'Leicht kippen. Wenig Licht oder Reflexion auf der Fläche.',
+    off_center: 'Leicht versetzen. Kamera gerade über dem Motiv ausrichten.',
+  },
+} as const;
+
+const COPY = {
+  en: {
+    title: 'Capture a static scene.',
+    honestyBanner:
+      'Static scene explorer. Maps tabletop layouts, hot hazards and printed pages — never for moving obstacles.',
+    captureBtn: 'Capture',
+    uploadBtn: 'Choose image',
+    promptLabel: 'Optional focus note',
+    promptPlaceholder: 'Optional note, e.g. map hot objects on this table',
+    modeLegend: 'Analysis mode',
+    modeAuto: 'Auto',
+    modePolygons: '1:1 Polygons',
+    modeRef: 'Object drawing',
+    modeDiagram: 'Textbook diagram',
+    analyzing: 'Mapping geometry...',
+    upgrading: 'Drafting Espresso vector...',
+    upgradeRefBtn: 'Upgrade to reference drawing',
+    upgradeDiagramBtn: 'Compile textbook diagram',
+    upgradeNoteRef:
+      'Sends this exact object photo to F13 Espresso to draft a clean labeled vector drawing.',
+    upgradeNoteDiagram:
+      'Compiles a text-only F13 Espresso schematic preserving technical labels and geometry.',
+    hazardsTitle: 'Detected hazards & objects',
+    noCaptureTitle: 'Camera ready.',
+    noCaptureBody:
+      'Capture a tabletop, printed diagram or physical object. Geometry maps in seconds.',
+    errPhoto: 'Unsupported photo. Use a PNG, JPEG or WebP image up to 5 MB.',
+    errGeneral: 'Scene analysis did not complete. Capture again or adjust lighting.',
+    errJudgeLocked: 'Live camera analysis requires judge unlock. Enter the passcode to continue.',
+    hotTag: 'Hot surface',
+    cautionTag: 'Caution',
+  },
+  de: {
+    title: 'Statische Szene erfassen.',
+    honestyBanner:
+      'Statische Szenenanalyse. Erfasst Tischlayouts, Hitzequellen und gedruckte Seiten — nicht für bewegte Hindernisse.',
+    captureBtn: 'Aufnehmen',
+    uploadBtn: 'Bild wählen',
+    promptLabel: 'Optionaler Hinweis',
+    promptPlaceholder: 'Optional, z. B. heiße Objekte auf dem Tisch erfassen',
+    modeLegend: 'Analysemodus',
+    modeAuto: 'Automatisch',
+    modePolygons: '1:1 Polygone',
+    modeRef: 'Objektzeichnung',
+    modeDiagram: 'Lehrbuch-Diagramm',
+    analyzing: 'Geometrie wird erfasst...',
+    upgrading: 'Espresso-Vektor wird erstellt...',
+    upgradeRefBtn: 'Als Referenzzeichnung verfeinern',
+    upgradeDiagramBtn: 'Als Fachdiagramm neu zeichnen',
+    upgradeNoteRef:
+      'Sendet das Objektfoto an F13 Espresso für eine beschriftete Vektorzeichnung.',
+    upgradeNoteDiagram:
+      'Erstellt eine präzise F13 Espresso Fachgrafik aus dem erkannten Inhalt.',
+    hazardsTitle: 'Erkannte Gefahren & Objekte',
+    noCaptureTitle: 'Kamera bereit.',
+    noCaptureBody:
+      'Fotografiere einen Tisch, eine Buchseite oder ein Objekt. Die Geometrie entsteht in Sekunden.',
+    errPhoto: 'Nicht unterstütztes Bild. Nutze PNG, JPEG oder WebP bis 5 MB.',
+    errGeneral: 'Analyse nicht abgeschlossen. Bitte erneut aufnehmen.',
+    errJudgeLocked: 'Live-Kamera erfordert Freigabe. Passcode eingeben zum Fortfahren.',
+    hotTag: 'Heiß',
+    cautionTag: 'Vorsicht',
+  },
+} as const;
+
+export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
+  const fileInputId = useId();
+  const noteInputId = useId();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const controllerRef = useRef<TactileSessionController | null>(null);
+
+  const locale = useA11yStore((s) => s.locale);
+  const setPlate = usePlateStore((s) => s.setPlate);
+  const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
+
+  const [mode, setMode] = useState<LensModeOption>('auto');
+  const [note, setNote] = useState<string>('');
+  const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
+  const [result, setResult] = useState<LensAnalyzeResponse | null>(null);
+  const [busy, setBusy] = useState<'idle' | 'analyzing' | 'upgrading'>('idle');
+  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const t = COPY[locale];
+
+  useEffect(() => {
+    if (busy === 'idle') return;
+    const start = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      setElapsedMs(now - start);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [busy]);
+
+  const runAnalysis = useCallback(
+    async (captured: CapturedPhoto) => {
+      setPhoto(captured);
+      setBusy('analyzing');
+      setError(null);
+      setElapsedMs(0);
+
+      try {
+        const res = await analyzeLens({
+          imageBase64: captured.imageBase64,
+          prompt: note.trim() || undefined,
+          language: locale,
+          appLocale: locale,
+          mode,
+        });
+        setResult(res);
+        setPlate(res.plate);
+
+        const coaching = res.coachingTip || FRAME_COACHING[locale][res.frameQuality];
+        const spoken = `${res.headline}. ${coaching}`;
+        setLastSpokenText(spoken);
+        void controllerRef.current?.speakText(spoken, locale, 'barge_in');
+      } catch (err: unknown) {
+        if (err instanceof ApiProblemError) {
+          if (err.problem.status === 401) {
+            setError(t.errJudgeLocked);
+            onOpenJudgeUnlock?.();
+          } else if (err.problem.status === 400 || err.problem.status === 413) {
+            setError(err.problem.detail || t.errPhoto);
+          } else {
+            setError(err.problem.detail || t.errGeneral);
+          }
+        } else {
+          setError(t.errGeneral);
+        }
+      } finally {
+        setBusy('idle');
+      }
+    },
+    [locale, mode, note, onOpenJudgeUnlock, setLastSpokenText, setPlate, t]
+  );
+
+  const handleCaptureClick = useCallback(async () => {
+    setError(null);
+    try {
+      const captured = await captureFromCameraOrFile();
+      await runAnalysis(captured);
+    } catch {
+      fileInputRef.current?.click();
+    }
+  }, [runAnalysis]);
+
+  const handleFileChange = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (file.type === 'image/svg+xml') {
+        setError(t.errPhoto);
+        return;
+      }
+      try {
+        const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
+        await runAnalysis(captured);
+      } catch {
+        setError(t.errPhoto);
+      }
+    },
+    [runAnalysis, t.errPhoto]
+  );
+
+  const handleUpgrade = useCallback(
+    async (upgradeMode: 'espresso_ref' | 'espresso_diagram') => {
+      if (!result) return;
+      setBusy('upgrading');
+      setError(null);
+      setElapsedMs(0);
+
+      try {
+        const upgraded = await upgradeLens({
+          captureId: result.captureId,
+          mode: upgradeMode,
+          caption: note.trim() || result.headline,
+          language: locale,
+          appLocale: locale,
+          labels: true,
+          photo: true,
+        });
+        setResult({
+          ...result,
+          plate: upgraded,
+          canUpgradeToEspresso: false,
+          suggestedUpgradeMode: 'none',
+        });
+        setPlate(upgraded);
+        const readyCue =
+          locale === 'de'
+            ? 'Vektorzeichnung fertig. Leg deinen Finger auf das Glas.'
+            : 'Vector drawing ready. Rest your finger on the plate.';
+        setLastSpokenText(readyCue);
+        void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
+      } catch (err: unknown) {
+        if (err instanceof ApiProblemError && err.problem.status === 401) {
+          setError(t.errJudgeLocked);
+          onOpenJudgeUnlock?.();
+        } else {
+          setError(err instanceof Error ? err.message : t.errGeneral);
+        }
+      } finally {
+        setBusy('idle');
+      }
+    },
+    [locale, note, onOpenJudgeUnlock, result, setLastSpokenText, setPlate, t]
+  );
+
+  const hazardRegions =
+    result?.plate.livingAid.regions.filter(
+      (r) =>
+        r.role === 'hazard_hot' ||
+        r.role === 'hazard_spill' ||
+        r.hazardLevel === 'hot' ||
+        r.hazardLevel === 'caution'
+    ) ?? [];
+
+  const modeOptions: ReadonlyArray<{ id: LensModeOption; label: string }> = [
+    { id: 'auto', label: t.modeAuto },
+    { id: 'polygons', label: t.modePolygons },
+    { id: 'espresso_ref', label: t.modeRef },
+    { id: 'espresso_diagram', label: t.modeDiagram },
+  ];
+
+  return (
+    <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
+      <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
+        {/* Header & Radical Honesty Static-Scene Notice */}
+        <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div>
+              <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
+                {t.title}
+              </h1>
+              <p className="mt-1 max-w-[64ch] text-[12px] text-[var(--ft-ink-secondary)]">
+                {t.honestyBanner}
+              </p>
+            </div>
+
+            <div className="flex items-stretch">
+              <input
+                ref={fileInputRef}
+                id={fileInputId}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                onChange={(e) => void handleFileChange(e)}
+                className="visually-hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy !== 'idle'}
+                className="min-h-[48px] border-[var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 text-[12px] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50"
+              >
+                {t.uploadBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCaptureClick()}
+                disabled={busy !== 'idle'}
+                className="min-h-[48px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)]"
+              >
+                {t.captureBtn}
+              </button>
+            </div>
+          </div>
+
+          {/* Mode Segmented Selector & Focus Note */}
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:grid-cols-[auto_1fr]">
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="visually-hidden">{t.modeLegend}</legend>
+              <div className="inline-grid grid-cols-2 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] sm:grid-cols-4">
+                {modeOptions.map((opt, idx) => (
+                  <label
+                    key={opt.id}
+                    className={`flex min-h-[40px] cursor-pointer items-center justify-center px-3 text-[12px] ${
+                      idx > 0
+                        ? 'border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)]'
+                        : ''
+                    } ${
+                      mode === opt.id
+                        ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                        : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="lens-mode"
+                      value={opt.id}
+                      checked={mode === opt.id}
+                      onChange={() => setMode(opt.id)}
+                      className="visually-hidden"
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <div>
+              <label htmlFor={noteInputId} className="visually-hidden">
+                {t.promptLabel}
+              </label>
+              <input
+                id={noteInputId}
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t.promptPlaceholder}
+                className="min-h-[40px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+              />
+            </div>
+          </div>
+
+          {busy !== 'idle' ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 flex items-center justify-between border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px]"
+            >
+              <span>{busy === 'analyzing' ? t.analyzing : t.upgrading}</span>
+              <span className="f13-tnum">{(elapsedMs / 1000).toFixed(2)} s</span>
+            </div>
+          ) : null}
+
+          {error ? (
+            <div
+              role="alert"
+              className="mt-3 border-[var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
+            >
+              {error}
+            </div>
+          ) : null}
+        </section>
+
+        {/* Tactile Scene Canvas & Right Telemetry / Upgrade Panel */}
+        <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
+          <div className="f13-drafting-grid flex items-center justify-center p-4 sm:p-6">
+            {result ? (
+              <div className="w-full max-w-[640px]">
+                <TactileSvgCanvas
+                  plate={result.plate}
+                  mode="interactive"
+                  showPhotoLayer
+                  showRaycast
+                  showBezierAnchors
+                  onControllerReady={(ctrl) => {
+                    controllerRef.current = ctrl;
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="max-w-[420px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
+                <h2 className="text-[16px] font-normal">{t.noCaptureTitle}</h2>
+                <p className="mt-2 text-[12px] text-[var(--ft-ink-secondary)]">{t.noCaptureBody}</p>
+              </div>
+            )}
+          </div>
+
+          <aside className="flex flex-col border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[var(--ft-hairline-width)] lg:border-t-0">
+            {result ? (
+              <>
+                <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
+                  <p className="font-medium text-[var(--ft-accent)]">{result.headline}</p>
+                  <p className="mt-1.5 text-[11px] text-[var(--ft-espresso-meta)]">
+                    {result.coachingTip || FRAME_COACHING[locale][result.frameQuality]}
+                  </p>
+                </div>
+
+                {/* Espresso Upgrade Path (Honoring Reference-Image Drawing vs. Text-Compiled Diagram Law) */}
+                {result.canUpgradeToEspresso && result.suggestedUpgradeMode !== 'none' ? (
+                  <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+                    <p className="text-[12px] text-[var(--ft-ink-secondary)]">
+                      {result.suggestedUpgradeMode === 'espresso_ref'
+                        ? t.upgradeNoteRef
+                        : t.upgradeNoteDiagram}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busy !== 'idle'}
+                      onClick={() => {
+                        if (result.suggestedUpgradeMode !== 'none') {
+                          void handleUpgrade(result.suggestedUpgradeMode);
+                        }
+                      }}
+                      className="mt-3 min-h-[48px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-4 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
+                    >
+                      {result.suggestedUpgradeMode === 'espresso_ref'
+                        ? t.upgradeRefBtn
+                        : t.upgradeDiagramBtn}
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* Hazards & Mapped Objects List */}
+                <div className="p-4">
+                  <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.hazardsTitle}</h2>
+                  <ul className="mt-2 m-0 list-none divide-y-[0.5px] divide-[var(--ft-hairline)] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
+                    {(hazardRegions.length > 0 ? hazardRegions : result.plate.livingAid.regions).map(
+                      (reg) => {
+                        const label = locale === 'de' && reg.labelDe ? reg.labelDe : reg.label;
+                        const isHot = reg.role === 'hazard_hot' || reg.hazardLevel === 'hot';
+                        const isCaution =
+                          reg.role === 'hazard_spill' || reg.hazardLevel === 'caution';
+                        return (
+                          <li key={reg.id} className="flex items-center justify-between px-3 py-2.5 text-[12px]">
+                            <div>
+                              <span className="font-medium text-[var(--ft-fg)]">{label}</span>
+                              {reg.clockBearing ? (
+                                <span className="ml-2 text-[11px] text-[var(--ft-ink-secondary)]">
+                                  {reg.clockBearing}
+                                </span>
+                              ) : null}
+                            </div>
+                            {isHot ? (
+                              <span className="border-[0.5px] border-[var(--ft-alert-border)] px-1.5 py-0.5 text-[11px] text-[var(--ft-alert-text)]">
+                                {t.hotTag}
+                              </span>
+                            ) : isCaution ? (
+                              <span className="border-[0.5px] border-[var(--ft-hairline)] px-1.5 py-0.5 text-[11px] text-[var(--ft-ink-secondary)]">
+                                {t.cautionTag}
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      }
+                    )}
+                  </ul>
+                </div>
+              </>
+            ) : null}
+
+            {photo ? (
+              <div className="border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+                <img
+                  src={photo.imageBase64}
+                  alt={result?.headline ?? t.title}
+                  className="max-h-[180px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] object-contain"
+                />
+              </div>
+            ) : null}
+          </aside>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+export default LensPage;
