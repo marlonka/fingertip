@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "0e25f20d40e77d17",
+  "graphDigest": "8c5972d9514631ed",
   "counts": {
-    "modules": 86,
+    "modules": 88,
     "endpoints": 24,
     "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 540,
+    "edges": 551,
     "errors": 13,
     "warnings": 0
   },
@@ -1243,6 +1243,19 @@
       ]
     },
     {
+      "id": "apps/web/src/__tests__/tactileField.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "9a1517001f49bb6a",
+      "loc": 432,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
       "id": "apps/web/src/App.tsx",
       "kind": "module",
       "workspace": "web",
@@ -1468,8 +1481,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "d9bd1ffa0ca9b90d",
-      "loc": 1823,
+      "sha256": "ee4a77430ec60546",
+      "loc": 1854,
       "exports": [
         {
           "name": "default",
@@ -1550,8 +1563,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "52710a64a25c3e1b",
-      "loc": 318,
+      "sha256": "191586f48cd3c9bd",
+      "loc": 379,
       "exports": [
         {
           "name": "HapticEventListener",
@@ -1912,8 +1925,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "f3b06345b639f918",
-      "loc": 754,
+      "sha256": "048108fc82f03fe1",
+      "loc": 968,
       "exports": [
         {
           "name": "clientPointToSvgPoint",
@@ -1946,12 +1959,44 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "3282f3b53b659af3",
-      "loc": 1280,
+      "sha256": "a1e7260ef5736de1",
+      "loc": 1552,
       "exports": [
         {
           "name": "TactileAudioEngine",
           "kind": "class"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/tactileField.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "08d8fc8dffd00de2",
+      "loc": 2333,
+      "exports": [
+        {
+          "name": "buildTactileField",
+          "kind": "function"
+        },
+        {
+          "name": "DEFAULT_TACTILE_FIELD_SIZE",
+          "kind": "const"
+        },
+        {
+          "name": "TactileField",
+          "kind": "class"
+        },
+        {
+          "name": "TactileFieldBuildInput",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileFieldSample",
+          "kind": "interface"
         }
       ],
       "externalPackages": []
@@ -1962,8 +2007,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "ff5f0b5cc4a3a0a5",
-      "loc": 1812,
+      "sha256": "d642f168ae40eed1",
+      "loc": 1954,
       "exports": [
         {
           "name": "TactilePointerTelemetry",
@@ -5878,6 +5923,48 @@
       "kind": "TESTS"
     },
     {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SvgSemanticizer"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "apps/web/src/engine/tactileField.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildTactileField"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "apps/web/src/engine/tactileField.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/tactileField.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
       "from": "apps/web/src/App.tsx",
       "to": "apps/web/src/components/AccessibilityDrawer.tsx",
       "kind": "DYNAMIC_IMPORTS",
@@ -6277,7 +6364,7 @@
       "symbols": [
         "*"
       ],
-      "line": 776
+      "line": 779
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6788,10 +6875,28 @@
     },
     {
       "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "apps/web/src/engine/tactileField.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildTactileField"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS",
       "symbols": [
         "useA11yStore"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "apps/web/src/engine/tactileField.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileField"
       ],
       "line": 14
     },
@@ -6852,6 +6957,30 @@
       "to": "asset:/worklets/tactile-friction.js",
       "kind": "LOADS_ASSET",
       "line": 32
+    },
+    {
+      "from": "apps/web/src/engine/tactileField.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "NON_RENDERED_SVG_TAGS",
+        "buildPathIdToRegionMap",
+        "isSvgElementNonRendered",
+        "stripSanitizedSvgIdPrefix"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/tactileField.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion",
+        "SvgBBox",
+        "SvgPoint",
+        "SvgViewBox"
+      ],
+      "line": 1
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -6924,7 +7053,7 @@
       "symbols": [
         "TactileAudioEngine"
       ],
-      "line": 42
+      "line": 43
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -6999,6 +7128,15 @@
         "FrameEdge"
       ],
       "line": 23
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SpatialHitResult"
+      ],
+      "line": 36
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",

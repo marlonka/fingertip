@@ -198,17 +198,21 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
     }
   });
 
-  it('Human Heart & Acoustic Guitar shared-pathId silhouettes resolve all distinct regions, 2-tier outer vs inner walls, and silent corners', () => {
+  it('Real Espresso Human Heart (8 regions) & Acoustic Guitar silhouettes resolve all distinct regions, 2-tier outer vs inner walls, and silent corners', () => {
     const heartSem = new SvgSemanticizer();
     heartSem.build(null, humanHeart, 'en');
     const edgeRailSvg = 7;
 
-    // Blank corners outside the 9:16 heart silhouette must stay dead silent
+    // Verify real Espresso heart viewBox (-189 -332 387 561) & 8 anatomical regions
+    expect(humanHeart.viewBox).toEqual({ x: -189, y: -332, width: 387, height: 561 });
+    expect(humanHeart.livingAid.regions).toHaveLength(8);
+
+    // Blank corners outside the real Espresso heart silhouette must stay dead silent
     for (const corner of [
-      { x: 12, y: 18 },
-      { x: 348, y: 18 },
-      { x: 12, y: 560 },
-      { x: 348, y: 560 },
+      { x: -181, y: -324 },
+      { x: 190, y: -324 },
+      { x: -181, y: 221 },
+      { x: 190, y: 221 },
     ]) {
       const hit = heartSem.hitTest(corner, edgeRailSvg);
       expect(hit.insideDrawing).toBe(false);
@@ -218,33 +222,36 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
       expect(hit.onEdge).toBe(false);
     }
 
-    // Heavy 10px outer heart silhouette stroke hits major wall; 3.5px inner dividers hit gentle non-major ridges
-    const outerApexHit = heartSem.hitTest({ x: 196, y: 550 }, edgeRailSvg);
+    // Heavy 7.5px outer heart silhouette stroke hits major wall; 3.4px inner dividers hit gentle non-major ridges
+    const outerApexHit = heartSem.hitTest({ x: 60, y: 215 }, edgeRailSvg);
     expect(outerApexHit.insideDrawing).toBe(true);
     expect(outerApexHit.ridgeZone).toBe('ridge');
     expect(outerApexHit.isMajorWall).toBe(true);
     expect(outerApexHit.onOuterEdge).toBe(true);
     expect(outerApexHit.region?.id).toBe('outer_heart_silhouette');
 
-    const innerSeptumHit = heartSem.hitTest({ x: 184, y: 368 }, edgeRailSvg);
+    const innerUpperDividerHit = heartSem.hitTest({ x: -32, y: -96 }, edgeRailSvg);
+    expect(innerUpperDividerHit.insideDrawing).toBe(true);
+    expect(innerUpperDividerHit.ridgeZone).toBe('ridge');
+    expect(innerUpperDividerHit.isMajorWall).toBe(false);
+    expect(innerUpperDividerHit.onOuterEdge).toBe(false);
+
+    const innerSeptumHit = heartSem.hitTest({ x: 52, y: -12 }, edgeRailSvg);
     expect(innerSeptumHit.insideDrawing).toBe(true);
     expect(innerSeptumHit.ridgeZone).toBe('ridge');
     expect(innerSeptumHit.isMajorWall).toBe(false);
-    expect(innerSeptumHit.region?.id).toBe('central_septum');
+    expect(innerSeptumHit.onOuterEdge).toBe(false);
 
-    const innerRightAvHit = heartSem.hitTest({ x: 110, y: 325 }, edgeRailSvg);
-    expect(innerRightAvHit.ridgeZone).toBe('ridge');
-    expect(innerRightAvHit.isMajorWall).toBe(false);
-
-    // All 7 heart regions (despite sharing pathIds across outer_silhouette and inner_* dividers) resolve distinctly
+    // All 8 anatomical heart regions (outer wall, 3 vessels, 4 chambers) resolve distinctly
     const heartExpected: ReadonlyArray<readonly [number, number, string]> = [
-      [196, 550, 'outer_heart_silhouette'],
-      [202, 108, 'aorta_arch'],
-      [106, 250, 'right_atrium'],
-      [260, 252, 'left_atrium'],
-      [112, 416, 'right_ventricle'],
-      [258, 418, 'left_ventricle'],
-      [184, 368, 'central_septum'],
+      [60, 215, 'outer_heart_silhouette'],
+      [2, -318, 'aorta_arch'],
+      [180, -172, 'pulmonary_artery'],
+      [-124, -110, 'vena_cava'],
+      [-95, -42, 'right_atrium'],
+      [112, -42, 'left_atrium'],
+      [-42, 98, 'right_ventricle'],
+      [96, 108, 'left_ventricle'],
     ];
     for (const [x, y, expectedId] of heartExpected) {
       const hit = heartSem.hitTest({ x, y }, edgeRailSvg);
@@ -401,21 +408,24 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
     expect(restoredCol.ridgeZone).toBe('ridge');
     expect(restoredCol.region?.id).toBe('doric-columns');
 
-    // 2. Shared-pathId silhouette plate: Human Heart -> isolate 'aorta_arch'
+    // 2. Real Espresso shared-pathId plate: Human Heart -> isolate 'aorta_arch'
     const heartSem = new SvgSemanticizer();
     heartSem.build(null, humanHeart, 'en');
     heartSem.setIsolatedRegion('aorta_arch');
 
-    const aortaCrown = heartSem.hitTest({ x: 202, y: 30 }, edgeRailSvg);
+    const aortaCrown = heartSem.hitTest({ x: 2, y: -318 }, edgeRailSvg);
     expect(aortaCrown.insideDrawing).toBe(true);
     expect(aortaCrown.ridgeZone).toBe('ridge');
+    expect(aortaCrown.isMajorWall).toBe(true);
     expect(aortaCrown.region?.id).toBe('aorta_arch');
 
     for (const silencedPt of [
-      { x: 112, y: 416 }, // right ventricle
-      { x: 258, y: 418 }, // left ventricle
-      { x: 184, y: 368 }, // central septum
-      { x: 106, y: 250 }, // right atrium
+      { x: 180, y: -172 }, // pulmonary artery right branch
+      { x: -124, y: -110 }, // vena cava
+      { x: -95, y: -42 }, // right atrium
+      { x: 112, y: -42 }, // left atrium
+      { x: -42, y: 98 }, // right ventricle
+      { x: 96, y: 108 }, // left ventricle
     ]) {
       const silenced = heartSem.hitTest(silencedPt, edgeRailSvg);
       expect(silenced.insideDrawing).toBe(false);
@@ -426,7 +436,7 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
     }
 
     heartSem.setIsolatedRegion(null);
-    const restoredVentricle = heartSem.hitTest({ x: 258, y: 418 }, edgeRailSvg);
+    const restoredVentricle = heartSem.hitTest({ x: 96, y: 108 }, edgeRailSvg);
     expect(restoredVentricle.insideDrawing).toBe(true);
     expect(restoredVentricle.region?.id).toBe('left_ventricle');
   });

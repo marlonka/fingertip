@@ -137,7 +137,7 @@ export class HapticScheduler {
   }
 
   /**
-   * Heavy, unmistakable primary outer-silhouette crossing thump (intensity 1.0, 38ms fallback).
+   * Heavy, unmistakable primary outer-silhouette crossing thump (intensity 1.0, 65ms / double-impact).
    * Preempts a recent gentle inner tick so outer boundaries are never missed during fast sweeps.
    */
   fireOuterEdgeHit(nowMs = performance.now()): boolean {
@@ -170,8 +170,8 @@ export class HapticScheduler {
   }
 
   /**
-   * Rhythmic raised-wire micro-pulse every ~5 mm while actively gliding along the outer silhouette.
-   * Strictly capped <= 15 Hz and silent whenever displacement < 5 mm or finger stops moving.
+   * Rhythmic raised-wire micro-pulse every ~3.6 mm while actively gliding along the outer silhouette.
+   * Strictly capped <= 15 Hz and silent whenever displacement < 3.6 mm or finger stops moving.
    */
   fireOuterRidgePulse(
     clientX: number,
@@ -211,8 +211,8 @@ export class HapticScheduler {
   }
 
   /**
-   * Delicate, unmistakably softer haptic tick when crossing a rare key inner structural line
-   * (intensity 0.30, 10ms fallback — ~3x gentler than outer silhouette).
+   * Clear, noticeably lighter haptic tap when crossing a key inner structural line
+   * (intensity 0.44, 26ms / 165-195 amp — ~2.5x lighter than the full-power outer wall).
    */
   fireInnerEdgeTick(nowMs = performance.now()): boolean {
     if (!this.canFireGlobal(nowMs)) {
