@@ -2,15 +2,15 @@
 
 /* ==========================================================================
    1. SELF-HOSTED F13 TYPOGRAPHY (Weights 400 & 500 ONLY — Zero External CDN)
-   Drop-in Saans slots: if licensed Saans-Regular.woff2 / Saans-Medium.woff2
-   are placed in apps/web/public/fonts/, swap url() below before Inter.
+   Drop-in Saans slots retain 11.5% descent-override per F13 brand spec §04.
+   Self-hosted Inter fallback uses 14% descent-override so g/p descenders
+   never clip inside single-line inputs.
    ========================================================================== */
 @font-face {
   font-family: "f13-saans";
   src:
     local("Saans Regular"),
-    local("Saans"),
-    url("/fonts/Inter-Regular.woff2") format("woff2");
+    local("Saans");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -21,15 +21,37 @@
 
 @font-face {
   font-family: "f13-saans";
-  src:
-    local("Saans Medium"),
-    url("/fonts/Inter-Medium.woff2") format("woff2");
+  src: local("Saans Medium");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
   ascent-override: 101%;
   descent-override: 11.5%;
   line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "f13-inter";
+  src: url("/fonts/Inter-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 101%;
+  descent-override: 14%;
+  line-gap-override: 0%;
+  size-adjust: 99.96%;
+}
+
+@font-face {
+  font-family: "f13-inter";
+  src: url("/fonts/Inter-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 101%;
+  descent-override: 14%;
+  line-gap-override: 0%;
+  size-adjust: 99.96%;
 }
 
 @font-face {
@@ -105,7 +127,7 @@
   --alert: var(--ft-alert-text);
   --success: var(--ft-success-text);
   --ink-secondary-aaa: var(--ft-ink-secondary);
-  --font-saans: "f13-saans", "f13-saans-fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-saans: "f13-saans", "f13-inter", "f13-saans-fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   /* Motion Curves (Strictly Monotonic — Zero Overshoot) */
   --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);

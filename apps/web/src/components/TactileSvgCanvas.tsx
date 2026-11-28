@@ -925,8 +925,8 @@ export function TactileSvgCanvas({
   const frameClass = isSpecimen
     ? 'relative bg-[var(--ft-deck-tray)] p-4 sm:p-6'
     : isDarkInstrument
-      ? 'relative border-[0.5px] border-[#595959] bg-[#222222] text-white'
-      : 'relative border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)]';
+      ? 'relative mx-[2px] my-[4px] border-[0.5px] border-[#595959] bg-[#222222] text-white sm:mx-0 sm:my-0'
+      : 'relative mx-[2px] my-[4px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)] sm:mx-0 sm:my-0';
 
   const stageBgClass = isSpecimen
     ? 'bg-[var(--ft-deck-paper)]'
@@ -950,7 +950,7 @@ export function TactileSvgCanvas({
 
       {/* Audio Gate Banner (iOS Safari / First User Tap) */}
       {!audioUnlocked && !hapticsOnly ? (
-        <div className="flex items-center justify-between border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[12px]">
+        <div className="flex items-center justify-between border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[12px]">
           <span className="text-[var(--ft-ink-secondary)]">{t.unlockHint}</span>
           <button
             type="button"
@@ -1126,13 +1126,13 @@ export function TactileSvgCanvas({
 
       {/* Compact Zoom & Isolation Control Bar */}
       {mode === 'interactive' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1">
           <div className="flex items-center">
             <button
               type="button"
               onClick={() => setZoomFactor((z) => Math.max(1, Number((z - 1).toFixed(1))))}
               aria-label={t.zoomOut}
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[14px] hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[14px] hover:bg-[var(--ft-surface-inset)]"
             >
               -
             </button>
@@ -1143,7 +1143,7 @@ export function TactileSvgCanvas({
               type="button"
               onClick={() => setZoomFactor((z) => Math.min(8, Number((z + 1).toFixed(1))))}
               aria-label={t.zoomIn}
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[14px] hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] text-[14px] hover:bg-[var(--ft-surface-inset)]"
             >
               +
             </button>
@@ -1157,7 +1157,7 @@ export function TactileSvgCanvas({
                   setIsolatedRegion(null);
                   setZoomFactor(1);
                 }}
-                className="min-h-[40px] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] hover:bg-[var(--ft-surface-inset)]"
+                className="min-h-[40px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] hover:bg-[var(--ft-surface-inset)]"
               >
                 {t.resetView}
               </button>
@@ -1170,9 +1170,9 @@ export function TactileSvgCanvas({
       {regionListMode ? (
         <section
           aria-label={t.regionListLabel}
-          className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]"
+          className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]"
         >
-          <div className="flex items-center justify-between border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2">
+          <div className="flex items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2">
             <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.regionListLabel}</h2>
             <span className="f13-tnum text-[11px] text-[var(--ft-ink-secondary)]">
               {plate.livingAid.regions.length}
@@ -1218,7 +1218,7 @@ export function TactileSvgCanvas({
                       </span>
                     </button>
 
-                    <div className="flex items-stretch border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+                    <div className="flex items-stretch border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                       <button
                         type="button"
                         onClick={() => setIsolatedRegion(isIsolated ? null : region.id)}
@@ -1230,7 +1230,7 @@ export function TactileSvgCanvas({
                         <button
                           type="button"
                           onClick={() => onAskRegionQuestion(region)}
-                          className="min-h-[48px] border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] hover:bg-[var(--ft-surface-inset)]"
+                          className="min-h-[48px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] hover:bg-[var(--ft-surface-inset)]"
                         >
                           {t.ask}
                         </button>

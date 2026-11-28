@@ -189,13 +189,13 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     <AppShell activeTab="maps" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Mandatory Pre-Walk Cognitive Map Safety Banner */}
-        <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-2.5 text-[12px] text-[var(--ft-espresso-ink)] sm:px-5">
+        <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-2.5 text-[12px] text-[var(--ft-espresso-ink)] sm:px-5">
           <span className="mr-2 inline-block size-[6px] bg-[var(--ft-accent)]" aria-hidden="true" />
           <span>{data.safetyNotice || t.safetyBanner}</span>
         </div>
 
         {/* Route Form Band */}
-        <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
           <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
             {t.title}
           </h1>
@@ -215,7 +215,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 placeholder={t.destinationPlaceholder}
-                className="min-h-[44px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+                className="min-h-[44px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
               />
             </div>
 
@@ -229,7 +229,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
                 placeholder={t.originPlaceholder}
-                className="min-h-[44px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+                className="min-h-[44px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
               />
             </div>
 
@@ -237,7 +237,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               <button
                 type="submit"
                 disabled={loading || destination.trim().length === 0}
-                className="min-h-[44px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] md:w-auto"
+                className="min-h-[44px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] md:w-auto"
               >
                 {loading ? `${t.drafting} ${(elapsedMs / 1000).toFixed(1)} s` : t.mapCta}
               </button>
@@ -264,7 +264,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                     setDestination(place);
                     void runPrewalk(place);
                   }}
-                  className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
+                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
                 >
                   <span className="f13-tnum mr-1">0{idx + 1}</span>
                   <span>{place.split(',')[0]}</span>
@@ -276,7 +276,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           {notice ? (
             <p
               role="status"
-              className="mt-3 border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px] text-[var(--ft-ink-secondary)]"
+              className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px] text-[var(--ft-ink-secondary)]"
             >
               {notice}
             </p>
@@ -300,9 +300,9 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </div>
           </div>
 
-          <aside className="flex flex-col border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[var(--ft-hairline-width)] lg:border-t-0">
+          <aside className="flex flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {/* Live BVG / Elevator Alerts */}
-            <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+            <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
               <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.alertsTitle}</h2>
               {data.transitAlerts.length === 0 ? (
                 <p className="mt-2 text-[12px] text-[var(--ft-ink-secondary)]">{t.noAlerts}</p>
@@ -311,7 +311,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   {data.transitAlerts.map((alert, idx) => (
                     <li
                       key={`${alert.station}-${idx}`}
-                      className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-2.5 text-[12px]"
+                      className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-2.5 text-[12px]"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium">
@@ -350,9 +350,9 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </div>
 
             {/* Clock-Face Landmarks */}
-            <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
+            <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
               <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.landmarksTitle}</h2>
-              <ul className="mt-2 m-0 list-none divide-y-[0.5px] divide-[var(--ft-hairline)] border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
+              <ul className="mt-2 m-0 list-none divide-y-[0.5px] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
                 {data.landmarks.map((lm, idx) => (
                   <li key={`${lm.name}-${idx}`}>
                     <button

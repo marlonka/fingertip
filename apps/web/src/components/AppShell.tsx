@@ -143,18 +143,18 @@ export function AppShell({
       ) : null}
 
       {/* Top Precision F13 Segmented Header (44px mobile / 40px desktop) */}
-      <header className="sticky top-0 z-20 border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+      <header className="sticky top-0 z-20 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
         <div className="mx-auto flex h-[44px] w-full max-w-[1320px] items-stretch justify-between sm:h-[40px]">
           {/* Co-Brand Lockup: Fingertip | Espresso · F13 */}
           <div className="flex items-stretch">
             <Link
               href="/explore"
               aria-label="Fingertip home"
-              className="flex min-w-[48px] items-center justify-center border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[var(--ft-fg)]"
+              className="flex min-w-[48px] items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[var(--ft-fg)]"
             >
               <F13Mark width={22} height={13.52} />
             </Link>
-            <div className="flex items-center gap-2 border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px]">
+            <div className="flex items-center gap-2 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px]">
               <span className="font-medium text-[var(--ft-fg)]">Fingertip</span>
               <span
                 aria-hidden="true"
@@ -174,7 +174,7 @@ export function AppShell({
                     key={tab.id}
                     href={tab.href}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex w-[116px] items-center justify-between border-r-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 ${
+                    className={`flex w-[116px] items-center justify-between border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 ${
                       isActive
                         ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
                         : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -196,7 +196,7 @@ export function AppShell({
           {/* Right Utility Controls */}
           <div className="flex items-stretch">
             {regionTotal > 0 ? (
-              <div className="f13-tnum hidden items-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] text-[var(--ft-ink-secondary)] lg:flex">
+              <div className="f13-tnum hidden items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] text-[var(--ft-ink-secondary)] lg:flex">
                 ({String(regionIndex).padStart(2, '0')}) / {String(regionTotal).padStart(2, '0')}
               </div>
             ) : null}
@@ -205,7 +205,7 @@ export function AppShell({
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
               aria-label={locale === 'en' ? 'Switch language to German' : 'Sprache auf Englisch wechseln'}
-              className="flex min-w-[48px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {locale === 'en' ? 'De' : 'En'}
             </button>
@@ -213,7 +213,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-w-[48px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {t.access}
             </button>
@@ -222,7 +222,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onOpenJudgeUnlock}
-                className="hidden min-w-[48px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:flex"
+                className="hidden min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:flex"
               >
                 {judgeUnlocked ? t.judgeActive : t.judgeBtn}
               </button>
@@ -233,7 +233,7 @@ export function AppShell({
                 type="button"
                 onClick={onOpenExport}
                 disabled={!currentPlate}
-                className="flex min-w-[48px] items-center justify-center border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-muted)]"
+                className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-muted)]"
               >
                 {t.exportBtn}
               </button>
@@ -251,7 +251,7 @@ export function AppShell({
       <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
         {/* 48px Localized Espresso Dark Live Narration Strip */}
         <div
-          className="flex h-[48px] items-center justify-between border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 text-[12px] text-[var(--ft-espresso-ink)]"
+          className="flex h-[48px] items-center justify-between border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 text-[12px] text-[var(--ft-espresso-ink)]"
           role="status"
           aria-live="polite"
           aria-atomic="true"
@@ -294,7 +294,7 @@ export function AppShell({
         {/* Flush-Edge 60px Mobile Bottom Dock (Capacitor 8 edge-to-edge safe-area-inset-bottom) */}
         <nav
           aria-label={t.mobileNav}
-          className="f13-safe-bottom grid grid-cols-4 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
+          className="f13-safe-bottom grid grid-cols-4 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
         >
           {tabs.map((tab, idx) => {
             const isActive = activeTab === tab.id;
@@ -304,7 +304,7 @@ export function AppShell({
                 href={tab.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[12px] tracking-[0.24px] ${
-                  idx > 0 ? 'border-l-[var(--ft-hairline-width)] border-[var(--ft-hairline)]' : ''
+                  idx > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]' : ''
                 } ${
                   isActive
                     ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
