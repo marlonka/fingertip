@@ -1,8 +1,8 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "f7508043d5980d91",
+  "graphDigest": "914af2986ecb3687",
   "counts": {
-    "modules": 75,
+    "modules": 76,
     "endpoints": 20,
     "wsChannels": 3,
     "envVars": 18,
@@ -1175,7 +1175,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": true,
-      "sha256": "b0934c51edeae5d4",
+      "sha256": "2d6a0774b154bc9d",
       "loc": 287,
       "exports": [
         {
@@ -1199,7 +1199,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "ee1706d49fe4707c",
+      "sha256": "bad67def67c5fc2c",
       "loc": 375,
       "exports": [
         {
@@ -1225,7 +1225,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "96bcff92a64878e3",
+      "sha256": "4b531ea97597a1f8",
       "loc": 299,
       "exports": [
         {
@@ -1256,7 +1256,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "e2103d3809820192",
+      "sha256": "0217e3a65f958874",
       "loc": 135,
       "exports": [
         {
@@ -1306,7 +1306,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "6a8c35ca536bdff1",
+      "sha256": "8ee2c79c777b8a27",
       "loc": 958,
       "exports": [
         {
@@ -1337,7 +1337,7 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "e8d9857871f41dbc",
+      "sha256": "1013112b2bb49e89",
       "loc": 1147,
       "exports": [
         {
@@ -1849,7 +1849,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "936ba9972d0c3695",
+      "sha256": "104461a1f7d95f33",
       "loc": 341,
       "exports": [
         {
@@ -1923,8 +1923,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "8d40f91f4afc0f57",
-      "loc": 1187,
+      "sha256": "452b58eb95e5a10f",
+      "loc": 1245,
       "exports": [
         {
           "name": "default",
@@ -1946,7 +1946,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "0bb41bf413f4e470",
+      "sha256": "70b2421ed6855839",
       "loc": 1056,
       "exports": [
         {
@@ -1972,8 +1972,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "8cd6e06e54ca345c",
-      "loc": 503,
+      "sha256": "d71ca59064065348",
+      "loc": 511,
       "exports": [
         {
           "name": "default",
@@ -1995,8 +1995,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "52d39d82e8e86541",
-      "loc": 459,
+      "sha256": "d921232ba5ef591c",
+      "loc": 463,
       "exports": [
         {
           "name": "default",
@@ -2017,7 +2017,7 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "ecb0e08fd330997f",
+      "sha256": "4764875b86f41980",
       "loc": 386,
       "exports": [
         {
@@ -3364,6 +3364,24 @@
       "id": "table:plates",
       "kind": "db_table",
       "name": "plates"
+    },
+    {
+      "id": "tests/e2e/smoke.spec.ts",
+      "kind": "module",
+      "workspace": "tests",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "f8c08febbe13313e",
+      "loc": 495,
+      "exports": [],
+      "externalPackages": [
+        "@axe-core/playwright",
+        "@playwright/test",
+        "node:fs",
+        "node:path",
+        "node:url",
+        "node:zlib"
+      ]
     },
     {
       "id": "ws:/ws/experience",
@@ -6287,7 +6305,7 @@
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
       "to": "ws:/ws/stage",
       "kind": "CONNECTS_WS",
-      "line": 439
+      "line": 485
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6296,7 +6314,7 @@
       "symbols": [
         "*"
       ],
-      "line": 27
+      "line": 28
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6306,7 +6324,7 @@
         "F13FiducialDots",
         "F13Mark"
       ],
-      "line": 25
+      "line": 26
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6317,7 +6335,7 @@
         "getWsUrl",
         "resolveAssetUrl"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6326,7 +6344,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 23
+      "line": 24
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6335,7 +6353,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 24
+      "line": 25
     },
     {
       "from": "apps/web/src/pages/ExperienceStagePage.tsx",
@@ -6352,6 +6370,7 @@
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "AppLocale",
         "ExperiencePhase",
         "HapticTelemetryKind",
         "StageHandSample",

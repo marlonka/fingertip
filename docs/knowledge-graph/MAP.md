@@ -2,8 +2,8 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `f7508043d5980d91` (schema `1.0.0`)
-- **Nodes:** 75 modules · 20 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
+- **Graph Digest:** `914af2986ecb3687` (schema `1.0.0`)
+- **Nodes:** 76 modules · 20 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
 - **Edges:** 446 total · **Diagnostics:** 14 errors, 0 warnings
 
 ## 1. Live Dependency Topology
@@ -20,7 +20,7 @@ flowchart LR
   L_server_service["server-service (4)"]
   L_server_ws["server-ws (1)"]
   L_shared_contract["shared-contract (7)"]
-  L_test["test (5)"]
+  L_test["test (6)"]
   L_web_3d_lazy["web-3d-lazy (1)"]
   L_web_cold_state["web-cold-state (3)"]
   L_web_component["web-component (5)"]
@@ -164,10 +164,10 @@ flowchart LR
 | `apps/web/src/pages/CommonsPage.tsx` | `web-page` | 341 | 3 | 1 | 7 | 0 |
 | `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 339 | 2 | 1 | 2 | 0 |
 | `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 640 | 2 | 1 | 11 | 0 |
-| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1187 | 2 | 1 | 7 | 0 |
+| `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1245 | 2 | 1 | 7 | 0 |
 | `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1056 | 3 | 4 | 9 | 0 |
-| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 503 | 2 | 1 | 12 | 0 |
-| `apps/web/src/pages/LensPage.tsx` | `web-page` | 459 | 2 | 1 | 11 | 0 |
+| `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 511 | 2 | 1 | 12 | 0 |
+| `apps/web/src/pages/LensPage.tsx` | `web-page` | 463 | 2 | 1 | 11 | 0 |
 | `apps/web/src/pages/MapsPage.tsx` | `web-page` | 386 | 2 | 1 | 9 | 0 |
 | `apps/web/src/platform/apiClient.ts` | `web-platform` | 505 | 15 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
@@ -185,6 +185,7 @@ flowchart LR
 | `packages/shared/src/schemas.ts` | `shared-contract` | 409 | 42 | 1 | 2 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 415 | 46 | 2 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
+| `tests/e2e/smoke.spec.ts` | `test` | 495 | 0 | 0 | 0 | 0 |
 
 ## 3. Cross-Boundary Surface
 
