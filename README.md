@@ -2,103 +2,104 @@
 
 **Feel diagrams, images, and maps with your fingertips.**
 
-*Interactive tactile vector graphics, distinct haptic textures, and real-time voice guidance that help blind and visually impaired people explore visual information independently.*
+*Voice-first tactile vector graphics, sub-10ms friction audio, distinct haptic textures, and real-time voice guidance that let blind and visually impaired people explore visual information independently.*
 
-Built by **Team Ship Happens** for the **Big Berlin Hackathon 2026** (TECH EUROPE) — **F13 Track Challenge**.
+Built by **Team Ship Happens** for the **Big Berlin Hackathon 2026** (TECH EUROPE) — targeting **F13 Main Track**, **Google DeepMind ("Best Use of Gemini")**, **Aikido Security ("Most Secure Build")**, **Gradium**, and **Tavily**.
 
 ---
 
 ## The Problem
 
-Blind and visually impaired students often wait **weeks** for specialists to hand-craft a tactile version of a single textbook diagram, anatomical chart, or map. Visual knowledge — from biology and physics to everyday spatial navigation — remains locked behind static pixels that screen readers can only summarize in a sentence or two.
+Blind and visually impaired students wait **weeks** for specialists to hand-craft a tactile version of a single textbook diagram, anatomical chart, or map. Visual knowledge — from biology and physics to everyday tabletop hazards and pre-walk street layouts — stays locked behind flat pixels that screen readers can only summarize in a sentence or two.
 
 ## Our Solution
 
-With **Fingertip**, a blind or visually impaired person simply **points their phone camera at any figure** or **asks aloud for any topic** (e.g., *"Show me the human heart"* or *"Map of Berlin landmarks"*):
+With **Fingertip**, a blind or visually impaired person speaks a request aloud or points their phone camera at a physical scene:
 
-1. **Instant Semantic Vectorization (F13)** — F13's native vector model (Espresso) redraws spoken prompts or uploaded camera reference photos (`PNG`/`JPEG`/`WebP` `<= 5 MB`) as clean, simplified, labeled SVGs with distinct geometric regions.
-2. **Explore by Touch (Haptics)** — As the user drags a fingertip across the screen, the phone vibrates crisply on region boundaries, renders distinct haptic textures per region, and guides spatial orientation.
-3. **Real-Time Voice Narration (Gradium)** — A responsive voice immediately names and explains what lies right under the finger (*"Left ventricle — pumps oxygenated blood to the body"*), while listening for follow-up voice questions.
-4. **Swell-Paper Tactile Export** — The exact same clean vectors export directly to high-contrast, swell-paper-ready (microcapsule tactile) sheets for physical printing in schools and universities.
+1. **Instant Semantic Vectorization (F13 Espresso)** — Native vector generation produces crisp, simplified, labeled SVGs (drawings, textbook diagrams, charts, and maps across 55 languages) with optional pixel-aligned `photo: true` overlays and base64 reference-image redrawing (`PNG`/`JPEG`/`WebP` `<= 5 MB`).
+2. **Gemini 4 Triad + Millisecond Decisions Gate (Google DeepMind)** — `gemini-decision-1` (`v1beta` Decisions API, 0 output tokens) routes every prompt or camera frame across 3 lanes in milliseconds; `gemini-4-neon` (`v1` Interactions API with `user_input` multimodal steps, fallback to `gemini-4-hydrogen`) runs 1:1 scene-hazard polygon segmentation, surgical Espresso prompt compilation, and zero-rasterizer `LivingAidSpec` semantic binding; `gemini-4-hydrogen` powers ear-first fingertip Q&A and native `google_maps` pre-walk grounding. See [GEMINI_MODELS.md](./GEMINI_MODELS.md) for exact model-to-code mapping.
+3. **Explore by Touch, Sound & Haptics (60–120Hz Hot Path)** — An imperative `RBush` spatial engine with zero React re-renders delivers `<10ms` Web Audio `AudioWorklet` material friction, Fourier contour timbre, Karplus-Strong plucked strings, continuous chart LUT pitch sonification, 3-layer tactile depth (`Frame` / `Regions` / `Flow`), OLED Screen Curtain, and `<= 15Hz` native Android LRA / iOS CoreHaptics pulses.
+4. **Real-Time Voice Narration (Gradium)** — Server-minted short-lived single-use tokens power bilingual (DE/EN) `<flush>` barge-in TTS with word-level contour sync and Semantic VAD Hold-to-Ask STT.
+5. **Live Factual Grounding (Tavily)** — Parallel `search()` and `2.0s`-capped `extract()` inject verified citations into live charts and fetch Berlin BVG elevator status alerts for pre-walk cognitive maps.
+6. **Physical Fabrication & Shared Tactile Experiences** — Export any plate directly to **DIN 32976 Marburg Medium** A4 300 DPI swell-paper SVG/PDF, **120mm 3D-printable STL**, anti-spoiler `/feel/:id` tactile postcards, or a live 300-phone `/stage` ↔ `/experience` auditorium WebSocket session.
 
 ### Why Native Vector Graphics Are Essential
 
-You cannot build tactile exploration on top of a JPEG or PNG. A raster image has no concept of where the left ventricle ends and the aorta begins. **Native vector generation is the breakthrough**: real paths, crisp contours, and named regions allow Fingertip to trigger precise edge haptics, region-specific vibration patterns, and contextual spoken explanations — all from a single clean SVG.
-
-> **Live Demo Beat:** A blindfolded judge places their fingertip on the screen, traces the contours of a generated human heart, feels the boundary into the aorta, hears *"Aorta — carries oxygen-rich blood from the left ventricle to the rest of the body"*, and correctly identifies the anatomy by touch and sound alone.
+You cannot build tactile exploration on top of a JPEG or PNG. A raster image has no geometric boundary between the left ventricle and the aorta. **Native vector generation is the breakthrough**: crisp paths, semantic regions, and zoom-proof `getScreenCTM().inverse()` coordinates drive edge haptics, material friction audio, contextual voice narration, and physical swell-paper printing from one sanitized SVG.
 
 ---
 
-## Architecture Overview
+## Shipped Architecture & Tech Stack
 
 ```mermaid
 flowchart LR
-    U["User (Touch + Voice + Camera)"] --> UI["Fingertip Mobile Web App\n(Haptic Engine + Sanitized SVG Canvas)"]
-    UI <--> API["Backend API Proxy\n(Zero Client Secrets + SVG Sanitizer)"]
+    U["User (Touch + Voice + Camera + Screen Curtain)"] --> WEB["Fingertip Web & Capacitor 8 Android APK\n(React 19 · Vite 8 · Tailwind 4 · RBush · AudioWorklet · Lazy Three.js)"]
+    WEB <--> API["Hono 4 Backend on Google Cloud Run (europe-west3)\n(Node 26 · node:sqlite · saxes 6-layer SVG Sanitizer · 300-phone WS Hub)"]
 
-    API --> GEM["Google DeepMind Gemini\n(Camera Figure Analysis & Region Q&A)"]
-    API --> TAV["Tavily\n(Live Factual Grounding)"]
-    API --> F13["F13 Vector Model (Espresso)\n(Native Labeled SVG Generation)"]
-    API <--> GRA["Gradium Realtime Voice\n(Low-Latency STT & TTS Narration)"]
-
-    F13 --> EXP["Swell-Paper Tactile PDF / SVG Export"]
+    API --> GEM["Google DeepMind Gemini 4 Triad\n(gemini-decision-1 v1beta · gemini-4-neon · gemini-4-hydrogen · Google Maps)"]
+    API --> TAV["Tavily\n(Parallel Search + 2s Extract · Live Charts & BVG Elevator Alerts)"]
+    API --> F13["F13 Espresso\n(Native Labeled SVGs + Aligned photo:true + Reference Images)"]
+    API <--> GRA["Gradium Realtime Voice\n(Short-Lived Token Broker · Bilingual STT/TTS)"]
+    API --> FAB["DIN 32976 Swell-Paper SVG · 120mm 3D STL · /feel/:id Postcards"]
 ```
 
----
-
-## Partner Technologies
-
-Built to satisfy the Big Berlin Hackathon multi-partner stack and track goals:
-
-| Partner | Role in Fingertip |
+| Layer | Shipped Implementation |
 | --- | --- |
-| **F13 (Espresso)** | Core native SVG generator producing clean, labeled drawings (from words or base64 reference images `<= 5 MB`), textbook diagrams, charts, and maps with 55-language labels and optional pixel-aligned `photo: true` PNG overlays (configured server-side via `ESPRESSO_BASE_URL`). |
-| **Gradium** | Real-time speech-to-text (hands-free commands) and ultra-low-latency text-to-speech narration anchored to the user's fingertip. |
-| **Google DeepMind Gemini** | Multimodal understanding in the live core path: interprets camera photos of textbook figures, drafts tactile-optimized prompts, and generates concise region-by-region explanations. |
-| **Tavily** | Real-time web search and factual grounding for up-to-date diagrams, geographic maps, and accurate educational annotations. |
-| **Aikido Security** | Automated SAST, secret scanning, and dependency security auditing to maintain a zero-vulnerability build. |
+| **Runtime & Monorepo** | Node `26.13.1` LTS (`node:sqlite` built-in), npm workspaces (`packages/shared`, `apps/server`, `apps/web`), TypeScript `5.9.3` strict |
+| **Frontend & Mobile** | React `19.3.1`, Vite `8.4.0`, Tailwind CSS `4.3.5`, Wouter, Zustand, RBush, lazy Three.js 3D relief (`78 KB` gz critical-path JS <= `110 KB` budget), Capacitor `8.6.3` Android APK + native Kotlin LRA / Swift CoreHaptics plugins |
+| **Backend & Realtime** | Hono `4.13.22`, `saxes 6.0.0` allowlist SVG re-serializer, `zod 4.6.7`, `ws 8.23.0` (`N->1` 300-phone hub at 12Hz→30Hz with `timingSafeEqual` stage auth), SSE with `5s` heartbeat |
+| **Primary Cloud Host** | **Google Cloud Run** (`europe-west3` Frankfurt, GCP project `berlinhack26ber-4269`) — SHA-256 digest-pinned `node:26.13-alpine` multi-stage [Dockerfile](./Dockerfile), locked to single warm instance (`min=1, max=1`, CPU always allocated, concurrency `600`, timeout `360s`, `DB_PATH=/tmp/fingertip.sqlite`) so all 300 WebSocket phones share one `ExperienceHub` and SQLite store. [fly.toml](./fly.toml) preserved as secondary NVMe host. |
+| **AI & Partner APIs** | `@google/genai 3.6.1` (`gemini-decision-1`, `gemini-4-neon`, `gemini-4-hydrogen`, native `google_maps` grounding), F13 Espresso (`ESPRESSO_BASE_URL`, `300s` timeout, `maxRetries: 0`), Gradium (`api.gradium.ai` token broker), Tavily (`search` + `extract`) |
+
+### Routes Shipped (All 8 Verified with Playwright + `@axe-core/playwright` WCAG 2.2 AA/AAA)
+
+- `/` — **Explore**: Voice/text drafting, 3-layer tactile depth, Vector ↔ Photo split slider, 3D Swiss plaster relief, fingertip Q&A, `hidden="until-found"` region accordion, DIN 32976 Swell-Paper & STL export
+- `/lens` — **Lens**: Static scene camera capture → Gemini 4 1:1 hazard polygons (hot mugs, spills, flat buttons) + optional Espresso drawing/diagram upgrade
+- `/maps` — **Maps**: Pre-walk cognitive maps with Google Maps grounding, clock-face landmarks, and live Berlin BVG elevator outage alerts (never for live street crossing)
+- `/commons` — **Commons**: 12 pre-baked offline-resilient tactile plates (zero-latency fallback even without Wi-Fi)
+- `/feel/:id` — **Living Tactile Postcards**: Anti-spoiler eyes-closed Register B specimen tray with HTML-escaped SSR Open Graph metadata
+- `/experience` & `/stage` — **Live Auditorium Sync**: Up to 300 audience phones streaming quantized touch coordinates to a single authenticated stage projector
+- `/download` — **Android APK**: Direct download + QR code pointing to rolling GitHub Release `apk-latest`
 
 ---
 
-## Security & Privacy by Design
+## Security & Verification Proof (Aikido 0-Vulnerability Posture)
 
-Fingertip is engineered from commit one to pass **Aikido Security** checks:
+- **Zero client secrets:** All partner keys stay strictly server-side; only `VITE_API_BASE_URL` is permitted in client builds (verified in CI against `apps/web/dist`).
+- **6-layer `saxes` SVG sanitizer + client `DOMParser` allowlist:** Strips `<script>`, `<foreignObject>`, `<style>`, `on*`, `<use>`, `<image>`, `<a>`, SMIL, XXE `<!DOCTYPE>`/`<!ENTITY>`, and external URLs; prefixes all IDs with `ft_<diagramId>_`; zero `dangerouslySetInnerHTML` or `.innerHTML`.
+- **Parameterized SQLite & SSRF guards:** All `node:sqlite` queries (including BLOB photo storage) are parameterized; outbound HTTP enforces explicit timeouts, `https://` allowlists, and RFC1918/link-local/`fc00::/7` IP blocking.
+- **Automated Quality & Security Gates:** `npm run verify` (`tsc -b`, `eslint --max-warnings=0`, **112/112** Vitest tests, production builds, `npm audit` = 0 vulns), **34/34** Playwright + `@axe-core/playwright` E2E tests (desktop + mobile, AA + both AAA themes + OLED Screen Curtain + 200% zoom reflow), Aikido MCP SAST/OSS = **0 findings**, `gitleaks` = **0 leaks**, SHA-pinned GitHub Actions (`CI`, `Build Android APK`, `Security Gates`, `Secret Scan`).
 
-- **Server-side API proxy only** — All partner API keys live exclusively in server environment variables (never bundled into client code).
-- **Strict SVG sanitization** — Generated SVGs are sanitized against scripts, inline event handlers, and external links before rendering.
-- **No committed secrets** — Comprehensive `.gitignore` and `.env.example` templates keep credentials out of Git history.
-
-See [SECURITY.md](./SECURITY.md) for our full security policy and vulnerability reporting process.
-
----
-
-## Project Status
-
-**Active Hackathon Build (Nov 28–29, 2026)** — Repository initialized with project architecture, documentation, and security baseline. Application implementation, interactive haptic SVG explorer, Gradium voice pipeline, and swell-paper exporter are actively under construction during the sprint.
+See [SECURITY.md](./SECURITY.md), [GEMINI_MODELS.md](./GEMINI_MODELS.md), [docs/ARCHITECTURE-AND-PACKAGES.md](./docs/ARCHITECTURE-AND-PACKAGES.md), and [docs/examples/](./docs/examples/).
 
 ---
 
-## Local Setup
+## Local Setup & Quickstart
 
-> Setup instructions will expand as the backend and frontend modules land during the hackathon.
-
-1. **Clone the repository**
+1. **Clone & install (Node `26.13.1` LTS):**
    ```bash
    git clone https://github.com/marlonka/fingertip.git
    cd fingertip
-   ```
-2. **Activate local secret-scanning Git hooks**
-   ```bash
    git config core.hooksPath .githooks
+   npm ci
    ```
-3. **Configure environment variables (owner-only permissions)**
+2. **Configure environment variables (owner-only permissions, never commit `.env`):**
    ```bash
-   install -m 600 .env.example .env
+   cp .env.example .env
+   chmod 600 .env
    ```
-   Fill in your local API keys inside `.env` (never commit `.env`), then verify hygiene:
+   Set `ESPRESSO_BASE_URL`, `ESPRESSO_API_KEY`, `GEMINI_API_KEY`, `GRADIUM_API_KEY`, `TAVILY_API_KEY`, and `STAGE_HOST_SECRET` inside `.env`.
+3. **Verify hygiene, unit/security tests, and production build:**
    ```bash
    ./scripts/check-env.sh --strict
+   npm run verify
+   npm run test:e2e
    ```
+4. **Run locally:**
+   ```bash
+   npm run dev
+   ```
+5. **Android APK:** Automatically built by [.github/workflows/build-apk.yml](./.github/workflows/build-apk.yml) and published to [Releases (`apk-latest`)](https://github.com/marlonka/fingertip/releases/tag/apk-latest).
 
 ---
 

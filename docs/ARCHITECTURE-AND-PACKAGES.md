@@ -162,12 +162,25 @@ See also [../SECURITY.md](../SECURITY.md).
 
 ---
 
-## 6. Production Multi-Stage `Dockerfile` & Fly.io Deployment
+## 6. Production Multi-Stage `Dockerfile` & Google Cloud Run Deployment (Primary) + Fly.io Fallback
+
+- **Primary Deploy Target — Google Cloud Run (`europe-west3` Frankfurt, project `berlinhack26ber-4269`, ~15ms Berlin RTT):**
+  - Builds our existing SHA-256 pinned multi-stage `node:26.13-alpine` `Dockerfile` directly in **Cloud Build** (`gcloud run deploy fingertip --source . --region=europe-west3 --project=berlinhack26ber-4269`).
+  - **Mandatory single-warm-instance stateful invariants** (so all 300 auditorium `/ws/experience` phones + `/ws/stage` host share one in-memory `ExperienceHub` and one local `node:sqlite` instance with zero cold starts):
+    - `--min-instances=1` and `--max-instances=1`
+    - `--no-cpu-throttling` (CPU always allocated for 30Hz WS constellation ticks & SSE heartbeats)
+    - `--concurrency=600` (handles 300 audience WS connections + HTTP traffic on 1 container)
+    - `--timeout=360` (accommodates F13 Espresso `300s` vector renders + SSE streaming)
+    - `--cpu=2 --memory=1Gi`, `DB_PATH=/tmp/fingertip.sqlite` (writable RAM-backed ephemeral FS; 12 seeded Commons plates auto-hydrate on boot from `apps/web/dist/plates/`; **never** mount SQLite WAL files on GCS FUSE).
+    - `APP_ORIGIN` set to the live `https://*.run.app` origin; `TRUST_PROXY_CIDRS` includes `169.254.0.0/16` + RFC1918/ULA for Google Front End `X-Forwarded-For` parsing.
+    - All partner secrets (`ESPRESSO_BASE_URL`, `ESPRESSO_API_KEY`, `GEMINI_API_KEY`, `GRADIUM_API_KEY`, `TAVILY_API_KEY`, `STAGE_HOST_SECRET`, optional `JUDGE_PASSCODE`) injected strictly server-side via Cloud Run environment/Secret Manager (never in client bundle or APK).
+    - Update GitHub Actions repo variable `API_BASE_URL` to the live Cloud Run HTTPS URL before re-running `.github/workflows/build-apk.yml` so `fingertip.apk` talks to Cloud Run directly.
+  - **Note on temporary hackathon GCP account (`berlinhack26ber-4269`):** Expires after Sunday Nov 29; keep `fly.toml` ready as our post-hackathon permanent NVMe host.
+- **Secondary / Post-Hackathon Target — Fly.io (`fra` Frankfurt, `fly.toml`):** Single-instance microVM with 1 GB encrypted NVMe volume at `/data`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `strategy = "immediate"`, `[[http_service.checks]]` hitting `/readyz`, TLS + native SSE/WS pass-through, and `Fly-Client-IP` forwarding.
 
 ```dockerfile
 # syntax=docker/dockerfile:1.7
-# Pin exact SHA256 digest in Stage 0 via: docker buildx imagetools inspect node:26.13-alpine
-FROM node:26.13-alpine AS deps
+FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -179,13 +192,13 @@ FROM deps AS build
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY apps/web apps/web
-COPY tsconfig.base.json ./
+COPY tsconfig.base.json tsconfig.json ./
 RUN npm run build --workspace=@fingertip/shared \
  && npm run build --workspace=@fingertip/web \
  && npm run build --workspace=@fingertip/server \
  && npm ci --omit=dev --workspace=@fingertip/shared --workspace=@fingertip/server --ignore-scripts
 
-FROM node:26.13-alpine AS runtime
+FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
 RUN apk upgrade --no-cache \
  && mkdir -p /app /data/photos \
  && chown -R node:node /app /data
@@ -207,9 +220,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "apps/server/dist/index.js"]
 ```
-
-- **Primary Deploy Target — Fly.io (`fra` Frankfurt, ~10ms Berlin RTT):** Single-instance `fly.toml` with 1 GB encrypted NVMe volume at `/data`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `strategy = "immediate"` (clean single-volume SQLite handover), `[[http_service.checks]]` hitting `/readyz`, TLS + native SSE/WS pass-through, and `Fly-Client-IP` forwarding.
-- **2-Minute Backup — Railway (EU West):** Exact same `Dockerfile` + mounted `/data` volume via GitHub integration.
 
 ---
 
