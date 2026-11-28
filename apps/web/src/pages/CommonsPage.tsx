@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import type { PlateCategory, PlateSummary } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
 import { F13FiducialDots } from '../components/F13Icons';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { fetchCommons, fetchPlateBySlug, resolveAssetUrl } from '../platform/apiClient';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
@@ -27,6 +28,7 @@ const COPY = {
     maps: 'Maps',
     charts: 'Charts',
     postcard: 'Postcards',
+    plateSingular: 'plate',
     platesCount: 'plates',
     regionsUnit: 'regions',
     exploreCta: 'Explore plate',
@@ -49,6 +51,7 @@ const COPY = {
     maps: 'Karten',
     charts: 'Daten',
     postcard: 'Postkarten',
+    plateSingular: 'Tastblatt',
     platesCount: 'Tastblätter',
     regionsUnit: 'Bereiche',
     exploreCta: 'Erkunden',
@@ -61,6 +64,19 @@ const COPY = {
   },
 } as const;
 
+function matchesPlateFilter(item: PlateSummary, category: CategoryFilter, q: string): boolean {
+  if (category !== 'all' && item.category !== category) {
+    return false;
+  }
+  if (!q) return true;
+  return (
+    item.title.toLowerCase().includes(q) ||
+    (item.titleDe?.toLowerCase().includes(q) ?? false) ||
+    item.overviewSummary.toLowerCase().includes(q) ||
+    item.slug.toLowerCase().includes(q)
+  );
+}
+
 export function CommonsPage({
   initialSlug,
   onOpenExport,
@@ -68,6 +84,7 @@ export function CommonsPage({
 }: CommonsPageProps): JSX.Element {
   const searchId = useId();
   const [, navigate] = useLocation();
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const plateAbortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
@@ -118,6 +135,9 @@ export function CommonsPage({
           navigate('/explore', { replace: true });
         } else {
           setMissingSlug(slug);
+          announceToAT(`${t.slugNotFound} (${slug})`, 'high', pageRef.current, {
+            allowDuringGradiumSpeech: true,
+          });
         }
       })
       .finally(() => {
@@ -129,7 +149,7 @@ export function CommonsPage({
     return () => {
       ac.abort();
     };
-  }, [initialSlug, getFallbackCommons, getFallbackPlate, navigate, setPlate]);
+  }, [initialSlug, getFallbackCommons, getFallbackPlate, navigate, setPlate, t.slugNotFound]);
 
   // Seed offline plates immediately, then hydrate full list once from /api/commons (0 Espresso calls)
   useEffect(() => {
@@ -153,22 +173,28 @@ export function CommonsPage({
     };
   }, [getFallbackCommons, setCommons]);
 
+  const baseList = useMemo<readonly PlateSummary[]>(
+    () => (commons.length > 0 ? commons : getFallbackCommons()),
+    [commons, getFallbackCommons]
+  );
+
   const filtered = useMemo(() => {
-    const base: readonly PlateSummary[] = commons.length > 0 ? commons : getFallbackCommons();
     const q = query.trim().toLowerCase();
-    return base.filter((item) => {
-      if (category !== 'all' && item.category !== category) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        item.title.toLowerCase().includes(q) ||
-        (item.titleDe?.toLowerCase().includes(q) ?? false) ||
-        item.overviewSummary.toLowerCase().includes(q) ||
-        item.slug.toLowerCase().includes(q)
-      );
-    });
-  }, [commons, getFallbackCommons, category, query]);
+    return baseList.filter((item) => matchesPlateFilter(item, category, q));
+  }, [baseList, category, query]);
+
+  const handleCategoryChange = useCallback(
+    (nextCategory: CategoryFilter, label: string, sourceEl?: Element | null) => {
+      setCategory(nextCategory);
+      const q = query.trim().toLowerCase();
+      const count = baseList.filter((item) => matchesPlateFilter(item, nextCategory, q)).length;
+      const unit = count === 1 ? t.plateSingular : t.platesCount;
+      const announcement =
+        nextCategory === 'all' ? `${count} ${unit}` : `${count} ${label} ${unit}`;
+      announceToAT(announcement, 'normal', sourceEl ?? pageRef.current);
+    },
+    [baseList, query, t.plateSingular, t.platesCount]
+  );
 
   const loadPlate = useCallback(
     async (slug: string, action: 'explore' | 'export') => {
@@ -192,6 +218,9 @@ export function CommonsPage({
           loaded = true;
         } else {
           setLoadError(t.loadFailed);
+          announceToAT(t.loadFailed, 'high', pageRef.current, {
+            allowDuringGradiumSpeech: true,
+          });
         }
       } finally {
         if (plateAbortRef.current === ac) {
@@ -225,30 +254,29 @@ export function CommonsPage({
       onOpenExport={onOpenExport}
       onOpenJudgeUnlock={onOpenJudgeUnlock}
     >
-      <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col bg-[var(--ft-deck-canvas)]">
+      <div
+        ref={pageRef}
+        className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col bg-[var(--ft-deck-canvas)]"
+      >
         {/* Header & Hairline Utility Strip */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-            <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-4 sm:px-5">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+            <h1 className="min-w-0 break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[1.5rem]">
               {t.title}
             </h1>
-            <span className="f13-tnum text-[12px] text-[var(--ft-ink-secondary)]">
-              {filtered.length} {t.platesCount}
+            <span className="f13-tnum shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+              {filtered.length} {filtered.length === 1 ? t.plateSingular : t.platesCount}
             </span>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:flex-row md:items-center md:justify-between">
-            <fieldset className="m-0 border-0 p-0">
+          <div className="mt-3 flex min-w-0 flex-col gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-3 md:flex-row md:items-center md:justify-between">
+            <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="visually-hidden">{t.catLegend}</legend>
-              <div className="flex flex-wrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
-                {categories.map((cat, idx) => (
+              <div className="flex min-w-0 flex-wrap border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+                {categories.map((cat) => (
                   <label
                     key={cat.id}
-                    className={`flex min-h-[38px] cursor-pointer items-center px-3 text-[12px] ${
-                      idx > 0
-                        ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
-                        : ''
-                    } ${
+                    className={`flex min-h-[48px] min-w-0 max-w-full flex-auto cursor-pointer items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 focus-within:relative focus-within:z-10 sm:flex-initial ${
                       category === cat.id
                         ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -259,7 +287,7 @@ export function CommonsPage({
                       name="commons-category"
                       value={cat.id}
                       checked={category === cat.id}
-                      onChange={() => setCategory(cat.id)}
+                      onChange={(e) => handleCategoryChange(cat.id, cat.label, e.currentTarget)}
                       className="visually-hidden"
                     />
                     {cat.label}
@@ -268,7 +296,7 @@ export function CommonsPage({
               </div>
             </fieldset>
 
-            <div className="w-full md:w-[260px]">
+            <div className="w-full min-w-0 md:w-[260px] md:shrink-0">
               <label htmlFor={searchId} className="visually-hidden">
                 {t.searchLabel}
               </label>
@@ -278,40 +306,34 @@ export function CommonsPage({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="min-h-[38px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px]"
+                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)]"
               />
             </div>
           </div>
         </section>
 
         {/* Register B Lithographic Specimen Tray Grid */}
-        <section className="flex-1 p-4 sm:p-6">
+        <section className="flex-1 p-[12px] sm:p-6">
           {loadingSlug && initialSlug ? (
             <p
               role="status"
-              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
+              className="mb-4 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]"
             >
               {t.openingSlug}: {loadingSlug}
             </p>
           ) : null}
           {missingSlug ? (
-            <p
-              role="status"
-              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
-            >
+            <p className="mb-4 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
               {t.slugNotFound} ({missingSlug})
             </p>
           ) : null}
           {loadError ? (
-            <p
-              role="alert"
-              className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-alert-text)]"
-            >
+            <p className="mb-4 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-3 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-alert-text)]">
               {loadError}
             </p>
           ) : null}
           {filtered.length === 0 ? (
-            <p className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6 text-[12px] text-[var(--ft-ink-secondary)]">
+            <p className="break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
               {t.empty}
             </p>
           ) : (
@@ -329,24 +351,24 @@ export function CommonsPage({
                 return (
                   <article
                     key={item.id}
-                    className="relative flex flex-col bg-[var(--ft-deck-tray)] p-4 text-[var(--ft-deck-ink)]"
+                    className="relative flex min-w-0 flex-col border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-tray)] p-[12px] text-[var(--ft-deck-ink)] sm:p-4"
                   >
                     <F13FiducialDots variant="inner" />
 
                     {/* Nested Register B Paper Artboard */}
-                    <div className="flex flex-1 flex-col justify-between bg-[var(--ft-deck-paper)] p-4">
-                      <div>
-                        <div className="flex items-center justify-between border-b-[0.5px] border-[var(--ft-deck-rule)] pb-2 text-[11px] text-[var(--ft-deck-muted)]">
-                          <span className="f13-tnum">
+                    <div className="flex min-w-0 flex-1 flex-col justify-between border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] p-[12px] sm:p-4">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pb-2 text-[0.75rem] leading-[1.35] text-[var(--ft-deck-muted)]">
+                          <span className="f13-tnum min-w-0 break-words">
                             {indexStr} · {item.kind}
                           </span>
-                          <span className="f13-tnum">
+                          <span className="f13-tnum shrink-0">
                             {item.regionCount} {t.regionsUnit}
                           </span>
                         </div>
 
                         {photoUrl ? (
-                          <div className="mt-3 aspect-[16/10] w-full overflow-hidden bg-[var(--ft-deck-plate)]">
+                          <div className="mt-3 aspect-[16/10] w-full overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-plate)]">
                             <img
                               src={photoUrl}
                               alt={title}
@@ -356,26 +378,26 @@ export function CommonsPage({
                           </div>
                         ) : null}
 
-                        <h2 className="mt-3 text-[16px] font-normal leading-[1.2] tracking-[0.12px]">
+                        <h2 className="mt-3 break-words text-[1rem] font-normal leading-[1.2] tracking-[0.12px] text-[var(--ft-deck-ink)]">
                           {title}
                         </h2>
-                        <p className="mt-1.5 text-[12px] leading-[1.35] text-[var(--ft-deck-muted)]">
+                        <p className="mt-1.5 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-deck-muted)]">
                           {summary}
                         </p>
                       </div>
 
-                      <div className="mt-4 flex items-stretch border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
+                      <div className="mt-4 flex min-w-0 flex-wrap items-stretch border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void loadPlate(item.slug, 'explore')}
-                          className="min-h-[44px] flex-1 bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-50"
+                          className="flex min-h-[48px] min-w-0 max-w-full flex-1 basis-auto items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-bg)] transition-opacity duration-150 hover:opacity-85 disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] disabled:hover:opacity-100"
                         >
                           {t.exploreCta}
                         </button>
                         <Link
                           href={`/feel/${item.slug}`}
-                          className="flex min-h-[44px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                          className="flex min-h-[48px] min-w-0 max-w-full flex-1 basis-auto items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                         >
                           {t.postcardCta}
                         </Link>
@@ -384,7 +406,7 @@ export function CommonsPage({
                             type="button"
                             disabled={busy}
                             onClick={() => void loadPlate(item.slug, 'export')}
-                            className="min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)] disabled:opacity-50"
+                            className="flex min-h-[48px] min-w-0 max-w-full flex-1 basis-auto items-center justify-center break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
                           >
                             {t.exportCta}
                           </button>

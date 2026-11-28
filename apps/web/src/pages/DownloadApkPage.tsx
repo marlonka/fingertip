@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { encode as encodeQr } from 'uqr';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { useA11yStore } from '../state/a11yStore';
 import { F13FiducialDots, F13Mark } from '../components/F13Icons';
 
@@ -8,8 +9,6 @@ const APK_RELEASE_URL =
   'https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk';
 const APK_SHA256_URL =
   'https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk.sha256';
-
-let lastDownloadCopyText = '';
 
 function BlueprintQr({ url, label }: { url: string; label: string }) {
   const qr = useMemo(() => encodeQr(url, { ecc: 'M', border: 2 }), [url]);
@@ -38,7 +37,7 @@ function BlueprintQr({ url, label }: { url: string; label: string }) {
       height={196}
       viewBox={`0 0 ${qr.size} ${qr.size}`}
       shapeRendering="crispEdges"
-      className="block h-[196px] w-[196px] bg-[#FFFFFF]"
+      className="block h-[196px] w-[196px] max-w-full bg-[#FFFFFF]"
     >
       <rect x={0} y={0} width={qr.size} height={qr.size} fill="#FFFFFF" />
       {cells.map((cell) => (
@@ -60,6 +59,7 @@ export function DownloadApkPage() {
   const setLocale = useA11yStore((state) => state.setLocale);
   const [copyStatus, setCopyStatus] = useState<string>('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -73,6 +73,7 @@ export function DownloadApkPage() {
   const copy = useMemo(() => {
     if (locale === 'de') {
       return {
+        skipToMain: 'Zum Hauptinhalt springen',
         navExplore: 'Erkunden',
         heroTitle: 'Jede Grafik ertasten.',
         heroSub:
@@ -81,6 +82,7 @@ export function DownloadApkPage() {
         verifySha: 'SHA-256 prüfen',
         copyUrl: 'URL kopieren',
         copied: 'Kopiert',
+        copiedAnnounce: 'APK-URL kopiert.',
         copyFailed: 'Kopieren fehlgeschlagen',
         androidHeading: 'Android-App mit nativen LRA-Haptiken',
         androidMeta: 'Android 10+ · 12 Offline-Tastgrafiken · Keine API-Schlüssel im Paket',
@@ -108,6 +110,7 @@ export function DownloadApkPage() {
       };
     }
     return {
+      skipToMain: 'Skip to main content',
       navExplore: 'Explore',
       heroTitle: 'Feel any diagram.',
       heroSub:
@@ -116,6 +119,7 @@ export function DownloadApkPage() {
       verifySha: 'Verify SHA-256',
       copyUrl: 'Copy URL',
       copied: 'Copied',
+      copiedAnnounce: 'APK URL copied.',
       copyFailed: 'Copy failed',
       androidHeading: 'Android app with native LRA haptics',
       androidMeta: 'Android 10+ · 12 offline tactile plates · Zero secrets in bundle',
@@ -154,75 +158,93 @@ export function DownloadApkPage() {
     } catch {
       ok = false;
     }
-    let msg = ok ? copy.copied : copy.copyFailed;
-    if (msg === lastDownloadCopyText) {
-      msg = `${msg}\u00A0`;
-    }
-    lastDownloadCopyText = msg;
     setCopyState(ok ? 'copied' : 'failed');
-    setCopyStatus('');
-    requestAnimationFrame(() => {
-      setCopyStatus(msg);
+    setCopyStatus(ok ? copy.copied : copy.copyFailed);
+    announceToAT(ok ? copy.copiedAnnounce : copy.copyFailed, ok ? 'normal' : 'high', pageRef.current, {
+      allowDuringGradiumSpeech: true,
     });
     timerRef.current = window.setTimeout(() => {
       setCopyState('idle');
       setCopyStatus('');
     }, 2_200);
-  }, [copy.copied, copy.copyFailed]);
+  }, [copy.copied, copy.copiedAnnounce, copy.copyFailed]);
 
   return (
-    <div className="min-h-dvh bg-[#FFFFFF] text-[#000000]">
-      <div className="mx-auto min-h-dvh w-full max-w-[776px] border-x-[0.5px] border-[#8C8C8C] bg-[#FFFFFF]">
+    <div
+      ref={pageRef}
+      lang={locale}
+      className="min-h-dvh bg-[var(--ft-bg)] text-[var(--ft-fg)]"
+    >
+      <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
+      <div
+        id="ft-live-assertive"
+        aria-live="assertive"
+        aria-atomic="true"
+        className="visually-hidden"
+      />
+      <a
+        href="#download-main"
+        className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
+      >
+        {copy.skipToMain}
+      </a>
+
+      <div className="mx-auto min-h-dvh w-full max-w-[776px] border-x-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
         {/* Architectural Blueprint Top Header */}
-        <header className="flex h-[72px] items-stretch border-b-[0.5px] border-[#8C8C8C]">
+        <header className="flex min-h-[56px] flex-wrap items-stretch border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] sm:min-h-[72px]">
           <Link
             href="/"
             aria-label="Fingertip"
-            className="flex w-[72px] shrink-0 items-center justify-center border-r-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] transition-colors duration-150 hover:bg-[#F5F5F5]"
+            className="flex min-h-[48px] w-[56px] shrink-0 items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:w-[72px]"
           >
-            <F13Mark className="h-auto w-[35px] text-[#000000]" />
+            <F13Mark className="h-auto w-[28px] text-[var(--ft-fg)] sm:w-[35px]" />
           </Link>
 
-          <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
-            <span className="text-[14px] font-medium tracking-[0.24px] text-[#000000]">
+          <div className="flex min-h-[48px] min-w-[140px] flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 sm:px-4">
+            <span className="text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)]">
               Fingertip
             </span>
-            <span aria-hidden="true" className="h-4 w-[0.5px] bg-[#8C8C8C]" />
-            <span className="truncate text-[12px] font-normal tracking-[0.24px] text-[#595959]">
+            <span
+              aria-hidden="true"
+              className="hidden h-4 w-[var(--ft-hairline-width)] bg-[var(--ft-hairline)] sm:inline-block"
+            />
+            <span className="min-w-0 break-words text-[0.75rem] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-ink-secondary)]">
               Espresso · F13
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
-            className="min-w-[56px] border-l-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-3 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
-          >
-            {locale === 'en' ? 'DE' : 'EN'}
-          </button>
+          <div className="flex min-w-0 max-w-full flex-wrap items-stretch">
+            <button
+              type="button"
+              onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
+              className="min-h-[48px] min-w-[56px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+            >
+              {locale === 'en' ? 'DE' : 'EN'}
+            </button>
 
-          <Link
-            href="/"
-            className="flex items-center border-l-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
-          >
-            {copy.navExplore}
-          </Link>
+            <Link
+              href="/"
+              className="inline-flex min-h-[48px] min-w-0 max-w-full items-center break-words border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+            >
+              {copy.navExplore}
+            </Link>
+          </div>
         </header>
 
-        <main>
+        <main id="download-main" tabIndex={-1}>
           {/* Hero Section */}
-          <section className="border-b-[0.5px] border-[#8C8C8C] px-5 py-10 md:px-10 md:py-14">
-            <h1 className="text-[32px] font-normal leading-[1.08] tracking-[-0.02em] text-[#000000] sm:text-[42px]">
+          <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[16px] py-8 md:px-10 md:py-14">
+            <h1 className="break-words text-[1.75rem] font-normal leading-[1.08] tracking-[-0.02em] text-[var(--ft-fg)] sm:text-[2.625rem]">
               {copy.heroTitle}
             </h1>
-            <p className="mt-4 max-w-[56ch] text-[14px] font-normal leading-[1.45] tracking-[0.14px] text-[#595959]">
+            <p className="mt-4 max-w-[56ch] break-words text-[length:var(--ft-min-body-size)] font-normal leading-[1.45] tracking-[0.14px] text-[var(--ft-ink-secondary)]">
               {copy.heroSub}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <a
                 href={APK_RELEASE_URL}
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] items-center rounded-none border-[0.5px] border-[#000000] bg-[#FFCF22] px-6 text-[13px] font-normal tracking-[0.24px] text-[#000000] hover:bg-[#FFDC5E]"
+                className="inline-flex min-h-[48px] max-w-full items-center break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-5 py-2 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
               >
                 {copy.downloadCta}
               </a>
@@ -230,7 +252,7 @@ export function DownloadApkPage() {
                 href={APK_SHA256_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] items-center rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[13px] font-normal tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+                className="inline-flex min-h-[48px] max-w-full items-center break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
               >
                 {copy.verifySha}
               </a>
@@ -238,53 +260,56 @@ export function DownloadApkPage() {
           </section>
 
           {/* Android APK + Sharp 0px QR Specimen Band */}
-          <section className="grid grid-cols-1 border-b-[0.5px] border-[#8C8C8C] md:grid-cols-[300px_1fr]">
-            <div className="flex flex-col items-center justify-center border-b-[0.5px] border-[#8C8C8C] bg-[#F5F5F5] p-8 md:border-b-0 md:border-r-[0.5px]">
-              <div className="relative border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] p-4">
+          <section className="grid grid-cols-1 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col items-center justify-center border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-[20px] md:border-b-0 md:border-r-[length:var(--ft-hairline-width)] md:p-8">
+              <div className="relative max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-[16px]">
                 <F13FiducialDots variant="outer" />
                 <BlueprintQr url={APK_RELEASE_URL} label={copy.qrLabel} />
               </div>
-              <p className="mt-5 text-center text-[11px] tracking-[0.2px] tabular-nums text-[#595959]">
+              <p className="f13-tnum mt-5 max-w-full break-words text-center text-[0.75rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]">
                 apk-latest / fingertip.apk
               </p>
             </div>
 
-            <div className="flex flex-col justify-between p-6 md:p-8">
-              <div>
-                <h2 className="text-[20px] font-normal leading-[1.2] tracking-[0.2px] text-[#000000]">
+            <div className="flex min-w-0 flex-col justify-between p-[16px] md:p-8">
+              <div className="min-w-0">
+                <h2 className="break-words text-[1.25rem] font-normal leading-[1.2] tracking-[0.2px] text-[var(--ft-fg)]">
                   {copy.androidHeading}
                 </h2>
-                <p className="mt-2 text-[12px] leading-[1.35] tracking-[0.2px] tabular-nums text-[#595959]">
+                <p className="f13-tnum mt-2 break-words text-[0.75rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]">
                   {copy.androidMeta}
                 </p>
 
-                <ol className="mt-5 space-y-2.5 text-[13px] leading-[1.45] text-[#000000]">
+                <ol className="mt-5 space-y-2.5 text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-fg)]">
                   {copy.androidSteps.map((step, index) => (
-                    <li key={step} className="flex items-baseline gap-3">
-                      <span className="w-[2.2ch] shrink-0 tabular-nums text-[#595959]">
+                    <li key={step} className="flex min-w-0 items-baseline gap-3">
+                      <span className="f13-tnum w-[2.2ch] shrink-0 text-[var(--ft-ink-secondary)]">
                         {String(index + 1).padStart(2, '0')}
                       </span>
-                      <span>{step}</span>
+                      <span className="min-w-0 flex-1 break-words">{step}</span>
                     </li>
                   ))}
                 </ol>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3 border-t-[0.5px] border-[#8C8C8C] pt-4">
+              <div className="mt-6 flex min-w-0 flex-wrap items-center gap-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-4">
                 <button
                   type="button"
                   data-copied={copyState === 'copied' ? '' : undefined}
                   data-failed={copyState === 'failed' ? '' : undefined}
                   onClick={() => void handleCopyReleaseUrl()}
-                  className="min-h-[44px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FFFFFF] px-4 text-[12px] tracking-[0.24px] text-[#000000] transition-colors duration-150 hover:bg-[#F5F5F5]"
+                  className="min-h-[48px] max-w-full break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                 >
                   {copy.copyUrl}
                 </button>
                 <span
-                  role="status"
-                  className={`text-[12px] transition-opacity duration-150 ${
+                  className={`min-w-0 break-words text-[0.8125rem] leading-[1.35] transition-opacity duration-150 ${
                     copyStatus.length > 0 ? 'opacity-100' : 'opacity-0'
-                  } ${copyState === 'failed' ? 'text-[#B30000]' : 'text-[#05661E]'}`}
+                  } ${
+                    copyState === 'failed'
+                      ? 'text-[var(--ft-alert-text)]'
+                      : 'text-[var(--ft-success-text)]'
+                  }`}
                 >
                   {copyStatus}
                 </span>
@@ -293,39 +318,39 @@ export function DownloadApkPage() {
           </section>
 
           {/* Honest Two-Tier iOS Path */}
-          <section className="border-b-[0.5px] border-[#8C8C8C] px-5 py-8 md:px-10">
-            <h2 className="text-[20px] font-normal leading-[1.2] tracking-[0.2px] text-[#000000]">
+          <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[16px] py-8 md:px-10">
+            <h2 className="break-words text-[1.25rem] font-normal leading-[1.2] tracking-[0.2px] text-[var(--ft-fg)]">
               {copy.iosHeading}
             </h2>
 
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="border-t-[0.5px] border-[#8C8C8C] pt-4">
-                <h3 className="text-[13px] font-medium leading-[1.3] tracking-[0.2px] text-[#000000]">
+              <div className="min-w-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-4">
+                <h3 className="break-words text-[length:var(--ft-min-body-size)] font-medium leading-[1.3] tracking-[0.2px] text-[var(--ft-fg)]">
                   {copy.iosTier1Title}
                 </h3>
-                <p className="mt-2 text-[13px] leading-[1.45] text-[#595959]">
+                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-ink-secondary)]">
                   {copy.iosTier1Body}
                 </p>
-                <ol className="mt-4 space-y-2 text-[13px] leading-[1.4] text-[#000000]">
+                <ol className="mt-4 space-y-2 text-[length:var(--ft-min-body-size)] leading-[1.4] text-[var(--ft-fg)]">
                   {copy.iosTier1Steps.map((step, index) => (
-                    <li key={step} className="flex items-baseline gap-3">
-                      <span className="w-[2.2ch] shrink-0 tabular-nums text-[#595959]">
+                    <li key={step} className="flex min-w-0 items-baseline gap-3">
+                      <span className="f13-tnum w-[2.2ch] shrink-0 text-[var(--ft-ink-secondary)]">
                         {String(index + 1).padStart(2, '0')}
                       </span>
-                      <span>{step}</span>
+                      <span className="min-w-0 flex-1 break-words">{step}</span>
                     </li>
                   ))}
                 </ol>
               </div>
 
-              <div className="border-t-[0.5px] border-[#8C8C8C] pt-4">
-                <h3 className="text-[13px] font-medium leading-[1.3] tracking-[0.2px] text-[#000000]">
+              <div className="min-w-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-4">
+                <h3 className="break-words text-[length:var(--ft-min-body-size)] font-medium leading-[1.3] tracking-[0.2px] text-[var(--ft-fg)]">
                   {copy.iosTier2Title}
                 </h3>
-                <p className="mt-2 text-[13px] leading-[1.45] text-[#595959]">
+                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-ink-secondary)]">
                   {copy.iosTier2Body}
                 </p>
-                <p className="mt-4 text-[12px] leading-[1.4] tabular-nums text-[#595959]">
+                <p className="f13-tnum mt-4 break-words text-[0.75rem] leading-[1.4] text-[var(--ft-ink-secondary)] [overflow-wrap:anywhere]">
                   apps/web/ios · TactileHapticsPlugin.swift · .github/workflows/build-ios.yml
                 </p>
               </div>
@@ -334,22 +359,31 @@ export function DownloadApkPage() {
         </main>
 
         {/* Utility Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-4 px-5 py-5 md:px-10">
-          <div className="flex items-center gap-2 text-[12px] text-[#595959]">
-            <F13Mark className="h-auto w-[15px] text-[#000000]" />
+        <footer className="flex flex-wrap items-center justify-between gap-4 px-[16px] py-4 md:px-10">
+          <div className="flex items-center gap-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+            <F13Mark className="h-auto w-[15px] shrink-0 text-[var(--ft-fg)]" />
             <span>Fingertip</span>
           </div>
-          <nav aria-label="Secondary" className="flex flex-wrap items-center gap-5 text-[12px]">
-            <Link href="/commons" className="text-[#000000] underline-offset-4 hover:underline">
+          <nav
+            aria-label="Secondary"
+            className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] leading-[1.35]"
+          >
+            <Link
+              href="/commons"
+              className="inline-flex min-h-[48px] items-center text-[var(--ft-fg)] underline-offset-4 hover:underline"
+            >
               {copy.footCommons}
             </Link>
             <Link
               href="/feel/human-heart"
-              className="text-[#000000] underline-offset-4 hover:underline"
+              className="inline-flex min-h-[48px] items-center text-[var(--ft-fg)] underline-offset-4 hover:underline"
             >
               {copy.footPostcard}
             </Link>
-            <Link href="/experience" className="text-[#000000] underline-offset-4 hover:underline">
+            <Link
+              href="/experience"
+              className="inline-flex min-h-[48px] items-center text-[var(--ft-fg)] underline-offset-4 hover:underline"
+            >
               {copy.footExperience}
             </Link>
           </nav>
