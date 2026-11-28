@@ -335,19 +335,6 @@ export async function streamExplore(
       },
       body: JSON.stringify(req),
     });
-
-    if (response.status === 404) {
-      response = await fetch(`${base}/api/explore/stream`, {
-        method: 'POST',
-        credentials: 'include',
-        signal: deadline,
-        headers: {
-          Accept: 'text/event-stream, application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(req),
-      });
-    }
   } catch (err) {
     throw wrapTransportError(err, primaryUrl);
   }
@@ -456,30 +443,15 @@ export async function askFingerQuery(
   req: FingerQueryRequest,
   signal?: AbortSignal
 ): Promise<FingerQueryResponse> {
-  try {
-    return await fetchJson<FingerQueryResponse>(
-      '/api/explore/query',
-      {
-        method: 'POST',
-        body: JSON.stringify(req),
-      },
-      HEAVY_AI_TIMEOUT_MS,
-      signal
-    );
-  } catch (err) {
-    if (err instanceof ApiProblemError && err.problem.status === 404) {
-      return fetchJson<FingerQueryResponse>(
-        '/api/finger-query',
-        {
-          method: 'POST',
-          body: JSON.stringify(req),
-        },
-        HEAVY_AI_TIMEOUT_MS,
-        signal
-      );
-    }
-    throw err;
-  }
+  return fetchJson<FingerQueryResponse>(
+    '/api/explore/query',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    HEAVY_AI_TIMEOUT_MS,
+    signal
+  );
 }
 
 export async function fetchVoiceToken(
