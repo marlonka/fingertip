@@ -34,6 +34,11 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       keyboardHeading: 'Tastatur & Braillezeile',
       touchRows: [
         {
+          trigger: 'VoiceOver / TalkBack',
+          action:
+            'Doppeltippe die Tastfläche für einen Überblick und um Bereiche durchzugehen, doppeltippe und halte bis zum Ton zum freien Nachfahren (Pass-Through), und doppeltippe die untere Sprechtaste einmal zum Sprechen und erneut zum Senden.',
+        },
+        {
           trigger: '1-Finger-Spur',
           action: 'Konturkanten, Materialklang und gesprochene Namen ertasten.',
         },
@@ -123,6 +128,11 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
     touchHeading: 'Touch gestures',
     keyboardHeading: 'Keyboard & Braille display',
     touchRows: [
+      {
+        trigger: 'VoiceOver / TalkBack',
+        action:
+          'Double-tap the canvas for an overview and to step through parts, double-tap and hold until the tone for Pass-Through tracing, and double-tap the bottom talk button once to speak and again to send.',
+      },
       {
         trigger: '1-finger trace',
         action: 'Feel contour edges, material timbre, and spoken region labels.',

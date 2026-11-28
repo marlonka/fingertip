@@ -53,9 +53,12 @@ const MAX_SPEECH_RATE = 2.5;
 const DEFAULT_SPEECH_RATE = 1.0;
 const MIN_GRADIUM_PADDING_BONUS = -2.0;
 const MAX_GRADIUM_PADDING_BONUS = 0.8;
-// Cap local PCM recording buffer at ~30s @ 48 kHz mono (~2.88 MB) for safe REST STT fallback
-const MAX_RECORDED_PCM_SAMPLES = 48_000 * 30;
+// Cap local PCM recording buffer at ~60s @ 48 kHz mono so full long prompts survive REST STT fallback
+const MAX_RECORDED_PCM_SAMPLES = 48_000 * 60;
 const MIN_RECORDED_PCM_SAMPLES = 2_400;
+const REST_WAV_DOWNSAMPLE_DURATION_S = 20;
+const REST_WAV_TARGET_RATE_HZ = 16_000;
+const MAX_REST_WAV_BYTES = 4_400_000;
 
 function clampSpeechRate(rate: number): number {
   if (!Number.isFinite(rate)) {
@@ -254,6 +257,67 @@ function encodePcm16ChunksToWav(chunks: readonly Int16Array[], sampleRate: numbe
   return out;
 }
 
+/**
+ * Encodes captured 16-bit mono PCM chunks to RIFF/WAVE for `/api/voice/transcribe`.
+ * Downsamples to 16 kHz mono when duration exceeds 20s or uncompressed WAV exceeds 4.4 MB
+ * so even 60s prompts stay ~1.92 MB (safely inside the 5 MB server cap).
+ */
+export function encodeBoundedPcm16ToWav(
+  chunks: readonly Int16Array[],
+  sampleRate: number
+): Uint8Array {
+  const safeRate =
+    Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 96_000
+      ? sampleRate
+      : 48_000;
+
+  let totalSamples = 0;
+  for (const chunk of chunks) {
+    totalSamples += chunk.length;
+  }
+  if (totalSamples === 0) {
+    return encodePcm16ChunksToWav([], safeRate);
+  }
+
+  const durationSec = totalSamples / safeRate;
+  const estimatedBytes = 44 + totalSamples * 2;
+  const maxSafeSamples = Math.floor((MAX_REST_WAV_BYTES - 44) / 2);
+
+  if (
+    (durationSec > REST_WAV_DOWNSAMPLE_DURATION_S || estimatedBytes > MAX_REST_WAV_BYTES) &&
+    safeRate > REST_WAV_TARGET_RATE_HZ
+  ) {
+    const merged = new Int16Array(totalSamples);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
+    }
+    let downsampled = resampleInt16Linear(merged, safeRate, REST_WAV_TARGET_RATE_HZ);
+    if (downsampled.length > maxSafeSamples) {
+      downsampled = downsampled.subarray(0, maxSafeSamples);
+    }
+    return encodePcm16ChunksToWav([downsampled], REST_WAV_TARGET_RATE_HZ);
+  }
+
+  if (estimatedBytes > MAX_REST_WAV_BYTES) {
+    const capped = new Int16Array(maxSafeSamples);
+    let offset = 0;
+    for (const chunk of chunks) {
+      const remaining = maxSafeSamples - offset;
+      if (remaining <= 0) {
+        break;
+      }
+      const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+      capped.set(slice, offset);
+      offset += slice.length;
+    }
+    return encodePcm16ChunksToWav([capped.subarray(0, offset)], safeRate);
+  }
+
+  return encodePcm16ChunksToWav(chunks, safeRate);
+}
+
 function float32ToInt16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
   for (let i = 0; i < samples.length; i += 1) {
@@ -390,10 +454,12 @@ export class GradiumClient {
   private sttFlushSent = false;
   private sttHeardSpeech = false;
   private sttFlushId = 0;
+  private sttAutoEndOnSilence = false;
   private sttAutoTurnTriggered = false;
   private autoTurnEndCb: (() => void) | null = null;
   private fallbackRecognition: SpeechRecognitionLike | null = null;
   private fallbackTranscript = '';
+  private fallbackCommittedTranscript = '';
 
   constructor(
     audioCtxProvider: () => AudioContext | null,
@@ -1499,7 +1565,7 @@ export class GradiumClient {
   async startHoldToAsk(
     locale: AppLocale,
     keywords?: readonly string[],
-    options?: { bargeIn?: boolean }
+    options?: { bargeIn?: boolean; autoEndOnSilence?: boolean }
   ): Promise<void> {
     if (this.sttActive || this.disposed) {
       return;
@@ -1541,8 +1607,10 @@ export class GradiumClient {
     this.sttMediaStopPromise = null;
     this.sttFlushSent = false;
     this.sttHeardSpeech = false;
+    this.sttAutoEndOnSilence = options?.autoEndOnSilence === true;
     this.sttAutoTurnTriggered = false;
     this.fallbackTranscript = '';
+    this.fallbackCommittedTranscript = '';
     useVoiceStore.getState().setListening(true);
     useVoiceStore.getState().setTranscript('');
     this.callbacks.onMicStateChange?.(true);
@@ -1664,10 +1732,9 @@ export class GradiumClient {
                   )
                 : rawInt16;
 
-              // Retain EVERY PCM frame from millisecond zero (bounded to 30s) so quiet voices
-              // and short push-to-talk clips NEVER lose opening words on REST WAV fallback.
-              // Per Gradium STT docs, do NOT gate audio behind a second local RMS VAD — let
-              // Gradium's own semantic VAD handle turn-taking cleanly.
+              // Retain EVERY PCM frame from millisecond zero (bounded to 60s) so quiet voices
+              // and full spoken prompts NEVER lose opening words on REST WAV fallback.
+              // Per Gradium STT docs, do NOT gate audio behind a second local RMS VAD.
               if (this.sttRecordedPcmSamples < MAX_RECORDED_PCM_SAMPLES) {
                 this.sttRecordedPcmChunks.push(pcm);
                 this.sttRecordedPcmSamples += pcm.length;
@@ -1900,8 +1967,15 @@ export class GradiumClient {
       return;
     }
 
-    // Semantic VAD turn-taking check (horizon_s: 2.0, inactivity_prob > 0.72 -> flush)
-    if (type === 'step' && this.sttHeardSpeech && !this.sttFlushSent) {
+    // Semantic VAD turn-taking check (horizon_s: 2.0, inactivity_prob > 0.72 -> flush).
+    // Only auto-flush when the caller explicitly opted into silence-ended turns (`autoEndOnSilence: true`);
+    // otherwise keep streaming continuously until explicit `stopHoldToAsk()`.
+    if (
+      type === 'step' &&
+      this.sttAutoEndOnSilence &&
+      this.sttHeardSpeech &&
+      !this.sttFlushSent
+    ) {
       const vadList: readonly unknown[] = Array.isArray(msg.vad)
         ? msg.vad
         : Array.isArray(msg.steps)
@@ -1938,7 +2012,12 @@ export class GradiumClient {
     if (type === 'flushed' || type === 'end_of_stream') {
       this.sttFlushResolve?.();
       this.sttFlushResolve = null;
-      if (this.sttHeardSpeech && !this.sttAutoTurnTriggered && this.autoTurnEndCb) {
+      if (
+        this.sttAutoEndOnSilence &&
+        this.sttHeardSpeech &&
+        !this.sttAutoTurnTriggered &&
+        this.autoTurnEndCb
+      ) {
         this.sttAutoTurnTriggered = true;
         this.autoTurnEndCb();
       }
@@ -1959,6 +2038,7 @@ export class GradiumClient {
     }
     try {
       const rec = new Ctor();
+      let hadError = false;
       rec.lang = locale === 'de' ? 'de-DE' : 'en-US';
       rec.continuous = true;
       rec.interimResults = true;
@@ -1975,15 +2055,43 @@ export class GradiumClient {
             pieces.push(alt.transcript.trim());
           }
         }
-        this.fallbackTranscript = pieces.filter(Boolean).join(' ').trim();
+        const liveTranscript = pieces.filter(Boolean).join(' ').trim();
+        this.fallbackTranscript = [this.fallbackCommittedTranscript, liveTranscript]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
         useVoiceStore.getState().setTranscript(this.fallbackTranscript);
         this.callbacks.onTranscript?.(this.fallbackTranscript, sawFinal);
-        if (sawFinal && this.fallbackTranscript.length > 0 && !this.sttAutoTurnTriggered && this.autoTurnEndCb) {
+        if (
+          this.sttAutoEndOnSilence &&
+          sawFinal &&
+          this.fallbackTranscript.length > 0 &&
+          !this.sttAutoTurnTriggered &&
+          this.autoTurnEndCb
+        ) {
           this.sttAutoTurnTriggered = true;
           this.autoTurnEndCb();
         }
       };
-      rec.onerror = () => undefined;
+      rec.onerror = () => {
+        hadError = true;
+      };
+      rec.onend = () => {
+        if (
+          !hadError &&
+          !this.disposed &&
+          this.sttActive &&
+          !this.sttAutoEndOnSilence &&
+          this.fallbackRecognition === rec
+        ) {
+          this.fallbackCommittedTranscript = this.fallbackTranscript;
+          try {
+            rec.start();
+          } catch {
+            // Ignore restart failure if audio focus or permissions changed.
+          }
+        }
+      };
       rec.start();
       this.fallbackRecognition = rec;
       return true;
@@ -2020,10 +2128,10 @@ export class GradiumClient {
   }
 
   private async transcribeRecordedFallback(locale: AppLocale): Promise<string> {
-    // 1. Prefer captured PCM chunks -> deterministic 16-bit mono WAV -> POST /api/voice/transcribe
+    // 1. Prefer captured PCM chunks -> deterministic 16-bit mono WAV (downsampled to 16 kHz when >20s or >4.4 MB) -> POST /api/voice/transcribe
     if (this.sttRecordedPcmSamples >= MIN_RECORDED_PCM_SAMPLES && this.sttRecordedPcmChunks.length > 0) {
       try {
-        const wavBytes = encodePcm16ChunksToWav(
+        const wavBytes = encodeBoundedPcm16ToWav(
           this.sttRecordedPcmChunks,
           this.sttRecordedSampleRate
         );
@@ -2059,7 +2167,7 @@ export class GradiumClient {
         }
       }
 
-      // Decode WebM/MP4 blob into PCM -> clean RIFF/WAV
+      // Decode WebM/MP4 blob into PCM -> clean bounded RIFF/WAV
       const ctx = this.getOrCreateAudioContextSync();
       if (ctx) {
         try {
@@ -2067,7 +2175,7 @@ export class GradiumClient {
           const decoded = await ctx.decodeAudioData(rawArr.slice(0));
           const channel = decoded.getChannelData(0);
           if (channel.length >= MIN_RECORDED_PCM_SAMPLES) {
-            const wavBytes = encodePcm16ChunksToWav([float32ToInt16(channel)], decoded.sampleRate);
+            const wavBytes = encodeBoundedPcm16ToWav([float32ToInt16(channel)], decoded.sampleRate);
             return await transcribeVoiceAudio(wavBytes, 'audio/wav', locale);
           }
         } catch {
@@ -2179,9 +2287,11 @@ export class GradiumClient {
       this.callbacks.onTranscript?.(finalTranscript, true);
       return finalTranscript;
     } finally {
+      this.sttAutoEndOnSilence = false;
       this.sttRecordedPcmChunks = [];
       this.sttRecordedPcmSamples = 0;
       this.sttMediaChunks = [];
+      this.fallbackCommittedTranscript = '';
       useVoiceStore.getState().setListening(false);
       const store = useVoiceStore.getState();
       store.setConnectionState(false, store.connectedTts);
