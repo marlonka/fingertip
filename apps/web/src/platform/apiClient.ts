@@ -547,7 +547,7 @@ export async function publishArtifact(
   req: PublishArtifactRequest
 ): Promise<PublishArtifactResponse> {
   return fetchJson<PublishArtifactResponse>(
-    '/api/artifacts',
+    '/api/artifacts/publish',
     {
       method: 'POST',
       body: JSON.stringify(req),
