@@ -559,6 +559,7 @@ export function createBackendCoreRuntime(
       ((targetApp) => {
         registerVoiceRoutes(targetApp, {
           gradium: gradiumService,
+          gemini: geminiService,
           isJudgeAuthorized,
           logger,
         });

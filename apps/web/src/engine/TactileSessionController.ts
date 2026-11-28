@@ -41,6 +41,7 @@ import {
   type SpatialHitResult,
 } from './svgSemanticizer';
 import { TactileAudioEngine } from './tactileAudio';
+import { VoiceCuePlayer, type VoiceCueId } from './voiceCues';
 
 type RidgeZone = 'ridge' | 'shoulder' | 'none';
 
@@ -168,6 +169,7 @@ export class TactileSessionController {
   private readonly audio = new TactileAudioEngine();
   private readonly haptics: HapticScheduler;
   private readonly gradium: GradiumClient;
+  private readonly voiceCues: VoiceCuePlayer;
 
   private svgEl: SVGSVGElement | null = null;
   private plate: TactilePlate | null = null;
@@ -236,6 +238,10 @@ export class TactileSessionController {
   private progressPulseTimer: number | null = null;
   private progressPulseStep = 0;
   private progressPulseLifecycleBound = false;
+  private progressVoiceTimers: number[] = [];
+  private progressRepeatTimer: number | null = null;
+  private progressStartToggle = false;
+  private progressSessionEpoch = 0;
 
   // Imperative WonderLog (flushed to cold Zustand store only on pointerup / detach)
   private traceLog: WonderTracePoint[] = [];
@@ -290,6 +296,16 @@ export class TactileSessionController {
       }
     );
 
+    this.voiceCues = new VoiceCuePlayer(
+      () => this.audio.getContext(),
+      () => this.audio.getMasterOutput(),
+      {
+        onSpeakingChange: (speaking) => {
+          this.audio.setVoiceDucking(speaking);
+        },
+      }
+    );
+
     this.handlePointerDownBound = (e) => this.onPointerDown(e);
     this.handlePointerMoveBound = (e) => this.onPointerMove(e);
     this.handlePointerUpBound = (e) => this.onPointerUp(e);
@@ -331,6 +347,7 @@ export class TactileSessionController {
     }
     if (!this.hapticsOnly) {
       await this.audio.unlock();
+      this.voiceCues.preload(this.getCurrentLocale());
     }
     usePlateStore.getState().setAudioUnlocked(true);
   }
@@ -670,6 +687,7 @@ export class TactileSessionController {
     this.hapticsOnly = Boolean(v);
     if (this.hapticsOnly) {
       this.audio.silenceContinuous();
+      this.voiceCues.stop();
       this.gradium.stopSpeech();
     }
   }
@@ -677,6 +695,9 @@ export class TactileSessionController {
   setMuted(v: boolean): void {
     this.muted = Boolean(v);
     this.audio.setMuted(this.muted);
+    if (this.muted) {
+      this.voiceCues.stop();
+    }
     this.gradium.setMuted(this.muted);
   }
 
@@ -690,6 +711,16 @@ export class TactileSessionController {
     }
   }
 
+  async playVoiceCue(cueId: VoiceCueId, locale?: AppLocale): Promise<boolean> {
+    if (this.isSpeechSuppressed() || this.disposed) {
+      return false;
+    }
+    const lang = locale ?? this.getCurrentLocale();
+    this.cancelDwellTimers();
+    this.gradium.stopSpeech();
+    return this.voiceCues.play(cueId, lang);
+  }
+
   async speakText(
     text: string,
     locale: AppLocale,
@@ -697,6 +728,9 @@ export class TactileSessionController {
   ): Promise<void> {
     if (this.isSpeechSuppressed() || this.disposed) {
       return;
+    }
+    if (priority === 'barge_in') {
+      this.voiceCues.stop();
     }
     await this.unlockAudio();
     if (this.isSpeechSuppressed() || this.disposed) {
@@ -707,6 +741,7 @@ export class TactileSessionController {
 
   stopSpeech(): void {
     this.cancelDwellTimers();
+    this.voiceCues.stop();
     this.gradium.stopSpeech();
   }
 
@@ -970,6 +1005,7 @@ export class TactileSessionController {
     this.stopGuidedTour();
     this.compassTargetId = null;
     this.cancelDwellTimers();
+    this.voiceCues.stop();
     this.gradium.stopSpeech();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -1006,22 +1042,72 @@ export class TactileSessionController {
   }
 
   /**
-   * Gentle 4.5s sonar progress heartbeat during long Espresso / vision generation.
+   * Blind-first generation indicator:
+   * - Optional 0ms local Gradium start voice cue (`gen-start-1` / `gen-start-2`)
+   * - Gentle 4.5s sonar heartbeat (automatically skipped while voice cues are speaking)
+   * - Scheduled reassuring pre-baked Gradium voice check-ins at 6.5s, 14.5s, and 24s (+15s repeat)
+   *   so blind users always know background Espresso rendering is alive and progressing.
    */
-  startProgressPulse(): void {
+  startProgressPulse(options?: { readonly speakStart?: boolean; readonly locale?: AppLocale }): void {
     if (this.disposed || typeof window === 'undefined') {
       return;
     }
     this.stopProgressPulse();
     this.progressPulseStep = 0;
+    const epoch = ++this.progressSessionEpoch;
+    const cueLocale = options?.locale ?? this.getCurrentLocale();
+
+    const canSpeakProgress = (): boolean =>
+      !this.disposed &&
+      this.progressSessionEpoch === epoch &&
+      !this.hapticsOnly &&
+      !this.muted &&
+      !useVoiceStore.getState().muted &&
+      (typeof document === 'undefined' || document.visibilityState === 'visible');
+
+    const fireProgressVoiceCue = (cueId: VoiceCueId): void => {
+      if (!canSpeakProgress()) {
+        return;
+      }
+      this.haptics.fireEdgeTick(0.42, 0.55, 22);
+      void this.voiceCues.play(cueId, cueLocale);
+    };
+
+    if (options?.speakStart) {
+      const startCue: VoiceCueId = this.progressStartToggle ? 'gen-start-2' : 'gen-start-1';
+      this.progressStartToggle = !this.progressStartToggle;
+      if (canSpeakProgress()) {
+        this.gradium.stopSpeech();
+        this.haptics.fireEdgeTick(0.65, 0.72, 26);
+        void this.voiceCues.play(startCue, cueLocale);
+      }
+    }
+
+    const checkInSchedule: ReadonlyArray<{ readonly delayMs: number; readonly cueId: VoiceCueId }> = [
+      { delayMs: 6_500, cueId: 'gen-progress-1' },
+      { delayMs: 14_500, cueId: 'gen-progress-2' },
+      { delayMs: 24_000, cueId: 'gen-progress-3' },
+    ];
+
+    for (const item of checkInSchedule) {
+      const timerId = window.setTimeout(() => {
+        if (!canSpeakProgress()) {
+          return;
+        }
+        fireProgressVoiceCue(item.cueId);
+        if (item.cueId === 'gen-progress-3' && this.progressRepeatTimer === null) {
+          this.progressRepeatTimer = window.setInterval(() => {
+            fireProgressVoiceCue('gen-progress-3');
+          }, 15_000);
+        }
+      }, item.delayMs);
+      this.progressVoiceTimers.push(timerId);
+    }
 
     const tick = (): void => {
       if (
-        this.disposed ||
-        this.hapticsOnly ||
-        this.muted ||
-        useVoiceStore.getState().muted ||
-        (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+        !canSpeakProgress() ||
+        useVoiceStore.getState().speaking
       ) {
         return;
       }
@@ -1033,12 +1119,9 @@ export class TactileSessionController {
         void this.unlockAudio()
           .then(() => {
             if (
-              !this.disposed &&
+              canSpeakProgress() &&
               this.progressPulseTimer !== null &&
-              !this.hapticsOnly &&
-              !this.muted &&
-              !useVoiceStore.getState().muted &&
-              (typeof document === 'undefined' || document.visibilityState === 'visible')
+              !useVoiceStore.getState().speaking
             ) {
               this.audio.playProgressPulse(step);
             }
@@ -1056,10 +1139,22 @@ export class TactileSessionController {
   }
 
   stopProgressPulse(): void {
+    this.progressSessionEpoch += 1;
     if (this.progressPulseTimer !== null && typeof window !== 'undefined') {
       window.clearInterval(this.progressPulseTimer);
       this.progressPulseTimer = null;
     }
+    if (this.progressRepeatTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.progressRepeatTimer);
+      this.progressRepeatTimer = null;
+    }
+    if (this.progressVoiceTimers.length > 0 && typeof window !== 'undefined') {
+      for (const timerId of this.progressVoiceTimers) {
+        window.clearTimeout(timerId);
+      }
+      this.progressVoiceTimers = [];
+    }
+    this.voiceCues.stopIfProgressCue();
     if (this.progressPulseLifecycleBound) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', this.handleProgressPulseVisibilityBound);
@@ -1070,6 +1165,32 @@ export class TactileSessionController {
       this.progressPulseLifecycleBound = false;
     }
     this.progressPulseStep = 0;
+  }
+
+  /**
+   * 0ms completion cue for blind users: cancels progress timers, fires a celebratory double
+   * haptic pulse on Pixel/Android LRA, and immediately speaks the pre-baked `gen-ready` voice file.
+   */
+  async announceGenerationComplete(locale?: AppLocale): Promise<boolean> {
+    this.stopProgressPulse();
+    if (this.disposed) {
+      return false;
+    }
+    this.haptics.fireOuterEdgeHit(1.0);
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        if (!this.disposed) {
+          this.haptics.fireEdgeTick(0.95, 0.85, 36);
+        }
+      }, 140);
+    }
+    if (this.isSpeechSuppressed()) {
+      return false;
+    }
+    const lang = locale ?? this.getCurrentLocale();
+    this.cancelDwellTimers();
+    this.gradium.stopSpeech();
+    return this.voiceCues.play('gen-ready', lang);
   }
 
   setAutoVoiceTurnHandler(handler: (() => void) | null): void {
@@ -1088,6 +1209,7 @@ export class TactileSessionController {
       this.stopGuidedTour();
       // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
       this.cancelDwellTimers();
+      this.voiceCues.stop();
       this.gradium.stopSpeech();
     }
     const seq = ++this.holdToAskSeq;
@@ -1129,6 +1251,7 @@ export class TactileSessionController {
     this.stopGuidedTour();
     this.stopProgressPulse();
     this.detach();
+    this.voiceCues.dispose();
     this.gradium.dispose();
     this.audio.dispose();
   }

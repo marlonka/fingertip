@@ -4,6 +4,8 @@ import {
   useRef,
   useState,
   type JSX,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { AppLocale, ExploreSseEvent, TactilePlate } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
@@ -15,7 +17,7 @@ import type {
 import { announceToAT } from '../platform/a11yAnnouncer';
 import {
   ApiProblemError,
-  askFingerQuery,
+  converseVoice,
   fetchPlateBySlug,
   streamExplore,
 } from '../platform/apiClient';
@@ -29,16 +31,8 @@ export interface CorePageProps {
   onOpenJudgeUnlock?: () => void;
 }
 
-type VoiceIntent =
-  | { readonly kind: 'switch_language'; readonly locale: AppLocale }
-  | { readonly kind: 'describe' }
-  | { readonly kind: 'tour' }
-  | { readonly kind: 'around_me' }
-  | { readonly kind: 'question'; readonly question: string }
-  | { readonly kind: 'draw'; readonly subject: string; readonly prompt: string };
-
-const ALWAYS_ON_REARM_DELAY_MS = 420;
-const MANUAL_LISTEN_MAX_MS = 14_000;
+const HOLD_TO_SPEAK_THRESHOLD_MS = 380;
+const TAP_LISTEN_MAX_MS = 14_000;
 
 // Session-scoped guard so onboarding plays once per app launch without repeating on tab revisit.
 let hasSpokenSessionOnboarding = false;
@@ -46,22 +40,16 @@ let hasSpokenSessionOnboarding = false;
 const VOICE_COPY = {
   en: {
     pageHeading: 'Fingertip tactile canvas',
+    readyLabel: 'Hold or tap to talk',
+    listeningLabel: 'Listening — release when done',
+    thinkingLabel: 'Thinking…',
+    drawingLabel: 'Drawing…',
     onboardingGreeting:
-      'Welcome to Fingertip. Slide one finger across the screen to feel the human heart. The outer wall vibrates strongly and interior walls gently. My microphone stays on automatically, so just tell me anytime what you want to feel next.',
-    switchedEn:
-      'Switched to English. Just tell me anytime what you want to feel next.',
-    switchedDe:
-      'Sprache auf Deutsch gewechselt. Sag mir einfach jederzeit, was du als Nächstes fühlen möchtest.',
-    creatingOutline: (subject: string) =>
-      `Creating a tactile drawing of ${subject}. Keep listening, I will chime as soon as it is ready.`,
+      'Welcome to Fingertip. Slide one finger across the middle of the screen to feel the human heart. The outer wall vibrates strongly and interior walls gently. Whenever you want to talk to me or feel something new, press and hold the wide button at the very bottom of your phone screen, speak naturally, and release.',
     plateReady: (subject: string) =>
       `Your ${subject} is ready to feel. Slide one finger across the screen to find the outer outline.`,
     didNotCatch:
-      'I did not catch that. Just say what you want to feel.',
-    alwaysOnEnabled:
-      'Always-on microphone enabled. Just speak anytime.',
-    alwaysOnPaused:
-      'Always-on microphone paused.',
+      'I did not catch that. Press and hold the wide button at the bottom of your screen, speak naturally, and release.',
     micUnavailable:
       'Microphone is unavailable. Allow microphone access or open Menu to type what you want to feel.',
     errJudgeLocked:
@@ -70,27 +58,21 @@ const VOICE_COPY = {
     errBadInput:
       'I could not turn that into a tactile outline. Name a concrete object, animal, or landmark.',
     errGeneric:
-      'I could not finish the drawing right now. Keep exploring the current plate or try again.',
+      'I could not finish that drawing right now. Keep feeling this plate, or press the bottom button to ask again.',
     listeningStatus: 'Listening.',
   },
   de: {
     pageHeading: 'Fingertip Tastfläche',
+    readyLabel: 'Halten oder tippen zum Sprechen',
+    listeningLabel: 'Ich höre zu — loslassen zum Senden',
+    thinkingLabel: 'Denke nach…',
+    drawingLabel: 'Erstelle Tastbild…',
     onboardingGreeting:
-      'Willkommen bei Fingertip. Gleite mit einem Finger über den Bildschirm, um das Herz zu ertasten. Die Außenwand vibriert stark und Innenlinien sanft. Mein Mikrofon bleibt dauerhaft aktiv, sag mir einfach jederzeit, was du als Nächstes fühlen möchtest.',
-    switchedEn:
-      'Switched to English. Just tell me anytime what you want to feel next.',
-    switchedDe:
-      'Sprache auf Deutsch gewechselt. Sag mir einfach jederzeit, was du als Nächstes fühlen möchtest.',
-    creatingOutline: (subject: string) =>
-      `Ich erstelle ein Tastbild von ${subject}. Bleib dran, ich gebe einen Ton, sobald es bereit ist.`,
+      'Willkommen bei Fingertip. Gleite mit einem Finger über die Mitte des Bildschirms, um das Herz zu ertasten. Die Außenwand vibriert stark und Innenlinien sanft. Wenn du mit mir sprechen oder etwas Neues fühlen möchtest, halte die breite Taste ganz unten am Bildschirmrand gedrückt, sprich ganz natürlich und lass wieder los.',
     plateReady: (subject: string) =>
       `Dein Tastbild ${subject} ist bereit. Gleite mit einem Finger über den Bildschirm, um die Außenlinie zu finden.`,
     didNotCatch:
-      'Das habe ich nicht verstanden. Sag mir einfach, was du ertasten möchtest.',
-    alwaysOnEnabled:
-      'Dauer-Mikrofon aktiviert. Sprich einfach jederzeit.',
-    alwaysOnPaused:
-      'Dauer-Mikrofon pausiert.',
+      'Das habe ich nicht verstanden. Halte die breite Taste ganz unten am Bildschirm gedrückt, sprich ganz natürlich und lass wieder los.',
     micUnavailable:
       'Kein Mikrofon verfügbar. Bitte erlaube den Mikrofonzugriff oder öffne das Menü zur Texteingabe.',
     errJudgeLocked:
@@ -99,7 +81,7 @@ const VOICE_COPY = {
     errBadInput:
       'Das ließ sich nicht als Tastbild zeichnen. Nenne ein konkretes Objekt, Tier oder Bauwerk.',
     errGeneric:
-      'Die Zeichnung konnte gerade nicht abgeschlossen werden. Du kannst das aktuelle Bild weiter ertasten oder es erneut versuchen.',
+      'Die Zeichnung hat gerade nicht geklappt. Du kannst dieses Bild weiter ertasten oder es über die untere Taste noch einmal versuchen.',
     listeningStatus: 'Ich höre zu.',
   },
 } as const;
@@ -125,10 +107,10 @@ function hasBrowserUserActivation(): boolean {
 }
 
 /**
- * Lightweight self-contained WebAudio earcons for voice confirmation and new-plate arrival.
- * Respects mute state and cleanly closes its transient AudioContext if no shared context exists.
+ * Lightweight self-contained WebAudio earcons for mic-ready, voice confirmation, and arrival.
+ * Respects mute state and cleanly closes its transient AudioContext.
  */
-function playGentleChime(kind: 'confirm' | 'arrival'): void {
+function playGentleChime(kind: 'mic_open' | 'confirm' | 'arrival'): void {
   if (typeof window === 'undefined' || useVoiceStore.getState().muted) {
     return;
   }
@@ -142,16 +124,21 @@ function playGentleChime(kind: 'confirm' | 'arrival'): void {
     const ctx = new AudioCtxCtor();
     const now = ctx.currentTime;
     const notes: ReadonlyArray<{ hz: number; offset: number; dur: number; gain: number }> =
-      kind === 'confirm'
+      kind === 'mic_open'
         ? [
-            { hz: 523.25, offset: 0, dur: 0.08, gain: 0.14 },
-            { hz: 659.25, offset: 0.065, dur: 0.11, gain: 0.14 },
+            { hz: 440, offset: 0, dur: 0.055, gain: 0.13 },
+            { hz: 587.33, offset: 0.045, dur: 0.075, gain: 0.14 },
           ]
-        : [
-            { hz: 440, offset: 0, dur: 0.14, gain: 0.13 },
-            { hz: 554.37, offset: 0.085, dur: 0.16, gain: 0.13 },
-            { hz: 659.25, offset: 0.17, dur: 0.24, gain: 0.14 },
-          ];
+        : kind === 'confirm'
+          ? [
+              { hz: 523.25, offset: 0, dur: 0.08, gain: 0.14 },
+              { hz: 659.25, offset: 0.065, dur: 0.11, gain: 0.14 },
+            ]
+          : [
+              { hz: 440, offset: 0, dur: 0.14, gain: 0.13 },
+              { hz: 554.37, offset: 0.085, dur: 0.16, gain: 0.13 },
+              { hz: 659.25, offset: 0.17, dur: 0.24, gain: 0.14 },
+            ];
 
     for (const note of notes) {
       const osc = ctx.createOscillator();
@@ -176,281 +163,7 @@ function playGentleChime(kind: 'confirm' | 'arrival'): void {
 }
 
 function cleanSubjectPhrase(raw: string): string {
-  let cleaned = raw.trim().replace(/[.?!]+$/g, '').trim();
-
-  const prefixes = [
-    'please ',
-    'can you ',
-    'could you ',
-    'would you ',
-    'i want to feel ',
-    'i would like to feel ',
-    "i'd like to feel ",
-    'i want to see ',
-    'i want to touch ',
-    'let me feel ',
-    'show me ',
-    'draw me ',
-    'draw ',
-    'create ',
-    'make me ',
-    'make ',
-    'generate ',
-    'visualize ',
-    'feel ',
-    'outline of ',
-    'picture of ',
-    'tactile outline of ',
-    'bitte ',
-    'kannst du mir ',
-    'kannst du ',
-    'ich möchte gerne ',
-    'ich möchte ',
-    'ich will ',
-    'lass mich ',
-    'zeig mir ',
-    'zeige mir ',
-    'zeichne mir ',
-    'zeichne ',
-    'erstelle mir ',
-    'erstelle ',
-    'mach mir ',
-    'mach ',
-    'bild von ',
-    'tastbild von ',
-  ];
-
-  // Strip up to 3 stacked conversational prefixes (e.g. "please can you show me a cat")
-  for (let pass = 0; pass < 3; pass += 1) {
-    const lower = cleaned.toLowerCase();
-    let stripped = false;
-    for (const prefix of prefixes) {
-      if (lower.startsWith(prefix) && cleaned.length > prefix.length + 1) {
-        cleaned = cleaned.slice(prefix.length).trim();
-        stripped = true;
-        break;
-      }
-    }
-    if (!stripped) {
-      break;
-    }
-  }
-
-  // Strip trailing German verb fragments like "fühlen" / "ertasten" / "sehen"
-  const lowerAfter = cleaned.toLowerCase();
-  for (const suffix of [' fühlen', ' ertasten', ' sehen', ' zeichnen']) {
-    if (lowerAfter.endsWith(suffix) && cleaned.length > suffix.length + 1) {
-      cleaned = cleaned.slice(0, cleaned.length - suffix.length).trim();
-      break;
-    }
-  }
-
-  return cleaned || raw.trim();
-}
-
-function normalizeSpokenLower(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[.,!?;:]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-const GERMAN_SWITCH_PHRASES = new Set([
-  'german',
-  'deutsch',
-  'speak german',
-  'switch to german',
-  'in german',
-  'german please',
-  'use german',
-  'auf deutsch',
-  'sprich deutsch',
-  'deutsch bitte',
-  'wechsle auf deutsch',
-  'wechsel auf deutsch',
-  'sprache deutsch',
-  'stell auf deutsch',
-]);
-
-const ENGLISH_SWITCH_PHRASES = new Set([
-  'english',
-  'englisch',
-  'speak english',
-  'switch to english',
-  'in english',
-  'english please',
-  'use english',
-  'auf englisch',
-  'sprich englisch',
-  'englisch bitte',
-  'wechsle auf englisch',
-  'wechsel auf englisch',
-  'sprache englisch',
-  'stell auf englisch',
-]);
-
-const EXPLICIT_DRAW_VERBS = [
-  'draw ',
-  'show me ',
-  'show ',
-  'i want to feel ',
-  'i would like to feel ',
-  "i'd like to feel ",
-  'let me feel ',
-  'feel a ',
-  'feel an ',
-  'feel the ',
-  'i want to see ',
-  'create ',
-  'make a ',
-  'make an ',
-  'generate ',
-  'visualize ',
-  'sketch ',
-  'zeichne ',
-  'zeig mir ',
-  'zeige mir ',
-  'lass mich ',
-  'erstelle ',
-  'ich möchte ',
-  'ich will ',
-];
-
-const QUESTION_STARTERS = [
-  'what am i',
-  'what is under',
-  'what is here',
-  'what part',
-  'which part',
-  'where is',
-  'where are',
-  'why ',
-  'how does',
-  'how do',
-  'how many',
-  'how big',
-  'how much',
-  'how fast',
-  'explain ',
-  'tell me about',
-  'is this ',
-  'are there ',
-  'was berühre',
-  'was fühle',
-  'welcher teil',
-  'wo ist',
-  'wo sind',
-  'warum ',
-  'wieso ',
-  'wie funktioniert',
-  'wie viele',
-  'wie groß',
-  'erklär ',
-  'erkläre ',
-  'ist das ',
-  'gibt es ',
-];
-
-export function classifyVoiceIntent(rawTranscript: string, hasCurrentPlate: boolean): VoiceIntent {
-  const trimmed = rawTranscript.trim();
-  const norm = normalizeSpokenLower(trimmed);
-
-  // 1. Language switch
-  if (
-    GERMAN_SWITCH_PHRASES.has(norm) ||
-    norm.includes('switch to german') ||
-    norm.includes('speak german') ||
-    norm.includes('auf deutsch') ||
-    norm.includes('sprich deutsch')
-  ) {
-    return { kind: 'switch_language', locale: 'de' };
-  }
-  if (
-    ENGLISH_SWITCH_PHRASES.has(norm) ||
-    norm.includes('switch to english') ||
-    norm.includes('speak english') ||
-    norm.includes('auf englisch') ||
-    norm.includes('sprich englisch')
-  ) {
-    return { kind: 'switch_language', locale: 'en' };
-  }
-
-  // 2. Tour / Guide / Around Me / Describe current plate
-  if (
-    norm === 'tour' ||
-    norm === 'guided tour' ||
-    norm === 'guide me' ||
-    norm === 'führung' ||
-    norm === 'führ mich' ||
-    norm.includes('guided tour') ||
-    norm.includes('guide me through')
-  ) {
-    return { kind: 'tour' };
-  }
-  if (
-    norm === 'around me' ||
-    norm === 'um mich' ||
-    norm.includes('around me') ||
-    norm.includes('what is around') ||
-    norm.includes('was ist um mich') ||
-    norm.includes('was ist daneben')
-  ) {
-    return { kind: 'around_me' };
-  }
-  if (
-    norm === 'describe' ||
-    norm === 'describe this' ||
-    norm === 'describe it' ||
-    norm === 'overview' ||
-    norm === 'what is this' ||
-    norm === 'what is on screen' ||
-    norm === 'what is on the screen' ||
-    norm === 'was ist das' ||
-    norm === 'beschreib' ||
-    norm === 'beschreibe das' ||
-    norm === 'überblick'
-  ) {
-    return { kind: 'describe' };
-  }
-
-  // 3. Explicit draw / feel / "what does X look like" request ALWAYS routes to drawing
-  if (norm.startsWith('what does ') && norm.includes(' look like')) {
-    const subject = norm
-      .replace(/^what does\s+/, '')
-      .replace(/\s+look like.*$/, '')
-      .trim();
-    const clean = subject || trimmed;
-    return { kind: 'draw', subject: clean, prompt: clean };
-  }
-  if (norm.startsWith('wie sieht ') && norm.includes(' aus')) {
-    const subject = norm
-      .replace(/^wie sieht\s+/, '')
-      .replace(/\s+aus.*$/, '')
-      .trim();
-    const clean = subject || trimmed;
-    return { kind: 'draw', subject: clean, prompt: clean };
-  }
-  for (const verb of EXPLICIT_DRAW_VERBS) {
-    if (norm.startsWith(verb) || norm.includes(` ${verb}`)) {
-      const subject = cleanSubjectPhrase(trimmed);
-      return { kind: 'draw', subject, prompt: subject };
-    }
-  }
-
-  // 4. Question about what they are currently touching
-  if (hasCurrentPlate) {
-    const startsWithQuestion = QUESTION_STARTERS.some((starter) => norm.startsWith(starter));
-    const endsWithQuestionMark = trimmed.endsWith('?');
-    if (startsWithQuestion || endsWithQuestionMark) {
-      return { kind: 'question', question: trimmed };
-    }
-  }
-
-  // 5. Default: ANY noun/object/landmark phrase creates a simple tactile outline!
-  const subject = cleanSubjectPhrase(trimmed);
-  return { kind: 'draw', subject, prompt: subject };
+  return raw.trim().replace(/[.?!]+$/g, '').trim() || raw.trim();
 }
 
 export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
@@ -469,32 +182,28 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const getFallbackPlate = usePlateStore((s) => s.getFallbackPlate);
 
   const listening = useVoiceStore((s) => s.listening);
-  const speaking = useVoiceStore((s) => s.speaking);
   const interactionId = useVoiceStore((s) => s.interactionId);
   const setListening = useVoiceStore((s) => s.setListening);
   const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
   const setInteractionId = useVoiceStore((s) => s.setInteractionId);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [isAsking, setIsAsking] = useState<boolean>(false);
-  const [alwaysOnMic, setAlwaysOnMic] = useState<boolean>(true);
-  const [onboardingReady, setOnboardingReady] = useState<boolean>(
-    () => hasSpokenSessionOnboarding
-  );
-  const [turnEpoch, setTurnEpoch] = useState<number>(0);
+  const [isThinking, setIsThinking] = useState<boolean>(false);
 
   const controllerRef = useRef<TactileSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const qaAbortRef = useRef<AbortController | null>(null);
+  const converseAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
   const pendingOnboardingRef = useRef<boolean>(false);
-  const mountedRef = useRef<boolean>(true);
 
-  const alwaysOnMicRef = useRef<boolean>(true);
-  const micUnavailableRef = useRef<boolean>(false);
+  // Hybrid Hold-to-Talk + Tap-to-Start / Tap-to-Stop gesture refs
+  const voicePointerIdRef = useRef<number | null>(null);
+  const voicePressStartMsRef = useRef<number>(0);
+  const voiceStartedOnDownRef = useRef<boolean>(false);
+  const voiceTapModeRef = useRef<boolean>(false);
+  const lastVoicePointerUpMsRef = useRef<number>(0);
+  const tapListenTimeoutRef = useRef<number | null>(null);
   const processingTurnRef = useRef<boolean>(false);
-  const rearmTimerRef = useRef<number | null>(null);
-  const manualListenTimeoutRef = useRef<number | null>(null);
   const lockedPinRef = useRef<TactileSpatialPin | null>(null);
   const handleAutoTurnRef = useRef<() => void>(() => {});
 
@@ -524,9 +233,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
   const speakOnboardingOnce = useCallback(async () => {
     if (hasSpokenSessionOnboarding || useVoiceStore.getState().listening) {
-      if (mountedRef.current) {
-        setOnboardingReady(true);
-      }
       return;
     }
     const ctrl = controllerRef.current;
@@ -542,12 +248,9 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     } catch {
       // Continue cleanly; speakAloud handles muted/AT fallback.
     }
-    try {
+    const playedCue = await ctrl.playVoiceCue('welcome', lang);
+    if (!playedCue) {
       await speakAloud(VOICE_COPY[lang].onboardingGreeting, lang);
-    } finally {
-      if (mountedRef.current) {
-        setOnboardingReady(true);
-      }
     }
   }, [speakAloud]);
 
@@ -586,22 +289,16 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     };
   }, [getFallbackPlate, setPlate]);
 
-  // Abort in-flight work, clear timers, and detach auto-turn callback on unmount
+  // Abort in-flight work and clear timers on unmount
   useEffect(() => {
-    mountedRef.current = true;
     return () => {
-      mountedRef.current = false;
       abortRef.current?.abort();
-      qaAbortRef.current?.abort();
+      converseAbortRef.current?.abort();
       controllerRef.current?.stopProgressPulse();
       controllerRef.current?.setAutoVoiceTurnHandler(null);
-      if (rearmTimerRef.current !== null) {
-        window.clearTimeout(rearmTimerRef.current);
-        rearmTimerRef.current = null;
-      }
-      if (manualListenTimeoutRef.current !== null) {
-        window.clearTimeout(manualListenTimeoutRef.current);
-        manualListenTimeoutRef.current = null;
+      if (tapListenTimeoutRef.current !== null) {
+        window.clearTimeout(tapListenTimeoutRef.current);
+        tapListenTimeoutRef.current = null;
       }
     };
   }, []);
@@ -609,11 +306,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const handleControllerReady = useCallback(
     (ctrl: TactileSessionController) => {
       controllerRef.current = ctrl;
+      // In Tap-to-Talk mode, let Gradium's own semantic VAD cleanly finish the turn when the user stops speaking.
       ctrl.setAutoVoiceTurnHandler(() => {
-        handleAutoTurnRef.current();
+        if (voiceTapModeRef.current) {
+          handleAutoTurnRef.current();
+        }
       });
       if (hasSpokenSessionOnboarding) {
-        setOnboardingReady(true);
         return;
       }
       if (
@@ -628,15 +327,25 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     [speakOnboardingOnce]
   );
 
-  const handleFirstUserGesture = useCallback(() => {
-    if (hasSpokenSessionOnboarding) {
-      return;
-    }
-    void speakOnboardingOnce();
-  }, [speakOnboardingOnce]);
+  const handleFirstUserGesture = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement> | ReactMouseEvent<HTMLDivElement>) => {
+      if (hasSpokenSessionOnboarding) {
+        return;
+      }
+      // If user's very first touch is directly on the Voice Bar, skip onboarding so we never talk over their mic.
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-voice-agent-bar="true"]')) {
+        hasSpokenSessionOnboarding = true;
+        pendingOnboardingRef.current = false;
+        return;
+      }
+      void speakOnboardingOnce();
+    },
+    [speakOnboardingOnce]
+  );
 
   const runVoiceDraw = useCallback(
-    async (subjectLabel: string, promptText: string) => {
+    async (subjectLabel: string, promptText: string, introReply?: string) => {
       const cleanedPrompt = promptText.trim();
       const displaySubject = subjectLabel.trim() || cleanedPrompt;
       if (!cleanedPrompt) {
@@ -644,10 +353,8 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       }
 
       const activeLocale = useA11yStore.getState().locale;
-      const copy = VOICE_COPY[activeLocale];
 
       abortRef.current?.abort();
-      qaAbortRef.current?.abort();
       controllerRef.current?.stopProgressPulse();
       const ac = new AbortController();
       abortRef.current = ac;
@@ -656,9 +363,14 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setLastError(null);
       setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleanedPrompt });
 
-      // Immediately tell the blind user we are drawing in the background.
-      void speakAloud(copy.creatingOutline(displaySubject), activeLocale);
-      controllerRef.current?.startProgressPulse();
+      // Start progress heartbeat + scheduled reassuring pre-baked voice check-ins (6.5s, 14.5s, 24s+).
+      // Speak Gemini's natural personalized confirmation if provided, otherwise play 0ms instant local start cue.
+      if (introReply && introReply.trim().length > 0) {
+        controllerRef.current?.startProgressPulse({ speakStart: false, locale: activeLocale });
+        void speakAloud(introReply, activeLocale);
+      } else {
+        controllerRef.current?.startProgressPulse({ speakStart: true, locale: activeLocale });
+      }
 
       const onEvent = (event: ExploreSseEvent) => {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -710,12 +422,36 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               ? event.plate.titleDe
               : event.plate.title || displaySubject;
           playGentleChime('arrival');
-          void speakAloud(copyNow.plateReady(readyTitle), langNow);
+          // 0ms instant local completion voice + celebratory double haptic burst, followed by plate title.
+          void (async () => {
+            const ctrlNow = controllerRef.current;
+            const playedReadyCue = ctrlNow
+              ? await ctrlNow.announceGenerationComplete(langNow)
+              : false;
+            if (ac.signal.aborted || abortRef.current !== ac) {
+              return;
+            }
+            if (playedReadyCue) {
+              if (readyTitle.trim().length > 0) {
+                await speakAloud(readyTitle, langNow);
+              }
+            } else {
+              await speakAloud(copyNow.plateReady(readyTitle), langNow);
+            }
+          })();
         } else if (event.type === 'error') {
           controllerRef.current?.stopProgressPulse();
           setLastError(event.problem.detail);
           setPipeline({ stage: 'error', elapsedMs: 0, detail: event.problem.detail });
-          void speakAloud(event.problem.detail || copyNow.errGeneric, langNow);
+          if (event.problem.detail) {
+            void speakAloud(event.problem.detail, langNow);
+          } else {
+            void controllerRef.current?.playVoiceCue('gen-error', langNow).then((played) => {
+              if (!played) {
+                void speakAloud(copyNow.errGeneric, langNow);
+              }
+            });
+          }
         } else if (event.type === 'done') {
           controllerRef.current?.stopProgressPulse();
           setPipeline({ stage: 'done', elapsedMs: event.elapsedMs, detail: 'done' });
@@ -741,21 +477,33 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         const langNow = useA11yStore.getState().locale;
         const copyNow = VOICE_COPY[langNow];
         let spokenError: string = copyNow.errGeneric;
+        let useOfflineErrorCue = true;
         if (err instanceof ApiProblemError) {
           if (err.problem.status === 401) {
             spokenError = copyNow.errJudgeLocked;
+            useOfflineErrorCue = false;
             onOpenJudgeUnlock?.();
           } else if (err.problem.status === 429) {
             spokenError = copyNow.errRateLimit;
+            useOfflineErrorCue = false;
           } else if (err.problem.status === 400 || err.problem.status === 422) {
             spokenError = copyNow.errBadInput;
+            useOfflineErrorCue = false;
           } else if (err.problem.detail) {
             spokenError = err.problem.detail;
+            useOfflineErrorCue = false;
           }
         }
         setLastError(spokenError);
         setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
-        void speakAloud(spokenError, langNow);
+        if (useOfflineErrorCue) {
+          const playedErr = await controllerRef.current?.playVoiceCue('gen-error', langNow);
+          if (!playedErr) {
+            void speakAloud(spokenError, langNow);
+          }
+        } else {
+          void speakAloud(spokenError, langNow);
+        }
       } finally {
         if (abortRef.current === ac) {
           controllerRef.current?.stopProgressPulse();
@@ -778,177 +526,124 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     ]
   );
 
-  const runFingerQuestion = useCallback(
-    async (rawQuestion: string, pinOverride?: TactileSpatialPin | null) => {
-      const cleaned = rawQuestion.trim();
-      if (!cleaned) {
-        return;
-      }
-      const plate = usePlateStore.getState().currentPlate;
-      if (!plate) {
-        return;
-      }
-      const plateId = plate.id;
-      const activeLocale = useA11yStore.getState().locale;
+  const clearTapListenTimeout = useCallback(() => {
+    if (tapListenTimeoutRef.current !== null) {
+      window.clearTimeout(tapListenTimeoutRef.current);
+      tapListenTimeoutRef.current = null;
+    }
+  }, []);
 
-      qaAbortRef.current?.abort();
+  const stopVoiceCaptureAndHandle = useCallback(async () => {
+    clearTapListenTimeout();
+    voiceTapModeRef.current = false;
+
+    if (processingTurnRef.current) {
+      return;
+    }
+
+    const controller = controllerRef.current;
+    if (!controller || !useVoiceStore.getState().listening) {
+      return;
+    }
+
+    processingTurnRef.current = true;
+    setListening(false);
+    const activeLocale = useA11yStore.getState().locale;
+    const copy = VOICE_COPY[activeLocale];
+
+    try {
+      let transcript = '';
+      try {
+        transcript = (await controller.stopHoldToAsk()).trim();
+      } catch {
+        transcript = '';
+      }
+
+      controller.stopSpeech();
+      if (transcript.length < 2) {
+        await speakAloud(copy.didNotCatch, activeLocale);
+        return;
+      }
+
+      playGentleChime('confirm');
+
+      // Hand the natural spoken utterance to our Gemini 4 conversational companion so it
+      // genuinely understands dialogue, side-talk, questions, and concrete draw requests.
+      converseAbortRef.current?.abort();
       const ac = new AbortController();
-      qaAbortRef.current = ac;
+      converseAbortRef.current = ac;
+      setIsThinking(true);
 
-      setIsAsking(true);
-      setLastError(null);
-
-      const activePin =
-        pinOverride ?? lockedPinRef.current ?? controllerRef.current?.getSpatialPin() ?? null;
-      const effectiveRegionId = activePin?.regionId ?? activeRegionId ?? undefined;
-      const effectivePointerNorm = activePin
-        ? { x: activePin.xNorm, y: activePin.yNorm }
-        : undefined;
+      // Play 0ms local thinking cue if Gemini takes longer than 750ms so there is never dead air.
+      const thinkingCueTimer = window.setTimeout(() => {
+        if (!ac.signal.aborted && converseAbortRef.current === ac) {
+          void controller.playVoiceCue('thinking', activeLocale);
+        }
+      }, 750);
 
       try {
-        const res = await askFingerQuery(
+        const plateNow = usePlateStore.getState().currentPlate;
+        const activePin = lockedPinRef.current ?? controller.getSpatialPin() ?? null;
+        const effectiveRegionId = activePin?.regionId ?? activeRegionId ?? undefined;
+        const regionsForBrain = plateNow?.livingAid.regions.slice(0, 16).map((r) => ({
+          id: r.id,
+          label: activeLocale === 'de' && r.labelDe ? r.labelDe : r.label,
+          description:
+            activeLocale === 'de' && r.descriptionDe ? r.descriptionDe : r.description,
+          clockBearing: r.clockBearing,
+        }));
+
+        const turn = await converseVoice(
           {
-            plateId,
-            question: cleaned,
+            transcript,
             language: activeLocale,
+            plateTitle:
+              plateNow
+                ? activeLocale === 'de' && plateNow.titleDe
+                  ? plateNow.titleDe
+                  : plateNow.title
+                : undefined,
+            plateSummary:
+              plateNow
+                ? activeLocale === 'de' && plateNow.livingAid.overviewSummaryDe
+                  ? plateNow.livingAid.overviewSummaryDe
+                  : plateNow.livingAid.overviewSummary
+                : undefined,
+            regions: regionsForBrain,
             activeRegionId: effectiveRegionId,
-            pointerNorm: effectivePointerNorm,
+            pointerNorm: activePin ? { x: activePin.xNorm, y: activePin.yNorm } : undefined,
             previousInteractionId: interactionId ?? undefined,
           },
           ac.signal
         );
 
-        if (
-          ac.signal.aborted ||
-          qaAbortRef.current !== ac ||
-          usePlateStore.getState().currentPlate?.id !== plateId
-        ) {
+        window.clearTimeout(thinkingCueTimer);
+        if (ac.signal.aborted || converseAbortRef.current !== ac) {
+          return;
+        }
+        if (turn.interactionId) {
+          setInteractionId(turn.interactionId);
+        }
+        if (turn.highlightRegionIds && turn.highlightRegionIds.length > 0) {
+          setHighlightedRegions(turn.highlightRegionIds);
+          controller.announceVerification(turn.highlightRegionIds);
+        }
+        if (turn.bpmOverride) {
+          setActiveBpm(turn.bpmOverride);
+        }
+
+        if (turn.action === 'switch_language' && turn.targetLocale) {
+          setLocale(turn.targetLocale);
+          await speakAloud(turn.spokenReply, turn.targetLocale);
           return;
         }
 
-        setHighlightedRegions(res.highlightRegionIds);
-        if (res.highlightRegionIds.length > 0) {
-          controllerRef.current?.announceVerification(res.highlightRegionIds);
-        }
-        if (res.isolateRegionId) {
-          setIsolatedRegion(res.isolateRegionId);
-        }
-        if (res.bpmOverride) {
-          setActiveBpm(res.bpmOverride);
-        }
-        if (res.citations.length > 0) {
-          setCitations(res.citations);
-        }
-        if (res.interactionId) {
-          setInteractionId(res.interactionId);
-        }
-        await speakAloud(res.answer, activeLocale);
-      } catch (err: unknown) {
-        if (
-          ac.signal.aborted ||
-          qaAbortRef.current !== ac ||
-          usePlateStore.getState().currentPlate?.id !== plateId
-        ) {
-          return;
-        }
-        const copyNow = VOICE_COPY[activeLocale];
-        if (err instanceof ApiProblemError && err.problem.status === 401) {
-          onOpenJudgeUnlock?.();
-          await speakAloud(copyNow.errJudgeLocked, activeLocale);
-          return;
-        }
-        // Graceful offline/local spatial fallback so blind users still hear what they touched.
-        const region = plate.livingAid.regions.find((r) => r.id === effectiveRegionId);
-        const fallbackDesc = region
-          ? activeLocale === 'de' && region.descriptionDe
-            ? region.descriptionDe
-            : region.description
-          : activeLocale === 'de' && plate.livingAid.overviewSummaryDe
-            ? plate.livingAid.overviewSummaryDe
-            : plate.livingAid.overviewSummary;
-        await speakAloud(fallbackDesc || copyNow.errGeneric, activeLocale);
-      } finally {
-        if (qaAbortRef.current === ac) {
-          setIsAsking(false);
-        }
-      }
-    },
-    [
-      activeRegionId,
-      interactionId,
-      setLastError,
-      setHighlightedRegions,
-      setIsolatedRegion,
-      setActiveBpm,
-      setCitations,
-      setInteractionId,
-      onOpenJudgeUnlock,
-      speakAloud,
-    ]
-  );
-
-  const clearManualListenTimeout = useCallback(() => {
-    if (manualListenTimeoutRef.current !== null) {
-      window.clearTimeout(manualListenTimeoutRef.current);
-      manualListenTimeoutRef.current = null;
-    }
-  }, []);
-
-  const stopVoiceCaptureAndHandle = useCallback(
-    async (isAutoTurn: boolean) => {
-      clearManualListenTimeout();
-      if (processingTurnRef.current) {
-        return;
-      }
-
-      const controller = controllerRef.current;
-      if (!controller || !useVoiceStore.getState().listening) {
-        return;
-      }
-
-      processingTurnRef.current = true;
-      setListening(false);
-      const activeLocale = useA11yStore.getState().locale;
-      const copy = VOICE_COPY[activeLocale];
-
-      try {
-        let transcript = '';
-        try {
-          transcript = (await controller.stopHoldToAsk()).trim();
-        } catch {
-          transcript = '';
-        }
-
-        // Suppress ambient noise silently in always-on mode so the app never nags the user.
-        if (transcript.length < 2) {
-          if (!isAutoTurn) {
-            controller.stopSpeech();
-            await speakAloud(copy.didNotCatch, activeLocale);
-          }
-          return;
-        }
-
-        controller.stopSpeech();
-        playGentleChime('confirm');
-        lockedPinRef.current = controller.lockSpatialPin();
-
-        const plateNow = usePlateStore.getState().currentPlate;
-        const intent = classifyVoiceIntent(transcript, Boolean(plateNow));
-
-        if (intent.kind === 'switch_language') {
-          setLocale(intent.locale);
-          const confirmMsg =
-            intent.locale === 'de' ? VOICE_COPY.de.switchedDe : VOICE_COPY.en.switchedEn;
-          await speakAloud(confirmMsg, intent.locale);
-          return;
-        }
-
-        if (intent.kind === 'describe') {
+        if (turn.action === 'describe') {
           await controller.speakOverview();
           return;
         }
 
-        if (intent.kind === 'tour') {
+        if (turn.action === 'tour') {
           if (plateNow && plateNow.livingAid.regions.length > 0) {
             controller.startGuidedTour();
           } else {
@@ -957,191 +652,216 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           return;
         }
 
-        if (intent.kind === 'around_me') {
+        if (turn.action === 'around_me') {
           await controller.announceAroundMe();
           return;
         }
 
-        if (intent.kind === 'question') {
-          await runFingerQuestion(intent.question, lockedPinRef.current);
+        if (turn.action === 'draw' && turn.drawPrompt) {
+          await runVoiceDraw(
+            turn.drawSubject || turn.drawPrompt,
+            turn.drawPrompt,
+            turn.spokenReply
+          );
           return;
         }
 
-        await runVoiceDraw(intent.subject, intent.prompt);
+        // Natural dialogue (`chat`) or polite room side-talk acknowledgement (`ignore_ambient`) — zero unwanted drawings!
+        await speakAloud(turn.spokenReply, activeLocale);
+      } catch (err: unknown) {
+        window.clearTimeout(thinkingCueTimer);
+        if (ac.signal.aborted || converseAbortRef.current !== ac) {
+          return;
+        }
+        if (err instanceof ApiProblemError && err.problem.status === 401) {
+          onOpenJudgeUnlock?.();
+          await speakAloud(copy.errJudgeLocked, activeLocale);
+          return;
+        }
+        await speakAloud(copy.errGeneric, activeLocale);
       } finally {
-        processingTurnRef.current = false;
-        if (mountedRef.current) {
-          setTurnEpoch((n) => n + 1);
+        if (converseAbortRef.current === ac) {
+          setIsThinking(false);
         }
       }
-    },
-    [
-      clearManualListenTimeout,
-      setListening,
-      setLocale,
-      speakAloud,
-      runFingerQuestion,
-      runVoiceDraw,
-    ]
-  );
+    } finally {
+      processingTurnRef.current = false;
+    }
+  }, [
+    clearTapListenTimeout,
+    setListening,
+    speakAloud,
+    activeRegionId,
+    interactionId,
+    setInteractionId,
+    setHighlightedRegions,
+    setActiveBpm,
+    setLocale,
+    runVoiceDraw,
+    onOpenJudgeUnlock,
+  ]);
 
-  // Keep auto-turn callback pointing at latest handler without re-registering controller.
   useEffect(() => {
     handleAutoTurnRef.current = () => {
-      void stopVoiceCaptureAndHandle(true);
+      void stopVoiceCaptureAndHandle();
     };
   }, [stopVoiceCaptureAndHandle]);
 
-  const startVoiceCapture = useCallback(
-    async (mode: 'always_on' | 'manual') => {
-      if (
-        !mountedRef.current ||
-        processingTurnRef.current ||
-        (mode === 'always_on' && (!alwaysOnMicRef.current || micUnavailableRef.current))
-      ) {
-        return;
-      }
+  const startVoiceCapture = useCallback(async () => {
+    hasSpokenSessionOnboarding = true;
+    pendingOnboardingRef.current = false;
 
-      const controller = controllerRef.current;
-      if (!controller || useVoiceStore.getState().listening) {
-        return;
-      }
-      if (mode === 'always_on' && useVoiceStore.getState().speaking) {
-        return;
-      }
-
-      hasSpokenSessionOnboarding = true;
-      pendingOnboardingRef.current = false;
-
-      const activeLocale = useA11yStore.getState().locale;
-      const copy = VOICE_COPY[activeLocale];
-
-      if (mode === 'manual') {
-        controller.stopGuidedTour();
-        controller.stopSpeech();
-        lockedPinRef.current = controller.lockSpatialPin();
-        announceToAT(copy.listeningStatus, 'normal', undefined, { allowDuringGradiumSpeech: true });
-      }
-
-      const plateNow = usePlateStore.getState().currentPlate;
-      const keywords = plateNow?.livingAid.regions.map((r) =>
-        activeLocale === 'de' && r.labelDe ? r.labelDe : r.label
-      );
-
-      try {
-        await controller.startHoldToAsk(activeLocale, keywords, {
-          bargeIn: mode === 'manual',
-        });
-        if (!useVoiceStore.getState().listening) {
-          micUnavailableRef.current = true;
-          if (mode === 'manual') {
-            await speakAloud(copy.micUnavailable, activeLocale);
-          }
-        }
-      } catch {
-        setListening(false);
-        micUnavailableRef.current = true;
-        if (mode === 'manual') {
-          clearManualListenTimeout();
-          await speakAloud(copy.micUnavailable, activeLocale);
-        }
-      }
-    },
-    [setListening, clearManualListenTimeout, speakAloud]
-  );
-
-  // Always-on hands-free auto-arm loop: opens mic smoothly right after speech finishes.
-  useEffect(() => {
-    if (rearmTimerRef.current !== null) {
-      window.clearTimeout(rearmTimerRef.current);
-      rearmTimerRef.current = null;
-    }
-    if (
-      !alwaysOnMic ||
-      !onboardingReady ||
-      listening ||
-      speaking ||
-      isGenerating ||
-      isAsking ||
-      micUnavailableRef.current ||
-      processingTurnRef.current
-    ) {
+    const controller = controllerRef.current;
+    if (!controller || useVoiceStore.getState().listening || processingTurnRef.current) {
       return;
     }
 
-    rearmTimerRef.current = window.setTimeout(() => {
-      rearmTimerRef.current = null;
-      void startVoiceCapture('always_on');
-    }, ALWAYS_ON_REARM_DELAY_MS);
-
-    return () => {
-      if (rearmTimerRef.current !== null) {
-        window.clearTimeout(rearmTimerRef.current);
-        rearmTimerRef.current = null;
-      }
-    };
-  }, [
-    alwaysOnMic,
-    onboardingReady,
-    listening,
-    speaking,
-    isGenerating,
-    isAsking,
-    turnEpoch,
-    startVoiceCapture,
-  ]);
-
-  const handleToggleAlwaysOnMic = useCallback(() => {
-    const next = !alwaysOnMicRef.current;
-    alwaysOnMicRef.current = next;
-    setAlwaysOnMic(next);
     const activeLocale = useA11yStore.getState().locale;
     const copy = VOICE_COPY[activeLocale];
 
-    if (!next) {
-      if (rearmTimerRef.current !== null) {
-        window.clearTimeout(rearmTimerRef.current);
-        rearmTimerRef.current = null;
-      }
-      if (useVoiceStore.getState().listening) {
-        setListening(false);
-        void controllerRef.current?.stopHoldToAsk().catch(() => {});
-      }
-      void speakAloud(copy.alwaysOnPaused, activeLocale);
-    } else {
-      micUnavailableRef.current = false;
-      hasSpokenSessionOnboarding = true;
-      setOnboardingReady(true);
-      void speakAloud(copy.alwaysOnEnabled, activeLocale);
-    }
-  }, [setListening, speakAloud]);
+    // Barge-in cancel any active speech or tour and capture current touched coordinate.
+    controller.stopGuidedTour();
+    controller.stopSpeech();
+    lockedPinRef.current = controller.lockSpatialPin();
 
-  // Hardware Volume Down / Alt+H hands-free voice turn trigger
+    const plateNow = usePlateStore.getState().currentPlate;
+    const keywords = plateNow?.livingAid.regions.map((r) =>
+      activeLocale === 'de' && r.labelDe ? r.labelDe : r.label
+    );
+
+    // Immediate tactile/audio feedback so the blind user knows the mic is hot on the very first try.
+    playGentleChime('mic_open');
+    setListening(true);
+    announceToAT(copy.listeningStatus, 'normal', undefined, { allowDuringGradiumSpeech: true });
+
+    try {
+      await controller.startHoldToAsk(activeLocale, keywords, { bargeIn: true });
+      if (!useVoiceStore.getState().listening) {
+        voiceTapModeRef.current = false;
+        clearTapListenTimeout();
+        await speakAloud(copy.micUnavailable, activeLocale);
+      }
+    } catch {
+      setListening(false);
+      voiceTapModeRef.current = false;
+      clearTapListenTimeout();
+      await speakAloud(copy.micUnavailable, activeLocale);
+    }
+  }, [setListening, clearTapListenTimeout, speakAloud]);
+
+  const armTapListenTimeout = useCallback(() => {
+    clearTapListenTimeout();
+    tapListenTimeoutRef.current = window.setTimeout(() => {
+      tapListenTimeoutRef.current = null;
+      if (useVoiceStore.getState().listening) {
+        void stopVoiceCaptureAndHandle();
+      }
+    }, TAP_LISTEN_MAX_MS);
+  }, [clearTapListenTimeout, stopVoiceCaptureAndHandle]);
+
+  const handleVoiceBarPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) {
+        return;
+      }
+      voicePointerIdRef.current = e.pointerId;
+      voicePressStartMsRef.current = performance.now();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore unsupported pointer capture environments.
+      }
+
+      if (useVoiceStore.getState().listening) {
+        voiceStartedOnDownRef.current = false;
+        return;
+      }
+
+      voiceStartedOnDownRef.current = true;
+      voiceTapModeRef.current = false;
+      void startVoiceCapture();
+    },
+    [startVoiceCapture]
+  );
+
+  const handleVoiceBarPointerUp = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (voicePointerIdRef.current !== e.pointerId) {
+        return;
+      }
+      voicePointerIdRef.current = null;
+      lastVoicePointerUpMsRef.current = performance.now();
+
+      if (!voiceStartedOnDownRef.current) {
+        // Second tap while already listening -> stop and process!
+        void stopVoiceCaptureAndHandle();
+        return;
+      }
+
+      const holdMs = performance.now() - voicePressStartMsRef.current;
+      if (holdMs >= HOLD_TO_SPEAK_THRESHOLD_MS) {
+        // Hold-to-talk release -> stop and process!
+        void stopVoiceCaptureAndHandle();
+      } else {
+        // Quick tap -> stay in Tap-to-Talk mode until second tap or Gradium semantic VAD end.
+        voiceTapModeRef.current = true;
+        armTapListenTimeout();
+      }
+    },
+    [stopVoiceCaptureAndHandle, armTapListenTimeout]
+  );
+
+  const handleVoiceBarPointerCancel = useCallback(
+    (e: ReactPointerEvent<HTMLButtonElement>) => {
+      if (voicePointerIdRef.current !== e.pointerId) {
+        return;
+      }
+      voicePointerIdRef.current = null;
+      const holdMs = performance.now() - voicePressStartMsRef.current;
+      if (holdMs >= HOLD_TO_SPEAK_THRESHOLD_MS && useVoiceStore.getState().listening) {
+        void stopVoiceCaptureAndHandle();
+      }
+    },
+    [stopVoiceCaptureAndHandle]
+  );
+
+  const handleVoiceBarClick = useCallback(
+    (e: ReactMouseEvent<HTMLButtonElement>) => {
+      // Ignore synthetic click following touch/mouse pointerup.
+      if (e.detail !== 0 && performance.now() - lastVoicePointerUpMsRef.current < 450) {
+        return;
+      }
+      // Keyboard Enter/Space or TalkBack double-tap toggles tap-to-talk cleanly.
+      if (useVoiceStore.getState().listening) {
+        void stopVoiceCaptureAndHandle();
+      } else {
+        voiceTapModeRef.current = true;
+        void startVoiceCapture();
+        armTapListenTimeout();
+      }
+    },
+    [stopVoiceCaptureAndHandle, startVoiceCapture, armTapListenTimeout]
+  );
+
+  // Hardware Volume Down / Alt+H hands-free voice toggle
   useEffect(() => {
     return subscribeHardwareActions((action) => {
       if (action !== 'hold_to_ask') return;
       if (useVoiceStore.getState().listening) {
-        void stopVoiceCaptureAndHandle(false);
+        void stopVoiceCaptureAndHandle();
       } else {
-        micUnavailableRef.current = false;
-        void startVoiceCapture('manual');
-        clearManualListenTimeout();
-        manualListenTimeoutRef.current = window.setTimeout(() => {
-          manualListenTimeoutRef.current = null;
-          if (useVoiceStore.getState().listening) {
-            void stopVoiceCaptureAndHandle(false);
-          }
-        }, MANUAL_LISTEN_MAX_MS);
+        voiceTapModeRef.current = true;
+        void startVoiceCapture();
+        armTapListenTimeout();
       }
     });
-  }, [stopVoiceCaptureAndHandle, startVoiceCapture, clearManualListenTimeout]);
+  }, [stopVoiceCaptureAndHandle, startVoiceCapture, armTapListenTimeout]);
 
   // Menu drawer typed fallback for noisy hackathon rooms
   const handleTypedPrompt = useCallback(
     (rawPrompt: string) => {
       hasSpokenSessionOnboarding = true;
       pendingOnboardingRef.current = false;
-      setOnboardingReady(true);
       const subject = cleanSubjectPhrase(rawPrompt);
       void runVoiceDraw(subject, rawPrompt);
     },
@@ -1149,25 +869,21 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   );
 
   const activePlate = currentPlate ?? getFallbackPlate('human-heart');
-  const isBusy = isGenerating || isAsking;
+  const isBusy = isGenerating || isThinking;
 
-  const voiceIndicatorState = isBusy
-    ? 'busy'
-    : listening
-      ? 'listening'
-      : speaking
-        ? 'speaking'
-        : alwaysOnMic
-          ? 'armed'
-          : 'paused';
+  const voiceBarLabel = listening
+    ? t.listeningLabel
+    : isGenerating
+      ? t.drawingLabel
+      : isThinking
+        ? t.thinkingLabel
+        : t.readyLabel;
 
-  const voiceIndicatorClass = isBusy
-    ? 'bg-[#111111]'
-    : listening || speaking
-      ? 'bg-[#FFCF22]'
-      : alwaysOnMic
-        ? 'bg-[#FFCF22]/55'
-        : 'bg-[var(--ft-hairline)]';
+  const voiceBarStyleClass = listening
+    ? 'bg-[#111111] text-[#FFCF22]'
+    : isBusy
+      ? 'bg-[#FFFFFF] text-[#111111]'
+      : 'bg-[#FFCF22] text-[#111111] hover:bg-[#FFDC5E]';
 
   return (
     <AppShell
@@ -1177,8 +893,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       onOpenJudgeUnlock={onOpenJudgeUnlock}
       onSubmitPrompt={handleTypedPrompt}
       promptBusy={isGenerating}
-      alwaysOnMic={alwaysOnMic}
-      onToggleAlwaysOnMic={handleToggleAlwaysOnMic}
     >
       <div
         onPointerDownCapture={handleFirstUserGesture}
@@ -1187,7 +901,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       >
         <h1 className="sr-only">{t.pageHeading}</h1>
 
-        {/* ~95% Pure, Edge-to-Edge Tactile SVG Canvas on F13 Signature White — zero bottom buttons */}
+        {/* ~86% Pure, Open, Edge-to-Edge Tactile SVG Canvas on F13 Signature White */}
         <section className="flex min-h-0 flex-1 flex-col bg-[var(--ft-bg)]">
           <TactileSvgCanvas
             plate={activePlate}
@@ -1202,13 +916,21 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           />
         </section>
 
-        {/* Razor-thin 4px Swiss always-on voice status hairline (visual cue only, zero tap chrome) */}
-        <div
-          data-voice-agent-indicator="true"
-          data-voice-state={voiceIndicatorState}
-          aria-hidden="true"
-          className={`f13-safe-bottom h-[4px] w-full shrink-0 transition-colors duration-200 ${voiceIndicatorClass}`}
-        />
+        {/* Wide Bottom Push-to-Talk / Tap-to-Talk Voice Companion Button */}
+        <button
+          type="button"
+          data-voice-agent-bar="true"
+          aria-pressed={listening}
+          aria-busy={isBusy}
+          aria-label={voiceBarLabel}
+          onPointerDown={handleVoiceBarPointerDown}
+          onPointerUp={handleVoiceBarPointerUp}
+          onPointerCancel={handleVoiceBarPointerCancel}
+          onClick={handleVoiceBarClick}
+          className={`f13-safe-bottom flex min-h-[82px] w-full shrink-0 touch-manipulation select-none items-center justify-center rounded-none border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-6 text-[1.0625rem] font-medium leading-[1.3] tracking-[0.24px] transition-colors duration-150 ${voiceBarStyleClass}`}
+        >
+          <span>{voiceBarLabel}</span>
+        </button>
       </div>
     </AppShell>
   );

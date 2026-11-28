@@ -210,7 +210,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setNotice(null);
       setDestError(null);
       setRunId((n) => n + 1);
-      controllerRef.current?.startProgressPulse();
+      controllerRef.current?.startProgressPulse({ speakStart: true, locale });
       announceToAT(t.announceMapping, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {

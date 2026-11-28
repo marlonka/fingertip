@@ -208,7 +208,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setBusy('analyzing');
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse();
+      getAudioController().startProgressPulse({ speakStart: true, locale });
       announceToAT(t.announceAnalyzing, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
@@ -369,7 +369,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setBusy('upgrading');
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse();
+      getAudioController().startProgressPulse({ speakStart: true, locale });
       announceToAT(t.announceUpgrading, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
