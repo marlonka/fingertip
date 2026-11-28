@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeRidgeHapticProfile, HapticScheduler } from '../engine/hapticScheduler';
 import type {
   EdgeTickOptions,
@@ -6,6 +6,9 @@ import type {
   TactileEdgeTier,
   TactileHapticsPluginInterface,
 } from '../engine/nativeHapticsTypes';
+import { TactileHapticsWeb } from '../engine/nativeHapticsWeb';
+import { simplifySvgForTactileDisplay } from '../engine/svgDomUtils';
+import { buildTactileField } from '../engine/tactileField';
 
 function createRecordingPlugin(): {
   plugin: TactileHapticsPluginInterface;
@@ -180,5 +183,262 @@ describe('Center-weighted tactile ridge haptics', () => {
     // By contrast, a full-power outer crest pulse (>= 0.85) keeps the full 67ms global lockout.
     expect(scheduler.fireOuterRidgePulse(150, 0, pxPerMm, 1600, 1.0)).toBe(true);
     expect(scheduler.fireOuterEdgeHit(1635)).toBe(false);
+  });
+
+  it('fires Talk-button dock seam (with 28ms preemption), 12mm dock glide ticks, dock press, and web triple-beat vibrate pattern', async () => {
+    const { plugin, ticks } = createRecordingPlugin();
+    const scheduler = new HapticScheduler(plugin);
+    const pxPerMm = 5.5; // 12mm = 66px
+
+    // Crossing from a bottom drawing contour onto the Talk button preempts after 28ms
+    expect(scheduler.fireInnerEdgeTick(1000, 0.7)).toBe(true);
+    expect(scheduler.fireDockSeam(1035)).toBe(true);
+    expect(ticks.at(-1)).toMatchObject({ tier: 'dock' });
+
+    // Back-to-back duplicate dock seam respects full global lockout (>= 67ms)
+    expect(scheduler.fireDockSeam(1070)).toBe(false);
+
+    // Horizontal glide across Talk button fires only after >= 12mm (66px) travel at 0.38 / 10ms
+    scheduler.resetDockGlideTracking(100, 700);
+    expect(scheduler.fireDockGlideTick(140, 700, pxPerMm, 1200)).toBe(false);
+    expect(scheduler.fireDockGlideTick(170, 700, pxPerMm, 1300)).toBe(true);
+    expect(ticks.at(-1)).toMatchObject({ intensity: 0.38, durationMs: 10, tier: 'inner' });
+
+    // Pressing Talk button right after a low-intensity glide tick preempts after 28ms at 0.88 / 24ms
+    expect(scheduler.fireDockPress(1335)).toBe(true);
+    expect(ticks.at(-1)).toMatchObject({ intensity: 0.88, durationMs: 24 });
+    expect(ticks.at(-1)?.tier).toBeUndefined();
+
+    // Web fallback vibrates the exact [18, 24, 18, 24, 28] triple-beat seam pattern for tier='dock'
+    const vibrateMock = vi.fn(() => true);
+    const origNav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { vibrate: vibrateMock },
+    });
+    try {
+      const webPlugin = new TactileHapticsWeb();
+      await webPlugin.edgeTick({ intensity: 0.95, sharpness: 0.95, durationMs: 28, tier: 'dock' });
+      expect(vibrateMock).toHaveBeenCalledWith([18, 24, 18, 24, 28]);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: origNav,
+      });
+    }
+  });
+});
+
+interface MockSvgNode {
+  readonly localName: string;
+  readonly tagName: string;
+  parentElement: MockSvgNode | null;
+  readonly childList: MockSvgNode[];
+  readonly children: {
+    readonly length: number;
+    item(index: number): MockSvgNode | null;
+  };
+  readonly attrs: Map<string, string>;
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  hasAttribute(name: string): boolean;
+  querySelectorAll(selector: string): MockSvgNode[];
+}
+
+function createMockSvgNode(
+  localName: string,
+  initialAttrs: Record<string, string> = {},
+  childNodes: MockSvgNode[] = []
+): MockSvgNode {
+  const attrs = new Map<string, string>(Object.entries(initialAttrs));
+  const node: MockSvgNode = {
+    localName,
+    tagName: localName,
+    parentElement: null,
+    childList: childNodes,
+    children: {
+      get length() {
+        return childNodes.length;
+      },
+      item(index: number) {
+        return childNodes.at(index) ?? null;
+      },
+    },
+    attrs,
+    getAttribute(name: string) {
+      return attrs.get(name) ?? null;
+    },
+    setAttribute(name: string, value: string) {
+      attrs.set(name, value);
+    },
+    removeAttribute(name: string) {
+      attrs.delete(name);
+    },
+    hasAttribute(name: string) {
+      return attrs.has(name);
+    },
+    querySelectorAll(selector: string) {
+      const wanted = new Set(
+        selector
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      );
+      const matches: MockSvgNode[] = [];
+      const walk = (parent: MockSvgNode): void => {
+        for (const child of parent.childList) {
+          if (wanted.has(child.localName.toLowerCase())) {
+            matches.push(child);
+          }
+          walk(child);
+        }
+      };
+      walk(node);
+      return matches;
+    },
+  };
+  for (const child of childNodes) {
+    child.parentElement = node;
+  }
+  return node;
+}
+
+describe('Thick-line visual hierarchy & post-simplification TactileField sync', () => {
+  it('thickens primary outer contours from framedMinDim (>=3.5x inner), pads auto-framed viewBox, and eliminates ghost clutter from TactileField', () => {
+    const outerBox = createMockSvgNode('path', {
+      id: 'main_outline',
+      d: 'M 300 300 L 700 300 L 700 700 L 300 700 Z',
+      stroke: '#111111',
+      'stroke-width': '2',
+      fill: '#FFFFFF',
+    });
+    const thickOuterPreserved = createMockSvgNode('path', {
+      id: 'already_thick',
+      d: 'M 340 340 L 380 340',
+      stroke: '#111111',
+      'stroke-width': '20',
+      fill: 'none',
+    });
+    const innerDivider = createMockSvgNode('line', {
+      id: 'septum_line',
+      x1: '500',
+      y1: '320',
+      x2: '500',
+      y2: '680',
+      stroke: '#111111',
+      'stroke-width': '9',
+    });
+    const clutterLeader = createMockSvgNode('line', {
+      id: 'callout_leader',
+      x1: '60',
+      y1: '500',
+      x2: '240',
+      y2: '500',
+      stroke: '#111111',
+      'stroke-width': '1.5',
+    });
+    const labelText = createMockSvgNode('text', { x: '40', y: '500' });
+
+    const svgEl = createMockSvgNode(
+      'svg',
+      { viewBox: '0 0 1000 1000' },
+      [outerBox, thickOuterPreserved, innerDivider, clutterLeader, labelText]
+    );
+
+    const framed = simplifySvgForTactileDisplay(svgEl as unknown as SVGSVGElement, {
+      outerElements: new Set([
+        outerBox as unknown as Element,
+        thickOuterPreserved as unknown as Element,
+      ]),
+      innerElements: new Set([innerDivider as unknown as Element]),
+      discardedElements: new Set([clutterLeader as unknown as Element]),
+      fallbackContourBBox: { minX: 300, minY: 300, maxX: 700, maxY: 700 },
+    });
+
+    // Stroke scaling uses framedMinDim=400 (NOT uncropped 1000): outer=14.4, inner=3.8 (>3.5x contrast)
+    const outerSw = Number(outerBox.getAttribute('stroke-width'));
+    const preservedSw = Number(thickOuterPreserved.getAttribute('stroke-width'));
+    const innerSw = Number(innerDivider.getAttribute('stroke-width'));
+
+    expect(outerSw).toBeCloseTo(14.4, 1);
+    expect(preservedSw).toBe(20);
+    expect(innerSw).toBeCloseTo(3.8, 1);
+    expect(outerSw / innerSw).toBeGreaterThanOrEqual(3.5);
+    expect(outerBox.getAttribute('data-ft-edge-tier')).toBe('outer');
+    expect(outerBox.getAttribute('stroke')).toBe('#111111');
+    expect(outerBox.getAttribute('stroke-linecap')).toBe('round');
+    expect(outerBox.getAttribute('fill')).toBe('none');
+    expect(innerDivider.getAttribute('data-ft-edge-tier')).toBe('inner');
+    expect(innerDivider.getAttribute('stroke-opacity')).toBe('0.65');
+    expect(clutterLeader.getAttribute('display')).toBe('none');
+    expect(labelText.getAttribute('display')).toBe('none');
+
+    // Auto-framed viewBox adds >= 0.65 * maxSw stroke padding plus safe margin so thick lines never clip
+    expect(framed).not.toBeNull();
+    const expectedStrokePad = preservedSw * 0.65;
+    expect(framed!.x).toBeLessThan(300 - expectedStrokePad);
+    expect(framed!.x + framed!.width).toBeGreaterThan(700 + expectedStrokePad);
+
+    // Building TactileField AFTER simplification skips display="none" clutter and honors data-ft-edge-tier
+    const field = buildTactileField({
+      svgEl: svgEl as unknown as SVGSVGElement,
+      viewBox: { x: 0, y: 0, width: 1000, height: 1000 },
+      regions: [],
+    });
+
+    const ghostClutter = field.query({ x: 150, y: 500 });
+    expect(ghostClutter.insideDrawing).toBe(false);
+    expect(ghostClutter.inkDistanceSvg).toBeGreaterThan(100);
+
+    const onOuterWall = field.query({ x: 300, y: 500 });
+    expect(onOuterWall.insideDrawing).toBe(true);
+    expect(onOuterWall.inkDistanceSvg).toBe(0);
+    expect(onOuterWall.majorEdgeDistSvg).toBe(0);
+
+    const onInnerLine = field.query({ x: 500, y: 500 });
+    expect(onInnerLine.insideDrawing).toBe(true);
+    expect(onInnerLine.inkDistanceSvg).toBe(0);
+    expect(onInnerLine.majorEdgeDistSvg).toBeGreaterThan(100);
+  });
+
+  it('rasterizes data-ft-edge-tier="outer" walls physically wider than thin "inner" lines while keeping blank paper silent', () => {
+    const svgMarkup = [
+      '<svg viewBox="0 0 256 256">',
+      '  <line x1="60" y1="30" x2="60" y2="226" stroke="#111111" stroke-width="2" data-ft-edge-tier="outer" />',
+      '  <line x1="196" y1="30" x2="196" y2="226" stroke="#111111" stroke-width="2" data-ft-edge-tier="inner" />',
+      '</svg>',
+    ].join('');
+
+    const field = buildTactileField({
+      svgMarkup,
+      viewBox: { x: 0, y: 0, width: 256, height: 256 },
+      regions: [],
+      gridSize: 256,
+    });
+
+    let outerZeroCells = 0;
+    let innerZeroCells = 0;
+    for (let x = 50; x <= 70; x += 1) {
+      if (field.query({ x: x + 0.5, y: 128.5 }).inkDistanceSvg === 0) {
+        outerZeroCells += 1;
+      }
+    }
+    for (let x = 186; x <= 206; x += 1) {
+      if (field.query({ x: x + 0.5, y: 128.5 }).inkDistanceSvg === 0) {
+        innerZeroCells += 1;
+      }
+    }
+
+    // Major wall (>= 2 cell radius -> >= 5 cells wide) vs thin inner line (1 cell radius -> 3 cells wide)
+    expect(outerZeroCells).toBeGreaterThanOrEqual(5);
+    expect(innerZeroCells).toBeLessThan(outerZeroCells);
+    expect(field.query({ x: 60.5, y: 128.5 }).majorEdgeDistSvg).toBe(0);
+    expect(field.query({ x: 196.5, y: 128.5 }).majorEdgeDistSvg).toBeGreaterThan(100);
+
+    // Blank open space in the middle stays completely silent
+    const openSpace = field.query({ x: 128.5, y: 128.5 });
+    expect(openSpace.insideDrawing).toBe(false);
+    expect(openSpace.inkDistanceSvg).toBeGreaterThan(50);
   });
 });

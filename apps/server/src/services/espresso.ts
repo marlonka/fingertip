@@ -89,10 +89,10 @@ interface EspressoCompletionBody {
 }
 
 export const TACTILE_SILHOUETTE_DIRECTIVE =
-  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, clean recognizable raised-line tactile line drawing on pure white background, bold unbroken thick black outer outline contour showing the authentic organic shape and major parts, plus 4 to 8 crisp thinner black interior structural landmark lines so the object feels rich and unmistakable by touch, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
+  'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks so outer boundaries and fine inner detail feel immediately distinct by touch, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
 
 export const TACTILE_LABELED_OUTLINE_DIRECTIVE =
-  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, clean recognizable raised-line tactile outline drawing on pure white background, bold unbroken thick black outer outline contour plus 4 to 8 crisp thinner black interior structural landmark lines, zero hatching, zero shading textures, zero decorative clutter';
+  'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks, zero hatching, zero shading textures, zero decorative clutter';
 
 const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
 

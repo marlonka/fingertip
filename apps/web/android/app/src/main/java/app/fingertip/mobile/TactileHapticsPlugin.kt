@@ -231,6 +231,37 @@ class TactileHapticsPlugin : Plugin() {
         )
     }
 
+    /**
+     * Distinct triple-beat Talk-button dock seam felt when sliding from the tactile canvas
+     * onto the bottom voice dock: Android 12+ LRA rising composition via USAGE_ACCESSIBILITY
+     * with crisp triple-pulse waveform fallback.
+     */
+    private fun triggerDockSeamPulse(vibrator: Vibrator) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasLraComposition(vibrator)) {
+            val quickRise = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            if (supportsPrimitive(vibrator, quickRise) &&
+                supportsPrimitive(vibrator, click) &&
+                supportsPrimitive(vibrator, tick)
+            ) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(quickRise, 0.85f)
+                    .addPrimitive(click, 0.95f, 24)
+                    .addPrimitive(tick, 0.95f, 22)
+                    .compose()
+                vibrateEffect(vibrator, effect, accessibilityPriority = true)
+                return
+            }
+        }
+        val fallback = VibrationEffect.createWaveform(
+            longArrayOf(0L, 18L, 24L, 18L, 24L, 28L),
+            intArrayOf(0, 210, 0, 210, 0, 255),
+            -1,
+        )
+        vibrateEffect(vibrator, fallback, accessibilityPriority = true)
+    }
+
     @PluginMethod
     fun edgeTick(call: PluginCall) {
         val intensity = clampUnit(call.getDouble("intensity"), 0.7f)
@@ -244,10 +275,14 @@ class TactileHapticsPlugin : Plugin() {
         val vibrator = getVibrator()
 
         if (vibrator != null && vibrator.hasVibrator()) {
+            val isDock = tier == "dock"
             val isExplicitOuter = tier == "outer" || tier == "edgehit"
             val isExplicitInner = tier == "inner" || tier == "boundarytick"
 
             when {
+                isDock -> {
+                    triggerDockSeamPulse(vibrator)
+                }
                 (isExplicitOuter && intensity >= 0.98f && durationMs >= 58L) ||
                     (!isExplicitInner && !isExplicitOuter && intensity >= 0.95f && durationMs >= 58L) -> {
                     // Initial heavy outer-silhouette crossing double-impact ([0, 62, 16, 48] @ 255)

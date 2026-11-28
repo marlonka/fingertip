@@ -3,12 +3,14 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react';
 import {
   FLOW_PATH_REGEX,
@@ -83,6 +85,8 @@ export interface TactileSvgCanvasProps {
   showControls?: boolean;
   fillHeight?: boolean;
   spatialPin?: TactileSpatialPin | null;
+  bottomDockRef?: RefObject<HTMLElement | null>;
+  onBottomDockHoverChange?: (over: boolean) => void;
   onControllerReady?: (controller: TactileSessionController) => void;
   onPointerTelemetry?: (telemetry: TactilePointerTelemetry) => void;
   onAskRegionQuestion?: (region: SemanticRegion) => void;
@@ -280,6 +284,9 @@ function parseSvgViewBoxAttr(raw: string | null, fallback: SvgViewBox): SvgViewB
 const CANVAS_COPY = {
   en: {
     canvasLabel: 'Tactile vector plate',
+    roleDescription: 'tactile drawing',
+    atInstructions:
+      'Double-tap to hear the overview, then double-tap again to step through each part. To trace the raised lines directly, double-tap and hold until the tone, then slide your finger.',
     depthFrame: 'Frame',
     depthRegions: 'Regions',
     depthFlow: 'Flow',
@@ -305,6 +312,9 @@ const CANVAS_COPY = {
   },
   de: {
     canvasLabel: 'Taktiles Vektor-Tastblatt',
+    roleDescription: 'Tastgrafik',
+    atInstructions:
+      'Doppeltippen für die Übersicht, danach erneut doppeltippen, um Teil für Teil durchzugehen. Zum direkten Ertasten der Linien doppeltippen, halten bis zum Ton und dann gleiten.',
     depthFrame: 'Rahmen',
     depthRegions: 'Bereiche',
     depthFlow: 'Fluss',
@@ -340,6 +350,8 @@ export function TactileSvgCanvas({
   showControls = false,
   fillHeight = false,
   spatialPin = null,
+  bottomDockRef,
+  onBottomDockHoverChange,
   onControllerReady,
   onPointerTelemetry,
   onAskRegionQuestion,
@@ -380,6 +392,15 @@ export function TactileSvgCanvas({
   const fingerDotGroupRef = useRef<SVGGElement | null>(null);
   const fingerRingRef = useRef<SVGCircleElement | null>(null);
   const fingerCoreRef = useRef<SVGCircleElement | null>(null);
+  const singlePointerDragRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    dragged: boolean;
+  } | null>(null);
+  const lastTouchDragMsRef = useRef<number>(Number.NEGATIVE_INFINITY);
+  const overviewSpokenPlateIdRef = useRef<string | null>(null);
+  const canvasDescId = useId();
 
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
@@ -430,6 +451,10 @@ export function TactileSvgCanvas({
   onPointerTelemetryRef.current = onPointerTelemetry;
   const onFrameBumpRef = useRef(onFrameBump);
   onFrameBumpRef.current = onFrameBump;
+  const onBottomDockHoverChangeRef = useRef(onBottomDockHoverChange);
+  onBottomDockHoverChangeRef.current = onBottomDockHoverChange;
+  const bottomDockRefRef = useRef(bottomDockRef);
+  bottomDockRefRef.current = bottomDockRef;
   const plateRef = useRef(plate);
   plateRef.current = plate;
   const hapticsOnlyRef = useRef(hapticsOnly);
@@ -451,6 +476,7 @@ export function TactileSvgCanvas({
   const clearPointerTracking = useCallback(() => {
     activePointersRef.current.clear();
     twoFingerStateRef.current = null;
+    singlePointerDragRef.current = null;
   }, []);
 
   const selectDepthLayer = useCallback(
@@ -923,6 +949,9 @@ export function TactileSvgCanvas({
                 );
               }
             },
+            onBottomDockHoverChange: (over) => {
+              onBottomDockHoverChangeRef.current?.(over);
+            },
           },
         });
 
@@ -932,6 +961,7 @@ export function TactileSvgCanvas({
         controller.setTactileDepth(initialA11y.tactileDepth);
         controller.setSpeechRate(initialA11y.speechRate);
         controller.setVerbosity(initialA11y.verbosity);
+        controller.setBottomDockElement(bottomDockRefRef.current?.current ?? null);
 
         controllerRef.current = controller;
 
@@ -1003,6 +1033,10 @@ export function TactileSvgCanvas({
   }, [isolatedRegionId, plate]);
 
   useEffect(() => {
+    controllerRef.current?.setBottomDockElement(bottomDockRef?.current ?? null);
+  }, [bottomDockRef, plate]);
+
+  useEffect(() => {
     if (!loupeEnabled && loupeRef.current) {
       loupeRef.current.style.opacity = '0';
     }
@@ -1048,6 +1082,7 @@ export function TactileSvgCanvas({
     clearPointerTracking();
     syncTourStopped();
     beaconRegionIdRef.current = null;
+    overviewSpokenPlateIdRef.current = null;
     setSyncedViewBox({ ...effectiveBaseVb });
     overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(effectiveBaseVb));
 
@@ -1320,6 +1355,15 @@ export function TactileSvgCanvas({
       if (cancelled && gesture) {
         gesture.maxPointers = 99;
       }
+      if (singlePointerDragRef.current?.pointerId === pointerId) {
+        if (singlePointerDragRef.current.dragged) {
+          lastTouchDragMsRef.current = performance.now();
+        }
+        singlePointerDragRef.current = null;
+      }
+      if (gesture && gesture.maxPointers >= 2) {
+        lastTouchDragMsRef.current = performance.now();
+      }
       activePointersRef.current.delete(pointerId);
       gesture?.currents.delete(pointerId);
 
@@ -1395,10 +1439,24 @@ export function TactileSvgCanvas({
       if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
         syncCachedLayoutRects();
       }
+      if (bottomDockRefRef.current) {
+        controllerRef.current?.setBottomDockElement(bottomDockRefRef.current.current);
+      }
       const now = performance.now();
       const wasEmpty = activePointersRef.current.size === 0;
       const pos: PointerPos = { x: e.clientX, y: e.clientY };
       activePointersRef.current.add(e.pointerId);
+      if (wasEmpty) {
+        singlePointerDragRef.current = {
+          pointerId: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dragged: false,
+        };
+      } else if (singlePointerDragRef.current) {
+        singlePointerDragRef.current.dragged = true;
+        lastTouchDragMsRef.current = now;
+      }
 
       let gesture = twoFingerStateRef.current;
       if (wasEmpty || !gesture) {
@@ -1444,6 +1502,13 @@ export function TactileSvgCanvas({
     (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!activePointersRef.current.has(e.pointerId)) {
         return;
+      }
+      const dragTrack = singlePointerDragRef.current;
+      if (dragTrack && dragTrack.pointerId === e.pointerId && !dragTrack.dragged) {
+        if (Math.hypot(e.clientX - dragTrack.x, e.clientY - dragTrack.y) > 10) {
+          dragTrack.dragged = true;
+          lastTouchDragMsRef.current = performance.now();
+        }
       }
       const gesture = twoFingerStateRef.current;
       if (!gesture) {
@@ -1499,6 +1564,19 @@ export function TactileSvgCanvas({
     },
     [finishTrackedPointer]
   );
+
+  const handleStageClick = useCallback(() => {
+    const now = performance.now();
+    if (singlePointerDragRef.current?.dragged || now - lastTouchDragMsRef.current < 450) {
+      return;
+    }
+    if (overviewSpokenPlateIdRef.current !== plate.id) {
+      overviewSpokenPlateIdRef.current = plate.id;
+      handleSpeakOverview();
+    } else {
+      handleStepRegion(1);
+    }
+  }, [plate.id, handleSpeakOverview, handleStepRegion]);
 
   const handleStageKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -1686,7 +1764,7 @@ export function TactileSvgCanvas({
             />
           ) : null}
 
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- W3C ARIA 1.2 role="application" tactile plate requires direct keyboard & multi-touch handling */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- W3C ARIA 1.2 role="application" tactile plate requires direct keyboard, AT double-tap & multi-touch handling */}
           <div
             ref={containerRef}
             role="application"
@@ -1694,8 +1772,11 @@ export function TactileSvgCanvas({
             tabIndex={0}
             data-ft-plate-stage="true"
             aria-label={`${t.canvasLabel}: ${locale === 'de' && plate.titleDe ? plate.titleDe : plate.title}`}
+            aria-roledescription={t.roleDescription}
+            aria-describedby={canvasDescId}
             data-bezel-x={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_X_PX}
             data-bezel-y={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_Y_PX}
+            onClick={handleStageClick}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUpOrCancel}
@@ -1933,6 +2014,10 @@ export function TactileSvgCanvas({
               </div>
             ) : null}
           </div>
+
+          <p id={canvasDescId} className="sr-only">
+            {t.atInstructions}
+          </p>
 
           {/* Vector <-> Photo Split Handle (only when photo layer explicitly requested) */}
           {showPhotoLayer && resolvedPhotoUrl && !threeReliefOpen ? (

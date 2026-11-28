@@ -4,6 +4,7 @@ export type A11yAnnouncementPriority = 'normal' | 'high';
 
 export interface A11yAnnounceOptions {
   readonly allowDuringGradiumSpeech?: boolean;
+  readonly allowDuringListening?: boolean;
 }
 
 interface AriaNotifyTarget {
@@ -11,7 +12,7 @@ interface AriaNotifyTarget {
 }
 
 const DEDUPE_WINDOW_MS = 400;
-const LIVE_REGION_DELAY_MS = 40;
+const LIVE_REGION_DELAY_MS = 75;
 
 let lastMessage = '';
 let lastPriority: A11yAnnouncementPriority = 'normal';
@@ -19,7 +20,38 @@ let lastTimestamp = 0;
 let pendingPoliteTimer: number | null = null;
 let pendingAssertiveTimer: number | null = null;
 
-function scheduleLiveRegionFallback(message: string, priority: A11yAnnouncementPriority): void {
+/**
+ * Cancels any pending live-region fallback announcements and empties the live regions
+ * so VoiceOver / TalkBack never speak stale queued status text into an open microphone.
+ */
+export function clearPendingLiveRegions(): void {
+  if (typeof window !== 'undefined') {
+    if (pendingPoliteTimer !== null) {
+      window.clearTimeout(pendingPoliteTimer);
+      pendingPoliteTimer = null;
+    }
+    if (pendingAssertiveTimer !== null) {
+      window.clearTimeout(pendingAssertiveTimer);
+      pendingAssertiveTimer = null;
+    }
+  }
+  if (typeof document !== 'undefined') {
+    const polite = document.getElementById('ft-live-polite');
+    if (polite) {
+      polite.textContent = '';
+    }
+    const assertive = document.getElementById('ft-live-assertive');
+    if (assertive) {
+      assertive.textContent = '';
+    }
+  }
+}
+
+function scheduleLiveRegionFallback(
+  message: string,
+  priority: A11yAnnouncementPriority,
+  allowDuringListening: boolean
+): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return;
   }
@@ -45,6 +77,9 @@ function scheduleLiveRegionFallback(message: string, priority: A11yAnnouncementP
       pendingAssertiveTimer = null;
     } else {
       pendingPoliteTimer = null;
+    }
+    if (useVoiceStore.getState().listening && !allowDuringListening) {
+      return;
     }
     const targetRegion = document.getElementById(regionId);
     if (targetRegion) {
@@ -77,6 +112,11 @@ export function announceToAT(
 
   const normalized = message.trim();
   if (!normalized) {
+    return;
+  }
+
+  // Anti-mic-bleed law: never let VoiceOver/TalkBack speak into an open microphone unless explicitly allowed.
+  if (useVoiceStore.getState().listening && !options?.allowDuringListening) {
     return;
   }
 
@@ -118,5 +158,5 @@ export function announceToAT(
   }
 
   // Progressive fallback strictly when ariaNotify is unsupported (never fire both).
-  scheduleLiveRegionFallback(normalized, priority);
+  scheduleLiveRegionFallback(normalized, priority, Boolean(options?.allowDuringListening));
 }

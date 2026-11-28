@@ -6,6 +6,8 @@ import {
 import { FourierTimbreSynth } from './fourierTimbre';
 import type { FrameEdge } from './orientationAids';
 
+export type VoiceChimeKind = 'mic_open' | 'confirm' | 'arrival';
+
 interface MaterialFrictionPreset {
   readonly id: number;
   readonly brightness: number;
@@ -1682,6 +1684,189 @@ export class TactileAudioEngine {
 
       osc.start(now);
       osc.stop(now + 0.08);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Tactile Talk-button dock seam audio cue:
+   * - 'enter': warm double step-down wooden detent (520 Hz -> 392 Hz) onto the voice bar
+   * - 'exit': soft rising lift (340 Hz -> 480 Hz) returning onto the tactile drawing surface
+   */
+  playDockTransition(direction: 'enter' | 'exit', pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+
+      if (direction === 'enter') {
+        const notes: ReadonlyArray<{ hz: number; offset: number; dur: number }> = [
+          { hz: 520, offset: 0, dur: 0.026 },
+          { hz: 392, offset: 0.034, dur: 0.036 },
+        ];
+        for (const note of notes) {
+          const start = now + note.offset;
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(note.hz, start);
+          osc.frequency.exponentialRampToValueAtTime(note.hz * 0.88, start + note.dur);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1400, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.13, start + 0.0025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+          const dest = this.createPannedDest(ctx, synthBus, pan, start);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(dest);
+          osc.onended = () => {
+            osc.disconnect();
+            filter.disconnect();
+            gain.disconnect();
+            if (dest !== synthBus) {
+              dest.disconnect();
+            }
+          };
+          osc.start(start);
+          osc.stop(start + note.dur + 0.006);
+        }
+        return;
+      }
+
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(480, now + 0.032);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.1, now + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      osc.onended = () => {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+      osc.start(now);
+      osc.stop(now + 0.038);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Whisper-quiet 14ms micro-click while sliding horizontally across the bottom Talk button
+   * so iOS Web users (without navigator.vibrate) feel continuous spatial confirmation.
+   */
+  playDockGlideTick(pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1180, now);
+      osc.frequency.exponentialRampToValueAtTime(860, now + 0.014);
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1040, now);
+      filter.Q.setValueAtTime(2.6, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.0015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(dest);
+      osc.onended = () => {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+        if (dest !== synthBus) {
+          dest.disconnect();
+        }
+      };
+      osc.start(now);
+      osc.stop(now + 0.018);
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
+  /**
+   * Shared short non-startling earcons on the single unlocked master AudioContext:
+   * - 'mic_open': crisp ascending D5 -> A5 chime (~125ms)
+   * - 'confirm': gentle settling E5 -> C5 chime (~140ms)
+   * - 'arrival': warm ascending C5 -> E5 -> G5 triad confirming a new plate (~240ms)
+   */
+  playVoiceChime(kind: VoiceChimeKind): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+
+      const notes: ReadonlyArray<{ hz: number; offset: number; dur: number; peak: number }> =
+        kind === 'mic_open'
+          ? [
+              { hz: 587.33, offset: 0, dur: 0.055, peak: 0.14 },
+              { hz: 880, offset: 0.055, dur: 0.07, peak: 0.14 },
+            ]
+          : kind === 'confirm'
+            ? [
+                { hz: 659.25, offset: 0, dur: 0.055, peak: 0.12 },
+                { hz: 523.25, offset: 0.055, dur: 0.085, peak: 0.12 },
+              ]
+            : [
+                { hz: 523.25, offset: 0, dur: 0.065, peak: 0.13 },
+                { hz: 659.25, offset: 0.06, dur: 0.065, peak: 0.13 },
+                { hz: 783.99, offset: 0.12, dur: 0.12, peak: 0.14 },
+              ];
+
+      for (const note of notes) {
+        const start = now + note.offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(note.hz, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(note.peak, start + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+        osc.connect(gain);
+        gain.connect(synthBus);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
+        osc.start(start);
+        osc.stop(start + note.dur + 0.01);
+      }
     } catch {
       // Ignore unavailable or interrupted Web Audio context.
     }

@@ -40,7 +40,7 @@ import {
   sortRegionsPerceptually,
   type SpatialHitResult,
 } from './svgSemanticizer';
-import { TactileAudioEngine } from './tactileAudio';
+import { TactileAudioEngine, type VoiceChimeKind } from './tactileAudio';
 import { VoiceCuePlayer, type VoiceCueId } from './voiceCues';
 
 type RidgeZone = 'ridge' | 'shoulder' | 'none';
@@ -86,6 +86,7 @@ export interface TactileSessionCallbacks {
   onRegionSpeak?: (r: SemanticRegion, tier: 'label' | 'detail') => void;
   onHapticEvent?: (kind: HapticTelemetryKind, intensity: number) => void;
   onFrameBump?: (edge: 'left' | 'right' | 'top' | 'bottom') => void;
+  onBottomDockHoverChange?: (over: boolean) => void;
 }
 
 export interface TactileSessionControllerOptions {
@@ -106,8 +107,8 @@ const GUIDED_TOUR_MAX_STEP_MS = 4_500;
 const PROGRESS_PULSE_INTERVAL_MS = 4_500;
 
 // 2-tier raised-wire tactile corridor & glide pulse tuning (silent glass + raised contours)
-const OUTER_CORRIDOR_VB_FRACTION = 0.03; // 3.0% of SVG min dimension (within crisp 2.6%–3.5% spec)
-const INNER_CORRIDOR_VB_FRACTION = 0.022; // 2.2% of SVG min dimension for rare structural inner lines
+const OUTER_CORRIDOR_VB_FRACTION = 0.036; // 3.6% of SVG min dimension for thick important outer lines
+const INNER_CORRIDOR_VB_FRACTION = 0.019; // 1.9% of SVG min dimension for crisp thin inner structural lines
 const OUTER_RIDGE_AUDIO_SPACING_MM = 5.0;
 const OUTER_RIDGE_MIN_SPACING_PX = 14;
 const OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS = 67; // <= 15 Hz matching haptic cap
@@ -117,7 +118,9 @@ const RIDGE_IDLE_SILENCE_MS = 120;
 const PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC = 300;
 const FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC = 360;
 const PROMPT_LABEL_DWELL_MS = 55;
-const DETAIL_DWELL_MS = 800;
+const DETAIL_DWELL_MS = 650;
+const DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC = 175;
+const DOCK_EXIT_HYSTERESIS_PX = 8;
 const BRAILLE_STATIONARY_DWELL_MS = 900;
 const BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC = 28;
 
@@ -190,9 +193,13 @@ export class TactileSessionController {
   private disposed = false;
   private holdToAskSeq = 0;
 
-  // Cached SVG layout rect invalidated by ResizeObserver / scroll / zoom (zero getBoundingClientRect on pointermove)
+  // Cached SVG & bottom dock layout rects invalidated by ResizeObserver / scroll / zoom (zero getBoundingClientRect on pointermove)
   private cachedSvgRect: DOMRect | null = null;
   private svgRectDirty = true;
+  private bottomDockEl: HTMLElement | null = null;
+  private cachedDockRect: DOMRect | null = null;
+  private dockRectDirty = true;
+  private overBottomDock = false;
 
   // Imperative 120Hz pointer state (never triggers React state updates)
   private activePointerId: number | null = null;
@@ -328,6 +335,77 @@ export class TactileSessionController {
 
   invalidateLayoutRect(): void {
     this.svgRectDirty = true;
+    this.dockRectDirty = true;
+  }
+
+  setBottomDockElement(el: HTMLElement | null): void {
+    if (this.bottomDockEl === el) {
+      return;
+    }
+    if (this.resizeObserver && this.bottomDockEl) {
+      try {
+        this.resizeObserver.unobserve(this.bottomDockEl);
+      } catch {
+        // Ignore unobserve failure.
+      }
+    }
+    this.bottomDockEl = el;
+    this.cachedDockRect = null;
+    this.dockRectDirty = true;
+    if (this.resizeObserver && el) {
+      try {
+        this.resizeObserver.observe(el);
+      } catch {
+        // Ignore observe failure.
+      }
+    }
+    if (!el) {
+      this.resetBottomDockHover();
+    }
+  }
+
+  triggerTalkButtonPress(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.haptics.fireDockPress();
+  }
+
+  playVoiceChime(kind: VoiceChimeKind): void {
+    if (this.disposed || this.isSpeechSuppressed()) {
+      return;
+    }
+    if (this.audio.getContext()?.state === 'running') {
+      this.audio.playVoiceChime(kind);
+      return;
+    }
+    void this.unlockAudio()
+      .then(() => {
+        if (!this.disposed && !this.isSpeechSuppressed()) {
+          this.audio.playVoiceChime(kind);
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  private getDockRect(): DOMRect | null {
+    if (!this.bottomDockEl) {
+      return null;
+    }
+    if (!this.cachedDockRect || this.dockRectDirty) {
+      const rect = this.bottomDockEl.getBoundingClientRect();
+      this.cachedDockRect = rect.width > 0 && rect.height > 0 ? rect : null;
+      this.dockRectDirty = false;
+    }
+    return this.cachedDockRect;
+  }
+
+  private resetBottomDockHover(): void {
+    if (this.overBottomDock) {
+      this.overBottomDock = false;
+      this.callbacks.onBottomDockHoverChange?.(false);
+    }
+    this.haptics.resetDockGlideTracking();
   }
 
   private getSvgRect(): DOMRect | null {
@@ -364,7 +442,6 @@ export class TactileSessionController {
     this.plate = plate;
     this.bpm = plate.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM;
     this.cardiacPulseExplicitlyActive = false;
-    this.semanticizer.build(svgEl, plate);
     if (!this.isBraillePlate(plate)) {
       const extractedEdges = this.edgeIndex.build(svgEl, plate.viewBox, plate.livingAid.regions);
       const outerElements = new Set<Element>();
@@ -418,8 +495,14 @@ export class TactileSessionController {
         fallbackContourBBox,
       });
     }
+    // Build TactileField AFTER simplification so discarded display="none" clutter is skipped,
+    // data-ft-edge-tier="outer"|"inner" & thickened stroke-widths are honored, and the 256x256
+    // grid fits tightly over the auto-framed viewBox. (Braille plates skip simplification above
+    // to preserve fixed macro-cell framing, solid dot fills, and hollow socket rings.)
+    this.semanticizer.build(svgEl, plate);
     this.cachedSvgRect = svgEl.getBoundingClientRect();
     this.svgRectDirty = false;
+    this.dockRectDirty = true;
     this.recalibratePxPerMm(this.cachedSvgRect.width > 0 ? this.cachedSvgRect.width : undefined);
 
     svgEl.addEventListener('pointerdown', this.handlePointerDownBound, { passive: false });
@@ -448,11 +531,17 @@ export class TactileSessionController {
     }
     if (typeof ResizeObserver === 'function') {
       this.resizeObserver = new ResizeObserver((entries) => {
-        const entry = entries.at(0);
         this.invalidateLayoutRect();
-        this.recalibratePxPerMm(entry?.contentRect?.width);
+        for (const entry of entries) {
+          if (entry.target === svgEl) {
+            this.recalibratePxPerMm(entry.contentRect?.width);
+          }
+        }
       });
       this.resizeObserver.observe(svgEl);
+      if (this.bottomDockEl) {
+        this.resizeObserver.observe(this.bottomDockEl);
+      }
     }
 
     if (this.shouldRunCardiacPacemaker()) {
@@ -485,6 +574,9 @@ export class TactileSessionController {
     }
     this.cachedSvgRect = null;
     this.svgRectDirty = true;
+    this.cachedDockRect = null;
+    this.dockRectDirty = true;
+    this.resetBottomDockHover();
 
     if (this.svgEl) {
       this.svgEl.removeEventListener('pointerdown', this.handlePointerDownBound);
@@ -546,6 +638,7 @@ export class TactileSessionController {
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
+    this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
     this.lastOuterAudioMs = 0;
@@ -1237,7 +1330,7 @@ export class TactileSessionController {
   async startHoldToAsk(
     locale: AppLocale,
     keywords?: string[],
-    options?: { bargeIn?: boolean }
+    options?: { bargeIn?: boolean; autoEndOnSilence?: boolean }
   ): Promise<void> {
     if (this.disposed) {
       return;
@@ -1288,6 +1381,7 @@ export class TactileSessionController {
     this.stopGuidedTour();
     this.stopProgressPulse();
     this.detach();
+    this.bottomDockEl = null;
     this.voiceCues.dispose();
     this.gradium.dispose();
     this.audio.dispose();
@@ -1566,6 +1660,7 @@ export class TactileSessionController {
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
+    this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
     this.lastBezelEdge = null;
@@ -1615,7 +1710,7 @@ export class TactileSessionController {
         } else {
           this.audio.silenceContinuous();
         }
-        if (this.tactileDepth !== 'frame' && this.currentRegion) {
+        if (!this.overBottomDock && this.tactileDepth !== 'frame' && this.currentRegion) {
           this.scheduleRegionDwellSpeech(this.currentRegion, 0);
         }
       }
@@ -1702,6 +1797,7 @@ export class TactileSessionController {
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
+    this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
     this.lastOuterAudioMs = 0;
@@ -1719,9 +1815,17 @@ export class TactileSessionController {
     this.lastTapX = event.clientX;
     this.lastTapY = event.clientY;
 
-    // Refresh cached SVG rect once at gesture start so 120Hz pointermove avoids layout reads.
+    // Refresh cached SVG & bottom dock rects once at gesture start so 120Hz pointermove avoids layout reads.
     this.cachedSvgRect = this.svgEl.getBoundingClientRect();
     this.svgRectDirty = false;
+    if (this.bottomDockEl) {
+      const dockRect = this.bottomDockEl.getBoundingClientRect();
+      this.cachedDockRect = dockRect.width > 0 && dockRect.height > 0 ? dockRect : null;
+      this.dockRectDirty = false;
+    } else {
+      this.cachedDockRect = null;
+      this.dockRectDirty = false;
+    }
 
     this.processPointerSample(event.clientX, event.clientY, now, isDoubleTap);
   }
@@ -1757,6 +1861,7 @@ export class TactileSessionController {
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
+    this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
     this.lastBezelEdge = null;
@@ -1801,6 +1906,106 @@ export class TactileSessionController {
     this.lastClientX = clientX;
     this.lastClientY = clientY;
     this.lastSampleMs = nowMs;
+
+    // 0. Tactile Talk-button dock seam (runs BEFORE bezel detection so sliding down onto the
+    //    bottom voice bar silences the drawing cleanly and delivers the unmistakable dock cue).
+    const dockRect = this.getDockRect();
+    if (dockRect) {
+      const withinDockX = clientX >= dockRect.left && clientX <= dockRect.right;
+      const thresholdY = this.overBottomDock
+        ? dockRect.top - DOCK_EXIT_HYSTERESIS_PX
+        : dockRect.top;
+      const isOverDock = withinDockX && clientY >= thresholdY && clientY <= dockRect.bottom + 24;
+
+      if (isOverDock) {
+        const dockPan =
+          ((Math.min(dockRect.right, Math.max(dockRect.left, clientX)) - dockRect.left) /
+            Math.max(1, dockRect.width) -
+            0.5) *
+          1.7;
+
+        if (!this.overBottomDock) {
+          this.overBottomDock = true;
+          this.cancelDwellTimers();
+          this.clearMotionIdleTimer();
+          this.audio.silenceContinuous();
+          this.activeEdgeTier = null;
+          this.activeEdgeContourId = null;
+          this.pendingOuterEdgeHit = false;
+          this.wasInsideDrawing = false;
+          this.lastBezelEdge = null;
+          this.lastOuterAudioX = Number.NaN;
+          this.lastOuterAudioY = Number.NaN;
+          this.haptics.resetOuterRidgeTracking();
+          this.haptics.resetRidgeStitch();
+          this.haptics.resetDockGlideTracking(clientX, clientY);
+
+          this.haptics.fireDockSeam(nowMs);
+          if (!this.hapticsOnly && !this.muted) {
+            this.audio.playDockTransition('enter', dockPan);
+          }
+
+          if (this.lastSvgPoint) {
+            const vbNow = getActiveSvgViewBox(this.svgEl, this.plate.viewBox);
+            this.callbacks.onPointerFrame?.({
+              xNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.x - vbNow.x) / Math.max(1, vbNow.width))),
+              yNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.y - vbNow.y) / Math.max(1, vbNow.height))),
+              svgX: this.lastSvgPoint.x,
+              svgY: this.lastSvgPoint.y,
+              velocityPxPerSec: 0,
+              active: false,
+              regionId: undefined,
+              hapticKind: this.lastHapticKind,
+              nearEdge: false,
+              edgeTier: null,
+            });
+          } else {
+            this.callbacks.onPointerFrame?.({
+              xNorm: 0.5,
+              yNorm: 1,
+              svgX: 0,
+              svgY: 0,
+              velocityPxPerSec: 0,
+              active: false,
+              regionId: undefined,
+              hapticKind: this.lastHapticKind,
+              nearEdge: false,
+              edgeTier: null,
+            });
+          }
+          this.callbacks.onBottomDockHoverChange?.(true);
+        } else if (
+          this.smoothVelocityPxPerSec >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC &&
+          distPx >= 0.75
+        ) {
+          const glideFired = this.haptics.fireDockGlideTick(
+            clientX,
+            clientY,
+            this.cachedPxPerMm,
+            nowMs
+          );
+          if (glideFired && !this.hapticsOnly && !this.muted) {
+            this.audio.playDockGlideTick(dockPan);
+          }
+        }
+        return;
+      }
+
+      if (this.overBottomDock) {
+        const exitPan =
+          ((Math.min(dockRect.right, Math.max(dockRect.left, clientX)) - dockRect.left) /
+            Math.max(1, dockRect.width) -
+            0.5) *
+          1.7;
+        this.overBottomDock = false;
+        this.haptics.resetDockGlideTracking();
+        if (!this.hapticsOnly && !this.muted) {
+          this.audio.playDockTransition('exit', exitPan);
+        }
+        this.callbacks.onBottomDockHoverChange?.(false);
+      }
+    }
+
     this.armMotionIdleTimer();
 
     const isBrailleMode = this.isBraillePlate();
@@ -2264,12 +2469,12 @@ export class TactileSessionController {
           // Fast sweep (> 360 px/s): ZERO TTS — sharp outer/inner haptics + raised-wire audio only
           this.cancelDwellTimers();
         } else {
-          if (velocity >= TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC && this.tier3Timer !== null) {
+          if (velocity >= DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC && this.tier3Timer !== null) {
             window.clearTimeout(this.tier3Timer);
             this.tier3Timer = null;
           }
           if (velocity <= PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC) {
-            // Prompt landmark label (<= 300 px/s, 55 ms debounce) + steady dwell (< 120 px/s, 800 ms detail)
+            // Prompt landmark label (<= 300 px/s, 55 ms debounce) + slow trace/dwell (< 175 px/s, 650 ms detail)
             this.scheduleRegionDwellSpeech(hit.region, velocity);
           }
         }
@@ -2497,7 +2702,7 @@ export class TactileSessionController {
     if (
       this.tier3Timer === null &&
       this.lastSpokenDetailRegionId !== regionId &&
-      currentVelocityPxPerSec < TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC
+      currentVelocityPxPerSec < DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC
     ) {
       this.tier3Timer = window.setTimeout(() => {
         this.tier3Timer = null;
@@ -2508,7 +2713,7 @@ export class TactileSessionController {
           this.tactileDepth === 'frame' ||
           this.activePointerId === null ||
           this.currentRegion?.id !== regionId ||
-          this.smoothVelocityPxPerSec >= TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC
+          this.smoothVelocityPxPerSec >= DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC
         ) {
           return;
         }
