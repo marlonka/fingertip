@@ -7,9 +7,11 @@ import {
   type ChangeEvent,
   type JSX,
 } from 'react';
-import type { LensAnalyzeResponse } from '@fingertip/shared';
+import type { AppLocale, LensAnalyzeResponse } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
+import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import { localizeClockBearing } from '../engine/orientationAids';
 import { TactileSessionController } from '../engine/TactileSessionController';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import {
@@ -30,11 +32,10 @@ import type { CorePageProps } from './ExplorePage';
 
 type LensModeOption = 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram';
 
-type BlindNativeSessionController = TactileSessionController & {
-  playShutterEarcon?: () => void;
-  startProgressPulse?: () => void;
-  stopProgressPulse?: () => void;
-};
+interface PendingSpeech {
+  readonly text: string;
+  readonly locale: AppLocale;
+}
 
 const FRAME_COACHING = {
   en: {
@@ -120,44 +121,15 @@ const COPY = {
   },
 } as const;
 
-function ElapsedStopwatch({
-  active,
-  runId,
-  className,
-}: {
-  active: boolean;
-  runId: number;
-  className?: string;
-}): JSX.Element {
-  const spanRef = useRef<HTMLSpanElement | null>(null);
-
-  useEffect(() => {
-    if (!active) return;
-    const start = performance.now();
-    const update = () => {
-      if (spanRef.current) {
-        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(2)} s`;
-      }
-    };
-    update();
-    const id = window.setInterval(update, 100);
-    return () => window.clearInterval(id);
-  }, [active, runId]);
-
-  return (
-    <span ref={spanRef} aria-hidden="true" className={className}>
-      0.00 s
-    </span>
-  );
-}
-
 export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const fileInputId = useId();
   const noteInputId = useId();
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const controllerRef = useRef<BlindNativeSessionController | null>(null);
-  const standbyControllerRef = useRef<BlindNativeSessionController | null>(null);
+  const cameraFallbackInputRef = useRef<HTMLInputElement | null>(null);
+  const controllerRef = useRef<TactileSessionController | null>(null);
+  const standbyControllerRef = useRef<TactileSessionController | null>(null);
+  const pendingSpeechRef = useRef<PendingSpeech | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
@@ -174,7 +146,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
   const t = COPY[locale];
 
-  const getAudioController = useCallback((): BlindNativeSessionController => {
+  const getAudioController = useCallback((): TactileSessionController => {
     if (controllerRef.current) {
       return controllerRef.current;
     }
@@ -185,15 +157,41 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, []);
 
   const stopAllProgressPulses = useCallback(() => {
-    controllerRef.current?.stopProgressPulse?.();
-    standbyControllerRef.current?.stopProgressPulse?.();
+    controllerRef.current?.stopProgressPulse();
+    standbyControllerRef.current?.stopProgressPulse();
+  }, []);
+
+  const handleControllerReady = useCallback((ctrl: TactileSessionController) => {
+    const prevStandby = standbyControllerRef.current;
+    standbyControllerRef.current = null;
+    if (prevStandby && prevStandby !== ctrl) {
+      prevStandby.stopProgressPulse();
+      prevStandby.dispose();
+    }
+
+    const prevCtrl = controllerRef.current;
+    if (prevCtrl && prevCtrl !== ctrl) {
+      prevCtrl.stopProgressPulse();
+      prevCtrl.dispose();
+    }
+
+    controllerRef.current = ctrl;
+
+    const pending = pendingSpeechRef.current;
+    if (pending) {
+      pendingSpeechRef.current = null;
+      if (!useVoiceStore.getState().muted) {
+        void ctrl.speakText(pending.text, pending.locale, 'barge_in');
+      }
+    }
   }, []);
 
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse?.();
-      standbyControllerRef.current?.stopProgressPulse?.();
+      pendingSpeechRef.current = null;
+      controllerRef.current?.stopProgressPulse();
+      standbyControllerRef.current?.stopProgressPulse();
       standbyControllerRef.current?.dispose();
       standbyControllerRef.current = null;
     };
@@ -203,6 +201,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     async (captured: CapturedPhoto) => {
       abortRef.current?.abort();
       stopAllProgressPulses();
+      pendingSpeechRef.current = null;
       const ac = new AbortController();
       abortRef.current = ac;
 
@@ -210,7 +209,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setBusy('analyzing');
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse?.();
+      getAudioController().startProgressPulse();
       announceToAT(t.announceAnalyzing, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
@@ -235,7 +234,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             .slice(0, 2)
             .map((r) => {
               const label = locale === 'de' && r.labelDe ? r.labelDe : r.label;
-              return r.clockBearing ? `${label} ${r.clockBearing}` : label;
+              const bearing = localizeClockBearing(r.clockBearing, locale);
+              return bearing ? `${label} ${bearing}` : label;
             })
             .join(', ');
 
@@ -261,14 +261,21 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           : `${res.headline}. ${coaching}`;
 
         setLastSpokenText(spoken);
+        const muted = useVoiceStore.getState().muted;
+        const activeCtrl = controllerRef.current;
         if (hasHazard) {
           announceToAT(`${hazardPrefix} ${res.headline}.`, 'high', undefined, {
             allowDuringGradiumSpeech: true,
           });
-        } else if (useVoiceStore.getState().muted || !controllerRef.current) {
+        } else if (muted) {
           announceToAT(spoken, 'normal');
         }
-        void controllerRef.current?.speakText(spoken, locale, 'barge_in');
+        if (activeCtrl) {
+          pendingSpeechRef.current = null;
+          void activeCtrl.speakText(spoken, locale, 'barge_in');
+        } else if (!muted) {
+          pendingSpeechRef.current = { text: spoken, locale };
+        }
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
         let errMessage: string = t.errGeneral;
@@ -310,10 +317,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     void audioCtrl.unlockAudio();
     try {
       const captured = await captureFromCameraOrFile();
-      audioCtrl.playShutterEarcon?.();
+      audioCtrl.playShutterEarcon();
       await runAnalysis(captured);
     } catch {
-      fileInputRef.current?.click();
+      cameraFallbackInputRef.current?.click();
     }
   }, [getAudioController, runAnalysis]);
 
@@ -336,7 +343,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         return;
       }
       const audioCtrl = getAudioController();
-      audioCtrl.playShutterEarcon?.();
+      audioCtrl.playShutterEarcon();
       try {
         const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
         await runAnalysis(captured);
@@ -356,13 +363,14 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
       abortRef.current?.abort();
       stopAllProgressPulses();
+      pendingSpeechRef.current = null;
       const ac = new AbortController();
       abortRef.current = ac;
 
       setBusy('upgrading');
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse?.();
+      getAudioController().startProgressPulse();
       announceToAT(t.announceUpgrading, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
@@ -396,7 +404,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             ? `${t.announceReady}. Leg deinen Finger auf das Glas.`
             : `${t.announceReady}. Rest your finger on the plate.`;
         setLastSpokenText(readyCue);
-        announceToAT(t.announceReady, 'normal');
+        if (useVoiceStore.getState().muted || !controllerRef.current) {
+          announceToAT(t.announceReady, 'normal');
+        }
         void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -465,7 +475,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </div>
 
             <div className="flex flex-wrap items-stretch">
-              <label htmlFor={fileInputId} className="visually-hidden">
+              <label htmlFor={fileInputId} className="sr-only">
                 {t.uploadBtn}
               </label>
               <input
@@ -473,10 +483,19 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 id={fileInputId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                capture="environment"
                 aria-label={t.uploadBtn}
                 onChange={(e) => void handleFileChange(e)}
-                className="visually-hidden"
+                className="sr-only"
+              />
+              <input
+                ref={cameraFallbackInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(e) => void handleFileChange(e)}
+                className="sr-only"
               />
               <button
                 type="button"
@@ -505,7 +524,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 {modeOptions.map((opt, idx) => (
                   <label
                     key={opt.id}
-                    className={`flex min-h-[48px] min-w-0 cursor-pointer items-center justify-center break-words px-2.5 text-center text-[0.8125rem] leading-[1.35] ${
+                    className={`flex min-h-[48px] min-w-0 cursor-pointer items-center justify-center break-words px-2.5 text-center text-[0.8125rem] leading-[1.35] focus-within:outline focus-within:outline-[2px] focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-inner)] ${
                       idx % 2 === 1
                         ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
                         : ''
@@ -529,7 +548,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                       value={opt.id}
                       checked={mode === opt.id}
                       onChange={() => setMode(opt.id)}
-                      className="visually-hidden"
+                      className="sr-only"
                     />
                     {opt.label}
                   </label>
@@ -582,7 +601,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
             {result ? (
-              <div className="w-full max-w-[640px]">
+              <div className="w-full max-w-[560px] xl:max-w-[600px]">
                 <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
                 <TactileSvgCanvas
                   plate={result.plate}
@@ -590,12 +609,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   showPhotoLayer
                   showRaycast
                   showBezierAnchors
-                  onControllerReady={(ctrl) => {
-                    standbyControllerRef.current?.stopProgressPulse?.();
-                    standbyControllerRef.current?.dispose();
-                    standbyControllerRef.current = null;
-                    controllerRef.current = ctrl;
-                  }}
+                  onControllerReady={handleControllerReady}
                 />
               </div>
             ) : (
@@ -648,13 +662,14 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                         const isHot = reg.role === 'hazard_hot' || reg.hazardLevel === 'hot';
                         const isCaution =
                           reg.role === 'hazard_spill' || reg.hazardLevel === 'caution';
+                        const localizedBearing = localizeClockBearing(reg.clockBearing, locale);
                         return (
                           <li key={reg.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[length:var(--ft-min-body-size)] leading-[1.35]">
                             <div className="min-w-0 break-words">
                               <span className="font-medium text-[var(--ft-fg)]">{label}</span>
-                              {reg.clockBearing ? (
+                              {localizedBearing ? (
                                 <span className="ml-2 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                                  {reg.clockBearing}
+                                  {localizedBearing}
                                 </span>
                               ) : null}
                             </div>
