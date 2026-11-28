@@ -1,0 +1,516 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'wouter';
+import {
+  type AppLocale,
+  type SvgPoint,
+  type TactilePlate,
+} from '@fingertip/shared';
+import { fetchPlateBySlug, resolveAssetUrl } from '../platform/apiClient';
+import { useA11yStore } from '../state/a11yStore';
+import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
+import type {
+  TactilePointerTelemetry,
+  TactileSessionController,
+} from '../engine/TactileSessionController';
+import { AppShell } from '../components/AppShell';
+import { F13FiducialDots, F13Mark } from '../components/F13Icons';
+import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import { ShareFabricateModal } from '../components/ShareFabricateModal';
+import { downloadSwellPaperSvg } from '../export/swellPaperCompiler';
+
+const ThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
+
+type PostcardViewMode = 'trace' | 'photo' | 'relief';
+
+function getPostcardCopy(locale: AppLocale) {
+  if (locale === 'de') {
+    return {
+      eyebrow: 'Tastgrafik · 01 / 01',
+      navExplore: 'Erkunden',
+      inviteHeading: 'Schließ 15 Sekunden die Augen.',
+      inviteBody: 'Leg einen Finger auf die Fläche und folge der Kante.',
+      feelCta: 'Grafik ertasten',
+      playDedication: 'Widmung anhören',
+      fromPrefix: 'Von',
+      modeLabel: 'Ansichtsmodus',
+      modeTrace: 'Ertasten',
+      modePhoto: 'Vektor und Foto',
+      modeRelief: '3D-Relief',
+      printA4: 'A4 drucken',
+      reliefCta: '3D-Relief',
+      sendBackCta: 'Eine zurücksenden',
+      createNewCta: 'Eigene erstellen',
+      offlineNote: 'Offline-Tastgrafik auf dem Gerät aktiv.',
+      loading: 'Tastgrafik wird geladen.',
+      reliefFallback: '3D-Relief wird vorbereitet.',
+      regionsLabel: 'tastbare Bereiche',
+      activeRegionPrefix: 'Aktiver Bereich',
+    };
+  }
+  return {
+    eyebrow: 'Tactile plate · 01 / 01',
+    navExplore: 'Explore',
+    inviteHeading: 'Close your eyes for 15 seconds.',
+    inviteBody: 'Rest one finger on the plate and follow the edge.',
+    feelCta: 'Feel plate',
+    playDedication: 'Play dedication',
+    fromPrefix: 'From',
+    modeLabel: 'Specimen view mode',
+    modeTrace: 'Trace',
+    modePhoto: 'Vector and photo',
+    modeRelief: '3D relief',
+    printA4: 'Print A4',
+    reliefCta: '3D relief',
+    sendBackCta: 'Send one back',
+    createNewCta: 'Create your own',
+    offlineNote: 'Offline plate active on device.',
+    loading: 'Loading tactile plate.',
+    reliefFallback: 'Preparing 3D sculptural relief.',
+    regionsLabel: 'tactile regions',
+    activeRegionPrefix: 'Active region',
+  };
+}
+
+export function FeelPostcardPage() {
+  const params = useParams<{ id?: string }>();
+  const slug = params.id && params.id.trim().length > 0 ? params.id.trim() : 'human-heart';
+
+  const locale = useA11yStore((state) => state.locale);
+  const setLocale = useA11yStore((state) => state.setLocale);
+  const activeRegionId = usePlateStore((state) => state.activeRegionId);
+  const copy = useMemo(() => getPostcardCopy(locale), [locale]);
+
+  const [plate, setPlate] = useState<TactilePlate>(() =>
+    usePlateStore.getState().getFallbackPlate(slug)
+  );
+  const [loading, setLoading] = useState<boolean>(true);
+  const [usingFallback, setUsingFallback] = useState<boolean>(false);
+  const [exploring, setExploring] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<PostcardViewMode>('trace');
+  const [pointerNorm, setPointerNorm] = useState<SvgPoint | null>(null);
+  const [printStatus, setPrintStatus] = useState<string>('');
+  const [shareOpen, setShareOpen] = useState<boolean>(false);
+
+  const controllerRef = useRef<TactileSessionController | null>(null);
+  const traceRef = useRef<WonderTracePoint[]>([]);
+  const traceStartRef = useRef<number>(0);
+
+  // Fetch plate by slug with automatic offline fallback
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setUsingFallback(false);
+    setExploring(false);
+    setViewMode('trace');
+    setPrintStatus('');
+    traceRef.current = [];
+    traceStartRef.current = 0;
+
+    const load = async () => {
+      try {
+        const loaded = await fetchPlateBySlug(slug);
+        if (!cancelled) {
+          setPlate(loaded);
+          usePlateStore.getState().setPlate(loaded);
+          setUsingFallback(false);
+          setLoading(false);
+        }
+      } catch {
+        if (!cancelled) {
+          const fallback = usePlateStore.getState().getFallbackPlate(slug);
+          setPlate(fallback);
+          usePlateStore.getState().setPlate(fallback);
+          setUsingFallback(true);
+          setLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [slug]);
+
+  const speakDedication = useCallback(
+    async (text: string, lang: AppLocale) => {
+      const cleaned = text.trim();
+      if (cleaned.length === 0) {
+        return;
+      }
+      if (controllerRef.current) {
+        try {
+          await controllerRef.current.unlockAudio();
+          await controllerRef.current.speakText(cleaned, lang, 'barge_in');
+          return;
+        } catch {
+          // Fall through to Web Speech API fallback
+        }
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(cleaned);
+          utterance.lang = lang === 'de' ? 'de-DE' : 'en-US';
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          // Speech unavailable in current environment
+        }
+      }
+    },
+    []
+  );
+
+  const handleFeelPlate = useCallback(async () => {
+    setExploring(true);
+    setViewMode('trace');
+    try {
+      await controllerRef.current?.unlockAudio();
+    } catch {
+      // Continue tactile mode even if audio unlock is deferred
+    }
+    if (plate.dedication?.text) {
+      await speakDedication(plate.dedication.text, plate.dedication.language ?? locale);
+    }
+  }, [plate.dedication, locale, speakDedication]);
+
+  const handleControllerReady = useCallback((controller: TactileSessionController) => {
+    controllerRef.current = controller;
+  }, []);
+
+  const handlePointerTelemetry = useCallback((telemetry: TactilePointerTelemetry) => {
+    if (telemetry.active) {
+      setPointerNorm({ x: telemetry.xNorm, y: telemetry.yNorm });
+      const now = performance.now();
+      if (traceStartRef.current === 0) {
+        traceStartRef.current = now;
+      }
+      if (traceRef.current.length < 400) {
+        traceRef.current.push({
+          tMs: Math.round(now - traceStartRef.current),
+          xNorm: telemetry.xNorm,
+          yNorm: telemetry.yNorm,
+          regionId: telemetry.regionId,
+          hapticKind: telemetry.hapticKind,
+        });
+      }
+    }
+  }, []);
+
+  const handlePrintA4 = useCallback(() => {
+    const res = downloadSwellPaperSvg(plate, {
+      locale,
+      paperFormat: 'A4',
+      includeBrailleLegend: true,
+    });
+    setPrintStatus(`${res.filename} · ${res.brailleDotCount} Braille dots · DIN 32976`);
+  }, [plate, locale]);
+
+  const handleOpenRelief = useCallback(() => {
+    setExploring(true);
+    setViewMode('relief');
+  }, []);
+
+  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
+  const overviewSummary =
+    locale === 'de'
+      ? (plate.livingAid.overviewSummaryDe ?? plate.livingAid.overviewSummary)
+      : plate.livingAid.overviewSummary;
+  const resolvedPhotoUrl = resolveAssetUrl(plate.photoUrl);
+
+  const activeRegionLabel = useMemo(() => {
+    if (!activeRegionId) {
+      return null;
+    }
+    const found = plate.livingAid.regions.find((region) => region.id === activeRegionId);
+    if (!found) {
+      return null;
+    }
+    return locale === 'de' && found.labelDe ? found.labelDe : found.label;
+  }, [activeRegionId, plate.livingAid.regions, locale]);
+
+  return (
+    <AppShell hideChrome>
+      <div className="min-h-dvh w-full bg-[#F8F9F7] text-[#20231F]">
+        {/* Register B Running Deck Header */}
+        <header className="mx-auto flex max-w-[1013px] items-center justify-between border-b-[0.5px] border-[#D7DAD5] px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <Link href="/" aria-label="Fingertip" className="inline-flex items-center gap-2.5">
+              <F13Mark className="h-auto w-[18px] text-[#20231F]" />
+              <span className="text-[13px] font-normal tracking-[0.2px] text-[#20231F]">
+                Fingertip
+              </span>
+            </Link>
+            <span aria-hidden="true" className="h-3.5 w-[0.5px] bg-[#D7DAD5]" />
+            <span className="text-[12px] tabular-nums text-[#434843]">{copy.eyebrow}</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
+              className="min-h-[40px] border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+            >
+              {locale === 'en' ? 'DE' : 'EN'}
+            </button>
+            <Link
+              href="/"
+              className="inline-flex min-h-[40px] items-center border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+            >
+              {copy.navExplore}
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-[1013px] px-4 py-6 sm:px-6 sm:py-8">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr] lg:items-start">
+            {/* Left Column — Editorial Title, Dedication & Controls */}
+            <section className="flex flex-col justify-between space-y-6">
+              <div>
+                <h1 className="text-[28px] font-normal leading-[1.06] tracking-[-0.03em] text-[#20231F] sm:text-[36px]">
+                  {exploring ? plateTitle : copy.inviteHeading}
+                </h1>
+                <p className="mt-3 text-[14px] leading-[1.45] text-[#434843]">
+                  {exploring ? overviewSummary : copy.inviteBody}
+                </p>
+
+                {usingFallback && (
+                  <p className="mt-3 text-[12px] text-[#434843]">{copy.offlineNote}</p>
+                )}
+              </div>
+
+              {/* Dedication Block (if attached) */}
+              {plate.dedication?.text && (
+                <div className="border-t-[0.5px] border-[#D7DAD5] pt-4">
+                  <p className="text-[14px] leading-[1.45] text-[#20231F]">
+                    {plate.dedication.text}
+                  </p>
+                  {plate.dedication.senderName && (
+                    <p className="mt-1.5 text-[12px] text-[#434843]">
+                      {copy.fromPrefix} {plate.dedication.senderName}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void speakDedication(
+                        plate.dedication?.text ?? '',
+                        plate.dedication?.language ?? locale
+                      )
+                    }
+                    className="mt-3 min-h-[44px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-4 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+                  >
+                    {copy.playDedication}
+                  </button>
+                </div>
+              )}
+
+              {/* Primary + Secondary Action Controls */}
+              <div className="space-y-3 border-t-[0.5px] border-[#D7DAD5] pt-4">
+                {exploring && (
+                  <div
+                    role="radiogroup"
+                    aria-label={copy.modeLabel}
+                    className="grid grid-cols-3 border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA]"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === 'trace'}
+                      onClick={() => setViewMode('trace')}
+                      className={`min-h-[44px] px-2 text-[12px] transition-colors duration-150 ${
+                        viewMode === 'trace'
+                          ? 'bg-[#222521] text-[#FAFBF9]'
+                          : 'bg-[#FBFCFA] text-[#20231F] hover:bg-[#EFF0ED]'
+                      }`}
+                    >
+                      {copy.modeTrace}
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === 'photo'}
+                      disabled={!resolvedPhotoUrl}
+                      onClick={() => setViewMode('photo')}
+                      className={`min-h-[44px] border-l-[0.5px] border-[#8C8C8C] px-2 text-[12px] transition-colors duration-150 disabled:text-[#8C8C8C] ${
+                        viewMode === 'photo'
+                          ? 'bg-[#222521] text-[#FAFBF9]'
+                          : 'bg-[#FBFCFA] text-[#20231F] hover:bg-[#EFF0ED]'
+                      }`}
+                    >
+                      {copy.modePhoto}
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === 'relief'}
+                      onClick={() => setViewMode('relief')}
+                      className={`min-h-[44px] border-l-[0.5px] border-[#8C8C8C] px-2 text-[12px] transition-colors duration-150 ${
+                        viewMode === 'relief'
+                          ? 'bg-[#222521] text-[#FAFBF9]'
+                          : 'bg-[#FBFCFA] text-[#20231F] hover:bg-[#EFF0ED]'
+                      }`}
+                    >
+                      {copy.modeRelief}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrintA4}
+                    className="min-h-[48px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+                  >
+                    {copy.printA4}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenRelief}
+                    className="min-h-[48px] rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-3 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+                  >
+                    {copy.reliefCta}
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    className={`min-h-[48px] w-full rounded-none border-[0.5px] px-4 text-[12px] tracking-[0.24px] ${
+                      exploring
+                        ? 'border-[#20231F] bg-[#FFCF22] text-[#000000] hover:bg-[#FFDC5E]'
+                        : 'border-[#8C8C8C] bg-[#FBFCFA] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]'
+                    }`}
+                  >
+                    {copy.sendBackCta}
+                  </button>
+
+                  <Link
+                    href="/"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-none border-[0.5px] border-[#8C8C8C] bg-[#FBFCFA] px-4 text-[12px] tracking-[0.24px] text-[#20231F] transition-colors duration-150 hover:bg-[#EFF0ED]"
+                  >
+                    {copy.createNewCta}
+                  </Link>
+                </div>
+
+                {printStatus.length > 0 && (
+                  <p role="status" className="text-[12px] tabular-nums text-[#05661E]">
+                    {printStatus}
+                  </p>
+                )}
+
+                {activeRegionLabel && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="border-[0.5px] border-[#D7DAD5] bg-[#FBFCFA] px-3 py-2 text-[12px] text-[#20231F]"
+                  >
+                    {copy.activeRegionPrefix}: {activeRegionLabel}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Right Column — Register B Borderless #EFF0ED Lithographic Specimen Tray */}
+            <section
+              aria-label={plateTitle}
+              className="relative bg-[#EFF0ED] p-5 sm:p-8"
+            >
+              {/* 4 Inner #20231F Registration Fiducial Dots */}
+              <F13FiducialDots variant="inner" />
+
+              {/* Top-Right #222521 Prompt Bar */}
+              <div className="mb-2.5 flex justify-end">
+                <div className="max-w-full truncate bg-[#222521] px-3.5 py-1.5 text-[12px] text-[#FAFBF9]">
+                  {exploring ? plate.prompt : copy.eyebrow}
+                </div>
+              </div>
+
+              {/* Nested #FBFCFA Paper Artboard */}
+              <div className="bg-[#FBFCFA] p-4 sm:p-5">
+                <div className="relative aspect-square w-full overflow-hidden bg-[#F4F5F2]">
+                  {loading ? (
+                    <div className="flex h-full items-center justify-center text-[13px] text-[#434843]">
+                      {copy.loading}
+                    </div>
+                  ) : !exploring ? (
+                    /* Anti-Spoiler Default Veil: invites eyes-closed tactile exploration first */
+                    <div className="flex h-full flex-col items-center justify-center bg-[#222521] p-8 text-center text-[#FAFBF9]">
+                      <div className="h-[6px] w-[6px] bg-[#FFCF22]" aria-hidden="true" />
+                      <p className="mt-5 max-w-[30ch] text-[18px] font-normal leading-[1.3]">
+                        {copy.inviteHeading}
+                      </p>
+                      <p className="mt-2 max-w-[34ch] text-[13px] leading-[1.45] text-[#BFBFBF]">
+                        {copy.inviteBody}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleFeelPlate()}
+                        className="mt-6 min-h-[48px] rounded-none border-[0.5px] border-[#FFCF22] bg-[#FFCF22] px-6 text-[13px] font-normal tracking-[0.24px] text-[#000000] hover:bg-[#FFDC5E]"
+                      >
+                        {copy.feelCta}
+                      </button>
+                    </div>
+                  ) : viewMode === 'relief' ? (
+                    <Suspense
+                      fallback={
+                        <div className="flex h-full items-center justify-center text-[13px] text-[#434843]">
+                          {copy.reliefFallback}
+                        </div>
+                      }
+                    >
+                      <ThreeReliefCanvas
+                        svgMarkup={plate.svg}
+                        photoUrl={resolvedPhotoUrl}
+                        activeRegionId={activeRegionId}
+                        pointerNorm={pointerNorm}
+                        variant="register-b"
+                        className="h-full w-full"
+                      />
+                    </Suspense>
+                  ) : (
+                    <TactileSvgCanvas
+                      plate={plate}
+                      mode="specimen"
+                      hapticsOnly={false}
+                      showPhotoLayer={viewMode === 'photo'}
+                      showRaycast={true}
+                      showBezierAnchors={true}
+                      onControllerReady={handleControllerReady}
+                      onPointerTelemetry={handlePointerTelemetry}
+                      className="h-full w-full"
+                    />
+                  )}
+                </div>
+
+                {/* Editorial Legend Pair below figure plate */}
+                <div className="mt-4 border-t-[0.5px] border-[#D7DAD5] pt-3">
+                  <p className="text-[16px] font-normal leading-[1.25] text-[#20231F]">
+                    {exploring ? plateTitle : copy.eyebrow}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-[1.4] tabular-nums text-[#434843]">
+                    {plate.livingAid.regions.length} {copy.regionsLabel} · A4 · 300 DPI · DIN 32976
+                    Marburg Medium · F13 Espresso
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <ShareFabricateModal
+          open={shareOpen}
+          plate={plate}
+          traceLog={traceRef.current}
+          onClose={() => setShareOpen(false)}
+        />
+      </div>
+    </AppShell>
+  );
+}
+
+export default FeelPostcardPage;
