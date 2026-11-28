@@ -122,7 +122,6 @@ const COPY = {
 } as const;
 
 export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
-  const fileInputId = useId();
   const noteInputId = useId();
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -475,15 +474,12 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </div>
 
             <div className="flex flex-wrap items-stretch">
-              <label htmlFor={fileInputId} className="sr-only">
-                {t.uploadBtn}
-              </label>
               <input
                 ref={fileInputRef}
-                id={fileInputId}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                aria-label={t.uploadBtn}
+                tabIndex={-1}
+                aria-hidden="true"
                 onChange={(e) => void handleFileChange(e)}
                 className="sr-only"
               />
