@@ -1,58 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { encode as encodeQr } from 'uqr';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { useA11yStore } from '../state/a11yStore';
 import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
+import { SharpQrCode } from '../components/SharpQrCode';
 
 const APK_RELEASE_URL =
   'https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk';
 const APK_SHA256_URL =
   'https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk.sha256';
-
-function BlueprintQr({ url, label }: { url: string; label: string }) {
-  const qr = useMemo(() => encodeQr(url, { ecc: 'M', border: 2 }), [url]);
-
-  const cells = useMemo(() => {
-    const list: Array<{ x: number; y: number }> = [];
-    for (let y = 0; y < qr.data.length; y += 1) {
-      const row = qr.data[y];
-      if (!row) {
-        continue;
-      }
-      for (let x = 0; x < row.length; x += 1) {
-        if (row[x]) {
-          list.push({ x, y });
-        }
-      }
-    }
-    return list;
-  }, [qr]);
-
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={196}
-      height={196}
-      viewBox={`0 0 ${qr.size} ${qr.size}`}
-      shapeRendering="crispEdges"
-      className="block h-[196px] w-[196px] max-w-full bg-[#FFFFFF]"
-    >
-      <rect x={0} y={0} width={qr.size} height={qr.size} fill="#FFFFFF" />
-      {cells.map((cell) => (
-        <rect
-          key={`${cell.x}-${cell.y}`}
-          x={cell.x}
-          y={cell.y}
-          width={1}
-          height={1}
-          fill="#000000"
-        />
-      ))}
-    </svg>
-  );
-}
 
 export function DownloadApkPage() {
   const locale = useA11yStore((state) => state.locale);
@@ -104,6 +60,8 @@ export function DownloadApkPage() {
         iosTier2Body:
           'Das Capacitor-8-Swift-Plugin für CHHapticEngine und der iOS-Workflow liegen im öffentlichen Repository bereit für TestFlight mit Apple-Developer-Zertifikat.',
         qrLabel: 'QR-Code für den Android APK-Download von Fingertip',
+        langToggleLabel: 'Sprache auf Englisch wechseln',
+        secondaryNav: 'Weitere Bereiche',
         footCommons: 'Bibliothek',
         footPostcard: 'Tastkarte',
         footExperience: 'Publikumsmodus',
@@ -141,6 +99,8 @@ export function DownloadApkPage() {
       iosTier2Body:
         'The Capacitor 8 Swift CHHapticEngine plugin and iOS build workflow live in the public repository, ready for TestFlight archive with an Apple Developer certificate.',
       qrLabel: 'QR code linking to the Fingertip Android APK release',
+      langToggleLabel: 'Switch language to German',
+      secondaryNav: 'Secondary',
       footCommons: 'Commons',
       footPostcard: 'Postcard',
       footExperience: 'Audience mode',
@@ -175,13 +135,6 @@ export function DownloadApkPage() {
       lang={locale}
       className="min-h-dvh bg-[var(--ft-bg)] text-[var(--ft-fg)]"
     >
-      <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
-      <div
-        id="ft-live-assertive"
-        aria-live="assertive"
-        aria-atomic="true"
-        className="visually-hidden"
-      />
       <a
         href="#download-main"
         className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
@@ -217,9 +170,10 @@ export function DownloadApkPage() {
             <button
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
+              aria-label={copy.langToggleLabel}
               className="min-h-[48px] min-w-[56px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
-              {locale === 'en' ? 'DE' : 'EN'}
+              {locale === 'en' ? 'De' : 'En'}
             </button>
 
             <Link
@@ -262,9 +216,19 @@ export function DownloadApkPage() {
           {/* Android APK + Sharp 0px QR Specimen Band */}
           <section className="grid grid-cols-1 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col items-center justify-center border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-[20px] md:border-b-0 md:border-r-[length:var(--ft-hairline-width)] md:p-8">
-              <div className="relative max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-[16px]">
+              <div
+                data-curtain-hide="true"
+                className="relative max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-[16px]"
+              >
                 <F13FiducialDots variant="outer" />
-                <BlueprintQr url={APK_RELEASE_URL} label={copy.qrLabel} />
+                <SharpQrCode
+                  value={APK_RELEASE_URL}
+                  label={copy.qrLabel}
+                  sizePx={160}
+                  bgColor="#FFFFFF"
+                  fgColor="#000000"
+                  className="h-[160px] w-[160px] max-w-full"
+                />
               </div>
               <p className="f13-tnum mt-5 max-w-full break-words text-center text-[0.75rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]">
                 apk-latest / fingertip.apk
@@ -365,7 +329,7 @@ export function DownloadApkPage() {
             <span>Fingertip</span>
           </div>
           <nav
-            aria-label="Secondary"
+            aria-label={copy.secondaryNav}
             className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 text-[0.8125rem] leading-[1.35]"
           >
             <Link
