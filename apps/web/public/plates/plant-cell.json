@@ -1,0 +1,152 @@
+{
+  "id": "plate-plant-cell",
+  "slug": "plant-cell",
+  "title": "Labelled plant cell cross-section",
+  "titleDe": "Pflanzenzelle im Querschnitt",
+  "prompt": "a labelled plant cell",
+  "kind": "diagram",
+  "category": "stem",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"640\" viewBox=\"0 0 800 640\" role=\"img\" aria-label=\"Labelled plant cell cross-section with cell wall, vacuole, nucleus, chloroplasts and mitochondrion\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"640\" fill=\"#FFFFFF\" id=\"ft_plant-cell_canvas_bg\"/><polygon points=\"160,64 640,64 720,176 720,464 640,576 160,576 80,464 80,176\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"8\" id=\"ft_plant-cell_cell_wall\"/><polygon points=\"178,86 622,86 694,186 694,454 622,554 178,554 106,454 106,186\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_plant-cell_cell_membrane\"/><path d=\"M 224 224 C 246 158 468 156 508 230 C 542 292 522 454 440 480 C 334 514 198 464 206 336 C 210 278 214 252 224 224 Z\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_plant-cell_central_vacuole\"/><circle cx=\"586\" cy=\"236\" r=\"68\" fill=\"#FFCF22\" fill-opacity=\"0.38\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_plant-cell_nucleus_outer\"/><circle cx=\"586\" cy=\"236\" r=\"22\" fill=\"#20231F\" id=\"ft_plant-cell_nucleolus_core\"/><ellipse cx=\"220\" cy=\"146\" rx=\"44\" ry=\"22\" fill=\"#62706A\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_plant-cell_chloroplast_1\"/><ellipse cx=\"584\" cy=\"434\" rx=\"46\" ry=\"22\" fill=\"#62706A\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_plant-cell_chloroplast_2\"/><ellipse cx=\"356\" cy=\"128\" rx=\"46\" ry=\"20\" fill=\"#E7B742\" fill-opacity=\"0.45\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_plant-cell_mitochondrion\"/><text x=\"116\" y=\"48\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_plant-cell_lbl_wall\">Cell Wall</text><text x=\"284\" y=\"346\" font-family=\"Saans, Inter, sans-serif\" font-size=\"21\" fill=\"#000000\" id=\"ft_plant-cell_lbl_vacuole\">Central Vacuole</text><text x=\"546\" y=\"328\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_plant-cell_lbl_nucleus\">Nucleus</text><text x=\"518\" y=\"484\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_plant-cell_lbl_chloroplast\">Chloroplast</text><text x=\"304\" y=\"164\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_plant-cell_lbl_mito\">Mitochondrion</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 640
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "cell-wall",
+        "label": "Cell Wall",
+        "labelDe": "Zellwand",
+        "description": "Rigid octagonal outer cellulose boundary giving the plant cell structural shape.",
+        "descriptionDe": "Starre achteckige Zellulosewand, die der Pflanzenzelle ihre feste Form gibt.",
+        "role": "contour",
+        "material": "wood",
+        "bbox": {
+          "minX": 80,
+          "minY": 64,
+          "maxX": 720,
+          "maxY": 576
+        },
+        "centroid": {
+          "x": 400,
+          "y": 320
+        },
+        "pathIds": [
+          "ft_plant-cell_cell_wall",
+          "ft_plant-cell_cell_membrane"
+        ],
+        "clockBearing": "perimeter"
+      },
+      {
+        "id": "central-vacuole",
+        "label": "Central Vacuole",
+        "labelDe": "Zentralvakuole",
+        "description": "Large fluid-filled sac occupying the center-left, maintaining internal water pressure.",
+        "descriptionDe": "Großer flüssigkeitsgefüllter Raum links in der Mitte für den Zelldruck.",
+        "role": "region",
+        "material": "water",
+        "bbox": {
+          "minX": 206,
+          "minY": 158,
+          "maxX": 526,
+          "maxY": 492
+        },
+        "centroid": {
+          "x": 360,
+          "y": 332
+        },
+        "pathIds": [
+          "ft_plant-cell_central_vacuole"
+        ],
+        "clockBearing": "center"
+      },
+      {
+        "id": "nucleus",
+        "label": "Nucleus",
+        "labelDe": "Zellkern",
+        "description": "Dense circular control center at 2 o clock holding genetic DNA and inner nucleolus.",
+        "descriptionDe": "Runder Zellkern auf 2 Uhr mit Erbgut und dunklem Kernkörperchen.",
+        "role": "poi",
+        "material": "organic",
+        "bbox": {
+          "minX": 518,
+          "minY": 168,
+          "maxX": 654,
+          "maxY": 304
+        },
+        "centroid": {
+          "x": 586,
+          "y": 236
+        },
+        "pathIds": [
+          "ft_plant-cell_nucleus_outer",
+          "ft_plant-cell_nucleolus_core"
+        ],
+        "clockBearing": "2 o clock"
+      },
+      {
+        "id": "chloroplasts",
+        "label": "Chloroplasts",
+        "labelDe": "Chloroplasten",
+        "description": "Oval photosynthetic organelles converting sunlight into chemical energy.",
+        "descriptionDe": "Ovale Organellen für die Photosynthese am oberen linken und unteren rechten Rand.",
+        "role": "poi",
+        "material": "organic",
+        "bbox": {
+          "minX": 176,
+          "minY": 124,
+          "maxX": 630,
+          "maxY": 456
+        },
+        "centroid": {
+          "x": 584,
+          "y": 434
+        },
+        "pathIds": [
+          "ft_plant-cell_chloroplast_1",
+          "ft_plant-cell_chloroplast_2"
+        ],
+        "clockBearing": "5 o clock"
+      },
+      {
+        "id": "mitochondrion",
+        "label": "Mitochondrion",
+        "labelDe": "Mitochondrium",
+        "description": "Bean-shaped powerhouse organelle at 12 o clock driving cellular respiration.",
+        "descriptionDe": "Bohnenförmiges Kraftwerk auf 12 Uhr für die Zellatmung.",
+        "role": "poi",
+        "material": "organic",
+        "bbox": {
+          "minX": 310,
+          "minY": 108,
+          "maxX": 402,
+          "maxY": 148
+        },
+        "centroid": {
+          "x": 356,
+          "y": 128
+        },
+        "pathIds": [
+          "ft_plant-cell_mitochondrion"
+        ],
+        "clockBearing": "12 o clock"
+      }
+    ],
+    "overviewSummary": "Cross-section of a plant cell framed by a thick octagonal cell wall, enclosing a large central vacuole, circular nucleus at 2 o clock, chloroplasts and mitochondrion.",
+    "overviewSummaryDe": "Querschnitt einer Pflanzenzelle mit fester achteckiger Zellwand, großer Zentralvakuole, Zellkern auf 2 Uhr, Chloroplasten und Mitochondrium."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

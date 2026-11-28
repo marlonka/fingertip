@@ -1,0 +1,144 @@
+{
+  "id": "plate-germany-map",
+  "slug": "germany-map",
+  "title": "Map of Germany with major cities",
+  "titleDe": "Deutschlandkarte mit Großstädten",
+  "prompt": "map of Germany with Berlin, Hamburg and Munich marked",
+  "kind": "map",
+  "category": "maps",
+  "language": "de",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"800\" viewBox=\"0 0 640 800\" role=\"img\" aria-label=\"Tastkarte von Deutschland mit Berlin, Hamburg, Köln, Frankfurt, Dresden und München\"><rect x=\"0\" y=\"0\" width=\"640\" height=\"800\" fill=\"#FFFFFF\" id=\"ft_germany-map_canvas_bg\"/><polygon points=\"282,62 368,94 474,126 520,256 544,394 460,466 518,622 462,724 318,738 194,704 166,574 114,458 136,288 214,158\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_germany-map_germany_outline\"/><path d=\"M 196 686 C 188 584 202 496 154 398 C 142 356 138 320 132 288\" fill=\"none\" stroke=\"#62706A\" stroke-width=\"8\" id=\"ft_germany-map_rhine_river\"/><path d=\"M 508 424 C 440 342 366 254 272 150\" fill=\"none\" stroke=\"#62706A\" stroke-width=\"8\" id=\"ft_germany-map_elbe_river\"/><circle cx=\"458\" cy=\"264\" r=\"16\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_germany-map_city_berlin\"/><circle cx=\"294\" cy=\"162\" r=\"13\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_germany-map_city_hamburg\"/><circle cx=\"164\" cy=\"410\" r=\"12\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_germany-map_city_koeln\"/><circle cx=\"256\" cy=\"488\" r=\"12\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_germany-map_city_frankfurt\"/><circle cx=\"476\" cy=\"402\" r=\"12\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_germany-map_city_dresden\"/><circle cx=\"410\" cy=\"654\" r=\"14\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_germany-map_city_muenchen\"/><text x=\"484\" y=\"270\" font-family=\"Saans, Inter, sans-serif\" font-size=\"21\" fill=\"#000000\" id=\"ft_germany-map_lbl_berlin\">Berlin</text><text x=\"316\" y=\"168\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_germany-map_lbl_hamburg\">Hamburg</text><text x=\"98\" y=\"416\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_germany-map_lbl_koeln\">Köln</text><text x=\"278\" y=\"494\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_germany-map_lbl_frankfurt\">Frankfurt</text><text x=\"496\" y=\"408\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_germany-map_lbl_dresden\">Dresden</text><text x=\"358\" y=\"694\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_germany-map_lbl_muenchen\">München</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 640,
+    "height": 800
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "map",
+    "flowPaths": [
+      {
+        "id": "flow-rhine",
+        "regionId": "rhine",
+        "d": "M 196 686 C 188 584 202 496 154 398 C 142 356 138 320 132 288",
+        "baseBpm": 56,
+        "directionLabel": "Rhine river flowing north along the western corridor past Cologne",
+        "color": "#62706A"
+      }
+    ],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "berlin",
+        "label": "Berlin",
+        "labelDe": "Berlin",
+        "description": "Federal capital in the northeast at 2 o clock, highlighted as the primary anchor.",
+        "descriptionDe": "Bundeshauptstadt im Nordosten auf 2 Uhr, hervorgehoben als zentraler Ankerpunkt.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 442,
+          "minY": 248,
+          "maxX": 474,
+          "maxY": 280
+        },
+        "centroid": {
+          "x": 458,
+          "y": 264
+        },
+        "pathIds": [
+          "ft_germany-map_city_berlin"
+        ],
+        "clockBearing": "2 o clock"
+      },
+      {
+        "id": "hamburg",
+        "label": "Hamburg",
+        "labelDe": "Hamburg",
+        "description": "Northern port metropolis along the lower Elbe at 11 o clock.",
+        "descriptionDe": "Nördliche Hafenstadt an der Elbe auf 11 Uhr.",
+        "role": "poi",
+        "material": "water",
+        "bbox": {
+          "minX": 281,
+          "minY": 149,
+          "maxX": 307,
+          "maxY": 175
+        },
+        "centroid": {
+          "x": 294,
+          "y": 162
+        },
+        "pathIds": [
+          "ft_germany-map_city_hamburg",
+          "ft_germany-map_elbe_river"
+        ],
+        "clockBearing": "11 o clock"
+      },
+      {
+        "id": "rhine",
+        "label": "Cologne and Rhine Corridor",
+        "labelDe": "Köln und Rheinschiene",
+        "description": "Western river corridor running south-to-north past Frankfurt and Cologne at 9 o clock.",
+        "descriptionDe": "Westlicher Flusskorridor entlang des Rheins vorbei an Frankfurt und Köln auf 9 Uhr.",
+        "role": "flow",
+        "material": "water",
+        "bbox": {
+          "minX": 128,
+          "minY": 288,
+          "maxX": 268,
+          "maxY": 686
+        },
+        "centroid": {
+          "x": 184,
+          "y": 450
+        },
+        "pathIds": [
+          "ft_germany-map_rhine_river",
+          "ft_germany-map_city_koeln",
+          "ft_germany-map_city_frankfurt"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "muenchen",
+        "label": "Munich",
+        "labelDe": "München",
+        "description": "Southern Bavarian capital near the Alpine rim at 5 o clock.",
+        "descriptionDe": "Südliche Landeshauptstadt in Bayern nahe dem Alpenrand auf 5 Uhr.",
+        "role": "poi",
+        "material": "stone",
+        "bbox": {
+          "minX": 396,
+          "minY": 640,
+          "maxX": 424,
+          "maxY": 668
+        },
+        "centroid": {
+          "x": 410,
+          "y": 654
+        },
+        "pathIds": [
+          "ft_germany-map_city_muenchen"
+        ],
+        "clockBearing": "5 o clock"
+      }
+    ],
+    "overviewSummary": "Tactile orientation map of Germany marking Berlin in the northeast, Hamburg on the Elbe, Cologne and Frankfurt along the Rhine, Dresden and Munich in the south.",
+    "overviewSummaryDe": "Tastkarte von Deutschland mit Berlin im Nordosten, Hamburg an der Elbe, Köln und Frankfurt am Rhein, Dresden sowie München im Süden."
+  },
+  "citations": [
+    {
+      "title": "BKG Geodatenzentrum Germany Overview",
+      "url": "https://www.bkg.bund.de/EN/Home/home.html",
+      "snippet": "Federal Agency for Cartography and Geodesy reference geography for Germany."
+    }
+  ],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

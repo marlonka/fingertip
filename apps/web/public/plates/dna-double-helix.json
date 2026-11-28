@@ -1,0 +1,108 @@
+{
+  "id": "plate-dna-double-helix",
+  "slug": "dna-double-helix",
+  "title": "DNA double helix structure",
+  "titleDe": "DNA-Doppelhelix Struktur",
+  "prompt": "the DNA double helix, labelled",
+  "kind": "diagram",
+  "category": "stem",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"700\" viewBox=\"0 0 800 700\" role=\"img\" aria-label=\"DNA double helix showing two twisted sugar-phosphate backbones linked by A-T and C-G base pairs\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"700\" fill=\"#FFFFFF\" id=\"ft_dna-double-helix_canvas_bg\"/><line x1=\"274\" y1=\"116\" x2=\"526\" y2=\"116\" stroke=\"#62706A\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_1\"/><line x1=\"336\" y1=\"186\" x2=\"464\" y2=\"186\" stroke=\"#E7B742\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_2\"/><line x1=\"336\" y1=\"304\" x2=\"464\" y2=\"304\" stroke=\"#62706A\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_3\"/><line x1=\"274\" y1=\"374\" x2=\"526\" y2=\"374\" stroke=\"#E7B742\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_4\"/><line x1=\"274\" y1=\"454\" x2=\"526\" y2=\"454\" stroke=\"#62706A\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_5\"/><line x1=\"336\" y1=\"534\" x2=\"464\" y2=\"534\" stroke=\"#E7B742\" stroke-width=\"10\" id=\"ft_dna-double-helix_rung_6\"/><path d=\"M 244 64 C 244 184 556 226 556 350 C 556 474 244 516 244 636\" fill=\"none\" stroke=\"#000000\" stroke-width=\"14\" stroke-linecap=\"square\" id=\"ft_dna-double-helix_strand_a\"/><path d=\"M 556 64 C 556 184 244 226 244 350 C 244 474 556 516 556 636\" fill=\"none\" stroke=\"#FFCF22\" stroke-width=\"12\" stroke-linecap=\"square\" id=\"ft_dna-double-helix_strand_b\"/><text x=\"48\" y=\"138\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_dna-double-helix_lbl_backbone\">Sugar-Phosphate Backbone</text><text x=\"576\" y=\"122\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_dna-double-helix_lbl_at\">A-T Base Pair</text><text x=\"576\" y=\"380\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_dna-double-helix_lbl_cg\">C-G Base Pair</text><text x=\"58\" y=\"356\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_dna-double-helix_lbl_major\">Major Groove</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 700
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "backbone-a",
+        "label": "Primary Sugar-Phosphate Backbone",
+        "labelDe": "Zucker-Phosphat-Rückgrat",
+        "description": "Continuous outer rail weaving S-shaped from top left through center to bottom left.",
+        "descriptionDe": "Durchgängiger Außenstrang in S-Form von oben links nach unten links.",
+        "role": "path",
+        "material": "stone",
+        "bbox": {
+          "minX": 236,
+          "minY": 64,
+          "maxX": 564,
+          "maxY": 636
+        },
+        "centroid": {
+          "x": 400,
+          "y": 350
+        },
+        "pathIds": [
+          "ft_dna-double-helix_strand_a"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "backbone-b",
+        "label": "Complementary Backbone",
+        "labelDe": "Gegenstrang",
+        "description": "Antiparallel rail crossing symmetrically opposite the primary strand.",
+        "descriptionDe": "Gegenläufiger Strang symmetrisch zum Hauptstrang.",
+        "role": "path",
+        "material": "metal",
+        "bbox": {
+          "minX": 236,
+          "minY": 64,
+          "maxX": 564,
+          "maxY": 636
+        },
+        "centroid": {
+          "x": 400,
+          "y": 350
+        },
+        "pathIds": [
+          "ft_dna-double-helix_strand_b"
+        ],
+        "clockBearing": "3 o clock"
+      },
+      {
+        "id": "base-pairs",
+        "label": "Base Pair Rungs",
+        "labelDe": "Basenpaare A-T und C-G",
+        "description": "Horizontal hydrogen-bonded rungs linking Adenine with Thymine and Cytosine with Guanine.",
+        "descriptionDe": "Waagerechte Sprossen aus Adenin-Thymin und Cytosin-Guanin zwischen beiden Strängen.",
+        "role": "region",
+        "material": "organic",
+        "bbox": {
+          "minX": 274,
+          "minY": 110,
+          "maxX": 526,
+          "maxY": 540
+        },
+        "centroid": {
+          "x": 400,
+          "y": 330
+        },
+        "pathIds": [
+          "ft_dna-double-helix_rung_1",
+          "ft_dna-double-helix_rung_2",
+          "ft_dna-double-helix_rung_3",
+          "ft_dna-double-helix_rung_4",
+          "ft_dna-double-helix_rung_5",
+          "ft_dna-double-helix_rung_6"
+        ],
+        "clockBearing": "center"
+      }
+    ],
+    "overviewSummary": "Vertical DNA double helix with two antiparallel twisted backbones connected across the center by horizontal A-T and C-G base-pair rungs.",
+    "overviewSummaryDe": "Senkrechte DNA-Doppelhelix aus zwei gegenläufig gewundenen Rückgratsträngen und waagerechten Basenpaar-Sprossen."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

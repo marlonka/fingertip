@@ -1,0 +1,133 @@
+{
+  "id": "plate-brandenburg-gate",
+  "slug": "brandenburg-gate",
+  "title": "Brandenburg Gate front elevation",
+  "titleDe": "Brandenburger Tor Frontansicht",
+  "prompt": "the Brandenburg Gate",
+  "kind": "drawing",
+  "category": "landmarks",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"600\" viewBox=\"0 0 800 600\" role=\"img\" aria-label=\"Architectural front elevation of the Brandenburg Gate with Quadriga, attic, six Doric columns and side pavilions\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"600\" fill=\"#FFFFFF\" id=\"ft_brandenburg-gate_canvas_bg\"/><g id=\"ft_brandenburg-gate_quadriga_group\"><path d=\"M 326 168 L 352 104 L 400 84 L 448 104 L 474 168 Z\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_quadriga_crown\"/><text x=\"356\" y=\"68\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_brandenburg-gate_lbl_quadriga\">Quadriga</text></g><g id=\"ft_brandenburg-gate_attic_group\"><rect x=\"274\" y=\"168\" width=\"252\" height=\"58\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_attic_block\"/><rect x=\"150\" y=\"226\" width=\"500\" height=\"46\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_brandenburg-gate_entablature_bar\"/><text x=\"336\" y=\"255\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_brandenburg-gate_lbl_entablature\">Entablature</text></g><g id=\"ft_brandenburg-gate_columns_group\"><rect x=\"176\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_1\"/><rect x=\"256\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_2\"/><rect x=\"336\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_3\"/><rect x=\"432\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_4\"/><rect x=\"512\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_5\"/><rect x=\"592\" y=\"272\" width=\"32\" height=\"236\" fill=\"#F8F9F7\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_brandenburg-gate_col_6\"/><text x=\"334\" y=\"544\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_brandenburg-gate_lbl_columns\">Six Doric Columns</text></g><g id=\"ft_brandenburg-gate_pavilions_group\"><rect x=\"56\" y=\"346\" width=\"94\" height=\"162\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_brandenburg-gate_pavilion_west\"/><rect x=\"650\" y=\"346\" width=\"94\" height=\"162\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_brandenburg-gate_pavilion_east\"/><line x1=\"40\" y1=\"508\" x2=\"760\" y2=\"508\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_brandenburg-gate_plinth_base\"/></g></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 600
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "quadriga",
+        "label": "Quadriga",
+        "labelDe": "Quadriga",
+        "description": "Bronze four-horse chariot statue crowning the exact center at 12 o clock.",
+        "descriptionDe": "Bronzeskulptur des Viergespanns exakt in der oberen Mitte auf 12 Uhr.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 326,
+          "minY": 84,
+          "maxX": 474,
+          "maxY": 168
+        },
+        "centroid": {
+          "x": 400,
+          "y": 126
+        },
+        "pathIds": [
+          "ft_brandenburg-gate_quadriga_crown"
+        ],
+        "clockBearing": "12 o clock"
+      },
+      {
+        "id": "entablature",
+        "label": "Attic and Entablature",
+        "labelDe": "Attika und Gebälk",
+        "description": "Wide horizontal sandstone beam spanning all six columns.",
+        "descriptionDe": "Breiter waagerechter Sandsteinbalken über allen sechs Säulen.",
+        "role": "contour",
+        "material": "stone",
+        "bbox": {
+          "minX": 150,
+          "minY": 168,
+          "maxX": 650,
+          "maxY": 272
+        },
+        "centroid": {
+          "x": 400,
+          "y": 226
+        },
+        "pathIds": [
+          "ft_brandenburg-gate_attic_block",
+          "ft_brandenburg-gate_entablature_bar"
+        ],
+        "clockBearing": "12 o clock"
+      },
+      {
+        "id": "doric-columns",
+        "label": "Six Doric Columns",
+        "labelDe": "Sechs dorische Säulen",
+        "description": "Six vertical sandstone columns framing five passages, with the center passage slightly wider.",
+        "descriptionDe": "Sechs senkrechte Säulen mit fünf Durchgängen, der mittlere Durchgang ist etwas breiter.",
+        "role": "region",
+        "material": "stone",
+        "bbox": {
+          "minX": 176,
+          "minY": 272,
+          "maxX": 624,
+          "maxY": 508
+        },
+        "centroid": {
+          "x": 400,
+          "y": 390
+        },
+        "pathIds": [
+          "ft_brandenburg-gate_col_1",
+          "ft_brandenburg-gate_col_2",
+          "ft_brandenburg-gate_col_3",
+          "ft_brandenburg-gate_col_4",
+          "ft_brandenburg-gate_col_5",
+          "ft_brandenburg-gate_col_6"
+        ],
+        "clockBearing": "center"
+      },
+      {
+        "id": "side-pavilions",
+        "label": "Side Pavilions",
+        "labelDe": "Torhäuser",
+        "description": "Symmetrical lower guard houses flanking the left and right ends of the gate.",
+        "descriptionDe": "Symmetrische niedrigere Torhäuser am linken und rechten Rand.",
+        "role": "region",
+        "material": "stone",
+        "bbox": {
+          "minX": 56,
+          "minY": 346,
+          "maxX": 744,
+          "maxY": 508
+        },
+        "centroid": {
+          "x": 103,
+          "y": 427
+        },
+        "pathIds": [
+          "ft_brandenburg-gate_pavilion_west",
+          "ft_brandenburg-gate_pavilion_east"
+        ],
+        "clockBearing": "9 o clock"
+      }
+    ],
+    "overviewSummary": "Symmetrical neoclassical elevation of the Brandenburg Gate with central bronze Quadriga, broad sandstone entablature, six vertical Doric columns and flanking pavilions.",
+    "overviewSummaryDe": "Symmetrische Frontansicht des Brandenburger Tors mit Quadriga, breitem Gebälk, sechs dorischen Säulen und seitlichen Torhäusern."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

@@ -1,0 +1,1165 @@
+{
+  "id": "plate-renewable-chart",
+  "slug": "renewable-chart",
+  "title": "Berlin renewable energy growth 2016 to 2026",
+  "titleDe": "Ausbau erneuerbarer Energien in Berlin 2016 bis 2026",
+  "prompt": "line chart of Berlin solar and renewable electricity share growth: 2016 32%, 2018 38%, 2020 46%, 2022 49%, 2024 58%, 2026 63%",
+  "kind": "chart",
+  "category": "charts",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"560\" viewBox=\"0 0 800 560\" role=\"img\" aria-label=\"Line chart of renewable electricity share rising from 31.6 percent in 2016 to 62.4 percent in 2026\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"560\" fill=\"#FFFFFF\" id=\"ft_renewable-chart_canvas_bg\"/><rect x=\"100\" y=\"72\" width=\"180\" height=\"396\" fill=\"#F5F5F5\" fill-opacity=\"0.45\" id=\"ft_renewable-chart_band_early\"/><rect x=\"280\" y=\"72\" width=\"220\" height=\"396\" fill=\"#EFF0ED\" fill-opacity=\"0.45\" id=\"ft_renewable-chart_band_mid\"/><rect x=\"500\" y=\"72\" width=\"220\" height=\"396\" fill=\"#FFCF22\" fill-opacity=\"0.16\" id=\"ft_renewable-chart_band_peak\"/><line x1=\"100\" y1=\"368\" x2=\"720\" y2=\"368\" stroke=\"#8C8C8C\" stroke-width=\"1\" id=\"ft_renewable-chart_grid_30\"/><line x1=\"100\" y1=\"268\" x2=\"720\" y2=\"268\" stroke=\"#8C8C8C\" stroke-width=\"1\" id=\"ft_renewable-chart_grid_45\"/><line x1=\"100\" y1=\"168\" x2=\"720\" y2=\"168\" stroke=\"#8C8C8C\" stroke-width=\"1\" id=\"ft_renewable-chart_grid_60\"/><line x1=\"100\" y1=\"72\" x2=\"100\" y2=\"468\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_renewable-chart_y_axis\"/><line x1=\"100\" y1=\"468\" x2=\"720\" y2=\"468\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_renewable-chart_x_axis\"/><polyline points=\"100,420 160,396 220,374 280,342 340,304 400,318 460,274 520,232 580,184 640,146 700,112\" fill=\"none\" stroke=\"#000000\" stroke-width=\"6\" stroke-linejoin=\"miter\" id=\"ft_renewable-chart_series_curve\"/><circle cx=\"100\" cy=\"420\" r=\"8\" fill=\"#000000\" id=\"ft_renewable-chart_pt_2016\"/><circle cx=\"340\" cy=\"304\" r=\"8\" fill=\"#000000\" id=\"ft_renewable-chart_pt_2020\"/><circle cx=\"580\" cy=\"184\" r=\"9\" fill=\"#20231F\" id=\"ft_renewable-chart_pt_2024\"/><circle cx=\"700\" cy=\"112\" r=\"11\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_renewable-chart_pt_2026\"/><text x=\"100\" y=\"44\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_title\">Renewable Electricity Share (%)</text><text x=\"44\" y=\"426\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_y32\">32%</text><text x=\"44\" y=\"274\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_y48\">48%</text><text x=\"44\" y=\"118\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_y62\">62%</text><text x=\"84\" y=\"502\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_2016\">2016</text><text x=\"322\" y=\"502\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_2020\">2020</text><text x=\"562\" y=\"502\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_2024\">2024</text><text x=\"680\" y=\"502\" font-family=\"Saans, Inter, sans-serif\" font-size=\"16\" fill=\"#000000\" id=\"ft_renewable-chart_lbl_2026\">2026</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 560
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "chart",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [
+      {
+        "x": 100,
+        "y": 420
+      },
+      {
+        "x": 102.353,
+        "y": 419.059
+      },
+      {
+        "x": 104.706,
+        "y": 418.118
+      },
+      {
+        "x": 107.059,
+        "y": 417.176
+      },
+      {
+        "x": 109.412,
+        "y": 416.235
+      },
+      {
+        "x": 111.765,
+        "y": 415.294
+      },
+      {
+        "x": 114.118,
+        "y": 414.353
+      },
+      {
+        "x": 116.471,
+        "y": 413.412
+      },
+      {
+        "x": 118.824,
+        "y": 412.471
+      },
+      {
+        "x": 121.176,
+        "y": 411.529
+      },
+      {
+        "x": 123.529,
+        "y": 410.588
+      },
+      {
+        "x": 125.882,
+        "y": 409.647
+      },
+      {
+        "x": 128.235,
+        "y": 408.706
+      },
+      {
+        "x": 130.588,
+        "y": 407.765
+      },
+      {
+        "x": 132.941,
+        "y": 406.824
+      },
+      {
+        "x": 135.294,
+        "y": 405.882
+      },
+      {
+        "x": 137.647,
+        "y": 404.941
+      },
+      {
+        "x": 140,
+        "y": 404
+      },
+      {
+        "x": 142.353,
+        "y": 403.059
+      },
+      {
+        "x": 144.706,
+        "y": 402.118
+      },
+      {
+        "x": 147.059,
+        "y": 401.176
+      },
+      {
+        "x": 149.412,
+        "y": 400.235
+      },
+      {
+        "x": 151.765,
+        "y": 399.294
+      },
+      {
+        "x": 154.118,
+        "y": 398.353
+      },
+      {
+        "x": 156.471,
+        "y": 397.412
+      },
+      {
+        "x": 158.824,
+        "y": 396.471
+      },
+      {
+        "x": 161.176,
+        "y": 395.569
+      },
+      {
+        "x": 163.529,
+        "y": 394.706
+      },
+      {
+        "x": 165.882,
+        "y": 393.843
+      },
+      {
+        "x": 168.235,
+        "y": 392.98
+      },
+      {
+        "x": 170.588,
+        "y": 392.118
+      },
+      {
+        "x": 172.941,
+        "y": 391.255
+      },
+      {
+        "x": 175.294,
+        "y": 390.392
+      },
+      {
+        "x": 177.647,
+        "y": 389.529
+      },
+      {
+        "x": 180,
+        "y": 388.667
+      },
+      {
+        "x": 182.353,
+        "y": 387.804
+      },
+      {
+        "x": 184.706,
+        "y": 386.941
+      },
+      {
+        "x": 187.059,
+        "y": 386.078
+      },
+      {
+        "x": 189.412,
+        "y": 385.216
+      },
+      {
+        "x": 191.765,
+        "y": 384.353
+      },
+      {
+        "x": 194.118,
+        "y": 383.49
+      },
+      {
+        "x": 196.471,
+        "y": 382.627
+      },
+      {
+        "x": 198.824,
+        "y": 381.765
+      },
+      {
+        "x": 201.176,
+        "y": 380.902
+      },
+      {
+        "x": 203.529,
+        "y": 380.039
+      },
+      {
+        "x": 205.882,
+        "y": 379.176
+      },
+      {
+        "x": 208.235,
+        "y": 378.314
+      },
+      {
+        "x": 210.588,
+        "y": 377.451
+      },
+      {
+        "x": 212.941,
+        "y": 376.588
+      },
+      {
+        "x": 215.294,
+        "y": 375.725
+      },
+      {
+        "x": 217.647,
+        "y": 374.863
+      },
+      {
+        "x": 220,
+        "y": 374
+      },
+      {
+        "x": 222.353,
+        "y": 372.745
+      },
+      {
+        "x": 224.706,
+        "y": 371.49
+      },
+      {
+        "x": 227.059,
+        "y": 370.235
+      },
+      {
+        "x": 229.412,
+        "y": 368.98
+      },
+      {
+        "x": 231.765,
+        "y": 367.725
+      },
+      {
+        "x": 234.118,
+        "y": 366.471
+      },
+      {
+        "x": 236.471,
+        "y": 365.216
+      },
+      {
+        "x": 238.824,
+        "y": 363.961
+      },
+      {
+        "x": 241.176,
+        "y": 362.706
+      },
+      {
+        "x": 243.529,
+        "y": 361.451
+      },
+      {
+        "x": 245.882,
+        "y": 360.196
+      },
+      {
+        "x": 248.235,
+        "y": 358.941
+      },
+      {
+        "x": 250.588,
+        "y": 357.686
+      },
+      {
+        "x": 252.941,
+        "y": 356.431
+      },
+      {
+        "x": 255.294,
+        "y": 355.176
+      },
+      {
+        "x": 257.647,
+        "y": 353.922
+      },
+      {
+        "x": 260,
+        "y": 352.667
+      },
+      {
+        "x": 262.353,
+        "y": 351.412
+      },
+      {
+        "x": 264.706,
+        "y": 350.157
+      },
+      {
+        "x": 267.059,
+        "y": 348.902
+      },
+      {
+        "x": 269.412,
+        "y": 347.647
+      },
+      {
+        "x": 271.765,
+        "y": 346.392
+      },
+      {
+        "x": 274.118,
+        "y": 345.137
+      },
+      {
+        "x": 276.471,
+        "y": 343.882
+      },
+      {
+        "x": 278.824,
+        "y": 342.627
+      },
+      {
+        "x": 281.176,
+        "y": 341.255
+      },
+      {
+        "x": 283.529,
+        "y": 339.765
+      },
+      {
+        "x": 285.882,
+        "y": 338.275
+      },
+      {
+        "x": 288.235,
+        "y": 336.784
+      },
+      {
+        "x": 290.588,
+        "y": 335.294
+      },
+      {
+        "x": 292.941,
+        "y": 333.804
+      },
+      {
+        "x": 295.294,
+        "y": 332.314
+      },
+      {
+        "x": 297.647,
+        "y": 330.824
+      },
+      {
+        "x": 300,
+        "y": 329.333
+      },
+      {
+        "x": 302.353,
+        "y": 327.843
+      },
+      {
+        "x": 304.706,
+        "y": 326.353
+      },
+      {
+        "x": 307.059,
+        "y": 324.863
+      },
+      {
+        "x": 309.412,
+        "y": 323.373
+      },
+      {
+        "x": 311.765,
+        "y": 321.882
+      },
+      {
+        "x": 314.118,
+        "y": 320.392
+      },
+      {
+        "x": 316.471,
+        "y": 318.902
+      },
+      {
+        "x": 318.824,
+        "y": 317.412
+      },
+      {
+        "x": 321.176,
+        "y": 315.922
+      },
+      {
+        "x": 323.529,
+        "y": 314.431
+      },
+      {
+        "x": 325.882,
+        "y": 312.941
+      },
+      {
+        "x": 328.235,
+        "y": 311.451
+      },
+      {
+        "x": 330.588,
+        "y": 309.961
+      },
+      {
+        "x": 332.941,
+        "y": 308.471
+      },
+      {
+        "x": 335.294,
+        "y": 306.98
+      },
+      {
+        "x": 337.647,
+        "y": 305.49
+      },
+      {
+        "x": 340,
+        "y": 304
+      },
+      {
+        "x": 342.353,
+        "y": 304.549
+      },
+      {
+        "x": 344.706,
+        "y": 305.098
+      },
+      {
+        "x": 347.059,
+        "y": 305.647
+      },
+      {
+        "x": 349.412,
+        "y": 306.196
+      },
+      {
+        "x": 351.765,
+        "y": 306.745
+      },
+      {
+        "x": 354.118,
+        "y": 307.294
+      },
+      {
+        "x": 356.471,
+        "y": 307.843
+      },
+      {
+        "x": 358.824,
+        "y": 308.392
+      },
+      {
+        "x": 361.176,
+        "y": 308.941
+      },
+      {
+        "x": 363.529,
+        "y": 309.49
+      },
+      {
+        "x": 365.882,
+        "y": 310.039
+      },
+      {
+        "x": 368.235,
+        "y": 310.588
+      },
+      {
+        "x": 370.588,
+        "y": 311.137
+      },
+      {
+        "x": 372.941,
+        "y": 311.686
+      },
+      {
+        "x": 375.294,
+        "y": 312.235
+      },
+      {
+        "x": 377.647,
+        "y": 312.784
+      },
+      {
+        "x": 380,
+        "y": 313.333
+      },
+      {
+        "x": 382.353,
+        "y": 313.882
+      },
+      {
+        "x": 384.706,
+        "y": 314.431
+      },
+      {
+        "x": 387.059,
+        "y": 314.98
+      },
+      {
+        "x": 389.412,
+        "y": 315.529
+      },
+      {
+        "x": 391.765,
+        "y": 316.078
+      },
+      {
+        "x": 394.118,
+        "y": 316.627
+      },
+      {
+        "x": 396.471,
+        "y": 317.176
+      },
+      {
+        "x": 398.824,
+        "y": 317.725
+      },
+      {
+        "x": 401.176,
+        "y": 317.137
+      },
+      {
+        "x": 403.529,
+        "y": 315.412
+      },
+      {
+        "x": 405.882,
+        "y": 313.686
+      },
+      {
+        "x": 408.235,
+        "y": 311.961
+      },
+      {
+        "x": 410.588,
+        "y": 310.235
+      },
+      {
+        "x": 412.941,
+        "y": 308.51
+      },
+      {
+        "x": 415.294,
+        "y": 306.784
+      },
+      {
+        "x": 417.647,
+        "y": 305.059
+      },
+      {
+        "x": 420,
+        "y": 303.333
+      },
+      {
+        "x": 422.353,
+        "y": 301.608
+      },
+      {
+        "x": 424.706,
+        "y": 299.882
+      },
+      {
+        "x": 427.059,
+        "y": 298.157
+      },
+      {
+        "x": 429.412,
+        "y": 296.431
+      },
+      {
+        "x": 431.765,
+        "y": 294.706
+      },
+      {
+        "x": 434.118,
+        "y": 292.98
+      },
+      {
+        "x": 436.471,
+        "y": 291.255
+      },
+      {
+        "x": 438.824,
+        "y": 289.529
+      },
+      {
+        "x": 441.176,
+        "y": 287.804
+      },
+      {
+        "x": 443.529,
+        "y": 286.078
+      },
+      {
+        "x": 445.882,
+        "y": 284.353
+      },
+      {
+        "x": 448.235,
+        "y": 282.627
+      },
+      {
+        "x": 450.588,
+        "y": 280.902
+      },
+      {
+        "x": 452.941,
+        "y": 279.176
+      },
+      {
+        "x": 455.294,
+        "y": 277.451
+      },
+      {
+        "x": 457.647,
+        "y": 275.725
+      },
+      {
+        "x": 460,
+        "y": 274
+      },
+      {
+        "x": 462.353,
+        "y": 272.353
+      },
+      {
+        "x": 464.706,
+        "y": 270.706
+      },
+      {
+        "x": 467.059,
+        "y": 269.059
+      },
+      {
+        "x": 469.412,
+        "y": 267.412
+      },
+      {
+        "x": 471.765,
+        "y": 265.765
+      },
+      {
+        "x": 474.118,
+        "y": 264.118
+      },
+      {
+        "x": 476.471,
+        "y": 262.471
+      },
+      {
+        "x": 478.824,
+        "y": 260.824
+      },
+      {
+        "x": 481.176,
+        "y": 259.176
+      },
+      {
+        "x": 483.529,
+        "y": 257.529
+      },
+      {
+        "x": 485.882,
+        "y": 255.882
+      },
+      {
+        "x": 488.235,
+        "y": 254.235
+      },
+      {
+        "x": 490.588,
+        "y": 252.588
+      },
+      {
+        "x": 492.941,
+        "y": 250.941
+      },
+      {
+        "x": 495.294,
+        "y": 249.294
+      },
+      {
+        "x": 497.647,
+        "y": 247.647
+      },
+      {
+        "x": 500,
+        "y": 246
+      },
+      {
+        "x": 502.353,
+        "y": 244.353
+      },
+      {
+        "x": 504.706,
+        "y": 242.706
+      },
+      {
+        "x": 507.059,
+        "y": 241.059
+      },
+      {
+        "x": 509.412,
+        "y": 239.412
+      },
+      {
+        "x": 511.765,
+        "y": 237.765
+      },
+      {
+        "x": 514.118,
+        "y": 236.118
+      },
+      {
+        "x": 516.471,
+        "y": 234.471
+      },
+      {
+        "x": 518.824,
+        "y": 232.824
+      },
+      {
+        "x": 521.176,
+        "y": 231.059
+      },
+      {
+        "x": 523.529,
+        "y": 229.176
+      },
+      {
+        "x": 525.882,
+        "y": 227.294
+      },
+      {
+        "x": 528.235,
+        "y": 225.412
+      },
+      {
+        "x": 530.588,
+        "y": 223.529
+      },
+      {
+        "x": 532.941,
+        "y": 221.647
+      },
+      {
+        "x": 535.294,
+        "y": 219.765
+      },
+      {
+        "x": 537.647,
+        "y": 217.882
+      },
+      {
+        "x": 540,
+        "y": 216
+      },
+      {
+        "x": 542.353,
+        "y": 214.118
+      },
+      {
+        "x": 544.706,
+        "y": 212.235
+      },
+      {
+        "x": 547.059,
+        "y": 210.353
+      },
+      {
+        "x": 549.412,
+        "y": 208.471
+      },
+      {
+        "x": 551.765,
+        "y": 206.588
+      },
+      {
+        "x": 554.118,
+        "y": 204.706
+      },
+      {
+        "x": 556.471,
+        "y": 202.824
+      },
+      {
+        "x": 558.824,
+        "y": 200.941
+      },
+      {
+        "x": 561.176,
+        "y": 199.059
+      },
+      {
+        "x": 563.529,
+        "y": 197.176
+      },
+      {
+        "x": 565.882,
+        "y": 195.294
+      },
+      {
+        "x": 568.235,
+        "y": 193.412
+      },
+      {
+        "x": 570.588,
+        "y": 191.529
+      },
+      {
+        "x": 572.941,
+        "y": 189.647
+      },
+      {
+        "x": 575.294,
+        "y": 187.765
+      },
+      {
+        "x": 577.647,
+        "y": 185.882
+      },
+      {
+        "x": 580,
+        "y": 184
+      },
+      {
+        "x": 582.353,
+        "y": 182.51
+      },
+      {
+        "x": 584.706,
+        "y": 181.02
+      },
+      {
+        "x": 587.059,
+        "y": 179.529
+      },
+      {
+        "x": 589.412,
+        "y": 178.039
+      },
+      {
+        "x": 591.765,
+        "y": 176.549
+      },
+      {
+        "x": 594.118,
+        "y": 175.059
+      },
+      {
+        "x": 596.471,
+        "y": 173.569
+      },
+      {
+        "x": 598.824,
+        "y": 172.078
+      },
+      {
+        "x": 601.176,
+        "y": 170.588
+      },
+      {
+        "x": 603.529,
+        "y": 169.098
+      },
+      {
+        "x": 605.882,
+        "y": 167.608
+      },
+      {
+        "x": 608.235,
+        "y": 166.118
+      },
+      {
+        "x": 610.588,
+        "y": 164.627
+      },
+      {
+        "x": 612.941,
+        "y": 163.137
+      },
+      {
+        "x": 615.294,
+        "y": 161.647
+      },
+      {
+        "x": 617.647,
+        "y": 160.157
+      },
+      {
+        "x": 620,
+        "y": 158.667
+      },
+      {
+        "x": 622.353,
+        "y": 157.176
+      },
+      {
+        "x": 624.706,
+        "y": 155.686
+      },
+      {
+        "x": 627.059,
+        "y": 154.196
+      },
+      {
+        "x": 629.412,
+        "y": 152.706
+      },
+      {
+        "x": 631.765,
+        "y": 151.216
+      },
+      {
+        "x": 634.118,
+        "y": 149.725
+      },
+      {
+        "x": 636.471,
+        "y": 148.235
+      },
+      {
+        "x": 638.824,
+        "y": 146.745
+      },
+      {
+        "x": 641.176,
+        "y": 145.333
+      },
+      {
+        "x": 643.529,
+        "y": 144
+      },
+      {
+        "x": 645.882,
+        "y": 142.667
+      },
+      {
+        "x": 648.235,
+        "y": 141.333
+      },
+      {
+        "x": 650.588,
+        "y": 140
+      },
+      {
+        "x": 652.941,
+        "y": 138.667
+      },
+      {
+        "x": 655.294,
+        "y": 137.333
+      },
+      {
+        "x": 657.647,
+        "y": 136
+      },
+      {
+        "x": 660,
+        "y": 134.667
+      },
+      {
+        "x": 662.353,
+        "y": 133.333
+      },
+      {
+        "x": 664.706,
+        "y": 132
+      },
+      {
+        "x": 667.059,
+        "y": 130.667
+      },
+      {
+        "x": 669.412,
+        "y": 129.333
+      },
+      {
+        "x": 671.765,
+        "y": 128
+      },
+      {
+        "x": 674.118,
+        "y": 126.667
+      },
+      {
+        "x": 676.471,
+        "y": 125.333
+      },
+      {
+        "x": 678.824,
+        "y": 124
+      },
+      {
+        "x": 681.176,
+        "y": 122.667
+      },
+      {
+        "x": 683.529,
+        "y": 121.333
+      },
+      {
+        "x": 685.882,
+        "y": 120
+      },
+      {
+        "x": 688.235,
+        "y": 118.667
+      },
+      {
+        "x": 690.588,
+        "y": 117.333
+      },
+      {
+        "x": 692.941,
+        "y": 116
+      },
+      {
+        "x": 695.294,
+        "y": 114.667
+      },
+      {
+        "x": 697.647,
+        "y": 113.333
+      },
+      {
+        "x": 700,
+        "y": 112
+      }
+    ],
+    "comparisonMarkers": [
+      {
+        "id": "marker-2024-verified",
+        "xNorm": 0.725,
+        "yNorm": 0.329,
+        "label": "2024 German grid milestone",
+        "valueText": "59.0 percent",
+        "sourceUrl": "https://www.energy-charts.info/",
+        "sourceTitle": "Fraunhofer ISE Energy-Charts"
+      },
+      {
+        "id": "marker-2026-target",
+        "xNorm": 0.875,
+        "yNorm": 0.2,
+        "label": "2026 Berlin Solar Masterplan track",
+        "valueText": "62.4 percent",
+        "sourceUrl": "https://www.berlin.de/sen/wirtschaft/energie/solarcity/",
+        "sourceTitle": "Berlin Masterplan Solarcity"
+      }
+    ],
+    "regions": [
+      {
+        "id": "baseline-2016",
+        "label": "2016 Baseline 32 Percent",
+        "labelDe": "2016 Basis 32 Prozent",
+        "description": "Left third of the chart showing renewable share starting near 32 percent in 2016.",
+        "descriptionDe": "Linkes Drittel mit Startwert rund 32 Prozent erneuerbarem Strom im Jahr 2016.",
+        "role": "region",
+        "material": "paper",
+        "bbox": {
+          "minX": 100,
+          "minY": 72,
+          "maxX": 280,
+          "maxY": 468
+        },
+        "centroid": {
+          "x": 190,
+          "y": 374
+        },
+        "pathIds": [
+          "ft_renewable-chart_band_early",
+          "ft_renewable-chart_pt_2016"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "mid-2020",
+        "label": "2020 to 2022 Transition",
+        "labelDe": "2020 bis 2022 Übergang",
+        "description": "Middle band reaching 46 percent in 2020 with a brief dip in 2021 before resuming growth.",
+        "descriptionDe": "Mittlerer Bereich mit 46 Prozent im Jahr 2020 und kurzer Delle 2021 vor neuem Anstieg.",
+        "role": "region",
+        "material": "paper",
+        "bbox": {
+          "minX": 280,
+          "minY": 72,
+          "maxX": 500,
+          "maxY": 468
+        },
+        "centroid": {
+          "x": 390,
+          "y": 304
+        },
+        "pathIds": [
+          "ft_renewable-chart_band_mid",
+          "ft_renewable-chart_pt_2020"
+        ],
+        "clockBearing": "center"
+      },
+      {
+        "id": "peak-2026",
+        "label": "2024 to 2026 Acceleration Peak",
+        "labelDe": "2024 bis 2026 Spitzenwert",
+        "description": "Right band where rapid Berlin rooftop solar and wind additions lift the curve to 62.4 percent.",
+        "descriptionDe": "Rechter Bereich mit starkem Solar- und Windausbau bis auf 62,4 Prozent.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 500,
+          "minY": 72,
+          "maxX": 720,
+          "maxY": 468
+        },
+        "centroid": {
+          "x": 700,
+          "y": 112
+        },
+        "pathIds": [
+          "ft_renewable-chart_band_peak",
+          "ft_renewable-chart_pt_2024",
+          "ft_renewable-chart_pt_2026",
+          "ft_renewable-chart_series_curve"
+        ],
+        "clockBearing": "2 o clock"
+      }
+    ],
+    "overviewSummary": "Line chart of renewable electricity growth rising left to right from 32 percent in 2016 to 62.4 percent in 2026. Sweep horizontally for continuous pitch sonification.",
+    "overviewSummaryDe": "Liniendiagramm des Wachstums erneuerbarer Energien von 32 Prozent 2016 auf 62,4 Prozent 2026. Waagerechtes Streichen erzeugt eine kontinuierliche Tonhöhenkurve."
+  },
+  "citations": [
+    {
+      "title": "Fraunhofer ISE Energy-Charts",
+      "url": "https://www.energy-charts.info/",
+      "snippet": "Public net electricity generation share of renewable sources across Germany.",
+      "publishedDate": "2026"
+    },
+    {
+      "title": "Berlin Masterplan Solarcity",
+      "url": "https://www.berlin.de/sen/wirtschaft/energie/solarcity/",
+      "snippet": "Berlin municipal solar expansion milestones and rooftop generation tracking.",
+      "publishedDate": "2026"
+    }
+  ],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}
