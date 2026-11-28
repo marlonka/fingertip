@@ -291,6 +291,7 @@ export class TactileSessionController {
 
   // Imperative 120Hz pointer state (never triggers React state updates)
   private activePointerId: number | null = null;
+  private externalHoverActive = false;
   private lastClientX = 0;
   private lastClientY = 0;
   private lastSampleMs = 0;
@@ -356,6 +357,7 @@ export class TactileSessionController {
   private readonly handleContextMenuBound: (e: Event) => void;
   private readonly handleVisibilityChangeBound: () => void;
   private readonly handlePageHideBound: () => void;
+  private readonly handleWindowBlurBound: () => void;
   private readonly handleLayoutInvalidationBound: () => void;
   private readonly handleProgressPulseVisibilityBound: () => void;
   private readonly handleProgressPulsePageHideBound: () => void;
@@ -410,6 +412,7 @@ export class TactileSessionController {
     this.handleContextMenuBound = (e) => e.preventDefault();
     this.handleVisibilityChangeBound = () => this.onVisibilityChange();
     this.handlePageHideBound = () => this.teardownForBackground();
+    this.handleWindowBlurBound = () => this.onWindowBlur();
     this.handleLayoutInvalidationBound = () => this.invalidateLayoutRect();
     this.handleProgressPulseVisibilityBound = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
@@ -609,6 +612,7 @@ export class TactileSessionController {
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', this.handlePageHideBound);
+      window.addEventListener('blur', this.handleWindowBlurBound);
       window.addEventListener('resize', this.handleLayoutInvalidationBound, { passive: true });
       window.addEventListener('scroll', this.handleLayoutInvalidationBound, {
         passive: true,
@@ -642,12 +646,20 @@ export class TactileSessionController {
   }
 
   detach(): void {
+    const hadActiveContact = this.isContactActive();
+    this.releaseActivePointerCapture();
+    this.activePointerId = null;
+    this.externalHoverActive = false;
+    this.smoothVelocityPxPerSec = 0;
     this.stopGuidedTour();
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.stopCardiacPacemaker();
     this.audio.silenceContinuous();
     this.haptics.stop();
+    if (hadActiveContact) {
+      this.emitInactivePointerFrame();
+    }
     this.flushTraceToStore();
 
     if (this.resizeObserver) {
@@ -659,6 +671,7 @@ export class TactileSessionController {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pagehide', this.handlePageHideBound);
+      window.removeEventListener('blur', this.handleWindowBlurBound);
       window.removeEventListener('resize', this.handleLayoutInvalidationBound);
       window.removeEventListener('scroll', this.handleLayoutInvalidationBound, true);
       window.visualViewport?.removeEventListener('resize', this.handleLayoutInvalidationBound);
@@ -681,7 +694,6 @@ export class TactileSessionController {
     }
 
     this.plate = null;
-    this.activePointerId = null;
     this.lastSvgPoint = null;
     this.currentRegion = null;
     this.spatialPin = null;
@@ -766,9 +778,11 @@ export class TactileSessionController {
    * and two-finger pan never trigger phantom ridges, residual haptics, or stray region speech.
    */
   pauseSingleFingerForMultiTouch(): void {
+    const hadActiveContact = this.isContactActive();
     const prevPointerId = this.activePointerId;
     const prevSvgPt = this.lastSvgPoint;
     this.activePointerId = null;
+    this.externalHoverActive = false;
 
     if (prevPointerId !== null && this.svgEl) {
       try {
@@ -798,7 +812,7 @@ export class TactileSessionController {
     this.lastChartMarkerId = null;
     this.smoothVelocityPxPerSec = 0;
 
-    if (prevPointerId !== null && prevSvgPt && this.svgEl && this.plate) {
+    if (hadActiveContact && prevSvgPt && this.svgEl && this.plate) {
       const vb = this.resolveActiveViewBox();
       this.callbacks.onPointerFrame?.({
         xNorm: Math.min(1, Math.max(0, (prevSvgPt.x - vb.x) / Math.max(1, vb.width))),
@@ -1360,6 +1374,7 @@ export class TactileSessionController {
     this.stopGuidedTour();
     this.compassTargetId = null;
     this.cancelDwellTimers();
+    this.clearMotionIdleTimer();
     this.voiceCues.stop();
     this.gradium.stopSpeech();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1369,8 +1384,13 @@ export class TactileSessionController {
         // Ignore speechSynthesis cancel failure.
       }
     }
-    this.audio.silenceContinuous();
-    this.haptics.stop();
+    if (this.externalHoverActive) {
+      this.externalHoverActive = false;
+      this.endContact();
+    } else {
+      this.audio.silenceContinuous();
+      this.haptics.stop();
+    }
     if (!this.disposed && !this.isSpeechSuppressed()) {
       this.audio.playSilenceAck();
     }
@@ -1600,6 +1620,53 @@ export class TactileSessionController {
     return formatCompassHint(region, origin, vb, locale);
   }
 
+  /**
+   * Routes external Android TalkBack direct-hover events (`ACTION_HOVER_ENTER` /
+   * `ACTION_HOVER_MOVE` / `ACTION_HOVER_EXIT` intercepted inside the tactile canvas bounds)
+   * through the exact same tactile physics, 2-tier ridge haptics, spatial audio, dwell
+   * narration, and 120Hz telemetry pipeline as direct 1-finger DOM pointer input.
+   */
+  public handleExternalHoverPoint(
+    phase: 'start' | 'move' | 'end',
+    clientX: number,
+    clientY: number
+  ): void {
+    if (phase === 'end') {
+      if (!this.externalHoverActive) {
+        return;
+      }
+      this.externalHoverActive = false;
+      if (this.activePointerId === null) {
+        this.endContact();
+      }
+      return;
+    }
+
+    if (this.disposed || !this.svgEl || !this.plate) {
+      return;
+    }
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      return;
+    }
+    if (this.activePointerId !== null) {
+      return;
+    }
+
+    if (phase === 'start') {
+      this.externalHoverActive = true;
+      this.startContact(clientX, clientY, true);
+      return;
+    }
+
+    // Graceful slide-in promotion when a finger enters the canvas from header/voice chrome without a prior 'start'.
+    if (!this.externalHoverActive) {
+      this.externalHoverActive = true;
+      this.startContact(clientX, clientY, false);
+      return;
+    }
+    this.moveContact(clientX, clientY);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.holdToAskSeq += 1;
@@ -1826,6 +1893,57 @@ export class TactileSessionController {
     }
   }
 
+  private isContactActive(): boolean {
+    return this.activePointerId !== null || this.externalHoverActive;
+  }
+
+  private releaseActivePointerCapture(): void {
+    if (this.activePointerId === null || !this.svgEl) {
+      return;
+    }
+    try {
+      if (this.svgEl.hasPointerCapture(this.activePointerId)) {
+        this.svgEl.releasePointerCapture(this.activePointerId);
+      }
+    } catch {
+      // Ignore release error.
+    }
+  }
+
+  private emitInactivePointerFrame(): void {
+    if (this.disposed || !this.lastSvgPoint || !this.svgEl || !this.plate) {
+      return;
+    }
+    const vb = this.resolveActiveViewBox();
+    this.callbacks.onPointerFrame?.({
+      xNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.x - vb.x) / Math.max(1, vb.width))),
+      yNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.y - vb.y) / Math.max(1, vb.height))),
+      svgX: this.lastSvgPoint.x,
+      svgY: this.lastSvgPoint.y,
+      velocityPxPerSec: 0,
+      active: false,
+      regionId: this.currentRegion?.id,
+      hapticKind: 'none',
+      nearEdge: false,
+      edgeTier: null,
+    });
+  }
+
+  private onWindowBlur(): void {
+    const hadActiveContact = this.isContactActive();
+    this.releaseActivePointerCapture();
+    this.activePointerId = null;
+    this.externalHoverActive = false;
+    if (hadActiveContact) {
+      this.endContact();
+      return;
+    }
+    this.cancelDwellTimers();
+    this.clearMotionIdleTimer();
+    this.audio.silenceContinuous();
+    this.haptics.stop();
+  }
+
   private onVisibilityChange(): void {
     if (typeof document !== 'undefined' && document.hidden) {
       this.teardownForBackground();
@@ -1835,12 +1953,16 @@ export class TactileSessionController {
   }
 
   private teardownForBackground(): void {
+    const hadActiveContact = this.isContactActive();
+    this.releaseActivePointerCapture();
     this.stopGuidedTour();
     this.stopProgressPulse();
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.stopCardiacPacemaker();
     this.activePointerId = null;
+    this.externalHoverActive = false;
+    this.smoothVelocityPxPerSec = 0;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
@@ -1848,6 +1970,7 @@ export class TactileSessionController {
     this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
+    this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.lastChartProgress = null;
     this.lastChartRulerIndex = null;
@@ -1856,6 +1979,9 @@ export class TactileSessionController {
     this.gradium.stopSpeech();
     void this.gradium.stopHoldToAsk();
     this.haptics.stop();
+    if (hadActiveContact) {
+      this.emitInactivePointerFrame();
+    }
     this.flushTraceToStore();
   }
 
@@ -1890,7 +2016,7 @@ export class TactileSessionController {
     }
     this.motionIdleTimer = window.setTimeout(() => {
       this.motionIdleTimer = null;
-      if (this.disposed || this.activePointerId === null) {
+      if (this.disposed || !this.isContactActive()) {
         return;
       }
       this.smoothVelocityPxPerSec = 0;
@@ -1919,7 +2045,7 @@ export class TactileSessionController {
         return;
       }
       // Pulse whenever fingertip is resting on plate or when exploring cardiac specimen
-      if (this.activePointerId !== null) {
+      if (this.isContactActive()) {
         if (!this.hapticsOnly && !this.muted) {
           this.audio.playHeartbeat(this.bpm, 0.68);
         }
@@ -1963,28 +2089,18 @@ export class TactileSessionController {
     }
   }
 
-  private onPointerDown(event: PointerEvent): void {
+  private startContact(clientX: number, clientY: number, allowDoubleTap: boolean): void {
     if (!this.svgEl || !this.plate || this.disposed) {
       return;
     }
     this.stopGuidedTour();
-    if (this.activePointerId !== null && this.activePointerId !== event.pointerId) {
-      return;
-    }
-
-    event.preventDefault();
-    this.activePointerId = event.pointerId;
-    try {
-      this.svgEl.setPointerCapture(event.pointerId);
-    } catch {
-      // Synthetic or unsupported pointer capture.
-    }
-
+    this.cancelDwellTimers();
+    this.clearMotionIdleTimer();
     void this.unlockAudio().catch(() => undefined);
 
     const now = performance.now();
-    this.lastClientX = event.clientX;
-    this.lastClientY = event.clientY;
+    this.lastClientX = clientX;
+    this.lastClientY = clientY;
     this.lastSampleMs = now;
     this.smoothVelocityPxPerSec = 0;
     this.activeEdgeTier = null;
@@ -2002,16 +2118,22 @@ export class TactileSessionController {
     this.lastChartMarkerId = null;
     this.haptics.resetPointerTracking();
 
-    const isDoubleTap =
-      now - this.lastTapMs <= DOUBLE_TAP_WINDOW_MS &&
-      Math.hypot(event.clientX - this.lastTapX, event.clientY - this.lastTapY) <= DOUBLE_TAP_MAX_DIST_PX;
-    this.lastTapMs = now;
-    this.lastTapX = event.clientX;
-    this.lastTapY = event.clientY;
+    let isDoubleTap = false;
+    if (allowDoubleTap) {
+      isDoubleTap =
+        now - this.lastTapMs <= DOUBLE_TAP_WINDOW_MS &&
+        Math.hypot(clientX - this.lastTapX, clientY - this.lastTapY) <= DOUBLE_TAP_MAX_DIST_PX;
+      this.lastTapMs = now;
+      this.lastTapX = clientX;
+      this.lastTapY = clientY;
+    }
 
-    // Refresh cached SVG & bottom dock rects once at gesture start so 120Hz pointermove avoids layout reads.
+    // Refresh cached SVG & bottom dock rects once at gesture start so 120Hz moves avoid layout reads.
     this.cachedSvgRect = this.svgEl.getBoundingClientRect();
     this.svgRectDirty = false;
+    if (this.cachedSvgRect.width > 0) {
+      this.cachedSvgRectWidth = this.cachedSvgRect.width;
+    }
     if (this.bottomDockEl) {
       const dockRect = this.bottomDockEl.getBoundingClientRect();
       this.cachedDockRect = dockRect.width > 0 && dockRect.height > 0 ? dockRect : null;
@@ -2021,36 +2143,22 @@ export class TactileSessionController {
       this.dockRectDirty = false;
     }
 
-    this.processPointerSample(event.clientX, event.clientY, now, isDoubleTap);
+    this.processPointerSample(clientX, clientY, now, isDoubleTap);
   }
 
-  private onPointerMove(event: PointerEvent): void {
-    if (this.activePointerId !== event.pointerId || !this.svgEl || !this.plate || this.disposed) {
+  private moveContact(clientX: number, clientY: number): void {
+    if (!this.svgEl || !this.plate || this.disposed) {
       return;
     }
-    event.preventDefault();
-    this.processPointerSample(event.clientX, event.clientY, performance.now(), false);
+    this.processPointerSample(clientX, clientY, performance.now(), false);
   }
 
-  private onPointerUp(event: PointerEvent): void {
-    if (this.activePointerId !== event.pointerId) {
-      return;
-    }
-    if (this.svgEl) {
-      try {
-        if (this.svgEl.hasPointerCapture(event.pointerId)) {
-          this.svgEl.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        // Ignore release error.
-      }
-    }
-
-    this.activePointerId = null;
+  private endContact(): void {
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.audio.silenceContinuous();
     this.haptics.stop();
+    this.smoothVelocityPxPerSec = 0;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
     this.pendingOuterEdgeHit = false;
@@ -2058,28 +2166,62 @@ export class TactileSessionController {
     this.resetBottomDockHover();
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
+    this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.lastChartProgress = null;
     this.lastChartRulerIndex = null;
     this.lastChartMarkerId = null;
 
-    if (this.lastSvgPoint && this.svgEl && this.plate) {
-      const vb = this.resolveActiveViewBox();
-      this.callbacks.onPointerFrame?.({
-        xNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.x - vb.x) / Math.max(1, vb.width))),
-        yNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.y - vb.y) / Math.max(1, vb.height))),
-        svgX: this.lastSvgPoint.x,
-        svgY: this.lastSvgPoint.y,
-        velocityPxPerSec: 0,
-        active: false,
-        regionId: this.currentRegion?.id,
-        hapticKind: 'none',
-        nearEdge: false,
-        edgeTier: null,
-      });
+    this.emitInactivePointerFrame();
+    this.flushTraceToStore();
+  }
+
+  private onPointerDown(event: PointerEvent): void {
+    if (!this.svgEl || !this.plate || this.disposed) {
+      return;
+    }
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
+      return;
+    }
+    this.stopGuidedTour();
+    if (this.activePointerId !== null && this.activePointerId !== event.pointerId) {
+      return;
+    }
+    if (this.externalHoverActive) {
+      this.externalHoverActive = false;
+      this.lastTapMs = 0;
+      this.endContact();
     }
 
-    this.flushTraceToStore();
+    event.preventDefault();
+    this.activePointerId = event.pointerId;
+    try {
+      this.svgEl.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic or unsupported pointer capture.
+    }
+
+    this.startContact(event.clientX, event.clientY, true);
+  }
+
+  private onPointerMove(event: PointerEvent): void {
+    if (this.activePointerId !== event.pointerId || !this.svgEl || !this.plate || this.disposed) {
+      return;
+    }
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
+      return;
+    }
+    event.preventDefault();
+    this.moveContact(event.clientX, event.clientY);
+  }
+
+  private onPointerUp(event: PointerEvent): void {
+    if (this.activePointerId !== event.pointerId) {
+      return;
+    }
+    this.releaseActivePointerCapture();
+    this.activePointerId = null;
+    this.endContact();
   }
 
   private processPointerSample(
@@ -2801,7 +2943,7 @@ export class TactileSessionController {
           this.hapticsOnly ||
           this.muted ||
           this.tactileDepth === 'frame' ||
-          this.activePointerId === null ||
+          !this.isContactActive() ||
           this.currentRegion?.id !== regionId ||
           this.smoothVelocityPxPerSec > PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC ||
           nowMs - this.lastRegionAnnounceMs < REGION_ANNOUNCE_COOLDOWN_MS ||
@@ -2832,7 +2974,7 @@ export class TactileSessionController {
           this.hapticsOnly ||
           this.muted ||
           this.tactileDepth === 'frame' ||
-          this.activePointerId === null ||
+          !this.isContactActive() ||
           this.currentRegion?.id !== regionId ||
           this.smoothVelocityPxPerSec >= DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC
         ) {
