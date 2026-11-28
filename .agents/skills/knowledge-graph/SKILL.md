@@ -84,7 +84,7 @@ When something breaks across layers (404/method mismatch, silent WS failure, mis
 | Role | What to Run | Writes `docs/knowledge-graph/`? |
 | --- | --- | --- |
 | **Feature / bugfix / swarm dev agents (read-only consumers)** | Read `docs/knowledge-graph/MAP.md`; run `kg.mjs impact <target>`, `kg.mjs trace`, and `kg.mjs check --ephemeral` (`<1s`, zero writes). Never spend dev turns rebuilding or committing graph snapshots. | **NO** — strictly non-blocking and zero merge conflicts. |
-| **Dedicated Periodic Refresher (separate agent every 30 min on `main`)** | Runs independently on a **30-minute sprint cadence** (e.g. `*/30 * * * *`, bounded to sprint end) — or at a major Wave Merge Gate — strictly updating `docs/knowledge-graph/` to support dev agents. | **YES** — owns `docs/knowledge-graph/{contracts.json,graph.json,MAP.md}` exclusively. |
+| **Dedicated Periodic Refresher (separate agent every 30 min on `main`)** | Runs independently on a **30-minute sprint cadence** (e.g. `*/30 * * * *`, bounded to sprint end) — or right after a major Wave Merge Gate (e.g., landing `tactileField.ts` / `TactileEdgeIndex` / `/api/voice/speak` & `/api/voice/transcribe`) — strictly updating `docs/knowledge-graph/` to support dev agents. | **YES** — owns `docs/knowledge-graph/{contracts.json,graph.json,MAP.md}` exclusively. |
 
 ### Periodic 30-Minute Refresh Runbook (Standalone Agent on `main`)
 Run this in a separate scheduled agent so normal development resources stay 100% unblocked and the refresher **only** touches `docs/knowledge-graph/`:

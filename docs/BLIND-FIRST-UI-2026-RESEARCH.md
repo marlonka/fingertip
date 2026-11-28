@@ -14,16 +14,21 @@ In late 2026, the gap between a WCAG-compliant app and an **absurdly good blind-
 
 > *"People who rely on accessibility apps deserve a user experience that goes beyond mere functionality; they deserve something user-centered, learnable, and even delightful... Graphic design is dominant in UX. We tend to prioritize the visual experience, with sound and haptics considered later in the design process, if ever. But for blind and low-vision users, we can craft beautiful design across sensory experiences."* — **Google Design (`Lookout`)**
 
-Fingertip already leads with native vector edges (`F13 Espresso`), sub-10ms procedural audio, native LRA/CoreHaptics, bilingual Gradium voice, OLED Screen Curtain, Low-Vision Vector Studio, and DIN 32976 swell-paper export. This playbook captures **12 surgical late-2026 upgrades** and **10 UI design commandments** that elevate Fingertip to reference-grade November 2026 craft while keeping 100% fidelity to F13 Brand CI (`0px` corners, `0.5px` hairlines, monochrome + `<= 5%` `#FFCF22`, `Saans`/`Inter` `400`/`500`, zero shadows, zero emojis).
+Fingertip already leads with native vector edges (`F13 Espresso`), **silent open paper + 2-tier outer-line LRA haptics (`THUD+CLICK` outer / `LOW_TICK` inner) + `256×256` true-ink raised-wire trace (`220–660 Hz` Y-pitch / X-pan)**, bilingual Gradium voice (`WS -> REST WAV -> HTML5 Audio -> Web Speech`), voice-first `>80%` full-viewport `/` canvas, pure F13 `#FFFFFF` light-paper clarity, and DIN 32976 swell-paper export. This playbook captures **12 late-2026 platform/HCI standards & backlog items** and **10 UI design commandments** aligned with F13 Brand CI (`0px` corners, `0.5px` hairlines, monochrome + `<= 5%` `#FFCF22`, `Saans`/`Inter` `400`/`500`, zero shadows, zero emojis).
+
+> [!IMPORTANT]
+> **Shipped Reality vs. Late-2026 Research Backlog (`c50c8f2` + Raised-Ink Engine):**
+> - **Shipped Live:** Pure `f13-signature` `#FFFFFF` light-paper lock (`color-scheme: light` across all app views, white Android system bars + `systemBars | displayCutout | ime` insets in `MainActivity.kt`), **H5** brand mark, slim `44px` header + `Menu` drawer + `>80%` full-viewport tactile canvas (`textCount === 0`) + bottom `Tap or hold to speak` Voice Agent bar on `/` (replacing the old 4-tab bottom dock & visible `#222222` narration strip on `/`), native `<dialog>` drawers (`AccessibilityDrawer` exposing Language / Verbosity / Speech Rate only — zero theme radios, zero screen curtain toggle), `ariaNotify()` + `#ft-live-polite`/`#ft-live-assertive`, silent open space + 2-tier outer-line haptics + `256×256` `TactileField` & Single-Part Stencil isolation.
+> - **Deferred Post-Hackathon Roadmap (Do NOT assert in current E2E tests or UI):** Multi-theme dark switcher (`obsidian-gold-aaa` / `amber-night` / `f13-high-contrast-aaa`), in-app OLED Screen Curtain toggle (blind eyes-closed privacy currently uses OS-native TalkBack/VoiceOver Screen Curtain; `/stage` stays localized `#222222` projector mode), Android 16 QPR2 auto-dark theme switching, and Android 16 `BasicEnvelopeBuilder` continuous texture envelopes.
 
 ```mermaid
 flowchart TB
     G["Google Late-2026 Standards\nAndroid 16/17 · TalkBack 17.1 · M3 Expressive\nLookout / Guided Frame · Chrome Baseline 2026"] --> S["Fingertip Sensory-First UI Stack"]
     H["2025-2026 Blind-HCI Frontier\nIEEE VIS 2026 CTDI · ASSETS '25/'26\nIEEE TVCG 2026 Tactile Measurement"] --> S
-    F["F13 Brand CI Authority\n0px Swiss Orthogons · Hairlines · 95/5 Budget\nZero Shadows · Monotonic Plotter Kinetics"] --> S
-    S --> U1["Totally Blind\n0-nit Screen Curtain · Envelope Haptics\nariaNotify · Perceptual Tree · Hardware Keys"]
-    S --> U2["Low Vision (~85% Residual Sight)\nrem + min-block-size · Outline Text Halo\nAuto-Dark QPR2 Guard · Lossless 1x-8x Zoom"]
-    S --> U3["Sighted Co-Explorers\nRaycasted photo:true · Swiss Plaster 3D\nEyes-Closed /experience Finale"]
+    F["F13 Brand CI Authority\n0px Swiss Orthogons · Hairlines · 95/5 Budget\nPure #FFFFFF Paper Lock · H5 Mark"] --> S
+    S --> U1["Totally Blind\nVoice-First >80% Canvas · 2-Tier & Raised-Ink Haptics\nariaNotify · OS Screen Curtain · Hardware Keys"]
+    S --> U2["Low Vision (~85% Residual Sight)\n21:1 #000 on #FFF · Bold Outer Contours\nrem + min-block-size · Lossless 1x-8x Zoom"]
+    S --> U3["Sighted Co-Explorers\nRaycasted photo:true · Swiss Plaster 3D\nEyes-Closed /experience & /stage Finale"]
 ```
 
 ---
@@ -56,9 +61,9 @@ Fingertip adopts the **usability science** of Material 3 Expressive while enforc
 | :--- | :---: | :--- |
 | **High-Contrast Visual Containment** | **Adopt** | `0.5px` `#8C8C8C` hairlines (stepping to `1.5px–2px` `#000000`/`#FFCF22` in AAA themes) + 4 corner fiducial dots carve unambiguous control boundaries with zero shadow blur. |
 | **Unmistakable Primary Action Prominence** | **Adopt** | Strict `<= 5%` Signal Yellow (`#FFCF22` + `#000000` ink = `14.20:1` AAA) limited to **1 primary CTA per visual group**. |
-| **Generous Touch Targets (`>= 48×48 dp` / `7–10 mm` physical)** | **Adopt** | Enforce `min-w-[48px] min-h-[48px]` on every mobile interactive target (`min-h-[56px]` flush-edge bottom dock). Expand F13 marketing's `26px`/`40px` buttons to `>= 48px` inside the app shell. |
-| **Importance-Scaled Haptics (`HapticFeedbackConstants` + envelopes)** | **Adopt** | Keep high-frequency texture cues subtle, edge crossings crisp (`PRIMITIVE_CLICK`), and critical state changes (hazards, capture lock, Espresso ready) distinct and consistent everywhere. |
-| **Contrast Tiers (Standard / Medium / High) + Role-Paired Tokens** | **Adopt** | Map across `f13-signature` -> `f13-high-contrast-aaa` -> `obsidian-gold-aaa` / `amber-night` -> `oled-screen-curtain`, backed by `contrast-color()` guards. |
+| **Generous Touch Targets (`>= 48×48 dp` / `7–10 mm` physical)** | **Adopt** | Enforce `min-w-[48px] min-h-[48px]` on every mobile interactive target (`>= 80px` bottom `Tap or hold to speak` Voice Agent bar on `/` + `>= 48×44px` `Menu` trigger). Expand F13 marketing's `26px`/`40px` buttons to `>= 48px` inside the app shell. |
+| **Importance-Scaled Haptics (`HapticFeedbackConstants` + envelopes)** | **Adopt** | Keep blank paper silent, outer silhouette impacts bold (`PRIMITIVE_THUD @ 1.0 + PRIMITIVE_CLICK @ 0.95`), inner structural lines ~3× gentler (`PRIMITIVE_LOW_TICK @ 0.30`), and critical state changes (hazards, capture lock, Espresso ready) unmistakable. |
+| **Contrast Tiers (Standard / Medium / High) + Role-Paired Tokens** | **Deferred** *(Post-Hackathon)* | Shipped `c50c8f2` locks live app routes to `f13-signature` (`#000000` on `#FFFFFF`, `21:1` AAA); reference tokens (`f13-high-contrast-aaa` / `obsidian-gold-aaa` / `amber-night` / `oled-screen-curtain`) remain deferred roadmap items in `brandTokens.ts`. |
 | **Bouncy Springs & 35 Rounded/Organic Shapes** | **Reject (F13 Override)** | Keep **100% `border-radius: 0px`** rectangular geometry and **strictly monotonic easing** (`cubic-bezier(0.16, 1, 0.3, 1)`, zero overshoot). |
 
 ---
@@ -146,19 +151,20 @@ export function announceToAT(
 
 ## 4. Audit of Current Fingertip Specs: 12 Concrete Post-Wave Upgrades
 
-### Already Strong (Keep Intact)
-- **One Canvas, Three Equal Users** (OLED Screen Curtain + Low-Vision Vector Studio + Sighted 3D Relief).
-- **3-Tier Velocity-Gated Anti-Chatter** (`>180 px/s` silent speech, `<120 px/s` + `150ms` Tier-2 label, `850ms` Tier-3 explanation) + `<5ms` Gradium barge-in.
-- **Dual-Mode Accessible Region List** alongside Direct Tactile Mode.
-- **Physical `mm`-calibrated corridors (`4 mm` trace width, `36px` X gutter)** + `svgEl.getScreenCTM()!.inverse()` zoom-proof hit-testing.
+### Already Strong (Shipped in `c50c8f2` + Raised-Ink Engine — Keep Intact)
+- **Voice-First Blind-First `/` Canvas & Pure F13 Light Paper Lock:** Slim `44px` header (`H5` mark + `Menu` drawer), `>80%` full-viewport simplified tactile stage (`textCount === 0`), bottom `>= 80px` `Tap or hold to speak` Voice Agent bar, locked `f13-signature` `#FFFFFF` paper (`color-scheme: light` + white Android system bars & `systemBars | displayCutout | ime` insets), plus `/feel/:id` Register B specimen tray and `/stage` localized dark projector reveal.
+- **Silent Open Space + 2-Tier Outer-Line Haptics + `256×256` Raised-Ink Field:** Zero fuzzy pink-noise friction or continuous abstract drone on blank paper; unmistakable Pixel 11 Pro `THUD+CLICK` outer vs. `LOW_TICK` inner contours, `updateRidgeTrace` (`220–660 Hz` Y-pitch / X-pan + shoulder roll-off + `120ms` idle silence), `playStepTransition`, `fireRidgeStitch`, and `setIsolatedRegion` Single-Part Stencil at true `viewBox` coordinates.
+- **Prompt Velocity-Gated Anti-Chatter:** `>360 px/s` fast sweep = physics only, `<=300 px/s` at `55ms` debounce = prompt 1–3 word label (harmonized with `320ms`/`1,800ms` landmark cooldowns and `geom-*` skip), `<120 px/s` `800ms` steady dwell / double-tap = full detail, plus `<5ms` Gradium barge-in and `WS -> REST WAV -> HTML5 Audio -> Web Speech` fallback.
+- **Dual-Mode Accessible Region List** on `/feel/:id` alongside Direct Tactile Mode.
+- **Physical `mm`-calibrated corridors + `svgEl.getScreenCTM()!.inverse()`** zoom-proof hit-testing.
 - **F13 Brand Voice & Dignity Rules** (front-loaded nouns, clock-face bearings, `Fact. Action.` errors, zero pity, radical safety honesty).
 
-### 12 Surgical Late-2026 Improvement Items
+### 12 Late-2026 Standards & Backlog Reference Items *(Note: Item #02 auto-dark switcher is intentionally deferred post-hackathon in favor of `c50c8f2`'s pure `f13-signature` light-paper lock)*
 
 | # | Current Spec / Gap | Late-2026 Standard Violated or Missed | Surgical Upgrade (100% F13-Compliant) | Target Files |
 | :---: | :--- | :--- | :--- | :--- |
 | **01** | `text-[12px]`, fixed `h-[40px]`/`h-[48px]`/`h-[56px]`, `minBodyFontPx: 12` in `f13-signature` | Chrome `typography` guide + WCAG 1.4.4 / 1.4.10 / 1.4.12 (`px` breaks `sp`/`rem` scaling; fixed heights clip at 200% zoom) | Move app UI sizes to **`rem`** (`0.875rem` / `14px` default app body floor; `1rem` / `16px` in AAA/Low-Vision). Replace fixed heights on text containers with **`min-h-[48px]` / `min-h-[56px]`** (`min-block-size`) and unitless line-heights (`1.35`–`1.5`). | `apps/web/src/styles/f13.css`, `packages/shared/src/brandTokens.ts` |
-| **02** | `:root { color-scheme: light }` globally without OS dark/contrast init | **Android 16 QPR2 Expanded Dark Theme** auto-inverts light-only apps; OS `prefers-contrast: more` & `forced-colors` ignored on first load | Auto-seed `a11yStore` from OS queries on first launch (`dark` on mobile/APK -> `obsidian-gold-aaa`; `prefers-contrast: more` -> `f13-high-contrast-aaa` / `obsidian-gold-aaa`). Set `color-scheme: dark` on dark themes + add `@media (forced-colors: active)` system-color mappings. | `apps/web/src/styles/f13.css`, `apps/web/src/state/a11yStore.ts` |
+| **02** *(Deferred post-hackathon)* | `:root { color-scheme: light }` locked to `f13-signature` (`c50c8f2`) | **Android 16 QPR2 Expanded Dark Theme** (reference research only) | Intentionally deferred post-hackathon to preserve pure `#FFFFFF` F13 light paper across all live app routes (eyes-closed privacy uses OS TalkBack/VoiceOver Screen Curtain). Revisit multi-theme dark opt-in only post-hackathon. | `apps/web/src/styles/f13.css`, `apps/web/src/state/a11yStore.ts` |
 | **03** | `#8C8C8C` interactive borders on `#F0F0F0` / `#F5F5F5` surfaces | **WCAG 1.4.11 Non-text Contrast (`>= 3:1`):** `#8C8C8C` on `#F0F0F0` is `~2.95:1` (fails `3:1`) | Keep `#8C8C8C` on `#FFFFFF` and decorative hairlines; step **interactive control borders on `#F0F0F0`/`#F5F5F5`** to **`#595959`** (`>= 6.1:1`, already in F13's palette). | `packages/shared/src/brandTokens.ts`, `apps/web/src/styles/f13.css` |
 | **04** | `TactileHapticsPlugin.kt` uses API 30 `VibrationEffect.startComposition()` only | **Android 16 (API 36 / 26Q4)** `VibrationEffect.Builder` + `BasicEnvelopeBuilder` (`>10 dB SL` normalized continuous envelopes) | Branch on `SDK_INT >= 36 && vibrator.areEnvelopeEffectsSupported()` to drive continuous textures via `BasicEnvelopeBuilder` (ending on `0` intensity) and heartbeat/hazard sequences via `VibrationEffect.Builder`, keeping API 30 `startComposition()` fallback. | `apps/web/android/.../TactileHapticsPlugin.kt` |
 | **05** | No Android `setSystemGestureExclusionRects()` or Volume-key hardware shutter | Edge Swipe-Back fights wide tracing; glass shutter forces two-hand camera holds (*Google Guided Frame*) | Register `setSystemGestureExclusionRects()` along the canvas vertical band in `MainActivity.kt` AND bridge `KEYCODE_VOLUME_UP`/`DOWN` to **Capture (`/lens`)** and **Hold-to-Ask (`/explore`)**. | `apps/web/android/.../MainActivity.kt`, `apps/web/src/platform/` |
@@ -174,20 +180,20 @@ export function announceToAT(
 
 ## 5. The 10 Commandments of Absurdly Good Blind-First UI for Fingertip
 
-1. **Physical Edges Are Landmarks:** Lock the 4 primary tabs (`Explore` · `Lens` · `Maps` · `Commons`) in fixed flush-edge `0px` positions (`min-h-[56px]`, `env(safe-area-inset-bottom)`) across all screens so blind muscle memory stabilizes immediately.
-2. **Silence Is a First-Class Design Material:** Fast sweeping (`>180 px/s`) emits **physics only** (haptics + friction audio) — zero speech chatter. Front-load the noun in words 1–2 for `<5ms` barge-in.
-3. **Never Make the AI and Screen Reader Fight:** Gradium owns continuous tactile exploration narration; `ariaNotify()` / live regions own discrete UI state transitions. Never double-speak.
-4. **Separate Physical Truth From Agent Guidance:** User fingertip crossings feel crisp and dry (`PRIMITIVE_CLICK` + woodblock notch); AI guidance, beacons, hazards, and heartbeats sound harmonic and rhythmic.
-5. **Every Touch Gesture Has a 1-Tap, Keyboard & Braille Twin:** Pair Direct Tactile Mode with perceptually sorted **Accessible Region List Mode**, full keyboard navigation, concise `<= 3–5` word HID Braille labels, and hardware Volume-key triggers.
-6. **Honor Every OS Accessibility Signal Automatically:** Respect `prefers-color-scheme: dark` (defending against Android 16 QPR2 force-inversion), `prefers-contrast: more`, `forced-colors: active`, `prefers-reduced-motion: reduce`, `prefers-reduced-transparency: reduce`, and `rem` scaling on frame 1.
-7. **Scaffold Complexity in Layers:** Provide `Frame` -> `Regions` -> `Flow` progressive tactile depth plus `Select -> Confirm -> Ask -> Verify` touch pinning.
-8. **Treat Residual Sight (~85% of VI Users) as Equal Craft:** Lossless `1×–8×` vector zoom, `1×–3.5×` bold contours, `paint-order: stroke fill` label halos over `photo: true`, double-contrast `0px` focus rings (`2px #000` + `2px #FFCF22`), `rem` typography (`>= 14px` default / `>= 16px` AAA), and `min-block-size` reflow safety.
+1. **Physical Edges Are Landmarks:** Lock the primary `/` layout to physical screen edges — slim `44px` top bar (`Fingertip` H5 mark left, `Menu` `>= 48×44px` right), `>80%` full-viewport tactile canvas, and flush bottom `>= 80px` `Tap or hold to speak` Voice Agent bar (`systemBars | displayCutout | ime` insets on Android) so blind muscle memory stabilizes immediately with zero dock clutter.
+2. **Silence Is a First-Class Design Material:** Blank paper background is **100% silent** (zero pink-noise friction or continuous abstract drone). Fast sweeping (`>360 px/s`) emits **physics only** (2-tier contour haptics + Y-pitched raised-wire trace) — zero speech chatter. Front-load the noun in words 1–2 for `<5ms` barge-in.
+3. **Never Make the AI and Screen Reader Fight:** Gradium owns continuous tactile exploration narration (`WS -> REST WAV -> HTML5 Audio -> Web Speech`); `ariaNotify()` / live regions own discrete UI state transitions. Never double-speak.
+4. **Separate Physical Truth From Agent Guidance:** User fingertip crossings feel crisp and grounded (`THUD+CLICK` outer / `LOW_TICK` inner + woodblock/cello knock + calm Y-pitched raised-wire trace); AI guidance, beacons, hazards, and optional heartbeats sound harmonic and rhythmic.
+5. **Every Touch Gesture Has a 1-Tap, Keyboard & Braille Twin:** Pair Direct Tactile Mode with perceptually sorted **Accessible Region List Mode** (`/feel/:id`), full keyboard navigation (`ArrowRight`, `o`, `w`, `?`), concise `<= 3–5` word HID Braille labels, and hardware Volume-key triggers.
+6. **Honor OS Accessibility Signals Without Breaking Pure F13 Paper Clarity:** Preserve `f13-signature` `#FFFFFF` light paper (`21:1` primary contrast, `color-scheme: light`) across app routes (relying on OS-native TalkBack/VoiceOver Screen Curtain for eyes-closed privacy while deferring multi-theme dark switchers post-hackathon), and honor `forced-colors: active`, `prefers-reduced-motion: reduce`, and `200%` `rem` scaling cleanly.
+7. **Scaffold Complexity in Layers:** Simplify tactile display (`simplifySvgForTactileDisplay` + `autoFrameSvgViewBox`, `textCount === 0` on `/`), differentiate bold outer silhouettes from subtle inner dividers, and support Single-Part Stencil isolation (`setIsolatedRegion`) + `Select -> Confirm -> Ask -> Verify` touch pinning.
+8. **Treat Residual Sight (~85% of VI Users) as Equal Craft:** Pure `21:1` `#000000` on `#FFFFFF` paper, bold outer silhouette contours, lossless `1×–8×` vector zoom, double-contrast `0px` focus rings (`2px #000` + `2px #FFCF22`), `rem` typography, and `min-block-size` reflow safety.
 9. **Design Eyes-Free Camera Capture Like Pixel Guided Frame:** Maximize viewfinder area, give calm 3–5 word framing cues, pair audio+haptic lock with steady-hold auto-capture, and bind physical Volume keys as shutter triggers.
 10. **Verify Like a Blind Power User:** Pair Playwright + `@axe-core/playwright` with:
     - **TalkBack 17.1 Developer Settings -> Speech Output Overlay** (confirm zero red deprecated `TYPE_ANNOUNCEMENT` flashes)
     - **Android Accessibility Scanner** (`48dp` targets, contrast, clean labels)
-    - **Chrome DevTools Rendering Emulation** (`forced-colors: active`, `prefers-contrast: more`, `prefers-color-scheme: dark`, `prefers-reduced-motion: reduce`, `200%` text zoom at `320px` width)
-    - **Real Eyes-Closed Android Handset Test** (OLED Screen Curtain ON, DND OFF, Airplane Mode ON + Wi-Fi ON, verifying `setSystemGestureExclusionRects` blocks accidental Swipe-Back).
+    - **Chrome DevTools Rendering Emulation** (`forced-colors: active`, `prefers-color-scheme: dark` verifying `f13-signature` stays crisp `#FFFFFF`, `prefers-reduced-motion: reduce`, `200%` text zoom at `320px` width)
+    - **Real Eyes-Closed Pixel 11 Pro Handset Test** (OS TalkBack Screen Curtain or eyes closed, DND OFF, Airplane Mode ON + Wi-Fi ON, verifying 2-tier `THUD+CLICK` outer vs. `LOW_TICK` inner haptics and `setSystemGestureExclusionRects` / bezel gutters).
 
 ---
 

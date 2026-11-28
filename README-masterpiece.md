@@ -64,6 +64,8 @@ Aim for **260–360 lines** total — dense, crisp, and visual. Push verbose tro
   - **Primary CTA Button:** Reserve `style=for-the-badge` (`height="38"` or `height="40"`) for **one** high-contrast CTA (e.g., *Watch the 2-Minute Demo* or *Try Fingertip Live*).
 - **Middle-dot (`·`) jump-nav bar:** Place 6–8 anchor links centered directly above the hero visual so judges can jump straight to *Demo*, *Why Native SVG*, *Architecture*, *Partner Stack*, *Security*, or *Setup*.
 
+> **Brand Note:** While the generic GitHub README template below shows a cobalt/amber palette example, Fingertip's shipped visual identity follows **1:1 F13 Brand CI** (`docs/f13-brand-ci-presentation.md`, `docs/f13-website-design.md`, `docs/f13-brand-voice.md`): pure `#FFFFFF` light paper (`f13-signature`), `#000000` ink, `<= 5%` `#FFCF22` Signal Yellow, zero emojis, zero exclamation marks, and the shipped **H5** Fingertip mark (`apps/web/public/favicon.svg`, `FingertipMark`).
+
 ### Copy-Pasteable Hero Template
 
 ```html
