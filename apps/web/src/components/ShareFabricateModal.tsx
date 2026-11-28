@@ -10,6 +10,7 @@ import {
   publishArtifact,
   unlockJudge,
 } from '../platform/apiClient';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { useA11yStore } from '../state/a11yStore';
 import type { WonderTracePoint } from '../state/plateStore';
 import {
@@ -84,8 +85,6 @@ function SharpQrCode({
     </svg>
   );
 }
-
-let lastCopyAnnouncement = '';
 
 function useDialogSync(
   dialogRef: React.RefObject<HTMLDialogElement | null>,
@@ -169,6 +168,9 @@ function getModalCopy(locale: AppLocale) {
       title: 'Exportieren und teilen',
       close: 'Schließen',
       paperFormat: 'Papierformat',
+      specA4: 'DIN 32976 · BANA · 210×297 mm A4 · Marburg Medium 2,5/6,0 mm · r=0,60 mm Vorschwellmaß',
+      specLetter:
+        'DIN 32976 · BANA · 215,9×279,4 mm Letter · Marburg Medium 2,5/6,0 mm · r=0,60 mm Vorschwellmaß',
       printSwell: 'Schwellpapier drucken',
       downloadBraille: 'Braille-SVG laden',
       exportStl: '3D-Plakette (.stl)',
@@ -184,9 +186,12 @@ function getModalCopy(locale: AppLocale) {
       senderPlaceholder: 'Lina',
       publishCta: 'Tastkarte erstellen',
       publishing: 'Veröffentliche',
+      publishReadyPrefix: 'Tastkarte veröffentlicht',
       copyLink: 'Link kopieren',
       copied: 'Kopiert',
+      copiedAnnouncement: 'Tastkarten-Link kopiert.',
       copyFailed: 'Kopieren fehlgeschlagen',
+      copyFailedAnnouncement: 'Tastkarten-Link konnte nicht kopiert werden.',
       openPostcard: 'Tastkarte öffnen',
       noPlate: 'Keine aktive Tastgrafik geladen. Öffne zuerst eine Grafik.',
       publishError: 'Veröffentlichung fehlgeschlagen. Verbindung prüfen und erneut versuchen.',
@@ -200,6 +205,9 @@ function getModalCopy(locale: AppLocale) {
     title: 'Export and share',
     close: 'Close',
     paperFormat: 'Paper format',
+    specA4: 'DIN 32976 · BANA · 210×297 mm A4 · Marburg Medium 2.5/6.0 mm · r=0.60 mm pre-swell',
+    specLetter:
+      'DIN 32976 · BANA · 215.9×279.4 mm Letter · Marburg Medium 2.5/6.0 mm · r=0.60 mm pre-swell',
     printSwell: 'Print swell paper',
     downloadBraille: 'Download Braille SVG',
     exportStl: 'Export 3D plaque (.stl)',
@@ -215,9 +223,12 @@ function getModalCopy(locale: AppLocale) {
     senderPlaceholder: 'Lina',
     publishCta: 'Publish postcard',
     publishing: 'Publishing',
+    publishReadyPrefix: 'Tactile postcard published',
     copyLink: 'Copy link',
     copied: 'Copied',
+    copiedAnnouncement: 'Postcard link copied.',
     copyFailed: 'Copy failed',
+    copyFailedAnnouncement: 'Copy link failed.',
     openPostcard: 'Open postcard',
     noPlate: 'No active tactile plate loaded. Open a diagram first.',
     publishError: 'Publishing did not complete. Check your connection and retry.',
@@ -315,10 +326,10 @@ export function ShareFabricateModal({
       paperFormat,
       includeBrailleLegend: true,
     });
+    const summary = `${compiled.filename} · ${compiled.brailleDotCount} Braille dots · ${compiled.layerCount} layers`;
     setSwellPreview(compiled);
-    setStatusMessage(
-      `${compiled.filename} · ${compiled.brailleDotCount} Braille dots · ${compiled.layerCount} layers`
-    );
+    setStatusMessage(summary);
+    announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
     requestAnimationFrame(() => {
       try {
         window.print();
@@ -338,10 +349,10 @@ export function ShareFabricateModal({
       paperFormat,
       includeBrailleLegend: true,
     });
+    const summary = `${result.filename} · ${result.brailleDotCount} Braille dots · ${result.specLine}`;
     setSwellPreview(result);
-    setStatusMessage(
-      `${result.filename} · ${result.brailleDotCount} Braille dots · ${result.specLine}`
-    );
+    setStatusMessage(summary);
+    announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
   }, [plate, locale, paperFormat]);
 
   const handleExportStl = useCallback(async () => {
@@ -357,11 +368,12 @@ export function ShareFabricateModal({
         reliefHeightMm: 1.4,
       });
       const sizeKb = (result.byteLength / 1024).toFixed(1);
-      setStatusMessage(
-        `${result.filename} · ${result.triangleCount} triangles · ${sizeKb} KB`
-      );
+      const summary = `${result.filename} · ${result.triangleCount} triangles · ${sizeKb} KB`;
+      setStatusMessage(summary);
+      announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
     } catch {
       setErrorMessage(copy.stlError);
+      announceToAT(copy.stlError, 'high', dialogRef.current, { allowDuringGradiumSpeech: true });
     } finally {
       setBusyAction(null);
     }
@@ -382,13 +394,15 @@ export function ShareFabricateModal({
         shareUrl,
       });
       downloadWonderReel(result);
-      setStatusMessage(
+      const summary =
         result.kind === 'video'
           ? `${copy.reelReadyVideo} ${result.filename}`
-          : `${copy.reelReadyImage} ${result.filename}`
-      );
+          : `${copy.reelReadyImage} ${result.filename}`;
+      setStatusMessage(summary);
+      announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
     } catch {
       setErrorMessage(copy.reelError);
+      announceToAT(copy.reelError, 'high', dialogRef.current, { allowDuringGradiumSpeech: true });
     } finally {
       setBusyAction(null);
     }
@@ -415,17 +429,18 @@ export function ShareFabricateModal({
         });
         setPublished(res);
         setStatusMessage(`/feel/${res.slug}`);
+        announceToAT(`${copy.publishReadyPrefix}: /feel/${res.slug}.`, 'normal', dialogRef.current, {
+          allowDuringGradiumSpeech: true,
+        });
       } catch (err: unknown) {
-        if (err instanceof ApiProblemError) {
-          setErrorMessage(err.problem.detail);
-        } else {
-          setErrorMessage(copy.publishError);
-        }
+        const detail = err instanceof ApiProblemError ? err.problem.detail : copy.publishError;
+        setErrorMessage(detail);
+        announceToAT(detail, 'high', dialogRef.current, { allowDuringGradiumSpeech: true });
       } finally {
         setBusyAction(null);
       }
     },
-    [plate, busyAction, dedicationText, senderName, locale, copy.publishError]
+    [plate, busyAction, dedicationText, senderName, locale, copy.publishError, copy.publishReadyPrefix]
   );
 
   const publishedAbsoluteUrl = useMemo(() => {
@@ -454,21 +469,25 @@ export function ShareFabricateModal({
       ok = false;
     }
 
-    let message = ok ? copy.copied : copy.copyFailed;
-    if (message === lastCopyAnnouncement) {
-      message = `${message}\u00A0`;
-    }
-    lastCopyAnnouncement = message;
     setCopyState(ok ? 'copied' : 'failed');
-    setCopyStatus('');
-    requestAnimationFrame(() => {
-      setCopyStatus(message);
-    });
+    setCopyStatus(ok ? copy.copied : copy.copyFailed);
+    announceToAT(
+      ok ? copy.copiedAnnouncement : copy.copyFailedAnnouncement,
+      ok ? 'normal' : 'high',
+      dialogRef.current,
+      { allowDuringGradiumSpeech: true }
+    );
     copyTimerRef.current = window.setTimeout(() => {
       setCopyState('idle');
       setCopyStatus('');
     }, 2_200);
-  }, [publishedAbsoluteUrl, copy.copied, copy.copyFailed]);
+  }, [
+    publishedAbsoluteUrl,
+    copy.copied,
+    copy.copyFailed,
+    copy.copiedAnnouncement,
+    copy.copyFailedAnnouncement,
+  ]);
 
   const plateTitle = plate
     ? locale === 'de' && plate.titleDe
@@ -481,22 +500,23 @@ export function ShareFabricateModal({
   return (
     <dialog
       ref={dialogRef}
+      lang={locale}
       {...dialogExtraAttrs}
       aria-labelledby={titleId}
-      className="m-auto w-[min(640px,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-0 text-[var(--ft-fg)] shadow-none backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-[var(--ft-scrim)]"
+      className="m-auto w-[min(640px,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-0 text-[var(--ft-fg)] shadow-none backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-[var(--ft-scrim)]"
     >
-      <div className="flex flex-col">
+      <div className="flex min-w-0 flex-col">
         {/* Header Bar */}
         <div className="flex items-stretch justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
-          <div className="flex flex-col justify-center px-4 py-3">
+          <div className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
             <h1
               id={titleId}
-              className="text-[16px] font-normal leading-[1.2] tracking-[0.32px] text-[var(--ft-fg)]"
+              className="break-words text-[1rem] font-normal leading-[1.2] tracking-[0.32px] text-[var(--ft-fg)]"
             >
               {copy.title}
             </h1>
             {plateTitle.length > 0 && (
-              <p className="mt-1 text-[12px] leading-[1.28] tracking-[0.24px] text-[var(--ft-ink-secondary)]">
+              <p className="mt-1 break-words text-[0.8125rem] leading-[1.3] tracking-[0.24px] text-[var(--ft-ink-secondary)]">
                 {plateTitle}
               </p>
             )}
@@ -505,26 +525,28 @@ export function ShareFabricateModal({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label={copy.close}
-            className="flex min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[18px] font-normal text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+            className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[1.125rem] font-normal text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
           >
             ×
           </button>
         </div>
 
         {!plate ? (
-          <div className="p-4 text-[12px] leading-[1.35] text-[var(--ft-ink-secondary)]">{copy.noPlate}</div>
+          <div className="p-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+            {copy.noPlate}
+          </div>
         ) : (
           <div className="divide-y-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)]">
             {/* Physical Fabrication & Wonder Reel Section */}
             <div className="space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-medium tracking-[0.24px] text-[var(--ft-fg)]">
+                <span className="text-[length:var(--ft-min-body-size)] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                   {copy.paperFormat}
                 </span>
                 <div
                   role="radiogroup"
                   aria-label={copy.paperFormat}
-                  className="inline-flex border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]"
+                  className="inline-flex max-w-full flex-wrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]"
                 >
                   {(['A4', 'Letter'] as const).map((fmt, idx) => {
                     const active = paperFormat === fmt;
@@ -535,7 +557,7 @@ export function ShareFabricateModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => setPaperFormat(fmt)}
-                        className={`min-h-[36px] px-3 text-[12px] font-normal tracking-[0.24px] transition-colors duration-150 ${
+                        className={`min-h-[48px] min-w-[48px] px-3.5 py-2 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
                           idx > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]' : ''
                         } ${
                           active
@@ -550,12 +572,16 @@ export function ShareFabricateModal({
                 </div>
               </div>
 
+              <p className="f13-tnum break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                {paperFormat === 'A4' ? copy.specA4 : copy.specLetter}
+              </p>
+
               {/* Primary CTA + Secondary Fabrication Actions */}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={handlePrintSwellPaper}
-                  className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-4 text-left text-[12px] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+                  className="min-h-[48px] min-w-0 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-4 py-2.5 text-left text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
                 >
                   {copy.printSwell}
                 </button>
@@ -563,7 +589,7 @@ export function ShareFabricateModal({
                 <button
                   type="button"
                   onClick={handleDownloadBrailleSvg}
-                  className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 text-left text-[12px] font-normal tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                  className="min-h-[48px] min-w-0 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2.5 text-left text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                 >
                   {copy.downloadBraille}
                 </button>
@@ -572,11 +598,11 @@ export function ShareFabricateModal({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => void handleExportStl()}
-                  className="flex min-h-[48px] items-center justify-between rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 text-left text-[12px] font-normal tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-ink-secondary)] disabled:opacity-60"
+                  className="flex min-h-[48px] min-w-0 flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2.5 text-left text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
                 >
-                  <span>{busyAction === 'stl' ? copy.exportingStl : copy.exportStl}</span>
+                  <span className="break-words">{busyAction === 'stl' ? copy.exportingStl : copy.exportStl}</span>
                   {busyAction === 'stl' && (
-                    <span className="tabular-nums text-[var(--ft-ink-secondary)]">
+                    <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                       {elapsedSec.toFixed(1)} s
                     </span>
                   )}
@@ -586,11 +612,11 @@ export function ShareFabricateModal({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => void handleExportWonderReel()}
-                  className="flex min-h-[48px] items-center justify-between rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 text-left text-[12px] font-normal tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-ink-secondary)] disabled:opacity-60"
+                  className="flex min-h-[48px] min-w-0 flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-2.5 text-left text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
                 >
-                  <span>{busyAction === 'reel' ? copy.recordingReel : copy.exportReel}</span>
+                  <span className="break-words">{busyAction === 'reel' ? copy.recordingReel : copy.exportReel}</span>
                   {busyAction === 'reel' && (
-                    <span className="tabular-nums text-[var(--ft-ink-secondary)]">
+                    <span className="f13-tnum text-[var(--ft-ink-secondary)]">
                       {elapsedSec.toFixed(1)} s
                     </span>
                   )}
@@ -600,7 +626,7 @@ export function ShareFabricateModal({
               {statusMessage.length > 0 && (
                 <p
                   role="status"
-                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px] leading-[1.3] tracking-[0.24px] tabular-nums text-[var(--ft-success-text)]"
+                  className="f13-tnum break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-success-text)]"
                 >
                   {statusMessage}
                 </p>
@@ -609,7 +635,7 @@ export function ShareFabricateModal({
               {errorMessage && (
                 <p
                   role="alert"
-                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] leading-[1.3] tracking-[0.24px] text-[var(--ft-alert-text)]"
+                  className="break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-alert-text)]"
                 >
                   {errorMessage}
                 </p>
@@ -618,8 +644,8 @@ export function ShareFabricateModal({
               {/* DIN 32976 Swell-Paper Print Preview Tray */}
               {swellPreview && (
                 <div className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)] p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-[var(--ft-fg)]">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[length:var(--ft-min-body-size)] font-medium leading-[1.3] text-[var(--ft-fg)]">
                       {copy.printPreviewTitle}
                     </span>
                     <button
@@ -631,7 +657,7 @@ export function ShareFabricateModal({
                           // No-op when print unavailable
                         }
                       }}
-                      className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                      className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                     >
                       {copy.openPrintDialog}
                     </button>
@@ -640,7 +666,7 @@ export function ShareFabricateModal({
                     ref={previewContainerRef}
                     className="max-h-[220px] overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-2 text-[#000000]"
                   />
-                  <p className="mt-2 text-[11px] leading-[1.3] tabular-nums text-[var(--ft-ink-on-stage)]">
+                  <p className="f13-tnum mt-2 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-on-stage)]">
                     {swellPreview.specLine}
                   </p>
                 </div>
@@ -649,7 +675,7 @@ export function ShareFabricateModal({
 
             {/* Publish Tactile Postcard (/feel/:id) Form */}
             <div className="p-4">
-              <h2 className="text-[12px] font-medium leading-[1.28] tracking-[0.24px] text-[var(--ft-fg)]">
+              <h2 className="text-[length:var(--ft-min-body-size)] font-medium leading-[1.3] tracking-[0.24px] text-[var(--ft-fg)]">
                 {copy.postcardSection}
               </h2>
 
@@ -657,7 +683,7 @@ export function ShareFabricateModal({
                 <div>
                   <label
                     htmlFor={dedicationId}
-                    className="block text-[11px] tracking-[0.2px] text-[var(--ft-ink-secondary)]"
+                    className="block text-[0.8125rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]"
                   >
                     {copy.dedicationLabel}
                   </label>
@@ -668,15 +694,15 @@ export function ShareFabricateModal({
                     value={dedicationText}
                     onChange={(e) => setDedicationText(e.target.value)}
                     placeholder={copy.dedicationPlaceholder}
-                    className="mt-1 w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[12px] leading-[1.35] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
+                    className="mt-1 min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
                   />
                 </div>
 
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <label
                       htmlFor={senderId}
-                      className="block text-[11px] tracking-[0.2px] text-[var(--ft-ink-secondary)]"
+                      className="block text-[0.8125rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]"
                     >
                       {copy.senderLabel}
                     </label>
@@ -687,13 +713,13 @@ export function ShareFabricateModal({
                       value={senderName}
                       onChange={(e) => setSenderName(e.target.value)}
                       placeholder={copy.senderPlaceholder}
-                      className="mt-1 h-[48px] w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
+                      className="mt-1 min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={busyAction !== null}
-                    className="min-h-[48px] shrink-0 rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-fg)] px-4 text-[12px] font-normal tracking-[0.24px] text-[var(--ft-bg)] transition-opacity duration-150 hover:opacity-85 disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-ink-secondary)] disabled:opacity-60"
+                    className="min-h-[48px] shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-fg)] px-4 py-2.5 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-bg)] transition-opacity duration-150 hover:opacity-85 disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
                   >
                     {busyAction === 'publish' ? copy.publishing : copy.publishCta}
                   </button>
@@ -703,7 +729,7 @@ export function ShareFabricateModal({
               {published && (
                 <div className="mt-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-4">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <div className="shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-2">
+                    <div className="shrink-0 self-start border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-2">
                       <SharpQrCode
                         value={publishedAbsoluteUrl}
                         label={`QR code for ${publishedAbsoluteUrl}`}
@@ -711,7 +737,7 @@ export function ShareFabricateModal({
                       />
                     </div>
                     <div className="min-w-0 flex-1 space-y-2">
-                      <p className="truncate border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[12px] text-[var(--ft-fg)]">
+                      <p className="break-all border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)]">
                         {publishedAbsoluteUrl}
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
@@ -720,19 +746,19 @@ export function ShareFabricateModal({
                           data-copied={copyState === 'copied' ? '' : undefined}
                           data-failed={copyState === 'failed' ? '' : undefined}
                           onClick={() => void handleCopyPublishedUrl()}
-                          className="min-h-[44px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-stage)]"
+                          className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-stage)]"
                         >
                           {copy.copyLink}
                         </button>
                         <a
                           href={`/feel/${published.slug}`}
-                          className="inline-flex min-h-[44px] items-center rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-stage)]"
+                          className="inline-flex min-h-[48px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-stage)]"
                         >
                           {copy.openPostcard}
                         </a>
                         <span
-                          role="status"
-                          className={`text-[12px] transition-opacity duration-150 ${
+                          aria-hidden="true"
+                          className={`text-[length:var(--ft-min-body-size)] leading-[1.35] transition-opacity duration-150 ${
                             copyStatus.length > 0 ? 'opacity-100' : 'opacity-0'
                           } ${copyState === 'failed' ? 'text-[var(--ft-alert-text)]' : 'text-[var(--ft-success-text)]'}`}
                         >
@@ -779,6 +805,7 @@ export function JudgeUnlockModal({
         placeholder: 'Code eingeben',
         submit: 'Freischalten',
         checking: 'Prüfe',
+        unlockedAnnouncement: 'Jury-Zugang freigeschaltet.',
         err401: 'Zugangscode nicht erkannt. Prüfe die Karte und versuche es erneut.',
         errOther: 'Prüfung nicht abgeschlossen. Verbindung prüfen und erneut versuchen.',
       };
@@ -791,6 +818,7 @@ export function JudgeUnlockModal({
       placeholder: 'Enter passcode',
       submit: 'Unlock',
       checking: 'Checking',
+      unlockedAnnouncement: 'Judge access unlocked.',
       err401: 'Passcode not recognized. Check the card and try again.',
       errOther: 'Verification did not complete. Check your connection and retry.',
     };
@@ -810,22 +838,27 @@ export function JudgeUnlockModal({
         useA11yStore.getState().setJudgeStatus(res.required, res.unlocked);
         if (res.unlocked) {
           setPasscode('');
+          announceToAT(copy.unlockedAnnouncement, 'normal', undefined, {
+            allowDuringGradiumSpeech: true,
+          });
           onUnlocked?.();
           dialogRef.current?.close();
         } else {
           setErrorText(copy.err401);
+          announceToAT(copy.err401, 'high', dialogRef.current, { allowDuringGradiumSpeech: true });
         }
       } catch (err: unknown) {
-        if (err instanceof ApiProblemError && err.problem.status === 401) {
-          setErrorText(copy.err401);
-        } else {
-          setErrorText(copy.errOther);
-        }
+        const errMessage =
+          err instanceof ApiProblemError && err.problem.status === 401
+            ? copy.err401
+            : copy.errOther;
+        setErrorText(errMessage);
+        announceToAT(errMessage, 'high', dialogRef.current, { allowDuringGradiumSpeech: true });
       } finally {
         setSubmitting(false);
       }
     },
-    [passcode, submitting, onUnlocked, copy.err401, copy.errOther]
+    [passcode, submitting, onUnlocked, copy.unlockedAnnouncement, copy.err401, copy.errOther]
   );
 
   const dialogExtraAttrs = { closedby: 'any' } as Record<string, string>;
@@ -833,14 +866,15 @@ export function JudgeUnlockModal({
   return (
     <dialog
       ref={dialogRef}
+      lang={locale}
       {...dialogExtraAttrs}
       aria-labelledby={titleId}
-      className="m-auto w-[min(420px,calc(100vw-1.5rem))] overscroll-contain rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-0 text-[var(--ft-fg)] shadow-none backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-[var(--ft-scrim)]"
+      className="m-auto w-[min(420px,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-0 text-[var(--ft-fg)] shadow-none backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-[var(--ft-scrim)]"
     >
       <div className="flex items-stretch justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
         <h1
           id={titleId}
-          className="flex items-center px-4 text-[16px] font-normal leading-[1.2] tracking-[0.32px] text-[var(--ft-fg)]"
+          className="flex min-w-0 flex-1 items-center break-words px-4 py-3 text-[1rem] font-normal leading-[1.2] tracking-[0.32px] text-[var(--ft-fg)]"
         >
           {copy.title}
         </h1>
@@ -848,22 +882,25 @@ export function JudgeUnlockModal({
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label={copy.close}
-          className="flex min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[18px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+          className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[1.125rem] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
         >
           ×
         </button>
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-4">
-        <p className="text-[12px] leading-[1.35] tracking-[0.24px] text-[var(--ft-ink-secondary)]">
+        <p className="break-words text-[length:var(--ft-min-body-size)] leading-[1.35] tracking-[0.24px] text-[var(--ft-ink-secondary)]">
           {copy.body}
         </p>
 
         <div>
-          <label htmlFor={inputId} className="block text-[11px] tracking-[0.2px] text-[var(--ft-ink-secondary)]">
+          <label
+            htmlFor={inputId}
+            className="block text-[0.8125rem] leading-[1.35] tracking-[0.2px] text-[var(--ft-ink-secondary)]"
+          >
             {copy.label}
           </label>
-          <div className="mt-1 flex h-[48px] items-stretch">
+          <div className="mt-1 flex flex-col items-stretch gap-2 sm:flex-row sm:gap-0">
             <input
               ref={inputRef}
               id={inputId}
@@ -872,14 +909,14 @@ export function JudgeUnlockModal({
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
               placeholder={copy.placeholder}
-              aria-invalid={errorText ? 'true' : undefined}
+              aria-invalid={errorText ? 'true' : 'false'}
               aria-describedby={errorText ? errorId : undefined}
-              className="min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
+              className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] focus:border-[var(--ft-fg)] sm:border-r-0"
             />
             <button
               type="submit"
               disabled={submitting || passcode.trim().length === 0}
-              className="min-w-[96px] shrink-0 rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-4 text-[12px] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-ink-secondary)] disabled:opacity-60"
+              className="min-h-[48px] min-w-[96px] shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-fg)] bg-[var(--ft-accent)] px-4 py-2.5 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
             >
               {submitting ? copy.checking : copy.submit}
             </button>
@@ -890,7 +927,7 @@ export function JudgeUnlockModal({
           <p
             id={errorId}
             role="alert"
-            className="border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] leading-[1.3] text-[var(--ft-alert-text)]"
+            className="break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-alert-text)]"
           >
             {errorText}
           </p>

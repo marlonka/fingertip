@@ -111,7 +111,7 @@ function getDocumentTitle(path: string, locale: 'en' | 'de'): string {
 
 function RouteFallback(): JSX.Element {
   return (
-    <div className="flex min-h-[50dvh] items-center justify-center bg-[var(--ft-bg)] text-[12px] text-[var(--ft-ink-secondary)]">
+    <div className="flex min-h-[50dvh] items-center justify-center bg-[var(--ft-bg)] text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
       Loading plate...
     </div>
   );
@@ -121,18 +121,18 @@ function NotFoundRoute(): JSX.Element {
   const locale = useA11yStore((s) => s.locale);
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--ft-bg)] p-6 text-[var(--ft-fg)]">
-      <div className="flex w-full max-w-[560px] flex-col items-start gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-6">
-        <h1 className="text-[24px] font-normal">
+      <div className="flex w-full max-w-[560px] min-w-0 flex-col items-start gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-6">
+        <h1 className="break-words text-[1.5rem] font-normal leading-[1.2]">
           {locale === 'de' ? 'Seite nicht gefunden.' : 'Page not found.'}
         </h1>
-        <p className="text-[12px] text-[var(--ft-ink-secondary)]">
+        <p className="break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
           {locale === 'de'
             ? 'Diese Route existiert nicht. Kehre zum Tastbereich zurück.'
             : 'This route does not exist. Return to the tactile workspace.'}
         </p>
         <Link
           href="/explore"
-          className="flex min-h-[44px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+          className="flex min-h-[48px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
         >
           {locale === 'de' ? 'Zurück zu Erkunden' : 'Open Explore'}
         </Link>
