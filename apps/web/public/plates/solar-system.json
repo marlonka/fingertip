@@ -1,0 +1,158 @@
+{
+  "id": "plate-solar-system",
+  "slug": "solar-system",
+  "title": "Solar system orbital map",
+  "titleDe": "Sonnensystem Bahnkarte",
+  "prompt": "the solar system",
+  "kind": "diagram",
+  "category": "stem",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"540\" viewBox=\"0 0 800 540\" role=\"img\" aria-label=\"Solar system diagram showing the Sun on the left and eight planetary orbits extending right\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"540\" fill=\"#FFFFFF\" id=\"ft_solar-system_canvas_bg\"/><circle cx=\"62\" cy=\"270\" r=\"88\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_solar-system_sun_disc\"/><path d=\"M 274 52 A 240 240 0 0 1 274 488\" fill=\"none\" stroke=\"#8C8C8C\" stroke-width=\"2\" id=\"ft_solar-system_orbit_earth\"/><path d=\"M 448 30 A 410 410 0 0 1 448 510\" fill=\"none\" stroke=\"#8C8C8C\" stroke-width=\"2\" id=\"ft_solar-system_orbit_jupiter\"/><path d=\"M 566 24 A 520 520 0 0 1 566 516\" fill=\"none\" stroke=\"#8C8C8C\" stroke-width=\"2\" id=\"ft_solar-system_orbit_saturn\"/><path d=\"M 730 24 A 690 690 0 0 1 730 516\" fill=\"none\" stroke=\"#8C8C8C\" stroke-width=\"2\" id=\"ft_solar-system_orbit_neptune\"/><circle cx=\"196\" cy=\"270\" r=\"9\" fill=\"#20231F\" id=\"ft_solar-system_planet_mercury\"/><circle cx=\"236\" cy=\"270\" r=\"14\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_solar-system_planet_venus\"/><circle cx=\"288\" cy=\"270\" r=\"16\" fill=\"#62706A\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_solar-system_planet_earth\"/><circle cx=\"338\" cy=\"270\" r=\"12\" fill=\"#E7B742\" stroke=\"#000000\" stroke-width=\"3\" id=\"ft_solar-system_planet_mars\"/><circle cx=\"462\" cy=\"270\" r=\"42\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_solar-system_planet_jupiter\"/><ellipse cx=\"582\" cy=\"270\" rx=\"54\" ry=\"15\" fill=\"none\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_solar-system_saturn_ring\"/><circle cx=\"582\" cy=\"270\" r=\"32\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_solar-system_planet_saturn\"/><circle cx=\"672\" cy=\"270\" r=\"20\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_solar-system_planet_uranus\"/><circle cx=\"742\" cy=\"270\" r=\"20\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_solar-system_planet_neptune\"/><text x=\"48\" y=\"400\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_solar-system_lbl_sun\">Sun</text><text x=\"262\" y=\"320\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_solar-system_lbl_earth\">Earth</text><text x=\"428\" y=\"346\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_solar-system_lbl_jupiter\">Jupiter</text><text x=\"550\" y=\"346\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_solar-system_lbl_saturn\">Saturn</text><text x=\"700\" y=\"324\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_solar-system_lbl_neptune\">Neptune</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 540
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "sun",
+        "label": "Sun",
+        "labelDe": "Sonne",
+        "description": "Central star anchoring the left edge at 9 o clock, vastly larger than all planets.",
+        "descriptionDe": "Zentralstern am linken Rand auf 9 Uhr, weitaus größer als alle Planeten.",
+        "role": "poi",
+        "material": "hazard",
+        "bbox": {
+          "minX": 0,
+          "minY": 182,
+          "maxX": 150,
+          "maxY": 358
+        },
+        "centroid": {
+          "x": 75,
+          "y": 270
+        },
+        "pathIds": [
+          "ft_solar-system_sun_disc"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "inner-planets",
+        "label": "Inner Rocky Planets",
+        "labelDe": "Innere Gesteinsplaneten",
+        "description": "Compact cluster of Mercury, Venus, Earth and Mars orbiting closest to the Sun.",
+        "descriptionDe": "Kompakte Gruppe aus Merkur, Venus, Erde und Mars nahe der Sonne.",
+        "role": "region",
+        "material": "stone",
+        "bbox": {
+          "minX": 186,
+          "minY": 254,
+          "maxX": 350,
+          "maxY": 286
+        },
+        "centroid": {
+          "x": 288,
+          "y": 270
+        },
+        "pathIds": [
+          "ft_solar-system_planet_mercury",
+          "ft_solar-system_planet_venus",
+          "ft_solar-system_planet_earth",
+          "ft_solar-system_planet_mars",
+          "ft_solar-system_orbit_earth"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "jupiter",
+        "label": "Jupiter",
+        "labelDe": "Jupiter",
+        "description": "Largest planet in the solar system positioned right of center.",
+        "descriptionDe": "Größter Gasplanet des Sonnensystems rechts der Mitte.",
+        "role": "poi",
+        "material": "smooth",
+        "bbox": {
+          "minX": 420,
+          "minY": 228,
+          "maxX": 504,
+          "maxY": 312
+        },
+        "centroid": {
+          "x": 462,
+          "y": 270
+        },
+        "pathIds": [
+          "ft_solar-system_planet_jupiter",
+          "ft_solar-system_orbit_jupiter"
+        ],
+        "clockBearing": "3 o clock"
+      },
+      {
+        "id": "saturn",
+        "label": "Saturn with Rings",
+        "labelDe": "Saturn mit Ringen",
+        "description": "Second largest gas giant distinguished by a wide horizontal ring ellipse.",
+        "descriptionDe": "Zweitgrößter Gasplanet mit markanter waagerechter Ringellipse.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 528,
+          "minY": 238,
+          "maxX": 636,
+          "maxY": 302
+        },
+        "centroid": {
+          "x": 582,
+          "y": 270
+        },
+        "pathIds": [
+          "ft_solar-system_planet_saturn",
+          "ft_solar-system_saturn_ring",
+          "ft_solar-system_orbit_saturn"
+        ],
+        "clockBearing": "3 o clock"
+      },
+      {
+        "id": "ice-giants",
+        "label": "Uranus and Neptune",
+        "labelDe": "Uranus und Neptun",
+        "description": "Outer ice giants positioned near the far right edge at 3 o clock.",
+        "descriptionDe": "Äußere Eisriesen am rechten Rand auf 3 Uhr.",
+        "role": "region",
+        "material": "water",
+        "bbox": {
+          "minX": 652,
+          "minY": 250,
+          "maxX": 762,
+          "maxY": 290
+        },
+        "centroid": {
+          "x": 707,
+          "y": 270
+        },
+        "pathIds": [
+          "ft_solar-system_planet_uranus",
+          "ft_solar-system_planet_neptune",
+          "ft_solar-system_orbit_neptune"
+        ],
+        "clockBearing": "3 o clock"
+      }
+    ],
+    "overviewSummary": "Left-to-right orbital diagram of the solar system from the Sun through Mercury, Venus, Earth and Mars to Jupiter, ringed Saturn, Uranus and Neptune.",
+    "overviewSummaryDe": "Bahnkarte des Sonnensystems von links nach rechts: Sonne, vier innere Gesteinsplaneten, Jupiter, Saturn mit Ringen sowie Uranus und Neptun."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

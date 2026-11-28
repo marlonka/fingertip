@@ -1,0 +1,127 @@
+{
+  "id": "plate-berlin-tv-tower",
+  "slug": "berlin-tv-tower",
+  "title": "Berlin TV Tower elevation",
+  "titleDe": "Berliner Fernsehturm Aufriss",
+  "prompt": "the Berlin TV Tower",
+  "kind": "drawing",
+  "category": "landmarks",
+  "language": "de",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"800\" viewBox=\"0 0 600 800\" role=\"img\" aria-label=\"Berliner Fernsehturm mit Antennenspitze, Stahlkugel, Betonschaft und Sockelbau\"><rect x=\"0\" y=\"0\" width=\"600\" height=\"800\" fill=\"#FFFFFF\" id=\"ft_berlin-tv-tower_canvas_bg\"/><g id=\"ft_berlin-tv-tower_antenna_group\"><polygon points=\"296,36 304,36 312,216 288,216\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_berlin-tv-tower_antenna_spire\"/><text x=\"342\" y=\"112\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_berlin-tv-tower_lbl_antenne\">Antennenspitze</text></g><g id=\"ft_berlin-tv-tower_sphere_group\"><circle cx=\"300\" cy=\"288\" r=\"76\" fill=\"#FFCF22\" fill-opacity=\"0.34\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_berlin-tv-tower_tower_sphere\"/><line x1=\"226\" y1=\"288\" x2=\"374\" y2=\"288\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_berlin-tv-tower_sphere_band\"/><text x=\"394\" y=\"294\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_berlin-tv-tower_lbl_kugel\">Stahlkugel</text></g><g id=\"ft_berlin-tv-tower_shaft_group\"><polygon points=\"280,364 320,364 338,676 262,676\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_berlin-tv-tower_concrete_shaft\"/><text x=\"366\" y=\"520\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_berlin-tv-tower_lbl_schaft\">Betonschaft</text></g><g id=\"ft_berlin-tv-tower_pavilion_group\"><polygon points=\"168,676 432,676 462,742 138,742\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_berlin-tv-tower_base_pavilion\"/><text x=\"360\" y=\"778\" font-family=\"Saans, Inter, sans-serif\" font-size=\"20\" fill=\"#000000\" id=\"ft_berlin-tv-tower_lbl_sockel\">Sockelbau</text></g></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 600,
+    "height": 800
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "antennenspitze",
+        "label": "Antenna Spire",
+        "labelDe": "Antennenspitze",
+        "description": "Slender 118-meter broadcast spire rising vertically from the top of the sphere.",
+        "descriptionDe": "Schlanke 118 Meter hohe Antennenspitze über der Kugel bis auf 368 Meter Gesamthöhe.",
+        "role": "path",
+        "material": "metal",
+        "bbox": {
+          "minX": 288,
+          "minY": 36,
+          "maxX": 312,
+          "maxY": 216
+        },
+        "centroid": {
+          "x": 300,
+          "y": 126
+        },
+        "pathIds": [
+          "ft_berlin-tv-tower_antenna_spire"
+        ],
+        "clockBearing": "12 o clock"
+      },
+      {
+        "id": "stahlkugel",
+        "label": "Observation Sphere",
+        "labelDe": "Stahlkugel",
+        "description": "Faceted stainless-steel sphere housing the observation deck at 203 meters and rotating cafe.",
+        "descriptionDe": "Facettierte Edelstahlkugel mit Aussichtsetage auf 203 Metern und Drehrestaurant.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 224,
+          "minY": 212,
+          "maxX": 376,
+          "maxY": 364
+        },
+        "centroid": {
+          "x": 300,
+          "y": 288
+        },
+        "pathIds": [
+          "ft_berlin-tv-tower_tower_sphere",
+          "ft_berlin-tv-tower_sphere_band"
+        ],
+        "clockBearing": "12 o clock"
+      },
+      {
+        "id": "betonschaft",
+        "label": "Tapered Concrete Shaft",
+        "labelDe": "Betonschaft",
+        "description": "Tall vertical reinforced concrete shaft widening smoothly toward the base.",
+        "descriptionDe": "Hoher, nach unten leicht breiter werdender Betonschaft mit Aufzügen im Kern.",
+        "role": "region",
+        "material": "stone",
+        "bbox": {
+          "minX": 262,
+          "minY": 364,
+          "maxX": 338,
+          "maxY": 676
+        },
+        "centroid": {
+          "x": 300,
+          "y": 520
+        },
+        "pathIds": [
+          "ft_berlin-tv-tower_concrete_shaft"
+        ],
+        "clockBearing": "6 o clock"
+      },
+      {
+        "id": "sockelbau",
+        "label": "Entrance Pavilion",
+        "labelDe": "Sockelbau",
+        "description": "Folded-roof ground pavilion anchoring the tower at Alexanderplatz.",
+        "descriptionDe": "Eingangspavillon mit gefaltetem Dach am Fuß des Turms am Alexanderplatz.",
+        "role": "region",
+        "material": "stone",
+        "bbox": {
+          "minX": 138,
+          "minY": 676,
+          "maxX": 462,
+          "maxY": 742
+        },
+        "centroid": {
+          "x": 300,
+          "y": 709
+        },
+        "pathIds": [
+          "ft_berlin-tv-tower_base_pavilion"
+        ],
+        "clockBearing": "6 o clock"
+      }
+    ],
+    "overviewSummary": "Vertical elevation of the 368-meter Berlin TV Tower from flared ground pavilion up the tapered concrete shaft to the steel sphere and broadcast antenna.",
+    "overviewSummaryDe": "Aufriss des 368 Meter hohen Berliner Fernsehturms vom Sockelbau über den Betonschaft zur Stahlkugel und Antennenspitze."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

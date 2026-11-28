@@ -1,0 +1,168 @@
+{
+  "id": "plate-water-cycle",
+  "slug": "water-cycle",
+  "title": "The water cycle",
+  "titleDe": "Der Wasserkreislauf",
+  "prompt": "the water cycle",
+  "kind": "diagram",
+  "category": "stem",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"600\" viewBox=\"0 0 800 600\" role=\"img\" aria-label=\"Textbook diagram of the water cycle with sun, evaporation, condensation cloud, precipitation over mountains, runoff and ocean\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"600\" fill=\"#FFFFFF\" id=\"ft_water-cycle_canvas_bg\"/><circle cx=\"122\" cy=\"112\" r=\"54\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_water-cycle_sun_orb\"/><path d=\"M 380 158 C 352 158 340 120 374 106 C 384 68 446 60 474 90 C 508 64 574 78 584 114 C 622 120 620 162 586 164 Z\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_water-cycle_cloud_bank\"/><polygon points=\"452,438 584,234 746,438\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_water-cycle_mountain_ridge\"/><rect x=\"34\" y=\"438\" width=\"438\" height=\"124\" fill=\"#62706A\" fill-opacity=\"0.32\" stroke=\"#000000\" stroke-width=\"4.5\" id=\"ft_water-cycle_ocean_basin\"/><path d=\"M 196 420 C 196 340 232 276 294 214\" fill=\"none\" stroke=\"#000000\" stroke-width=\"4\" stroke-dasharray=\"10 8\" id=\"ft_water-cycle_evaporation_path\"/><path d=\"M 484 182 L 474 238 M 526 182 L 516 238 M 568 182 L 558 238\" fill=\"none\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_water-cycle_rain_lines\"/><path d=\"M 556 306 C 514 358 486 400 444 438\" fill=\"none\" stroke=\"#000000\" stroke-width=\"6\" id=\"ft_water-cycle_runoff_stream\"/><text x=\"98\" y=\"192\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_water-cycle_lbl_sun\">Sun</text><text x=\"122\" y=\"318\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_water-cycle_lbl_evap\">Evaporation</text><text x=\"424\" y=\"132\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_water-cycle_lbl_cond\">Condensation</text><text x=\"598\" y=\"210\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_water-cycle_lbl_precip\">Precipitation</text><text x=\"546\" y=\"408\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_water-cycle_lbl_runoff\">Runoff</text><text x=\"196\" y=\"508\" font-family=\"Saans, Inter, sans-serif\" font-size=\"21\" fill=\"#000000\" id=\"ft_water-cycle_lbl_ocean\">Ocean Collection</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 600
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [
+      {
+        "id": "flow-evap-loop",
+        "regionId": "evaporation",
+        "d": "M 196 420 C 196 340 232 276 294 214 C 344 166 392 146 462 132",
+        "baseBpm": 60,
+        "directionLabel": "Water vapor rising from warm ocean up into cooling clouds",
+        "color": "#FFCF22"
+      },
+      {
+        "id": "flow-runoff-return",
+        "regionId": "runoff",
+        "d": "M 556 306 C 514 358 486 400 444 438",
+        "baseBpm": 60,
+        "directionLabel": "Mountain rainfall flowing back into the ocean basin",
+        "color": "#62706A"
+      }
+    ],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "sun",
+        "label": "Sun",
+        "labelDe": "Sonne",
+        "description": "Solar heat source at 10 o clock warming surface water to drive evaporation.",
+        "descriptionDe": "Sonne auf 10 Uhr als Wärmequelle für die Verdunstung.",
+        "role": "poi",
+        "material": "hazard",
+        "bbox": {
+          "minX": 68,
+          "minY": 58,
+          "maxX": 176,
+          "maxY": 166
+        },
+        "centroid": {
+          "x": 122,
+          "y": 112
+        },
+        "pathIds": [
+          "ft_water-cycle_sun_orb"
+        ],
+        "clockBearing": "10 o clock"
+      },
+      {
+        "id": "evaporation",
+        "label": "Evaporation",
+        "labelDe": "Verdunstung",
+        "description": "Rising vapor trajectory curving upward and right from the ocean surface.",
+        "descriptionDe": "Aufsteigender Wasserdampf vom Meer Richtung Wolken.",
+        "role": "flow",
+        "material": "water",
+        "bbox": {
+          "minX": 188,
+          "minY": 214,
+          "maxX": 300,
+          "maxY": 420
+        },
+        "centroid": {
+          "x": 240,
+          "y": 318
+        },
+        "pathIds": [
+          "ft_water-cycle_evaporation_path"
+        ],
+        "clockBearing": "9 o clock"
+      },
+      {
+        "id": "condensation",
+        "label": "Condensation Cloud",
+        "labelDe": "Kondensation",
+        "description": "Cloud formation at 1 o clock where cooling vapor condenses into droplets.",
+        "descriptionDe": "Wolkenbildung auf 1 Uhr durch Abkühlung des Wasserdampfs.",
+        "role": "region",
+        "material": "smooth",
+        "bbox": {
+          "minX": 348,
+          "minY": 70,
+          "maxX": 616,
+          "maxY": 164
+        },
+        "centroid": {
+          "x": 482,
+          "y": 118
+        },
+        "pathIds": [
+          "ft_water-cycle_cloud_bank"
+        ],
+        "clockBearing": "1 o clock"
+      },
+      {
+        "id": "runoff",
+        "label": "Mountain Precipitation and Runoff",
+        "labelDe": "Niederschlag und Abfluss",
+        "description": "Rainfall descending onto the eastern mountain peak and streaming back down to the sea.",
+        "descriptionDe": "Regen über dem Gebirge und Rückfluss ins Meer.",
+        "role": "flow",
+        "material": "stone",
+        "bbox": {
+          "minX": 444,
+          "minY": 182,
+          "maxX": 746,
+          "maxY": 438
+        },
+        "centroid": {
+          "x": 584,
+          "y": 330
+        },
+        "pathIds": [
+          "ft_water-cycle_rain_lines",
+          "ft_water-cycle_mountain_ridge",
+          "ft_water-cycle_runoff_stream"
+        ],
+        "clockBearing": "4 o clock"
+      },
+      {
+        "id": "ocean",
+        "label": "Ocean Collection",
+        "labelDe": "Meeresspeicher",
+        "description": "Wide lower-left water reservoir collecting runoff and restarting the cycle.",
+        "descriptionDe": "Großer Meeresspeicher unten links als Ausgangs- und Endpunkt.",
+        "role": "region",
+        "material": "water",
+        "bbox": {
+          "minX": 34,
+          "minY": 438,
+          "maxX": 472,
+          "maxY": 562
+        },
+        "centroid": {
+          "x": 253,
+          "y": 500
+        },
+        "pathIds": [
+          "ft_water-cycle_ocean_basin"
+        ],
+        "clockBearing": "7 o clock"
+      }
+    ],
+    "overviewSummary": "Clockwise hydrologic cycle starting from the lower-left ocean through solar evaporation, cloud condensation at the top, mountain precipitation and surface runoff.",
+    "overviewSummaryDe": "Wasserkreislauf im Uhrzeigersinn vom Meer unten links über Verdunstung, Wolkenbildung oben und Niederschlag am Gebirge zurück ins Meer."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}

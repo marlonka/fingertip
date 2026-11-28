@@ -1,0 +1,154 @@
+{
+  "id": "plate-espresso-machine",
+  "slug": "espresso-machine",
+  "title": "Espresso machine anatomy",
+  "titleDe": "Espressomaschine Aufbau",
+  "prompt": "an espresso machine",
+  "kind": "drawing",
+  "category": "objects",
+  "language": "en",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"720\" viewBox=\"0 0 800 720\" role=\"img\" aria-label=\"Labelled espresso machine showing cup warmer, pressure gauge, group head, portafilter, steam wand and drip tray\"><rect x=\"0\" y=\"0\" width=\"800\" height=\"720\" fill=\"#FFFFFF\" id=\"ft_espresso-machine_canvas_bg\"/><rect x=\"180\" y=\"136\" width=\"440\" height=\"464\" fill=\"#EFF0ED\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_espresso-machine_machine_chassis\"/><rect x=\"196\" y=\"102\" width=\"408\" height=\"34\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_espresso-machine_cup_warmer\"/><circle cx=\"276\" cy=\"224\" r=\"40\" fill=\"#FFFFFF\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_espresso-machine_pressure_gauge\"/><line x1=\"276\" y1=\"224\" x2=\"300\" y2=\"202\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_espresso-machine_gauge_needle\"/><rect x=\"358\" y=\"256\" width=\"124\" height=\"74\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_espresso-machine_group_head\"/><rect x=\"372\" y=\"330\" width=\"96\" height=\"42\" fill=\"#FFCF22\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_espresso-machine_portafilter_basket\"/><rect x=\"468\" y=\"340\" width=\"214\" height=\"24\" fill=\"#20231F\" stroke=\"#000000\" stroke-width=\"3.5\" id=\"ft_espresso-machine_portafilter_handle\"/><path d=\"M 248 290 L 210 382 L 222 478\" fill=\"none\" stroke=\"#000000\" stroke-width=\"8\" stroke-linecap=\"square\" id=\"ft_espresso-machine_steam_wand\"/><rect x=\"382\" y=\"458\" width=\"76\" height=\"72\" fill=\"#FFFFFF\" stroke=\"#000000\" stroke-width=\"4\" id=\"ft_espresso-machine_espresso_cup\"/><rect x=\"164\" y=\"532\" width=\"472\" height=\"74\" fill=\"#D3D9D3\" stroke=\"#000000\" stroke-width=\"5\" id=\"ft_espresso-machine_drip_tray\"/><text x=\"328\" y=\"84\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_espresso-machine_lbl_warmer\">Cup Warmer</text><text x=\"46\" y=\"230\" font-family=\"Saans, Inter, sans-serif\" font-size=\"18\" fill=\"#000000\" id=\"ft_espresso-machine_lbl_gauge\">Pressure Gauge</text><text x=\"536\" y=\"320\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_espresso-machine_lbl_portafilter\">Portafilter</text><text x=\"52\" y=\"434\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_espresso-machine_lbl_steam\">Steam Wand</text><text x=\"348\" y=\"648\" font-family=\"Saans, Inter, sans-serif\" font-size=\"19\" fill=\"#000000\" id=\"ft_espresso-machine_lbl_tray\">Drip Tray</text></svg>",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 800,
+    "height": 720
+  },
+  "photoUrl": null,
+  "livingAid": {
+    "mode": "static",
+    "flowPaths": [],
+    "strings": [],
+    "chartLut": [],
+    "comparisonMarkers": [],
+    "regions": [
+      {
+        "id": "cup-warmer",
+        "label": "Cup Warmer",
+        "labelDe": "Tassenwärmer",
+        "description": "Flat heated tray along the top deck at 12 o clock.",
+        "descriptionDe": "Flache beheizte Ablage oben auf 12 Uhr zum Vorwärmen der Tassen.",
+        "role": "region",
+        "material": "metal",
+        "bbox": {
+          "minX": 196,
+          "minY": 102,
+          "maxX": 604,
+          "maxY": 136
+        },
+        "centroid": {
+          "x": 400,
+          "y": 119
+        },
+        "pathIds": [
+          "ft_espresso-machine_cup_warmer"
+        ],
+        "clockBearing": "12 o clock"
+      },
+      {
+        "id": "pressure-gauge",
+        "label": "Pressure Gauge",
+        "labelDe": "Manometer",
+        "description": "Circular nine-bar pressure dial on the upper left front face.",
+        "descriptionDe": "Rundes 9-Bar-Manometer oben links an der Vorderseite.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 236,
+          "minY": 184,
+          "maxX": 316,
+          "maxY": 264
+        },
+        "centroid": {
+          "x": 276,
+          "y": 224
+        },
+        "pathIds": [
+          "ft_espresso-machine_pressure_gauge",
+          "ft_espresso-machine_gauge_needle"
+        ],
+        "clockBearing": "10 o clock"
+      },
+      {
+        "id": "portafilter",
+        "label": "Group Head and Portafilter",
+        "labelDe": "Brühgruppe und Siebträger",
+        "description": "Central extraction head with locked filter basket and long handle extending right at 3 o clock.",
+        "descriptionDe": "Zentrale Brühgruppe mit Siebträger und langem Griff nach rechts auf 3 Uhr.",
+        "role": "poi",
+        "material": "metal",
+        "bbox": {
+          "minX": 358,
+          "minY": 256,
+          "maxX": 682,
+          "maxY": 372
+        },
+        "centroid": {
+          "x": 486,
+          "y": 332
+        },
+        "pathIds": [
+          "ft_espresso-machine_group_head",
+          "ft_espresso-machine_portafilter_basket",
+          "ft_espresso-machine_portafilter_handle"
+        ],
+        "clockBearing": "3 o clock"
+      },
+      {
+        "id": "steam-wand",
+        "label": "Steam Wand",
+        "labelDe": "Dampflanze",
+        "description": "Angled stainless steel steam pipe descending along the left side. Hot surface in real use.",
+        "descriptionDe": "Abgewinkelte Dampflanze an der linken Seite. Im Betrieb sehr heiß.",
+        "role": "hazard_hot",
+        "material": "hazard",
+        "bbox": {
+          "minX": 204,
+          "minY": 290,
+          "maxX": 256,
+          "maxY": 482
+        },
+        "centroid": {
+          "x": 226,
+          "y": 384
+        },
+        "pathIds": [
+          "ft_espresso-machine_steam_wand"
+        ],
+        "clockBearing": "8 o clock",
+        "hazardLevel": "hot"
+      },
+      {
+        "id": "drip-tray",
+        "label": "Drip Tray and Cup",
+        "labelDe": "Abtropfschale und Tasse",
+        "description": "Wide base grille supporting the espresso cup directly below the group head.",
+        "descriptionDe": "Breite Abtropfschale mit Espressotasse direkt unter dem Siebträger.",
+        "role": "region",
+        "material": "metal",
+        "bbox": {
+          "minX": 164,
+          "minY": 458,
+          "maxX": 636,
+          "maxY": 606
+        },
+        "centroid": {
+          "x": 400,
+          "y": 556
+        },
+        "pathIds": [
+          "ft_espresso-machine_drip_tray",
+          "ft_espresso-machine_espresso_cup"
+        ],
+        "clockBearing": "6 o clock"
+      }
+    ],
+    "overviewSummary": "Front diagram of an espresso machine with heated cup deck, pressure gauge, angled hot steam wand on the left, central group head with right-extending portafilter and wide drip tray.",
+    "overviewSummaryDe": "Frontansicht einer Espressomaschine mit Tassenwärmer, Manometer, heißer Dampflanze links, Brühgruppe mit Siebträger nach rechts und Abtropfschale."
+  },
+  "citations": [],
+  "isPublic": true,
+  "isSeeded": true,
+  "generationMs": 0,
+  "createdAt": "2026-11-28T12:00:00.000Z"
+}
