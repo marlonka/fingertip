@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "1.0.0",
+  "ignoredFallbackRoutes": [
+    "POST /api/explore/stream",
+    "POST /api/finger-query"
+  ],
+  "flows": [
+    {
+      "id": "health-and-readiness",
+      "name": "Server Health & Readiness Probes",
+      "description": "Zero-I/O liveness probe and readiness probe checking SQLite, drain state, Espresso key, and WS counts.",
+      "steps": [
+        { "route": "GET /healthz", "status": "active" },
+        { "route": "GET /readyz", "status": "active" },
+        { "module": "apps/server/src/app.ts", "symbol": "createApp", "status": "active" }
+      ]
+    },
+    {
+      "id": "judge-unlock",
+      "name": "Judge Passcode Auth Gate",
+      "description": "Constant-time SHA-256 verification issuing HttpOnly SameSite=Strict cookie for live demo credits.",
+      "steps": [
+        { "module": "packages/shared/src/schemas.ts", "symbol": "judgeUnlockRequestSchema", "status": "active" },
+        { "route": "GET /api/auth/judge-status", "status": "active" },
+        { "route": "POST /api/auth/judge-unlock", "status": "active" },
+        { "module": "apps/server/src/app.ts", "symbol": "constantTimeEquals", "status": "active" },
+        { "module": "apps/server/src/app.ts", "symbol": "isJudgeSessionAuthorized", "status": "active" }
+      ]
+    },
+    {
+      "id": "explore-voice-to-tactile",
+      "name": "Explore: Voice/Text -> Gemini 4 -> Espresso -> saxes -> Tactile Engine",
+      "description": "Primary SSE creation flow turning a spoken or typed request into a sanitized SVG + LivingAidSpec + 120Hz tactile plate.",
+      "steps": [
+        { "module": "packages/shared/src/schemas.ts", "symbol": "exploreRequestSchema", "status": "active" },
+        { "module": "packages/shared/src/types.ts", "symbol": "ExploreSseEvent", "status": "active" },
+        { "route": "POST /api/explore", "status": "active" },
+        { "module": "apps/server/src/routes/explore.ts", "status": "active" },
+        { "module": "apps/server/src/services/gemini.ts", "status": "active" },
+        { "module": "apps/server/src/services/espresso.ts", "status": "active" },
+        { "module": "apps/server/src/security/svgSanitizer.ts", "status": "active" },
+        { "module": "apps/web/src/engine/TactileSessionController.ts", "status": "active" }
+      ]
+    },
+    {
+      "id": "lens-camera-to-polygons",
+      "name": "Lens: Camera Capture -> Magic Bytes -> Gemini Polygons -> Optional Espresso Upgrade",
+      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to polygons or Drawing-only Espresso.",
+      "steps": [
+        { "module": "packages/shared/src/schemas.ts", "symbol": "imageBase64InputSchema", "status": "active" },
+        { "module": "packages/shared/src/schemas.ts", "symbol": "lensAnalyzeRequestSchema", "status": "active" },
+        { "module": "packages/shared/src/schemas.ts", "symbol": "lensUpgradeRequestSchema", "status": "active" },
+        { "route": "POST /api/lens/analyze", "status": "active" },
+        { "route": "POST /api/lens/upgrade", "status": "active" },
+        { "module": "apps/server/src/routes/lens.ts", "status": "active" }
+      ]
+    },
+    {
+      "id": "stage-constellation-ws",
+      "name": "Live 300-Phone /ws/experience -> Authenticated /ws/stage Constellation",
+      "description": "Audience phones stream 12Hz touches to N->1 hub; stage host authenticates via in-frame timingSafeEqual secret within 3s.",
+      "steps": [
+        { "module": "packages/shared/src/schemas.ts", "symbol": "audienceClientMessageSchema", "status": "active" },
+        { "module": "packages/shared/src/schemas.ts", "symbol": "stageHostMessageSchema", "status": "active" },
+        { "module": "apps/server/src/ws/experienceHub.ts", "status": "active" },
+        { "module": "apps/web/src/pages/ExperiencePhonePage.tsx", "status": "active" },
+        { "module": "apps/web/src/pages/ExperienceStagePage.tsx", "status": "active" }
+      ]
+    },
+    {
+      "id": "din-braille-swell-export",
+      "name": "DIN 32976 Braille & 3-Layer Swell-Paper / 3D STL Export",
+      "description": "Pure-TS Braille dot geometry + Fourier timbre shared contracts feeding 3-layer swell-paper SVG and lazy Three.js relief/STL.",
+      "steps": [
+        { "module": "packages/shared/src/braille.ts", "status": "active" },
+        { "module": "packages/shared/src/fourier.ts", "status": "active" },
+        { "module": "apps/web/src/export/swellPaperCompiler.ts", "status": "active" },
+        { "module": "apps/web/src/engine/ThreeReliefCanvas.tsx", "status": "active" }
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "shared-contract-purity",
+      "status": "active",
+      "rule": "packages/shared depends only on zod and never imports from apps/server or apps/web.",
+      "anchors": [
+        "packages/shared/src/index.ts",
+        "packages/shared/src/schemas.ts",
+        "packages/shared/src/types.ts"
+      ]
+    },
+    {
+      "id": "server-csp-and-auth-headers",
+      "status": "active",
+      "rule": "apps/server/src/app.ts enforces strict CSP (script-src 'self', worker-src 'self'), CORS allowlist, and timingSafeEqual passcode checks.",
+      "anchors": [
+        "apps/server/src/app.ts",
+        "route:POST /api/auth/judge-unlock"
+      ]
+    },
+    {
+      "id": "hot-path-native-haptics-clamping",
+      "status": "active",
+      "rule": "120Hz tactile engine never imports React; native haptics payloads clamp intensity [0,1], duration [1,250]ms, and BPM [40,220].",
+      "anchors": [
+        "apps/web/src/engine/nativeHapticsTypes.ts",
+        "apps/web/src/engine/TactileSessionController.ts"
+      ]
+    },
+    {
+      "id": "lazy-three-bundle-budget",
+      "status": "active",
+      "rule": "Three.js and ThreeReliefCanvas.tsx must be loaded strictly via React.lazy() to stay within <= 110 KB critical-path JS.",
+      "anchors": [
+        "apps/web/src/engine/ThreeReliefCanvas.tsx"
+      ]
+    }
+  ]
+}
