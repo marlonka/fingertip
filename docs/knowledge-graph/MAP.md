@@ -2,7 +2,7 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `892160c01bbad8bc` (schema `1.0.0`)
+- **Graph Digest:** `baebd33a8b81169c` (schema `1.0.0`)
 - **Nodes:** 90 modules · 25 HTTP endpoints · 3 WS channels · 18 env vars · 4 partners · 3 DB tables · 26 static assets
 - **Edges:** 564 total · **Diagnostics:** 13 errors, 0 warnings
 
@@ -161,7 +161,7 @@ flowchart LR
 | `apps/web/src/components/GesturesHelpModal.tsx` | `web-component` | 302 | 3 | 1 | 3 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 788 | 4 | 3 | 12 | 0 |
 | `apps/web/src/components/SharpQrCode.tsx` | `web-component` | 64 | 2 | 3 | 0 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1909 | 3 | 5 | 19 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1921 | 3 | 5 | 19 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2019 | 3 | 2 | 4 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 470 | 4 | 2 | 5 | 1 |
