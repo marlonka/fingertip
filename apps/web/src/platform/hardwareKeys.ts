@@ -13,9 +13,12 @@ export type HardwareAction =
 
 export type HardwareActionHandler = (action: HardwareAction) => void;
 
+const BARE_CONTROL_MAX_HOLD_MS = 500;
+
 const subscribers = new Set<HardwareActionHandler>();
 let listenersAttached = false;
 let bareControlArmed = false;
+let bareControlDownAtMs = 0;
 
 function dispatchAction(action: HardwareAction): void {
   for (const handler of [...subscribers]) {
@@ -23,7 +26,7 @@ function dispatchAction(action: HardwareAction): void {
   }
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
+export function isEditableTarget(target: EventTarget | null): boolean {
   if (typeof Element === 'undefined' || !(target instanceof Element)) {
     return false;
   }
@@ -124,28 +127,30 @@ function onVolumeDown(): void {
 
 function disarmBareControl(): void {
   bareControlArmed = false;
+  bareControlDownAtMs = 0;
 }
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key === 'Control') {
     if (
-      !event.repeat &&
-      !event.altKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      !event.isComposing &&
-      !isInteractionBlocked(event.target)
+      event.repeat ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      isInteractionBlocked(event.target)
     ) {
-      bareControlArmed = true;
-    } else if (event.altKey || event.metaKey || event.shiftKey) {
-      bareControlArmed = false;
+      disarmBareControl();
+      return;
     }
+    bareControlArmed = true;
+    bareControlDownAtMs = performance.now();
     return;
   }
 
   // Any other key pressed while Control is held disarms bare-Control speech silence (e.g. Ctrl+C).
   if (bareControlArmed) {
-    bareControlArmed = false;
+    disarmBareControl();
   }
 
   if (isInteractionBlocked(event.target)) {
@@ -166,11 +171,16 @@ function onKeyUp(event: KeyboardEvent): void {
     return;
   }
   const shouldSilence = bareControlArmed;
-  bareControlArmed = false;
+  const holdDurationMs = bareControlDownAtMs > 0 ? performance.now() - bareControlDownAtMs : Number.POSITIVE_INFINITY;
+  disarmBareControl();
   if (
     !shouldSilence ||
+    holdDurationMs > BARE_CONTROL_MAX_HOLD_MS ||
     event.defaultPrevented ||
     event.isComposing ||
+    event.altKey ||
+    event.metaKey ||
+    event.shiftKey ||
     isInteractionBlocked(event.target)
   ) {
     return;
@@ -187,7 +197,11 @@ function attachWindowListeners(): void {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('pointerdown', disarmBareControl);
+  window.addEventListener('wheel', disarmBareControl, { passive: true });
   window.addEventListener('blur', disarmBareControl);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', disarmBareControl);
+  }
   listenersAttached = true;
 }
 
@@ -200,8 +214,12 @@ function detachWindowListeners(): void {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('pointerdown', disarmBareControl);
+  window.removeEventListener('wheel', disarmBareControl);
   window.removeEventListener('blur', disarmBareControl);
-  bareControlArmed = false;
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', disarmBareControl);
+  }
+  disarmBareControl();
   listenersAttached = false;
 }
 

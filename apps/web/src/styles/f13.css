@@ -371,7 +371,9 @@
 /* OLED Screen Curtain: visually 0-nit black while DOM, ARIA & touch stay 100% live */
 :root[data-theme="oled-screen-curtain"] img,
 :root[data-theme="oled-screen-curtain"] canvas,
-:root[data-theme="oled-screen-curtain"] svg {
+:root[data-theme="oled-screen-curtain"] svg,
+:root[data-theme="oled-screen-curtain"] [data-theme-swatch],
+:root[data-theme="oled-screen-curtain"] [data-curtain-hide] {
   opacity: 0;
 }
 
@@ -409,15 +411,6 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-.f13-hairline-border {
-  border: var(--ft-hairline-width) solid var(--ft-hairline);
-}
-
-/* WCAG 1.4.11 >= 6.1:1 border for interactive controls on tinted #F0F0F0/#F5F5F5 surfaces */
-.f13-tinted-control-border {
-  border: var(--ft-hairline-width) solid var(--ft-border-interactive-tinted);
-}
-
 /* Progressive Chrome 137+ visual reading order */
 .f13-workbench-grid {
   reading-flow: grid-rows;
@@ -427,39 +420,11 @@ dialog::backdrop {
   reading-flow: flex-visual;
 }
 
-/* Silent decorative CSS marker (fallback + Baseline alt-text slash syntax) */
-.f13-decor-plus::after {
-  content: " +";
-  content: " +" / "";
-}
-
-.f13-hairline-b {
-  border-bottom: var(--ft-hairline-width) solid var(--ft-hairline);
-}
-
-.f13-hairline-t {
-  border-top: var(--ft-hairline-width) solid var(--ft-hairline);
-}
-
-.f13-hairline-r {
-  border-right: var(--ft-hairline-width) solid var(--ft-hairline);
-}
-
-.f13-hairline-l {
-  border-left: var(--ft-hairline-width) solid var(--ft-hairline);
-}
-
 .f13-drafting-grid {
   background-size: 96px 80px;
   background-image:
     linear-gradient(to right, var(--ft-grid-line) 0.5px, transparent 0.5px),
     linear-gradient(to bottom, var(--ft-grid-line) 0.5px, transparent 0.5px);
-}
-
-.f13-dot-stage {
-  background-color: var(--ft-surface-inset);
-  background-image: radial-gradient(circle, var(--ft-disabled) 1px, transparent 1.3px);
-  background-size: 17.4px 17.4px;
 }
 
 /* Mobile-hardened tactile touch surface */
@@ -604,7 +569,7 @@ dialog::backdrop {
 }
 
 .f13-svg-host svg [data-ft-active="true"] {
-  stroke: #ffcf22 !important;
+  stroke: var(--ft-accent) !important;
   stroke-width: 3px !important;
 }
 
