@@ -30,6 +30,7 @@ const INNER_EDGE_TICK_INTENSITY = 0.44;
 const INNER_EDGE_TICK_SHARPNESS = 0.62;
 const INNER_EDGE_TICK_DURATION_MS = 26;
 const INNER_EDGE_COOLDOWN_MS = 75;
+const RIDGE_STITCH_DISPLACEMENT_PX = 16;
 
 const MATERIAL_SHARPNESS: Record<SurfaceMaterial, number> = {
   smooth: 0.18,
@@ -81,6 +82,8 @@ export class HapticScheduler {
   private lastInnerTickMs = 0;
   private lastOuterRidgeX = Number.NaN;
   private lastOuterRidgeY = Number.NaN;
+  private lastStitchX = Number.NaN;
+  private lastStitchY = Number.NaN;
   private lastTextureMs = 0;
   private lastTextureX = Number.NaN;
   private lastTextureY = Number.NaN;
@@ -251,6 +254,69 @@ export class HapticScheduler {
     this.lastOuterRidgeY = Number.NaN;
   }
 
+  /**
+   * Spatial-displacement paced crisp micro-ticks every 16 px (~2.5-3 mm) while sliding along
+   * a drawn ink ridge (governed by canFireGlobal without the 250 ms surface texture cooldown,
+   * routed through 2-tier 'outer' | 'inner' LRA primitives).
+   */
+  fireRidgeStitch(
+    clientX: number,
+    clientY: number,
+    isMajorWall: boolean,
+    nowMs = performance.now()
+  ): boolean {
+    if (!this.canFireGlobal(nowMs)) {
+      return false;
+    }
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      return false;
+    }
+
+    if (Number.isFinite(this.lastStitchX) && Number.isFinite(this.lastStitchY)) {
+      const displacement = Math.hypot(clientX - this.lastStitchX, clientY - this.lastStitchY);
+      if (displacement < RIDGE_STITCH_DISPLACEMENT_PX) {
+        return false;
+      }
+    }
+
+    const tier: TactileEdgeTier = isMajorWall ? 'outer' : 'inner';
+    const intensity = isMajorWall ? 0.72 : 0.48;
+    const sharpness = isMajorWall ? 0.85 : 0.92;
+    const durationMs = isMajorWall ? 12 : 9;
+
+    this.lastFireMs = nowMs;
+    this.lastFireTier = tier;
+    this.lastStitchX = clientX;
+    this.lastStitchY = clientY;
+
+    void this.plugin
+      .edgeTick({
+        intensity,
+        sharpness,
+        durationMs,
+        tier,
+      })
+      .catch(() => undefined);
+
+    this.onEvent?.('edge', intensity);
+    return true;
+  }
+
+  resetRidgeStitch(clientX?: number, clientY?: number): void {
+    if (
+      typeof clientX === 'number' &&
+      typeof clientY === 'number' &&
+      Number.isFinite(clientX) &&
+      Number.isFinite(clientY)
+    ) {
+      this.lastStitchX = clientX;
+      this.lastStitchY = clientY;
+      return;
+    }
+    this.lastStitchX = Number.NaN;
+    this.lastStitchY = Number.NaN;
+  }
+
   fireRegionTexture(
     material: SurfaceMaterial,
     clientX: number,
@@ -345,6 +411,8 @@ export class HapticScheduler {
     this.lastFireTier = null;
     this.lastOuterRidgeX = Number.NaN;
     this.lastOuterRidgeY = Number.NaN;
+    this.lastStitchX = Number.NaN;
+    this.lastStitchY = Number.NaN;
     this.lastTextureX = Number.NaN;
     this.lastTextureY = Number.NaN;
   }

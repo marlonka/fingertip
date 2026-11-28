@@ -369,6 +369,9 @@ export function TactileSvgCanvas({
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
   const [anchors, setAnchors] = useState<AnchorNode[]>([]);
+  const [fallbackHighlightRegions, setFallbackHighlightRegions] = useState<
+    readonly SemanticRegion[]
+  >([]);
   const [pointerNormFor3D, setPointerNormFor3D] = useState<SvgPoint | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
@@ -872,6 +875,16 @@ export function TactileSvgCanvas({
 
         if (mountedSvgRef.current) {
           controller.attach(mountedSvgRef.current, plateRef.current);
+          controller.setIsolatedRegion(usePlateStore.getState().isolatedRegionId);
+          const framedVb = parseSvgViewBoxAttr(
+            mountedSvgRef.current.getAttribute('viewBox'),
+            plateRef.current.viewBox
+          );
+          baseViewBoxRef.current = { ...framedVb };
+          currentViewBoxRef.current = { ...framedVb };
+          targetViewBoxRef.current = { ...framedVb };
+          overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(framedVb));
+          setSyncedViewBox({ ...framedVb });
         }
         controller.setBpm(usePlateStore.getState().activeBpm);
 
@@ -924,6 +937,10 @@ export function TactileSvgCanvas({
   }, [verbosity]);
 
   useEffect(() => {
+    controllerRef.current?.setIsolatedRegion(isolatedRegionId);
+  }, [isolatedRegionId, plate]);
+
+  useEffect(() => {
     if (!loupeEnabled && loupeRef.current) {
       loupeRef.current.style.opacity = '0';
     }
@@ -974,6 +991,13 @@ export function TactileSvgCanvas({
 
     raycastSegmentsRef.current = showRaycast ? extractRaycastSegmentsFromSvg(svgEl) : [];
     controllerRef.current?.attach(svgEl, plate);
+    controllerRef.current?.setIsolatedRegion(usePlateStore.getState().isolatedRegionId);
+    const postAttachVb = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), effectiveBaseVb);
+    baseViewBoxRef.current = { ...postAttachVb };
+    currentViewBoxRef.current = { ...postAttachVb };
+    targetViewBoxRef.current = { ...postAttachVb };
+    setSyncedViewBox({ ...postAttachVb });
+    overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(postAttachVb));
     drawRaycastFrameRef.current(null);
 
     return () => {
@@ -1007,8 +1031,36 @@ export function TactileSvgCanvas({
       }
     }
 
-    const shapes = svgEl.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon');
-    for (const shape of Array.from(shapes)) {
+    const shapes = Array.from(
+      svgEl.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon')
+    );
+    const domIds = new Set<string>();
+    const domDataRegions = new Set<string>();
+    for (const shape of shapes) {
+      const id = shape.getAttribute('id') ?? '';
+      const dataRegion = shape.getAttribute('data-region-id') ?? '';
+      if (id.length > 0) domIds.add(id);
+      if (dataRegion.length > 0) domDataRegions.add(dataRegion);
+    }
+
+    const unmatchedRegions: SemanticRegion[] = [];
+    let isolatedHasDomMatch = false;
+    for (const region of plate.livingAid.regions) {
+      if (!highlightedSet.has(region.id)) {
+        continue;
+      }
+      const hasDomMatch =
+        domDataRegions.has(region.id) || region.pathIds.some((pid) => domIds.has(pid));
+      if (region.id === isolatedRegionId && hasDomMatch) {
+        isolatedHasDomMatch = true;
+      }
+      if (!hasDomMatch) {
+        unmatchedRegions.push(region);
+      }
+    }
+    setFallbackHighlightRegions(unmatchedRegions);
+
+    for (const shape of shapes) {
       const id = shape.getAttribute('id') ?? '';
       const dataRegion = shape.getAttribute('data-region-id') ?? '';
       const isActive =
@@ -1021,7 +1073,7 @@ export function TactileSvgCanvas({
         shape.removeAttribute('data-ft-active');
       }
 
-      if (isolatedRegionId && !isActive) {
+      if (isolatedRegionId && isolatedHasDomMatch && !isActive) {
         shape.setAttribute('data-ft-dimmed', 'true');
       } else {
         shape.removeAttribute('data-ft-dimmed');
@@ -1064,92 +1116,31 @@ export function TactileSvgCanvas({
     anchors.length,
   ]);
 
-  // Smooth viewBox interpolation for Region Isolation & full-plate reset
+  // Keep viewBox anchored at the auto-framed baseViewBoxRef during tactile stencil isolation
+  // so blind spatial muscle memory stays exact without clobbering Marlon's auto-framing.
   useEffect(() => {
     const svgEl = mountedSvgRef.current;
     if (!svgEl) return;
 
-    const base = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), baseViewBoxRef.current);
+    const framed = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), baseViewBoxRef.current);
     if (!isolatedRegionId) {
-      baseViewBoxRef.current = { ...base };
+      baseViewBoxRef.current = { ...framed };
     }
-    const resetTarget = baseViewBoxRef.current;
-    let nextTarget: SvgViewBox = { ...resetTarget };
-
-    if (isolatedRegionId) {
-      const reg = plate.livingAid.regions.find((r) => r.id === isolatedRegionId);
-      if (reg) {
-        const padX = Math.max(18, (reg.bbox.maxX - reg.bbox.minX) * 0.25);
-        const padY = Math.max(18, (reg.bbox.maxY - reg.bbox.minY) * 0.25);
-        const w = Math.max(resetTarget.width / 8, reg.bbox.maxX - reg.bbox.minX + padX * 2);
-        const h = Math.max(resetTarget.height / 8, reg.bbox.maxY - reg.bbox.minY + padY * 2);
-        nextTarget = {
-          x: reg.bbox.minX - padX,
-          y: reg.bbox.minY - padY,
-          width: w,
-          height: h,
-        };
-      }
-    }
-
-    targetViewBoxRef.current = nextTarget;
-    if (!isolatedRegionId) {
-      const cur = currentViewBoxRef.current;
-      const delta =
-        Math.abs(nextTarget.x - cur.x) +
-        Math.abs(nextTarget.y - cur.y) +
-        Math.abs(nextTarget.width - cur.width) +
-        Math.abs(nextTarget.height - cur.height);
-      if (delta < 0.4) {
-        return;
-      }
-    }
-
-    const applyViewBox = (vb: SvgViewBox) => {
-      const vbStr = formatViewBox(vb);
+    const anchorVb: SvgViewBox = { ...baseViewBoxRef.current };
+    currentViewBoxRef.current = anchorVb;
+    targetViewBoxRef.current = anchorVb;
+    const vbStr = formatViewBox(anchorVb);
+    if (svgEl.getAttribute('viewBox') !== vbStr) {
       svgEl.setAttribute('viewBox', vbStr);
-      overlaySvgRef.current?.setAttribute('viewBox', vbStr);
-      layoutRectsDirtyRef.current = true;
-      controllerRef.current?.invalidateLayoutRect();
-      if (latestPointerNormRef.current) {
-        drawRaycastFrameRef.current(latestPointerNormRef.current);
-      }
-    };
-
-    if (reducedMotion) {
-      currentViewBoxRef.current = { ...nextTarget };
-      applyViewBox(nextTarget);
-      setSyncedViewBox({ ...nextTarget });
-      return;
     }
-
-    let rafId = 0;
-    const step = () => {
-      const cur = currentViewBoxRef.current;
-      const tgt = targetViewBoxRef.current;
-      const dx = tgt.x - cur.x;
-      const dy = tgt.y - cur.y;
-      const dw = tgt.width - cur.width;
-      const dh = tgt.height - cur.height;
-
-      if (Math.abs(dx) + Math.abs(dy) + Math.abs(dw) + Math.abs(dh) < 0.4) {
-        currentViewBoxRef.current = { ...tgt };
-        applyViewBox(tgt);
-        setSyncedViewBox({ ...tgt });
-        return;
-      }
-
-      cur.x += dx * 0.22;
-      cur.y += dy * 0.22;
-      cur.width += dw * 0.22;
-      cur.height += dh * 0.22;
-      applyViewBox(cur);
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [plate, isolatedRegionId, reducedMotion]);
+    overlaySvgRef.current?.setAttribute('viewBox', vbStr);
+    layoutRectsDirtyRef.current = true;
+    controllerRef.current?.invalidateLayoutRect();
+    if (latestPointerNormRef.current) {
+      drawRaycastFrameRef.current(latestPointerNormRef.current);
+    }
+    setSyncedViewBox(anchorVb);
+  }, [plate, isolatedRegionId]);
 
   useEffect(() => {
     if (!threeReliefOpen && overlaySvgRef.current) {
@@ -1740,6 +1731,41 @@ export function TactileSvgCanvas({
                       );
                     })
                   : null}
+                {/* Crisp F13 #FFCF22 bounding outline for active/isolated regions without matching DOM IDs */}
+                {tactileDepth !== 'frame' && fallbackHighlightRegions.length > 0 ? (
+                  <g data-ft-region-overlay="true">
+                    {fallbackHighlightRegions.map((region) => {
+                      const { minX, minY, maxX, maxY } = region.bbox;
+                      const width = maxX - minX;
+                      const height = maxY - minY;
+                      if (
+                        !Number.isFinite(minX) ||
+                        !Number.isFinite(minY) ||
+                        !Number.isFinite(width) ||
+                        !Number.isFinite(height) ||
+                        width <= 0 ||
+                        height <= 0
+                      ) {
+                        return null;
+                      }
+                      const isIsolatedOverlay = isolatedRegionId === region.id;
+                      return (
+                        <rect
+                          key={region.id}
+                          x={minX}
+                          y={minY}
+                          width={width}
+                          height={height}
+                          fill="#FFCF22"
+                          fillOpacity={isIsolatedOverlay ? '0.09' : '0.04'}
+                          stroke="#FFCF22"
+                          strokeWidth={isIsolatedOverlay ? '2' : '1.5'}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      );
+                    })}
+                  </g>
+                ) : null}
                 {showBezierAnchors
                   ? anchors.map((pt, idx) => (
                       <rect
