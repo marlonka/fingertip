@@ -60,7 +60,66 @@ export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
   readonly geminiService?: GeminiTriadService;
   readonly tavilyService?: TavilyService;
   readonly gradiumService?: GradiumService;
-  readonly seedPlatesDir?: string | null;
+  readonly hydrateSeedPlates?: boolean;
+}
+
+const EPHEMERAL_CACHE_MAX_ENTRIES = 256;
+const EPHEMERAL_CACHE_TTL_MS = 15 * 60 * 1000;
+
+interface ExpiringEntry<V> {
+  readonly value: V;
+  readonly expiresAtMs: number;
+}
+
+class BoundedTtlMap<V> {
+  private readonly entries = new Map<string, ExpiringEntry<V>>();
+  private readonly maxEntries: number;
+  private readonly ttlMs: number;
+
+  constructor(maxEntries = EPHEMERAL_CACHE_MAX_ENTRIES, ttlMs = EPHEMERAL_CACHE_TTL_MS) {
+    this.maxEntries = maxEntries;
+    this.ttlMs = ttlMs;
+  }
+
+  private pruneExpired(nowMs: number): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.expiresAtMs <= nowMs) {
+        this.entries.delete(key);
+      }
+    }
+  }
+
+  set(key: string, value: V): void {
+    const nowMs = Date.now();
+    this.pruneExpired(nowMs);
+    if (this.entries.has(key)) {
+      this.entries.delete(key);
+    }
+    while (this.entries.size >= this.maxEntries) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      this.entries.delete(oldestKey);
+    }
+    this.entries.set(key, { value, expiresAtMs: nowMs + this.ttlMs });
+  }
+
+  get(key: string): V | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) {
+      return undefined;
+    }
+    if (entry.expiresAtMs <= Date.now()) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return entry.value;
+  }
+
+  delete(key: string): void {
+    this.entries.delete(key);
+  }
 }
 
 interface StaticSeedPlateAsset {
@@ -255,9 +314,9 @@ export function createBackendCoreRuntime(
   const config = options.config ?? loadConfig();
   const logger = createLogger(config);
   const sqliteStore = new SqliteStore({ dbPath: config.dbPath });
-  const artifactStore = new ArtifactStore(sqliteStore, config.photosDir);
+  const artifactStore = new ArtifactStore(sqliteStore);
 
-  if (options.seedPlatesDir !== null) {
+  if (options.hydrateSeedPlates ?? true) {
     const hydrated = hydrateSeededPlatesFromDisk(artifactStore, logger);
     if (hydrated > 0) {
       logger.info({ hydrated }, 'Hydrated pre-baked offline Commons plates into SQLite');
@@ -301,9 +360,9 @@ export function createBackendCoreRuntime(
     logger,
   });
 
-  // Tracks photo SHA digests when savePhotoBytes runs right before savePlate
-  const pendingPhotoShaByPlateId = new Map<string, string>();
-  const capturePromptById = new Map<string, string>();
+  // Tracks photo SHA digests when savePhotoBytes runs right before savePlate (bounded + 15m TTL)
+  const pendingPhotoShaByPlateId = new BoundedTtlMap<string>();
+  const capturePromptById = new BoundedTtlMap<string>();
 
   const generateEspressoAdapter = async (
     input: EspressoGenerateRequest
@@ -331,8 +390,11 @@ export function createBackendCoreRuntime(
 
   const savePlateAdapter = (plate: TactilePlate): void => {
     const photoSha256 = pendingPhotoShaByPlateId.get(plate.id) ?? null;
-    pendingPhotoShaByPlateId.delete(plate.id);
-    artifactStore.savePlate(plate, { photoSha256 });
+    try {
+      artifactStore.savePlate(plate, { photoSha256 });
+    } finally {
+      pendingPhotoShaByPlateId.delete(plate.id);
+    }
   };
 
   const isJudgeAuthorized = (c: Context): boolean =>

@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { plateIdSchema, plateSlugSchema, type TactilePlate } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import { hasSuspiciousRawPath, validateSafeRouteIdentifier } from '../lib/pathGuards.js';
 
 export interface OgMetaDeps {
   readonly getPlateByIdOrSlug: (
@@ -14,7 +15,6 @@ export interface OgMetaDeps {
   readonly rateLimit?: MiddlewareHandler;
 }
 
-const SUSPICIOUS_PATH_ENCODING_RE = /%(?:2e|2f|5c|00)/i;
 const HTML_ESCAPE_RE = /[&<>"']/g;
 const WHITESPACE_COLLAPSE_RE = /\s+/g;
 
@@ -235,44 +235,6 @@ function buildFallbackIndexHtml(appOrigin: string): string {
   ].join('\n');
 }
 
-function extractRawPathname(rawUrl: string): string {
-  const queryIndex = rawUrl.indexOf('?');
-  const withoutQuery = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
-  const schemeIndex = withoutQuery.indexOf('://');
-  if (schemeIndex >= 0) {
-    const slashIndex = withoutQuery.indexOf('/', schemeIndex + 3);
-    return slashIndex >= 0 ? withoutQuery.slice(slashIndex) : '/';
-  }
-  return withoutQuery;
-}
-
-function hasSuspiciousRawPath(rawUrl: string): boolean {
-  const pathname = extractRawPathname(rawUrl);
-  return (
-    pathname.includes('..') ||
-    pathname.includes('\\') ||
-    pathname.includes('\0') ||
-    SUSPICIOUS_PATH_ENCODING_RE.test(pathname)
-  );
-}
-
-function validateFeelIdentifier(rawUrl: string, rawId: string): string | null {
-  if (hasSuspiciousRawPath(rawUrl)) {
-    return null;
-  }
-  if (
-    rawId.includes('..') ||
-    rawId.includes('/') ||
-    rawId.includes('\\') ||
-    rawId.includes('\0') ||
-    rawId.includes('%')
-  ) {
-    return null;
-  }
-  const parsed = plateIdSchema.safeParse(rawId);
-  return parsed.success ? parsed.data : null;
-}
-
 function isSafeStaticSubpath(
   rawUrl: string,
   reqPath: string,
@@ -382,7 +344,7 @@ export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
 
   // SSR Open Graph injection for Living Tactile Postcards (/feel/:id)
   app.get('/feel/:id', applyReadLimit, async (c) => {
-    const id = validateFeelIdentifier(c.req.url, c.req.param('id'));
+    const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-artifact-id',
@@ -419,8 +381,8 @@ export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
 
   // Deep-linked public Commons plate route (/commons/:slug)
   app.get('/commons/:slug', applyReadLimit, async (c) => {
-    const rawSlug = c.req.param('slug');
-    if (hasSuspiciousRawPath(c.req.url) || !plateSlugSchema.safeParse(rawSlug).success) {
+    const slug = validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema);
+    if (!slug) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-slug',
         title: 'Invalid plate slug',

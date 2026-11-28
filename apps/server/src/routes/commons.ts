@@ -11,6 +11,7 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import { validateSafeRouteIdentifier } from '../lib/pathGuards.js';
 
 export interface CommonsListFilter {
   readonly category?: PlateCategory;
@@ -26,8 +27,6 @@ export interface CommonsRouteDeps {
   readonly getPlateBySlug: (slug: string) => Promise<TactilePlate | null> | TactilePlate | null;
   readonly rateLimit?: MiddlewareHandler;
 }
-
-const SUSPICIOUS_PATH_ENCODING_RE = /%(?:2e|2f|5c|00)/i;
 
 const commonsQuerySchema = z.object({
   category: z
@@ -63,31 +62,6 @@ const commonsQuerySchema = z.object({
       'Limit must be an integer between 1 and 100.'
     ),
 });
-
-function extractRawPathname(rawUrl: string): string {
-  const queryIndex = rawUrl.indexOf('?');
-  const withoutQuery = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
-  const schemeIndex = withoutQuery.indexOf('://');
-  if (schemeIndex >= 0) {
-    const slashIndex = withoutQuery.indexOf('/', schemeIndex + 3);
-    return slashIndex >= 0 ? withoutQuery.slice(slashIndex) : '/';
-  }
-  return withoutQuery;
-}
-
-function validateSafeSlug(rawUrl: string, rawSlug: string): string | null {
-  const pathname = extractRawPathname(rawUrl);
-  if (
-    pathname.includes('..') ||
-    pathname.includes('\\') ||
-    pathname.includes('\0') ||
-    SUSPICIOUS_PATH_ENCODING_RE.test(pathname)
-  ) {
-    return null;
-  }
-  const parsed = plateSlugSchema.safeParse(rawSlug);
-  return parsed.success ? parsed.data : null;
-}
 
 function matchesSearchQuery(plate: PlateSummary, needle: string): boolean {
   const fields: readonly string[] = [
@@ -174,7 +148,7 @@ export function registerCommonsRoutes(app: Hono, deps: CommonsRouteDeps): void {
 
   // GET /api/commons/:slug — returns full public TactilePlate at 0 Espresso calls
   app.get('/api/commons/:slug', applyReadLimit, async (c) => {
-    const slug = validateSafeSlug(c.req.url, c.req.param('slug'));
+    const slug = validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema);
     if (!slug) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-slug',

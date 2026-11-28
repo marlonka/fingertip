@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { Context, MiddlewareHandler } from 'hono';
 import { problemResponse } from '../app.js';
+import { DEFAULT_TRUST_PROXY_CIDRS } from '../config.js';
 
 export interface RateLimitOptions {
   readonly windowMs: number;
@@ -26,14 +27,6 @@ interface RateBucket {
   count: number;
   resetAtMs: number;
 }
-
-const DEFAULT_TRUSTED_CIDRS: readonly string[] = [
-  '127.0.0.1/32',
-  '::1/128',
-  '10.0.0.0/8',
-  '172.16.0.0/12',
-  '192.168.0.0/16',
-];
 
 function stripZoneAndNormalizeIp(raw: string): string {
   const trimmed = raw.trim();
@@ -255,7 +248,7 @@ function resolveWithCompiledCidrs(
 
 export function resolveClientIp(
   req: HeaderReadableRequest,
-  trustedCidrs: readonly string[] = DEFAULT_TRUSTED_CIDRS,
+  trustedCidrs: readonly string[] = DEFAULT_TRUST_PROXY_CIDRS,
   remoteAddress?: string
 ): string {
   return resolveWithCompiledCidrs(req, compileCidrs(trustedCidrs), remoteAddress);
@@ -277,7 +270,7 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
   const keyPrefix = options.keyPrefix ?? 'rl';
   const now = options.now ?? (() => Date.now());
   const maxTrackedKeys = Math.max(100, options.maxTrackedKeys ?? 10_000);
-  const compiledCidrs = compileCidrs(options.trustedProxyCidrs ?? DEFAULT_TRUSTED_CIDRS);
+  const compiledCidrs = compileCidrs(options.trustedProxyCidrs ?? DEFAULT_TRUST_PROXY_CIDRS);
   const buckets = new Map<string, RateBucket>();
 
   function pruneExpired(currentMs: number): void {

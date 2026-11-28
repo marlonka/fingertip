@@ -10,7 +10,6 @@ export interface ServerConfig {
   readonly appOrigin: string;
   readonly allowedOrigins: readonly string[];
   readonly dbPath: string;
-  readonly photosDir: string;
   readonly webDistDir: string;
   readonly trustProxyCidrs: readonly string[];
   readonly stageHostSecret: string | undefined;
@@ -26,12 +25,13 @@ export interface ServerConfig {
 const PLACEHOLDER_RE = /^(?:replace[_-]with[_-]|your[_-]|changeme|example[_-])/i;
 const PLACEHOLDER_HOST_RE = /replace[-_]with[-_]/i;
 
-const DEFAULT_TRUST_PROXY_CIDRS: readonly string[] = [
+export const DEFAULT_TRUST_PROXY_CIDRS: readonly string[] = [
   '127.0.0.1/32',
   '::1/128',
   '10.0.0.0/8',
   '172.16.0.0/12',
   '192.168.0.0/16',
+  'fc00::/7',
 ];
 
 const CAPACITOR_ORIGINS: readonly string[] = [
@@ -187,9 +187,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const rawDbPath = envMap.get('DB_PATH')?.trim() || './data/fingertip.sqlite';
   const dbPath = rawDbPath === ':memory:' ? ':memory:' : resolve(rawDbPath);
 
-  const rawPhotosDir = envMap.get('PHOTOS_DIR')?.trim() || './data/photos';
-  const photosDir = resolve(rawPhotosDir);
-
   const rawWebDistDir = envMap.get('WEB_DIST_DIR')?.trim() || './apps/web/dist';
   const webDistDir = resolve(rawWebDistDir);
 
@@ -204,7 +201,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     appOrigin,
     allowedOrigins: Array.from(originSet),
     dbPath,
-    photosDir,
     webDistDir,
     trustProxyCidrs,
     stageHostSecret: readOptionalValue(envMap, 'STAGE_HOST_SECRET'),

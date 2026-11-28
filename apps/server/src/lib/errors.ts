@@ -1,6 +1,5 @@
-import type { Context } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ProblemDetails } from '@fingertip/shared';
-import { problemResponse } from '../app.js';
 
 export interface AppErrorOptions {
   readonly status: number;
@@ -27,12 +26,27 @@ const DEFAULT_TITLES = new Map<number, string>([
   [504, 'Gateway Timeout'],
 ]);
 
+export function clampErrorStatus(
+  rawStatus: unknown,
+  fallback: ContentfulStatusCode = 500
+): ContentfulStatusCode {
+  if (
+    typeof rawStatus === 'number' &&
+    Number.isInteger(rawStatus) &&
+    rawStatus >= 400 &&
+    rawStatus <= 599
+  ) {
+    return rawStatus as ContentfulStatusCode;
+  }
+  return fallback;
+}
+
 function defaultTitleForStatus(status: number): string {
   return DEFAULT_TITLES.get(status) ?? (status >= 500 ? 'Internal Server Error' : 'Request Error');
 }
 
 export class AppError extends Error {
-  readonly status: number;
+  readonly status: ContentfulStatusCode;
   readonly code: string;
   readonly title: string;
   readonly retryAfterSeconds: number | undefined;
@@ -40,19 +54,25 @@ export class AppError extends Error {
 
   constructor(options: AppErrorOptions) {
     super(options.detail, options.cause !== undefined ? { cause: options.cause } : undefined);
+    const clampedStatus = clampErrorStatus(options.status, 500);
     this.name = 'AppError';
-    this.status = options.status;
+    this.status = clampedStatus;
     this.code = options.code;
-    this.title = options.title ?? defaultTitleForStatus(options.status);
+    this.title = options.title ?? defaultTitleForStatus(clampedStatus);
     this.retryAfterSeconds = options.retryAfterSeconds;
-    this.exposeDetail = options.exposeDetail ?? options.status < 500;
+    this.exposeDetail = options.exposeDetail ?? clampedStatus < 500;
   }
 
-  toProblemDetails(instance?: string, isProd = process.env['NODE_ENV'] === 'production'): ProblemDetails {
-    const safeDetail =
-      this.exposeDetail || !isProd
-        ? this.message
-        : defaultTitleForStatus(this.status);
+  toProblemDetails(
+    instance?: string,
+    isProd = process.env['NODE_ENV'] === 'production'
+  ): ProblemDetails {
+    let safeDetail: string;
+    if (this.exposeDetail || !isProd) {
+      safeDetail = this.message;
+    } else {
+      safeDetail = defaultTitleForStatus(this.status);
+    }
 
     const problem: ProblemDetails = {
       type: `https://fingertip.app/problems/${this.code}`,
@@ -71,13 +91,9 @@ export class AppError extends Error {
   }
 }
 
-export function isAppError(err: unknown): err is AppError {
-  return err instanceof AppError;
-}
-
 export function toProblemDetails(
   err: unknown,
-  options: { instance?: string; isProd?: boolean } = {}
+  options: { instance?: string; isProd?: boolean; fallbackStatus?: ContentfulStatusCode } = {}
 ): ProblemDetails {
   const isProd = options.isProd ?? process.env['NODE_ENV'] === 'production';
 
@@ -86,54 +102,46 @@ export function toProblemDetails(
   }
 
   const rawStatus =
-    typeof err === 'object' &&
-    err !== null &&
-    'status' in err &&
-    typeof (err as { status?: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : 500;
+    typeof err === 'object' && err !== null && 'status' in err
+      ? (err as { status?: unknown }).status
+      : undefined;
+  const status = clampErrorStatus(rawStatus, options.fallbackStatus ?? 500);
 
-  const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
-
-  const rawCode =
+  let code: string;
+  if (
     typeof err === 'object' &&
     err !== null &&
     'code' in err &&
     typeof (err as { code?: unknown }).code === 'string' &&
     /^[a-z0-9_-]{2,64}$/i.test((err as { code: string }).code)
-      ? (err as { code: string }).code
-      : status >= 500
-        ? 'internal_error'
-        : 'request_error';
+  ) {
+    code = (err as { code: string }).code;
+  } else if (status >= 500) {
+    code = 'internal_error';
+  } else {
+    code = 'request_error';
+  }
 
-  const detail =
-    status >= 500
-      ? 'An unexpected server error occurred.'
-      : err instanceof Error && !isProd
-        ? err.message
-        : err instanceof Error
-          ? err.message
-          : 'Request could not be processed.';
+  let detail: string;
+  if (status >= 500) {
+    detail = 'An unexpected server error occurred.';
+  } else if (err instanceof Error && err.message.trim().length > 0) {
+    detail = err.message;
+  } else {
+    detail = 'Request could not be processed.';
+  }
 
   const problem: ProblemDetails = {
-    type: `https://fingertip.app/problems/${rawCode}`,
+    type: `https://fingertip.app/problems/${code}`,
     title: defaultTitleForStatus(status),
     status,
     detail,
-    code: rawCode,
+    code,
   };
   if (options.instance !== undefined) {
     problem.instance = options.instance;
   }
   return problem;
-}
-
-export function sendProblem(c: Context, errOrProblem: AppError | ProblemDetails): Response {
-  const problem =
-    errOrProblem instanceof AppError
-      ? errOrProblem.toProblemDetails(c.req.path)
-      : errOrProblem;
-  return problemResponse(c, problem);
 }
 
 export function badRequestError(detail: string, code = 'invalid_request'): AppError {
@@ -144,8 +152,8 @@ export function unauthorizedError(detail: string, code = 'unauthorized'): AppErr
   return new AppError({ status: 401, code, detail });
 }
 
-export function notFoundError(detail: string, code = 'not_found'): AppError {
-  return new AppError({ status: 404, code, detail });
+export function forbiddenError(detail: string, code = 'forbidden'): AppError {
+  return new AppError({ status: 403, code, detail });
 }
 
 export function payloadTooLargeError(detail: string, code = 'request_too_large'): AppError {
@@ -176,7 +184,7 @@ export function upstreamError(
   retryAfterSeconds?: number
 ): AppError {
   return new AppError({
-    status,
+    status: clampErrorStatus(status, 502),
     code,
     detail,
     retryAfterSeconds,

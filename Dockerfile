@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:26.13-alpine AS deps
+FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -18,7 +18,7 @@ RUN npm run build --workspace=@fingertip/shared \
  && npm run build --workspace=@fingertip/server \
  && npm ci --omit=dev --workspace=@fingertip/shared --workspace=@fingertip/server --ignore-scripts
 
-FROM node:26.13-alpine AS runtime
+FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
 RUN apk upgrade --no-cache \
  && mkdir -p /app /data/photos \
  && chown -R node:node /app /data

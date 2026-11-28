@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator';
 import type { Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import {
+  detectImageMagicBytes,
   plateIdSchema,
   publishArtifactRequestSchema,
   type AppLocale,
@@ -10,6 +11,8 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import { AppError } from '../lib/errors.js';
+import { validateSafeRouteIdentifier } from '../lib/pathGuards.js';
 
 export interface ArtifactsLogger {
   readonly warn?: (obj: Record<string, unknown>, msg?: string) => void;
@@ -43,62 +46,7 @@ export interface ArtifactsRouteDeps {
   readonly logger?: ArtifactsLogger;
 }
 
-const SUSPICIOUS_PATH_ENCODING_RE = /%(?:2e|2f|5c|00)/i;
 const PUBLISH_MAX_BODY_BYTES = 16 * 1024;
-
-function extractRawPathname(rawUrl: string): string {
-  const queryIndex = rawUrl.indexOf('?');
-  const withoutQuery = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
-  const schemeIndex = withoutQuery.indexOf('://');
-  if (schemeIndex >= 0) {
-    const slashIndex = withoutQuery.indexOf('/', schemeIndex + 3);
-    return slashIndex >= 0 ? withoutQuery.slice(slashIndex) : '/';
-  }
-  return withoutQuery;
-}
-
-function hasSuspiciousPathSequence(rawUrl: string): boolean {
-  const pathname = extractRawPathname(rawUrl);
-  return (
-    pathname.includes('..') ||
-    pathname.includes('\\') ||
-    pathname.includes('\0') ||
-    SUSPICIOUS_PATH_ENCODING_RE.test(pathname)
-  );
-}
-
-function validateArtifactIdentifier(rawUrl: string, rawParam: string): string | null {
-  if (hasSuspiciousPathSequence(rawUrl)) {
-    return null;
-  }
-  if (
-    rawParam.includes('..') ||
-    rawParam.includes('/') ||
-    rawParam.includes('\\') ||
-    rawParam.includes('\0') ||
-    rawParam.includes('%')
-  ) {
-    return null;
-  }
-  const parsed = plateIdSchema.safeParse(rawParam);
-  return parsed.success ? parsed.data : null;
-}
-
-function isValidPngMagicBytes(bytes: Uint8Array): boolean {
-  if (bytes.byteLength < 8) {
-    return false;
-  }
-  return (
-    bytes.at(0) === 0x89 &&
-    bytes.at(1) === 0x50 &&
-    bytes.at(2) === 0x4e &&
-    bytes.at(3) === 0x47 &&
-    bytes.at(4) === 0x0d &&
-    bytes.at(5) === 0x0a &&
-    bytes.at(6) === 0x1a &&
-    bytes.at(7) === 0x0a
-  );
-}
 
 function buildShareUrl(appOrigin: string | undefined, slugOrId: string): string {
   const encoded = encodeURIComponent(slugOrId);
@@ -126,7 +74,7 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
 
   // GET /api/artifacts/:id/photo — streams persisted PNG photo bytes at 0 Espresso calls
   app.get('/api/artifacts/:id/photo', applyReadLimit, async (c) => {
-    const id = validateArtifactIdentifier(c.req.url, c.req.param('id'));
+    const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-artifact-id',
@@ -166,7 +114,7 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
       });
     }
 
-    if (!isValidPngMagicBytes(photoBytes)) {
+    if (detectImageMagicBytes(photoBytes) !== 'image/png') {
       deps.logger?.warn?.({ plateId: plate.id }, 'Rejected non-PNG persisted photo bytes');
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-media',
@@ -191,7 +139,7 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
 
   // GET /api/artifacts/:id — returns persisted TactilePlate at 0 Espresso calls
   app.get('/api/artifacts/:id', applyReadLimit, async (c) => {
-    const id = validateArtifactIdentifier(c.req.url, c.req.param('id'));
+    const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-artifact-id',
@@ -251,15 +199,23 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
             }
           : undefined;
 
-      const updated = await deps.publishPlate({
-        plateId: payload.plateId,
-        ...(payload.title !== undefined ? { title: payload.title } : {}),
-        ...(trimmedDedication.length > 0 ? { dedicationText: trimmedDedication } : {}),
-        ...(trimmedSender.length > 0 ? { senderName: trimmedSender } : {}),
-        language: payload.language,
-        isPublic: payload.isPublic,
-        ...(dedication !== undefined ? { dedication } : {}),
-      });
+      let updated: TactilePlate | null;
+      try {
+        updated = await deps.publishPlate({
+          plateId: payload.plateId,
+          ...(payload.title !== undefined ? { title: payload.title } : {}),
+          ...(trimmedDedication.length > 0 ? { dedicationText: trimmedDedication } : {}),
+          ...(trimmedSender.length > 0 ? { senderName: trimmedSender } : {}),
+          language: payload.language,
+          isPublic: payload.isPublic,
+          ...(dedication !== undefined ? { dedication } : {}),
+        });
+      } catch (err) {
+        if (err instanceof AppError) {
+          return problemResponse(c, err.toProblemDetails(c.req.path));
+        }
+        throw err;
+      }
 
       if (!updated) {
         return problemResponse(c, {

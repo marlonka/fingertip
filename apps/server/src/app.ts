@@ -9,6 +9,7 @@ import {
   type ProblemDetails,
   type ReadyzResponse,
 } from '@fingertip/shared';
+import { clampErrorStatus, toProblemDetails } from './lib/errors.js';
 
 export type RouteRegistrar = (app: Hono) => void;
 
@@ -87,14 +88,40 @@ export function isJudgeSessionAuthorized(
   return constantTimeEquals(provided, computeJudgeCookieToken(judgePasscode));
 }
 
+function buildConnectSrc(allowedOrigins: Iterable<string>, isProd: boolean): string[] {
+  const sources = new Set<string>([
+    "'self'",
+    'https://api.gradium.ai',
+    'wss://api.gradium.ai',
+  ]);
+  if (!isProd) {
+    sources.add('ws:');
+    sources.add('wss:');
+    return Array.from(sources);
+  }
+  for (const origin of allowedOrigins) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol === 'https:') {
+        sources.add(`wss://${parsed.host}`);
+      }
+    } catch {
+      // Ignore invalid origin entries
+    }
+  }
+  return Array.from(sources);
+}
+
 export function problemResponse(c: Context, problem: ProblemDetails): Response {
+  const status = clampErrorStatus(problem.status, 500);
+  const normalized: ProblemDetails = status === problem.status ? problem : { ...problem, status };
   const headers: Record<string, string> = {
     'Content-Type': 'application/problem+json; charset=utf-8',
   };
-  if (problem.retryAfterSeconds !== undefined) {
-    headers['Retry-After'] = String(Math.max(1, Math.ceil(problem.retryAfterSeconds)));
+  if (normalized.retryAfterSeconds !== undefined) {
+    headers['Retry-After'] = String(Math.max(1, Math.ceil(normalized.retryAfterSeconds)));
   }
-  return c.body(JSON.stringify(problem), problem.status as 400, headers);
+  return c.body(JSON.stringify(normalized), status, headers);
 }
 
 export function createApp(deps: ServerAppDeps = {}): Hono {
@@ -105,6 +132,7 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
   const originSet = new Set<string>(
     deps.allowedOrigins && deps.allowedOrigins.length > 0 ? deps.allowedOrigins : DEFAULT_ORIGINS
   );
+  const connectSrc = buildConnectSrc(originSet, isProd);
 
   // Strict security headers & CSP (Aikido 0-vuln + AudioWorklet worker-src 'self')
   app.use(
@@ -116,7 +144,7 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'blob:', 'data:'],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'", 'https://api.gradium.ai', 'wss://api.gradium.ai', 'ws:', 'wss:'],
+        connectSrc,
         workerSrc: ["'self'"],
         childSrc: ["'self'"],
         mediaSrc: ["'self'", 'blob:'],
@@ -248,40 +276,12 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
 
   // RFC 9457 global error boundary — never leaks stack traces or raw SQL in production
   app.onError((err, c) => {
-    const status =
-      typeof err === 'object' &&
-      err !== null &&
-      'status' in err &&
-      typeof (err as { status?: unknown }).status === 'number'
-        ? (err as { status: number }).status
-        : 500;
-    const code =
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      typeof (err as { code?: unknown }).code === 'string'
-        ? (err as { code: string }).code
-        : 'internal_error';
-
-    deps.onErrorLog?.(err, c.req.path, status);
-
-    const detail =
-      !isProd && err instanceof Error && status < 500
-        ? err.message
-        : status >= 500
-          ? 'An unexpected server error occurred.'
-          : err instanceof Error
-            ? err.message
-            : 'Request could not be processed.';
-
-    return problemResponse(c, {
-      type: `https://fingertip.app/problems/${code}`,
-      title: status >= 500 ? 'Internal Server Error' : 'Request Error',
-      status,
-      detail,
+    const problem = toProblemDetails(err, {
       instance: c.req.path,
-      code,
+      isProd,
     });
+    deps.onErrorLog?.(err, c.req.path, problem.status);
+    return problemResponse(c, problem);
   });
 
   return app;
