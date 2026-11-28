@@ -108,6 +108,13 @@ const ZERO_LABELS_GUARD_TAIL =
 const LABEL_WORD_RE =
   /\b(?:labelled|labeled|with labels|beschrifteten|beschrifteter|beschriftetes|beschriftetem|beschriftete|beschriftet)\b/gi;
 
+function resolveTactileDirective(isReference: boolean, wantsLabels: boolean): string {
+  if (isReference) {
+    return wantsLabels ? TACTILE_REFERENCE_LABELED_DIRECTIVE : TACTILE_REFERENCE_DETAIL_DIRECTIVE;
+  }
+  return wantsLabels ? TACTILE_LABELED_OUTLINE_DIRECTIVE : TACTILE_SILHOUETTE_DIRECTIVE;
+}
+
 export function applyTactileOutlinePromptStyle(
   rawPrompt: string,
   options: { readonly labels?: boolean; readonly hasReferenceImage?: boolean } = {}
@@ -115,13 +122,7 @@ export function applyTactileOutlinePromptStyle(
   const trimmed = rawPrompt.trim();
   const wantsLabels = options.labels === true;
   const isReference = options.hasReferenceImage === true;
-  const directive = isReference
-    ? wantsLabels
-      ? TACTILE_REFERENCE_LABELED_DIRECTIVE
-      : TACTILE_REFERENCE_DETAIL_DIRECTIVE
-    : wantsLabels
-      ? TACTILE_LABELED_OUTLINE_DIRECTIVE
-      : TACTILE_SILHOUETTE_DIRECTIVE;
+  const directive = resolveTactileDirective(isReference, wantsLabels);
 
   if (trimmed.length === 0) {
     return isReference ? directive.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS) : '';
