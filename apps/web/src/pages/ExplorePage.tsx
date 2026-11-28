@@ -218,6 +218,8 @@ const VOICE_COPY = {
       'I could not turn that into a tactile outline. Name a concrete object, animal, or landmark.',
     errGeneric:
       'I could not finish that drawing right now. Keep feeling this plate, or press the bottom button to ask again.',
+    talkButtonFirstCue: 'Talk button. Lift and tap once to talk, or press and hold.',
+    talkButtonShortCue: 'Talk button.',
   },
   de: {
     pageHeading: 'Fingertip Tastfläche',
@@ -243,6 +245,8 @@ const VOICE_COPY = {
       'Das ließ sich nicht als Tastbild zeichnen. Nenne ein konkretes Objekt, Tier oder Bauwerk.',
     errGeneric:
       'Die Zeichnung hat gerade nicht geklappt. Du kannst dieses Bild weiter ertasten oder es über die untere Taste noch einmal versuchen.',
+    talkButtonFirstCue: 'Sprechen-Taste. Finger heben, dann einmal tippen oder gedrückt halten.',
+    talkButtonShortCue: 'Sprechen-Taste.',
   },
 } as const;
 
@@ -325,62 +329,6 @@ function hasBrowserUserActivation(): boolean {
   return Boolean(nav.userActivation?.hasBeenActive);
 }
 
-/**
- * Lightweight self-contained WebAudio earcons for mic-ready, voice confirmation, and arrival.
- * Respects mute state and cleanly closes its transient AudioContext.
- */
-function playGentleChime(kind: 'mic_open' | 'confirm' | 'arrival'): void {
-  if (typeof window === 'undefined' || useVoiceStore.getState().muted) {
-    return;
-  }
-  const AudioCtxCtor =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtxCtor) {
-    return;
-  }
-  try {
-    const ctx = new AudioCtxCtor();
-    const now = ctx.currentTime;
-    const notes: ReadonlyArray<{ hz: number; offset: number; dur: number; gain: number }> =
-      kind === 'mic_open'
-        ? [
-            { hz: 440, offset: 0, dur: 0.055, gain: 0.13 },
-            { hz: 587.33, offset: 0.045, dur: 0.075, gain: 0.14 },
-          ]
-        : kind === 'confirm'
-          ? [
-              { hz: 523.25, offset: 0, dur: 0.08, gain: 0.14 },
-              { hz: 659.25, offset: 0.065, dur: 0.11, gain: 0.14 },
-            ]
-          : [
-              { hz: 440, offset: 0, dur: 0.14, gain: 0.13 },
-              { hz: 554.37, offset: 0.085, dur: 0.16, gain: 0.13 },
-              { hz: 659.25, offset: 0.17, dur: 0.24, gain: 0.14 },
-            ];
-
-    for (const note of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(note.hz, now + note.offset);
-      gain.gain.setValueAtTime(0.0001, now + note.offset);
-      gain.gain.linearRampToValueAtTime(note.gain, now + note.offset + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + note.offset + note.dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + note.offset);
-      osc.stop(now + note.offset + note.dur + 0.02);
-    }
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 650);
-  } catch {
-    // Ignore audio context restrictions on headless or muted devices.
-  }
-}
-
 function cleanSubjectPhrase(raw: string): string {
   return raw.trim().replace(/[.?!]+$/g, '').trim() || raw.trim();
 }
@@ -412,6 +360,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const voiceBarHintId = useId();
 
   const controllerRef = useRef<TactileSessionController | null>(null);
+  const voiceBarRef = useRef<HTMLButtonElement | null>(null);
+  const isGeneratingRef = useRef<boolean>(false);
+  isGeneratingRef.current = isGenerating;
+  const lastDockAnnounceMsRef = useRef<number>(Number.NEGATIVE_INFINITY);
+  const hasAnnouncedDockFullRef = useRef<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const converseAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
@@ -424,6 +377,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const lockedPinRef = useRef<TactileSpatialPin | null>(null);
 
   const t = VOICE_COPY[locale];
+
+  const playVoiceChime = useCallback((kind: 'mic_open' | 'confirm' | 'arrival') => {
+    controllerRef.current?.playVoiceChime(kind);
+  }, []);
 
   const speakAloud = useCallback(
     async (text: string, targetLocale?: AppLocale): Promise<void> => {
@@ -625,7 +582,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         } else if (event.type === 'voice_answer') {
           controllerRef.current?.stopProgressPulse();
           setCitations(event.citations);
-          playGentleChime('arrival');
+          playVoiceChime('arrival');
           void speakAloud(event.text, langNow);
         } else if (event.type === 'plate_ready') {
           controllerRef.current?.stopProgressPulse();
@@ -638,7 +595,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           if (event.plate.livingAid.baseBpm) {
             setActiveBpm(event.plate.livingAid.baseBpm);
           }
-          playGentleChime('arrival');
+          playVoiceChime('arrival');
           // 0ms instant local completion voice + celebratory double haptic burst, followed immediately
           // by the localized title and tactile overview summary so the user knows what arrived.
           void (async () => {
@@ -742,6 +699,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setActiveBpm,
       getFallbackPlate,
       onOpenJudgeUnlock,
+      playVoiceChime,
       speakAloud,
     ]
   );
@@ -786,7 +744,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         return;
       }
 
-      playGentleChime('confirm');
+      playVoiceChime('confirm');
 
       // Hand the natural spoken utterance to our Gemini 4 conversational companion so it
       // genuinely understands dialogue, side-talk, questions, and concrete draw requests.
@@ -925,6 +883,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     setLocale,
     runVoiceDraw,
     onOpenJudgeUnlock,
+    playVoiceChime,
   ]);
 
   const startVoiceCapture = useCallback(async () => {
@@ -951,12 +910,15 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     );
 
     // Immediate non-verbal earcon so the blind user knows the mic is hot without AT voice bleed.
-    playGentleChime('mic_open');
+    playVoiceChime('mic_open');
     voiceGestureRef.current.captureStartedAtMs = performance.now();
     setListening(true);
 
     try {
-      await controller.startHoldToAsk(activeLocale, keywords, { bargeIn: true });
+      await controller.startHoldToAsk(activeLocale, keywords, {
+        bargeIn: true,
+        autoEndOnSilence: false,
+      });
       if (!useVoiceStore.getState().listening) {
         voiceGestureRef.current.tapMode = false;
         setListenMode('hold');
@@ -970,7 +932,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       clearTapListenTimeout();
       await speakAloud(copy.micUnavailable, activeLocale);
     }
-  }, [setListening, clearTapListenTimeout, speakAloud]);
+  }, [setListening, clearTapListenTimeout, playVoiceChime, speakAloud]);
 
   const armTapListenTimeout = useCallback(() => {
     clearTapListenTimeout();
@@ -1000,6 +962,28 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     [startVoiceCapture, armTapListenTimeout, stopVoiceCaptureAndHandle]
   );
 
+  const handleDockHoverChange = useCallback(
+    (over: boolean) => {
+      voiceBarRef.current?.setAttribute('data-finger-over', over ? 'true' : 'false');
+      if (!over || useVoiceStore.getState().listening || isGeneratingRef.current) {
+        return;
+      }
+      const now = performance.now();
+      if (now - lastDockAnnounceMsRef.current < 2_000) {
+        return;
+      }
+      lastDockAnnounceMsRef.current = now;
+      const activeLocale = useA11yStore.getState().locale;
+      const copy = VOICE_COPY[activeLocale];
+      const cueText = hasAnnouncedDockFullRef.current
+        ? copy.talkButtonShortCue
+        : copy.talkButtonFirstCue;
+      hasAnnouncedDockFullRef.current = true;
+      void speakAloud(cueText, activeLocale);
+    },
+    [speakAloud]
+  );
+
   const handleVoiceBarPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLButtonElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) {
@@ -1010,6 +994,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       } catch {
         // Ignore unsupported pointer capture environments.
       }
+      controllerRef.current?.triggerTalkButtonPress();
       const action = reduceVoiceBarPointerDown(voiceGestureRef.current, {
         pointerId: e.pointerId,
         pointerType: e.pointerType,
@@ -1021,6 +1006,14 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     },
     [executeVoiceBarAction]
   );
+
+  const handleVoiceBarFocus = useCallback(() => {
+    if (voiceGestureRef.current.activePointerId !== null || useVoiceStore.getState().listening) {
+      return;
+    }
+    // Non-verbal tactile confirmation only — never call speakAloud onFocus so VoiceOver does not double-speak.
+    controllerRef.current?.triggerTalkButtonPress();
+  }, []);
 
   const handleVoiceBarPointerUp = useCallback(
     (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -1126,12 +1119,15 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             showRaycast={false}
             showBezierAnchors={false}
             spatialPin={null}
+            bottomDockRef={voiceBarRef}
+            onBottomDockHoverChange={handleDockHoverChange}
             onControllerReady={handleControllerReady}
           />
         </section>
 
         {/* Wide Bottom Push-to-Talk / Tap-to-Talk Voice Companion Button */}
         <button
+          ref={voiceBarRef}
           type="button"
           data-voice-agent-bar="true"
           aria-pressed={listening}
@@ -1141,6 +1137,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           onPointerDown={handleVoiceBarPointerDown}
           onPointerUp={handleVoiceBarPointerUp}
           onPointerCancel={handleVoiceBarPointerCancel}
+          onFocus={handleVoiceBarFocus}
           onClick={handleVoiceBarClick}
           className={`f13-safe-bottom flex min-h-[82px] w-full shrink-0 touch-manipulation select-none items-center justify-center rounded-none border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-6 text-[1.0625rem] font-medium leading-[1.3] tracking-[0.24px] transition-colors duration-150 ${voiceBarStyleClass}`}
         >
