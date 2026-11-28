@@ -537,6 +537,7 @@ export function FeelPostcardPage() {
                       <ThreeReliefCanvas
                         svgMarkup={plate.svg}
                         photoUrl={resolvedPhotoUrl}
+                        regions={plate.livingAid.regions}
                         activeRegionId={activeRegionId}
                         pointerNorm={pointerNorm}
                         variant="register-b"
