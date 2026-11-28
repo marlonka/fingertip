@@ -47,6 +47,7 @@ Both teammates and all AI agents MUST advance **`main`** in **one unified direct
 - Product, voice-camera UX, viral loops & keynote spec: `docs/MASTER-BUILD-BLUEPRINT.md`
 - Stack, exact 18-package manifest, monorepo layout & Aikido security: `docs/ARCHITECTURE-AND-PACKAGES.md`
 - 1:1 F13 Brand CI & UI laws (`0px` radius, `0.5px` hairlines, `Saans`/`Inter` 400/500 only, no emojis/uppercase/shadows/animation libs): `docs/f13-brand-ci-presentation.md` and `docs/f13-website-design.md`
+- **Frontend & landing page craft:** When building or redesigning web pages or landing pages, load and follow `.agents/skills/gemini-frontend-design/SKILL.md` while keeping Fingertip's F13 Brand CI rules (`docs/f13-brand-ci-presentation.md` and `docs/f13-website-design.md`) as the overriding visual authority.
 - **Testing discipline (useful tests only):** Before writing, editing, or reviewing tests, load and follow `.agents/skills/test-audit/SKILL.md` — write and keep only high-signal behavioral, security, and invariant tests (never tests for tests' sake).
 - **Local-only partner API guidelines:** Keep F13's unreleased Espresso API guide (`docs/f13-espresso-api.md`, gitignored) and its raw private endpoint URL strictly local — **never** commit them to the public repository; always configure the endpoint via `ESPRESSO_BASE_URL` in `.env`.
 
