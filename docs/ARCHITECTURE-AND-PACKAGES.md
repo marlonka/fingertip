@@ -230,3 +230,107 @@ CMD ["node", "apps/server/dist/index.js"]
   8. **`agent-mobile-native`:** `apps/web/capacitor.config.ts`, `apps/web/android/` (`MainActivity.kt` origin-checked `onPermissionRequest`, `TactileHapticsPlugin.kt`, `AndroidManifest.xml`, `network_security_config.xml`), `apps/web/ios/` (`TactileHapticsPlugin.swift`, `Info.plist`), `apps/web/src/engine/{nativeHaptics,nativeHapticsWeb}.ts`, `.github/workflows/{ci,build-apk,build-ios}.yml`, `Dockerfile`, `.dockerignore`, `fly.toml`.
 - **Stage 2 — `agent-security-qa` (Verification, Seeding & Aikido 0-Vuln Gate):**
   - Writes & runs Vitest suites (`svgSanitizer.test.ts` 18+ XSS/DoS cases, `schemas.test.ts`, `brailleAndFourier.test.ts`, `routes.test.ts`), Playwright + `@axe-core/playwright` E2E (`smoke.spec.ts` incl. F13 `0px`/zero-emoji/WCAG checks), runs `npm run verify` + Aikido Security scan (0 vulnerabilities across all 6 categories), pre-bakes 12 Commons plates + 4 sanitized SVGs in `docs/examples/`, and syncs `README.md` with full model/API documentation.
+
+---
+
+## 8. Synced Mobile/OS Gotchas, Partner Wire Guards, DIN 32976 Swell Physics & Scope-Shedding Ladder
+
+*Additive engineering sync merged from Florian's verified technical research (`research/02_TECHNICAL_AND_F13_ARCHITECTURE.md`) and reconciled with commit `2c619af` (`AGENTS.md` Aikido security gates). Zero lines above were modified or removed — the canonical `Node 26.13.0` + `Hono 4` + `node:sqlite` + `saxes` + `RBush` + `Capacitor 7` 18-package stack remains the single source of truth.*
+
+### 8.1 Canonical Physical-mm Tactile & Anti-Chatter Constants (`packages/shared/src/constants.ts`)
+Pair Marlon's `RBush` + `hapticScheduler.ts` (`<= 15 Hz`, `>= 28 px` / `>= 65 ms` lockout) with empirically verified Palani & Giudice physical-millimeter sizing and anti-"speech-interruption-wall" velocity gates:
+
+```typescript
+export const TACTILE_CONSTANTS = {
+  // Physical-mm calibration: pxPerMm = Math.min(innerWidth, innerHeight) / deviceShortEdgeMm
+  // Override via ?mm=64 after measuring the physical stage handset with a ruler!
+  DEFAULT_MOBILE_SHORT_EDGE_MM: 66,
+  DEFAULT_TABLET_SHORT_EDGE_MM: 148,
+  EDGE_RAIL_HALF_WIDTH_MM: 1.0,        // 2.0 mm magnetic contour corridor (zoom-compensated)
+  OPEN_STROKE_TRACE_WIDTH_MM: 4.0,     // Palani, Fink & Giudice (2020) active line-tracing width
+  BEZEL_DEAD_ZONE_GUTTER_X_PX: 36,     // 34–38 px outer horizontal gutter (prevents OS Swipe-Back)
+  BEZEL_DEAD_ZONE_GUTTER_Y_PX: 18,     // 16–20 px outer vertical gutter
+
+  // Anti-"Speech-Interruption-Wall" 3-Tier Disclosure Gates
+  FAST_SWEEP_SILENCE_PX_PER_SEC: 180,  // Above this speed: ZERO TTS (haptics + non-speech audio only)
+  SLOW_SPEAK_MAX_PX_PER_SEC: 120,      // Must slow below this to trigger Tier-2 label
+  TIER2_NAME_DWELL_MS: 150,            // Concise 1–3 word cached region label
+  TIER3_EXPLAIN_DWELL_MS: 850,         // Deep dwell / double-tap full explanation
+  MOTION_ACTIVE_MIN_PX_PER_SEC: 10,    // Below this: stationary finger fades friction silent
+  TEXTURE_REPEAT_COOLDOWN_MS: 250,     // Prevents Android Chrome WebView/browser vibration IPC drops
+  RESTING_BPM: 72,
+  SPRINT_BPM: 150,                     // bpmScale = 2.08 (~2.1x live acceleration)
+
+  // DIN 32976 + BANA Swell-Paper Thermal Physics
+  MIN_SWELL_STROKE_MM: 1.0,            // Pure #000000 raised contour
+  SWELL_KNOCKOUT_STROKE_MM: 6.0,       // 1.0 + 2 * 2.5 mm = exact 2.5 mm BANA white gap/side
+  SWELL_ORIENTATION_NOTCH_MM: 12.0,    // Top-right corner tactile page-orientation mark
+  BRAILLE_TARGET_RAISED_HEIGHT_MM: 0.6,// DIN 32976 >= 0.5 mm (0.6–0.7 mm tactile reading height)
+  BRAILLE_DOT_PRE_SWELL_RADIUS_MM: 0.60,// 1.20 mm printed dot compensating thermal spread (1.17–1.43 mm)
+  BRAILLE_DOT_PITCH_MM: 2.5,
+  BRAILLE_CELL_PITCH_MM: 6.0,
+  BRAILLE_LINE_PITCH_MM: 10.0,
+} as const;
+```
+
+- **Zoom-Proof Hit-Testing (`1×–8×`):** Always convert pointer coordinates `(clientX, clientY)` into root SVG space via **`svgEl.getScreenCTM()!.inverse()`** so `RBush` queries and corridor widths stay millimeter-accurate under lossless `viewBox` zoom.
+
+### 8.2 Verified Mobile Browser/OS & Stage Audio Gotchas (Zero-Surprise Checklist)
+| Platform / Hardware Gotcha | Verified Root Cause (2026) | Mandatory Engineering & Stage Mitigation |
+| --- | --- | --- |
+| **Android `DND ON` Kills Vibration** | Android Do Not Disturb silently suppresses `navigator.vibrate()` (web fallback) and system haptics. | Lock stage Android handset strictly to **DND = OFF + Airplane Mode = ON + Wi-Fi = ON + Touch Vibration = 100% + Battery Saver = OFF** (blocks notifications/calls while keeping LRA haptics full-strength). |
+| **Android `500 ms` Long-Press & Edge Swipe-Back** | Android Chrome/WebView triggers a native context/selection menu at `500 ms` (before `850 ms` Tier-3 dwell!), and horizontal edge drags fire OS Swipe-Back closing the app. | On `TactileSvgCanvas.tsx`: set `touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;`, attach `onContextMenu={(e) => e.preventDefault()}` and `setPointerCapture(e.pointerId)`, stop Web Audio & `nativeHaptics.stop()` immediately on `pointerup`/`pointercancel`/`pointerleave`, and apply **`36 px` outer X / `18 px` outer Y bezel gutter padding** (with a low wooden frame-bump sound). |
+| **iOS Safari `audioSession` Earpiece Trap (Tier-1 PWA / `/feel/:id`)** | Setting `navigator.audioSession.type = 'play-and-record'` signals telephony/VoIP on iOS Safari and frequently routes audio to the **quiet top phone earpiece** (and degrades BT to 16 kHz HFP). | Default **`navigator.audioSession.type = 'playback'`** on first user tap (ignores Ring/Silent switch AND drives the **loud bottom media loudspeaker**!). Switch to `'play-and-record'` **strictly while Hold-to-Ask mic capture is active**, stop mic tracks immediately on release, and restore **`'playback'`**. |
+| **Mobile Web VoiceOver / TalkBack Touch Interception** | Mobile Safari lacks a web `UIAccessibilityTraitAllowsDirectInteraction` API and Android TalkBack ignores `role="application"` for raw single-finger `pointermove`. | Alongside Direct Tactile Mode and our Capacitor native path, expose a first-class **Accessible Region List Mode** (standard swipeable ARIA buttons + clock-face neighbor cues + Q&A trigger) on all web routes (`/explore`, `/feel/:id`, `/commons`). |
+| **Stage Single-Audio-Master Rule** | Playing PA audio from both the presenter handset AND `/stage` projector creates audible SSE/WS echo & drift. | Enforce **strictly ONE PA audio master** on stage: either wired Android handset -> PA with silent visual-only `/stage` projector (for 2-min solo demo), OR muted audience/presenter phones (haptics-only) with `/stage` laptop as sole Venue PA narrator (for the 100-person `/experience` finale). Never both! |
+
+### 8.3 Partner Wire-Level Safeguards (`F13 Espresso`, `Gradium`, `Gemini 4`, `Tavily`)
+- **F13 Espresso:**
+  - **48-Hour Key Expiry Probe:** Check `GET $ESPRESSO_BASE_URL/models` inside startup / `/readyz` so key expiration never ambushes Sunday judging.
+  - **Strict Input/Modality Caps:** Last `user` message max **`8,000` chars**; `photo: true` is **best-effort for Drawings & Diagrams ONLY** (never Charts or Maps; always null-guard `generated_image`; diagram PNG depicts shapes with zero text labels while SVG holds `<text>`).
+- **Gradium Realtime Voice:**
+  - **Exact `setup` JSON Placement:** Place `padding_bonus` (`-0.5..-1.5`) and `rewrite_rules` **inside `json_config`** on the TTS `setup` frame (never top-level), and omit top-level `pronunciation_id` unless defined (sending `""` or `null` triggers HTTP `422`!).
+  - **Concurrency-Leak Guard (`inFlightReqIds <= 2`) & 240s Rotation:** Ignoring an abandoned `client_req_id` does not stop server synthesis until `end_of_stream`. Cap local in-flight IDs to `<= 2`, LRU-cache decoded Tier-2 short spoken labels in memory (`0` WS calls on revisit), stream Tier-3 explanations sentence-by-sentence, and proactively rotate the persistent TTS WS at **`t = 240 s`** (under the `300 s` session cap).
+  - **Dynamic `audioContext.sampleRate` STT Negotiation:** Never assume hardware mic capture is `24 kHz` (sending 48 kHz or 44.1 kHz PCM labeled `pcm_24000` pitch-shifts and breaks STT!). Inspect actual `ctx.sampleRate` at runtime and negotiate Gradium's native `pcm_48000` / `pcm_44100` / `pcm_24000` / `pcm_16000` format directly (falling back to a tiny linear resampler only for exotic rates), loading the AudioWorklet strictly from static `apps/web/public/worklets/` so Vite never inlines `<4 KB` data-URIs against strict CSP (`worker-src 'self'; child-src 'self'`).
+- **Google DeepMind Gemini 4:**
+  - Wrap all untrusted camera OCR, user transcripts, and Tavily snippets in explicit **`<untrusted_data>`** delimiters (OWASP LLM01/05/06 per `AGENTS.md` Section 4), re-send `system_instruction`, `tools`, and `generation_config` on every `previous_interaction_id` turn, and maintain a root **`GEMINI_MODELS.md`** registry mapping every live Gemini 4 model ID to its exact file/line call site (mirrored in `README.md`).
+- **Tavily:**
+  - Run **2 parallel targeted `search()` queries** (`searchDepth: "fast"`, `chunksPerSource: 3`, `timeRange: "year"`, excluding low-signal forums) + optional **`2.0 s`-capped** `extract([topUrl])` with automatic fallback to `search()` chunks so slow third-party sites never stall live demos; validate every rendered citation URL against `^https://` with `rel="noopener noreferrer"`.
+
+### 8.4 Physically Accurate DIN 32976 + BANA 3-Layer Swell-Paper Physics (`swellPaperCompiler.ts`)
+Upgrading `apps/web/src/export/swellPaperCompiler.ts` & `packages/shared/src/braille.ts` with verified PIAF / ZyFuse thermal-fuser physics (complementing the ISO 17351 Marburg-Medium baseline):
+1. **DIN 32976 Tactile Reading Braille (`>= 0.5 mm` / `0.6–0.7 mm` raised height vs. ISO 17351's `0.20 mm` pharma-carton spec):** Keep Marburg-Medium spacing (`2.5 mm` dot / `6.0 mm` cell / `10.0 mm` line, `#000000` pure carbon black), and support **`r = 0.60 mm` (`1.20 mm` printed pre-swell diameter)** on swell-paper output so lateral microcapsule thermal spread expands cleanly into crisp `~1.4–1.5 mm` tactile dots.
+2. **Strict 3 Global Paint Layers & `6.0 mm` White Knockout Math:** Painting regions sequentially lets Region B's white knockout halo erase Region A's shared anatomical wall, while a `2.0 mm` white under-stroke leaves only `0.5 mm`/side clearance (thermally bridges on PIAF/ZyFuse!). Emit swell SVGs in **3 global layers**:
+   - **Layer 1 (All Anti-Scorch Fills):** Replace solid black fills `> 40 mm²` (which scorch/blister fuser rollers) with sparse pure-black `3×3 mm` `patternUnits="userSpaceOnUse"` hatch tiles built from explicit `45°` `<line>` geometry with **zero `patternTransform`** (prevents PDF/print exporter matrix bugs!).
+   - **Layer 2 (All `6.0 mm` `#FFFFFF` Knockouts):** Under-stroke every primary contour at `6.0 mm` white (`(6.0 - 1.0) / 2 = 2.5 mm` BANA blank clearance per side!).
+   - **Layer 3 (All `1.0 mm` `#000000` Contours + Landmarks):** Paint primary contours, a **`12 mm` top-right corner tactile orientation notch**, and pure-SVG `<circle>` Braille labels cleanly on top.
+
+### 8.5 Additive Security, Proxy/SSE & Sibling-Agent Sync Guardrails (Aligned With `AGENTS.md` `2c619af`)
+- **SVG Sanitizer (`saxes`) Refinements:** Prefix every surviving `id` and internal `#ref` with **`ft_<shortDiagramId>_`** so inline SVGs never collide with `#root` or sibling previews; tag `<defs>`, `<clipPath>`, `<mask>`, `<pattern>`, `<symbol>`, `<marker>`, and `display="none"` as `nonRendered: true` so `svgSemanticizer.ts` / `RBush` skip hidden definitions while keeping `<use>`, `<image>`, `<script>`, `<foreignObject>`, `<style>`, and SMIL strictly stripped per `AGENTS.md` Section 3.
+- **SSE Proxy Hygiene & Strict Upload/CSP Checks:** Set `Cache-Control: no-cache`, `Connection: keep-alive`, **`X-Accel-Buffering: no`**, disable compression, and emit `5 s` `: ping\n\n` heartbeats on all SSE streams (prevents Fly.io 75 s idle drops); validate camera uploads by **JPEG/PNG/WebP magic bytes** (rejecting SVG disguised as image!); include **`worker-src 'self'; child-src 'self'`** in Hono CSP for static `AudioWorklet` files; configure explicit private/loopback proxy CIDRs (never blind `trustProxy: true`).
+- **Aikido Runtime & Pre-Commit Sync (`2c619af`):** Wire optional **Zen by Aikido (`@aikidosec/firewall`)** at server startup per `AGENTS.md`, activate `.githooks` (`git config core.hooksPath .githooks`), and run `./scripts/check-env.sh --strict` before every commit (never add `gitleaks:allow` or `.gitleaksignore`).
+
+### 8.6 Hour-0 Sponsor Compliance Quartet & 3-Gate Scope-Shedding Ladder
+- **Hour-0 Compliance Quartet (Before Writing Feature Code):**
+  1. Confirm `github.com/marlonka/fingertip` is **PUBLIC** (mandatory for Google DeepMind Gemini & Hackathon submission).
+  2. **Join the Gradium Discord** (`#gradium`) to claim **100,000 credits** and check the full challenge guide.
+  3. Confirm exact **Best Use of Tavily** judging criteria in `#tavily`.
+  4. Onboard `marlonka/fingertip` on **Aikido (`https://app.aikido.dev/`)** early, run **Scan #1** right after Stage 0/1 deploy, and capture final **0-vulnerability screenshots (showing repo name + 0 findings)** before Sun 13:00!
+- **3-Gate Scope-Shedding Ladder (Guarantees All 5 Sponsors Stay Live Under Time Pressure):**
+  - **Gate A (Sat 20:00):** If core tactile exploration (`Explore` + `human-heart` + `photo: true` + Gradium barge-in) slips, drop optional Tavily `extract()` (keep fast parallel `search()`), defer `/experience` 100-phone extras until core works, and lock 4 hero plates before seeding all 12 Commons plates.
+  - **Gate B (Sat 23:30 — Feature Freeze):** If live chart regeneration exceeds 8 s p95, lock Mode 2 to cached real F13 chart + **100% live Tavily verification & dynamic SVG comparison marker**, and ship raw DIN 32976 `.svg` download + Print-to-PDF if client PDF conversion has edge-case bugs.
+  - **Gate C (Sun 08:00 — Survival Floor):** Zero new features; lock 100% polish on (1) Heart tactile trace + 72↔150 BPM flow + `photo: true` / 3D reveal, (2) Live Tavily chart sonification, (3) at least **1 live Hold-to-Ask `gemini-4-hydrogen` Q&A** + **~2.5 s `gemini-4-neon` Lens polygon demo** (keeping all 5 partners live!), (4) DIN 32976 Swell-Paper `.svg` & physical prop, (5) Aikido 0-vuln screenshots + 5 timed rehearsals + 2-minute Loom video!
+
+### 8.7 Zero-Rasterizer Geometry Guard, Judge Access Gate & Stage-0 `security-gates.yml` CI Sync
+
+- **Gemini 4 Zero-Rasterizer Grounding & Geometry Safety (`apps/server/src/services/gemini.ts`):**
+  - On Espresso drawings and diagrams (`photo: true` supported), ground `gemini-4-neon` / `gemini-4-hydrogen` with the aligned `1024×1024` PNG plus a **`< 15 KB` `[0..1000]` normalized cluster JSON** extracted from the sanitized SVG AST; on charts and maps (where `photo: true` is unsupported and raw SVGs approach `~1 MB`), pass **only `< 15 KB` cluster + `<text>` JSON** (never raw `1 MB` SVG XML).
+  - Because `getPointAtLength()` crawls backward around closed organ silhouettes, validate any LLM-emitted directional open cubic Bézier `flowPaths` against strict regex **`^M[\d\s.,-]+(C[\d\s.,-]+)+$`** (dropping non-conforming paths), and pre-compute a **256-point `x`-sorted lookup table (LUT)** for continuous line-chart pitch sonification.
+  - Keep `1×–8×` lossless zoom edge-rail corridors physically invariant via `edgeRailSvgUnits = EDGE_RAIL_HALF_WIDTH_MM * pxPerMm * (activeViewBoxW / svgRect.width)` alongside `svgEl.getScreenCTM()!.inverse()`.
+- **`saxes` CSS Cascade, `<marker>` Probe, Production-CSP Peel & Judge Unlock Gate (`svgSanitizer.ts`, `index.ts`, `rateLimit.ts`):**
+  - During Stage-0 `--smoke`, if Espresso emits `<style>` blocks, inline only safe presentation properties in CSS cascade specificity order (`inline > #id > .class > tag > attr`) before stripping `<style>`, and check whether diagrams rely on `<marker>` arrowheads (permitting internal `#id`-only `<marker>` without external URIs if needed).
+  - Keep `photo: true` peel opacity 100% compliant with both `AGENTS.md` Section 3 (strictly stripping `<image>` from untrusted SVGs) and `style-src 'self'` CSP by rendering the aligned server-hosted photo as a trusted sibling `<img>`/`<canvas>` layer driven via CSSOM/Tailwind classes (zero inline `style="..."` attributes).
+  - Derive rate-limit client IPs strictly from `Fly-Client-IP` or explicit private/loopback CIDRs in `TRUST_PROXY_CIDRS` (never blind `trustProxy: true`). Keep `/commons` and `/feel/:id` open at zero Espresso credit cost, while protecting billable generation and voice-token endpoints with a **1-tap Judge Unlock Passcode modal** (plus Booth QR) exchanging the passcode via `crypto.timingSafeEqual` for a server-`302` `HttpOnly; Secure; SameSite=Strict` cookie so remote and booth judges never hit silent `401`s.
+- **Stage-0 CI Integration Notes for Committed `.github/workflows/security-gates.yml` (`2c619af`):**
+  1. *Workspace Lockfile Rule (`security-gates.yml` L248–252):* The current loop requires a sibling lockfile next to every `package.json`. When Stage 0 scaffolds `packages/shared`, `apps/server`, and `apps/web` under the single root `package-lock.json` required for accurate Aikido SCA, update that loop to accept npm workspace packages covered by the root `package-lock.json` (preserving fail-closed checks without introducing forbidden nested lockfiles).
+  2. *Release Job Permission Policy (`security-gates.yml` L64–66):* The YAML AST policy currently allows only `read`/`none` in job `permissions:`. When Stage 1 adds `build-apk.yml`'s isolated `publish-release` job (`contents: write`), either explicitly allowlist solely that single release job in `security-gates.yml` or distribute the APK via workflow artifact upload.
