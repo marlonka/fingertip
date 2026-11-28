@@ -17,8 +17,6 @@ export interface CommonsPageProps extends CorePageProps {
 const COPY = {
   en: {
     title: 'Open tactile commons.',
-    subtitle:
-      'Zero-cost tactile plates ready for touch exploration, DIN 32976 swell-paper export and 3D plaque fabrication.',
     searchLabel: 'Filter plates',
     searchPlaceholder: 'Search by subject or region',
     catLegend: 'Category',
@@ -40,8 +38,6 @@ const COPY = {
   },
   de: {
     title: 'Offene Tastbibliothek.',
-    subtitle:
-      'Sofort spielbare Tastblätter zum Ertasten, für DIN 32976 Schwellpapier und 3D-Plaketten.',
     searchLabel: 'Tastblätter filtern',
     searchPlaceholder: 'Nach Motiv oder Bereich suchen',
     catLegend: 'Kategorie',
@@ -204,15 +200,10 @@ export function CommonsPage({
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col bg-[var(--ft-deck-canvas)]">
         {/* Header & Hairline Utility Strip */}
         <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
-                {t.title}
-              </h1>
-              <p className="mt-1 max-w-[64ch] text-[12px] text-[var(--ft-ink-secondary)]">
-                {t.subtitle}
-              </p>
-            </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+            <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
+              {t.title}
+            </h1>
             <span className="f13-tnum text-[12px] text-[var(--ft-ink-secondary)]">
               {filtered.length} {t.platesCount}
             </span>

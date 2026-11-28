@@ -61,12 +61,8 @@ const COPY = {
     modeDiagram: 'Textbook diagram',
     analyzing: 'Mapping geometry...',
     upgrading: 'Drafting Espresso vector...',
-    upgradeRefBtn: 'Upgrade to reference drawing',
-    upgradeDiagramBtn: 'Compile textbook diagram',
-    upgradeNoteRef:
-      'Sends this exact object photo to F13 Espresso to draft a clean labeled vector drawing.',
-    upgradeNoteDiagram:
-      'Compiles a text-only F13 Espresso schematic preserving technical labels and geometry.',
+    upgradeRefBtn: 'Draft drawing',
+    upgradeDiagramBtn: 'Draft diagram',
     hazardsTitle: 'Detected hazards & objects',
     noCaptureTitle: 'Camera ready.',
     noCaptureBody:
@@ -92,12 +88,8 @@ const COPY = {
     modeDiagram: 'Lehrbuch-Diagramm',
     analyzing: 'Geometrie wird erfasst...',
     upgrading: 'Espresso-Vektor wird erstellt...',
-    upgradeRefBtn: 'Als Referenzzeichnung verfeinern',
-    upgradeDiagramBtn: 'Als Fachdiagramm neu zeichnen',
-    upgradeNoteRef:
-      'Sendet das Objektfoto an F13 Espresso für eine beschriftete Vektorzeichnung.',
-    upgradeNoteDiagram:
-      'Erstellt eine präzise F13 Espresso Fachgrafik aus dem erkannten Inhalt.',
+    upgradeRefBtn: 'Zeichnung erstellen',
+    upgradeDiagramBtn: 'Diagramm erstellen',
     hazardsTitle: 'Erkannte Gefahren & Objekte',
     noCaptureTitle: 'Kamera bereit.',
     noCaptureBody:
@@ -422,11 +414,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 {/* Espresso Upgrade Path (Honoring Reference-Image Drawing vs. Text-Compiled Diagram Law) */}
                 {result.canUpgradeToEspresso && result.suggestedUpgradeMode !== 'none' ? (
                   <div className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
-                    <p className="text-[12px] text-[var(--ft-ink-secondary)]">
-                      {result.suggestedUpgradeMode === 'espresso_ref'
-                        ? t.upgradeNoteRef
-                        : t.upgradeNoteDiagram}
-                    </p>
                     <button
                       type="button"
                       disabled={busy !== 'idle'}
@@ -435,7 +422,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                           void handleUpgrade(result.suggestedUpgradeMode);
                         }
                       }}
-                      className="mt-3 min-h-[48px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-4 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
+                      className="min-h-[48px] w-full border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-4 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
                     >
                       {result.suggestedUpgradeMode === 'espresso_ref'
                         ? t.upgradeRefBtn

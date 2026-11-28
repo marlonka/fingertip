@@ -955,7 +955,7 @@ export function TactileSvgCanvas({
           <button
             type="button"
             onClick={() => void handleUnlockAudio()}
-            className="min-h-[36px] bg-[var(--ft-accent)] px-3 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+            className="min-h-[36px] bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85"
           >
             {t.enableAudio}
           </button>

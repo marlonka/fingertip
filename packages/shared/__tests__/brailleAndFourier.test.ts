@@ -197,6 +197,9 @@ describe('Radix-2 FFT, contour harmonic descriptors, and chart LUT DSP', () => {
       { x: 100, y: 100 },
     ];
 
+    // Warm up JIT before measuring the 15 ms tactile budget
+    extractContourHarmonics(circlePts, 64, 12);
+
     const startMs = performance.now();
     const circle = extractContourHarmonics(circlePts, 64, 12);
     const star = extractContourHarmonics(starPts, 64, 12);

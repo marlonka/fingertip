@@ -39,26 +39,54 @@ export interface CorePageProps {
 
 const HERO_PRESETS = {
   en: [
-    'Show the human heart in frontal section with chambers labeled.',
-    'Plot Germany 2026 renewable electricity share as a line chart.',
-    'Map Brandenburg Gate and Pariser Platz before a walk.',
-    'Draw a cross-section of a stratovolcano with the magma chamber labeled.',
-    'Illustrate an acoustic guitar with sound hole, bridge and six strings.',
+    {
+      label: 'Human heart',
+      prompt: 'Show the human heart in frontal section with chambers labeled.',
+    },
+    {
+      label: 'Renewables 2026',
+      prompt: 'Plot Germany 2026 renewable electricity share as a line chart.',
+    },
+    {
+      label: 'Brandenburg Gate',
+      prompt: 'Map Brandenburg Gate and Pariser Platz before a walk.',
+    },
+    {
+      label: 'Stratovolcano',
+      prompt: 'Draw a cross-section of a stratovolcano with the magma chamber labeled.',
+    },
+    {
+      label: 'Acoustic guitar',
+      prompt: 'Illustrate an acoustic guitar with sound hole, bridge and six strings.',
+    },
   ],
   de: [
-    'Zeige das menschliche Herz im Frontalschnitt mit beschrifteten Kammern.',
-    'Zeichne den Anteil erneuerbarer Energien in Deutschland 2026 als Liniendiagramm.',
-    'Zeige das Brandenburger Tor und den Pariser Platz als Vorab-Tastkarte.',
-    'Zeichne den Querschnitt eines Schichtvulkans mit beschrifteter Magmakammer.',
-    'Zeichne eine akustische Gitarre mit Schallloch, Steg und sechs Saiten.',
+    {
+      label: 'Menschliches Herz',
+      prompt: 'Zeige das menschliche Herz im Frontalschnitt mit beschrifteten Kammern.',
+    },
+    {
+      label: 'Erneuerbare 2026',
+      prompt: 'Zeichne den Anteil erneuerbarer Energien in Deutschland 2026 als Liniendiagramm.',
+    },
+    {
+      label: 'Brandenburger Tor',
+      prompt: 'Zeige das Brandenburger Tor und den Pariser Platz als Vorab-Tastkarte.',
+    },
+    {
+      label: 'Schichtvulkan',
+      prompt: 'Zeichne den Querschnitt eines Schichtvulkans mit beschrifteter Magmakammer.',
+    },
+    {
+      label: 'Akustikgitarre',
+      prompt: 'Zeichne eine akustische Gitarre mit Schallloch, Steg und sechs Saiten.',
+    },
   ],
 } as const;
 
 const COPY = {
   en: {
     heroTitle: 'Feel any diagram.',
-    heroSub:
-      'Native vector graphics you can trace by touch, hear in sync and print on swell paper.',
     promptLabel: 'Diagram prompt',
     promptPlaceholder: 'Describe a diagram, chart, object or map',
     visualize: 'Visualize',
@@ -110,8 +138,6 @@ const COPY = {
   },
   de: {
     heroTitle: 'Jede Grafik ertasten.',
-    heroSub:
-      'Native Vektorgrafiken zum Ertasten, synchronen Hören und Drucken auf Schwellpapier.',
     promptLabel: 'Grafik-Beschreibung',
     promptPlaceholder: 'Diagramm, Grafik, Objekt oder Karte beschreiben',
     visualize: 'Zeichnen',
@@ -227,6 +253,8 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const controllerRef = useRef<TactileSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const telemetryTsRef = useRef<number>(0);
+  const holdPointerActiveRef = useRef<boolean>(false);
+  const lastHoldPointerUpTsRef = useRef<number>(0);
 
   const t = COPY[locale];
   const presets = HERO_PRESETS[locale];
@@ -493,7 +521,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
   const handleHoldStart = useCallback(async () => {
     const controller = controllerRef.current;
-    if (!controller || listening) return;
+    if (!controller || useVoiceStore.getState().listening) return;
     const keywords = currentPlate?.livingAid.regions.map((r) =>
       locale === 'de' && r.labelDe ? r.labelDe : r.label
     );
@@ -503,11 +531,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     } catch {
       setListening(false);
     }
-  }, [currentPlate, locale, listening, setListening]);
+  }, [currentPlate, locale, setListening]);
 
   const handleHoldEnd = useCallback(async () => {
     const controller = controllerRef.current;
-    if (!controller || !listening) return;
+    if (!controller || !useVoiceStore.getState().listening) return;
     setListening(false);
     try {
       const transcript = (await controller.stopHoldToAsk()).trim();
@@ -522,7 +550,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     } catch {
       // Keep UI clean if mic capture produced no speech.
     }
-  }, [listening, currentPlate, activeRegionId, setListening, runFingerQuestion, runExplorePrompt]);
+  }, [currentPlate, activeRegionId, setListening, runFingerQuestion, runExplorePrompt]);
 
   const safeCitations = useMemo(
     () => citations.filter((c) => isSafeHttpsUrl(c.url)),
@@ -537,8 +565,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       : activePlate.livingAid.overviewSummary;
   const isCardiac = activePlate.livingAid.mode === 'cardiac';
 
+  const activeRegionIndex = activeRegionId
+    ? activePlate.livingAid.regions.findIndex((r) => r.id === activeRegionId)
+    : -1;
   const activeRegionObj =
-    activePlate.livingAid.regions.find((r) => r.id === activeRegionId) ?? null;
+    activeRegionIndex >= 0 ? (activePlate.livingAid.regions[activeRegionIndex] ?? null) : null;
+  const activeRegionCounter = `(${String(activeRegionIndex >= 0 ? activeRegionIndex + 1 : 0).padStart(2, '0')}) / ${String(activePlate.livingAid.regions.length).padStart(2, '0')}`;
 
   const pipelineStages = [
     { key: 'analyze', label: t.stageAnalyze },
@@ -559,15 +591,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Top Drafting Prompt Band */}
         <section className="border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[24px]">
-                {t.heroTitle}
-              </h1>
-              <p className="mt-1 max-w-[60ch] text-[12px] text-[var(--ft-ink-secondary)]">
-                {t.heroSub}
-              </p>
-            </div>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[24px]">
+              {t.heroTitle}
+            </h1>
 
             {/* Joined Inline Prompt Input + Voice + Signal-Yellow Primary CTA */}
             <form
@@ -588,12 +615,37 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               <div className="flex items-stretch">
                 <button
                   type="button"
-                  onPointerDown={() => void handleHoldStart()}
-                  onPointerUp={() => void handleHoldEnd()}
-                  onPointerCancel={() => void handleHoldEnd()}
-                  onClick={() => {
-                    if (listening) {
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'mouse' && e.button !== 0) return;
+                    holdPointerActiveRef.current = true;
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore unsupported pointer capture environments.
+                    }
+                    void handleHoldStart();
+                  }}
+                  onPointerUp={() => {
+                    if (!holdPointerActiveRef.current) return;
+                    holdPointerActiveRef.current = false;
+                    lastHoldPointerUpTsRef.current = performance.now();
+                    void handleHoldEnd();
+                  }}
+                  onPointerCancel={() => {
+                    holdPointerActiveRef.current = false;
+                    void handleHoldEnd();
+                  }}
+                  onClick={(e) => {
+                    if (
+                      e.detail !== 0 &&
+                      performance.now() - lastHoldPointerUpTsRef.current < 400
+                    ) {
+                      return;
+                    }
+                    if (useVoiceStore.getState().listening) {
                       void handleHoldEnd();
+                    } else {
+                      void handleHoldStart();
                     }
                   }}
                   aria-pressed={listening}
@@ -673,16 +725,16 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             <div className="flex flex-wrap items-center gap-1.5" aria-label={t.presetsLabel}>
               {presets.map((preset, idx) => (
                 <button
-                  key={preset}
+                  key={preset.prompt}
                   type="button"
                   onClick={() => {
-                    setPrompt(preset);
-                    void runExplorePrompt(preset);
+                    setPrompt(preset.prompt);
+                    void runExplorePrompt(preset.prompt);
                   }}
                   className="border-[var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
                 >
                   <span className="f13-tnum mr-1">0{idx + 1}</span>
-                  <span>{preset.split(' ').slice(0, 3).join(' ')}</span>
+                  <span>{preset.label}</span>
                 </button>
               ))}
             </div>
@@ -978,7 +1030,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               <div className="flex items-center justify-between border-b-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-2.5">
                 <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.regionsTitle}</h2>
                 <span className="f13-tnum text-[11px] text-[var(--ft-ink-secondary)]">
-                  (01) / {String(activePlate.livingAid.regions.length).padStart(2, '0')}
+                  {activeRegionCounter}
                 </span>
               </div>
 
