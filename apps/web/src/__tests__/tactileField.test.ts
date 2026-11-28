@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { TactilePlate } from '@fingertip/shared';
-import { SvgSemanticizer } from '../engine/svgSemanticizer';
+import {
+  buildBraillePlateRegions,
+  compileBrailleCells,
+  renderMacroBraillePlateSvg,
+  type TactilePlate,
+} from '@fingertip/shared';
+import { HapticScheduler } from '../engine/hapticScheduler';
+import type {
+  EdgeTickOptions,
+  TactileHapticsPluginInterface,
+} from '../engine/nativeHapticsTypes';
+import { sortRegionsPerceptually, SvgSemanticizer } from '../engine/svgSemanticizer';
 import { buildTactileField } from '../engine/tactileField';
 
 const PLATE_MODULES = import.meta.glob<{ default: TactilePlate }>(
@@ -478,5 +488,196 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
     expect(realLine.insideDrawing).toBe(true);
     expect(realLine.inkDistanceSvg).toBe(0);
     expect(realLine.majorEdgeDistSvg).toBe(0);
+  });
+
+  it('Braille macro plates render solid raised-dome dots, hollow non-major sockets/dividers, and dead-silent blank paper', () => {
+    const viewBox = { x: 0, y: 0, width: 1000, height: 1000 };
+    const edgeRailSvg = 15;
+
+    const makeBraillePlate = (
+      text: string,
+      cellsPerFrame: 1 | 2,
+      showEmptySockets = true
+    ): TactilePlate => {
+      const cells = compileBrailleCells(text, { locale: 'en' }).cells.slice(0, cellsPerFrame);
+      const svg = renderMacroBraillePlateSvg(cells, { cellsPerFrame, showEmptySockets });
+      const regions = buildBraillePlateRegions(cells, { cellsPerFrame, locale: 'en' });
+      return {
+        id: `plate-braille-${text}-${String(cellsPerFrame)}`,
+        slug: `braille-${String(cellsPerFrame)}`,
+        title: `Braille ${text}`,
+        prompt: text,
+        kind: 'braille',
+        category: 'lens',
+        language: 'en',
+        svg,
+        viewBox,
+        photoUrl: null,
+        livingAid: {
+          mode: 'braille',
+          flowPaths: [],
+          strings: [],
+          chartLut: [],
+          comparisonMarkers: [],
+          regions,
+          overviewSummary: `Braille cells for ${text}.`,
+        },
+        citations: [],
+        isPublic: false,
+        isSeeded: false,
+        generationMs: 0,
+        createdAt: '2026-11-28T00:00:00Z',
+      };
+    };
+
+    // 1. Single-cell 'h' (dots 1=[310,210], 2=[310,500], 5=[690,500], r=76; empty sockets at 3, 4, 6, r=55)
+    const singleCellPlate = makeBraillePlate('h', 1, true);
+    const singleField = buildTactileField({
+      svgMarkup: singleCellPlate.svg,
+      viewBox,
+      regions: singleCellPlate.livingAid.regions,
+    });
+    const singleSem = new SvgSemanticizer();
+    singleSem.build(null, singleCellPlate, 'en');
+
+    // Exact center of every raised data-role="braille-dot" must be a solid dome (zero distance, major wall)
+    for (const dotCenter of [
+      { x: 310, y: 210 },
+      { x: 310, y: 500 },
+      { x: 690, y: 500 },
+    ]) {
+      const raw = singleField.query(dotCenter);
+      expect(raw.insideDrawing).toBe(true);
+      expect(raw.inkDistanceSvg).toBe(0);
+      expect(raw.majorEdgeDistSvg).toBe(0);
+
+      const hit = singleSem.hitTest(dotCenter, edgeRailSvg);
+      expect(hit.insideDrawing).toBe(true);
+      expect(hit.ridgeZone).toBe('ridge');
+      expect(hit.ridgeProximity).toBe(1);
+      expect(hit.isMajorWall).toBe(true);
+      expect(hit.onOuterEdge).toBe(true);
+      expect(hit.region?.id).toBe('braille_cell_0');
+    }
+
+    // Outer shoulder just past dot 1 rim (310 + 76 + 24 = 410) tapers smoothly
+    const dotShoulder = singleSem.hitTest({ x: 410, y: 210 }, edgeRailSvg);
+    expect(dotShoulder.ridgeZone).toBe('shoulder');
+    expect(dotShoulder.isMajorWall).toBe(true);
+    expect(dotShoulder.ridgeProximity).toBeGreaterThan(0);
+    expect(dotShoulder.ridgeProximity).toBeLessThan(0.55);
+
+    // Blank paper between dots & corners must stay completely silent
+    for (const blankPt of [
+      { x: 310, y: 355 },
+      { x: 500, y: 500 },
+      { x: 500, y: 210 },
+      { x: 80, y: 80 },
+    ]) {
+      const blankHit = singleSem.hitTest(blankPt, edgeRailSvg);
+      expect(blankHit.insideDrawing).toBe(false);
+      expect(blankHit.ridgeZone).toBe('none');
+      expect(blankHit.ridgeProximity).toBe(0);
+      expect(blankHit.isMajorWall).toBe(false);
+      expect(blankHit.onOuterEdge).toBe(false);
+      expect(blankHit.region).toBeNull();
+    }
+
+    // Empty data-role="braille-socket" (dot 4 at [690,210], r=55): light hollow inner ring, never major wall
+    const socketRim = singleSem.hitTest({ x: 690 + 55, y: 210 }, edgeRailSvg);
+    expect(socketRim.ridgeZone).toBe('ridge');
+    expect(socketRim.isMajorWall).toBe(false);
+    expect(socketRim.onOuterEdge).toBe(false);
+
+    const socketCenter = singleSem.hitTest({ x: 690, y: 210 }, edgeRailSvg);
+    expect(socketCenter.insideDrawing).toBe(false);
+    expect(socketCenter.ridgeZone).toBe('none');
+    expect(socketCenter.isMajorWall).toBe(false);
+
+    // 2. Two-cell 'hi': left-to-right region order, distinct solid dots per cell, non-major divider at x=500
+    const twoCellPlate = makeBraillePlate('hi', 2, true);
+    expect(sortRegionsPerceptually(twoCellPlate, undefined, 'en').map((r) => r.id)).toEqual([
+      'braille_cell_0',
+      'braille_cell_1',
+    ]);
+    const twoSem = new SvgSemanticizer();
+    twoSem.build(null, twoCellPlate, 'en');
+
+    const cell0Dot1 = twoSem.hitTest({ x: 175, y: 210 }, edgeRailSvg);
+    expect(cell0Dot1.insideDrawing).toBe(true);
+    expect(cell0Dot1.isMajorWall).toBe(true);
+    expect(cell0Dot1.onOuterEdge).toBe(true);
+    expect(cell0Dot1.region?.id).toBe('braille_cell_0');
+
+    const cell1Dot4 = twoSem.hitTest({ x: 825, y: 210 }, edgeRailSvg);
+    expect(cell1Dot4.insideDrawing).toBe(true);
+    expect(cell1Dot4.isMajorWall).toBe(true);
+    expect(cell1Dot4.onOuterEdge).toBe(true);
+    expect(cell1Dot4.region?.id).toBe('braille_cell_1');
+
+    const dividerHit = twoSem.hitTest({ x: 500, y: 500 }, edgeRailSvg);
+    expect(dividerHit.ridgeZone).toBe('ridge');
+    expect(dividerHit.isMajorWall).toBe(false);
+    expect(dividerHit.onOuterEdge).toBe(false);
+
+    // 3. Space cell: empty sockets must never auto-promote to major wall; socketless space stays dead silent
+    const spaceWithSockets = makeBraillePlate(' ', 1, true);
+    const spaceSem = new SvgSemanticizer();
+    spaceSem.build(null, spaceWithSockets, 'en');
+    const spaceSocketRim = spaceSem.hitTest({ x: 310 + 55, y: 210 }, edgeRailSvg);
+    expect(spaceSocketRim.ridgeZone).toBe('ridge');
+    expect(spaceSocketRim.isMajorWall).toBe(false);
+    expect(spaceSocketRim.onOuterEdge).toBe(false);
+
+    const blankSpacePlate = makeBraillePlate(' ', 1, false);
+    const blankSpaceSem = new SvgSemanticizer();
+    blankSpaceSem.build(null, blankSpacePlate, 'en');
+    const blankSpaceHit = blankSpaceSem.hitTest({ x: 310, y: 210 }, edgeRailSvg);
+    expect(blankSpaceHit.insideDrawing).toBe(false);
+    expect(blankSpaceHit.ridgeZone).toBe('none');
+    expect(blankSpaceHit.onOuterEdge).toBe(false);
+    expect(blankSpaceHit.region).toBeNull();
+  });
+
+  it('HapticScheduler.fireBrailleDotPulse fires full-power dot hit, preempts socket whisper, and enforces <= 15 Hz cap', () => {
+    const ticks: EdgeTickOptions[] = [];
+    const plugin: TactileHapticsPluginInterface = {
+      edgeTick: async (opts) => {
+        ticks.push(opts);
+      },
+      surfaceTexture: async () => undefined,
+      heartbeat: async () => undefined,
+      hazardPulse: async () => undefined,
+      stop: async () => undefined,
+      getCapabilities: async () => ({
+        platform: 'android',
+        supported: true,
+        hasLraComposition: true,
+        hasCoreHaptics: false,
+        hasWebVibrate: false,
+      }),
+    };
+    const scheduler = new HapticScheduler(plugin);
+
+    // Soft empty socket whisper followed 32ms later by raised Braille dot entry preempts cleanly
+    expect(scheduler.fireInnerEdgeTick(1000, 0.3)).toBe(true);
+    expect(scheduler.fireBrailleDotPulse(1.0, 1032)).toBe(true);
+    expect(ticks.at(1)).toMatchObject({
+      intensity: 1.0,
+      sharpness: 1.0,
+      durationMs: 65,
+      tier: 'outer',
+    });
+
+    // Global <= 15 Hz lockout (>= 67ms) blocks rapid repeat after full-power dot pulse
+    expect(scheduler.fireBrailleDotPulse(1.0, 1070)).toBe(false);
+    expect(ticks).toHaveLength(2);
+
+    // Lighter Braille navigation cue fires cleanly after global lockout as inner tier
+    expect(scheduler.fireBrailleDotPulse(0.55, 1110)).toBe(true);
+    expect(ticks.at(2)).toMatchObject({
+      intensity: 0.55,
+      tier: 'inner',
+    });
   });
 });

@@ -841,6 +841,92 @@ export class TactileAudioEngine {
     }
   }
 
+  /**
+   * Distinct Braille navigation earcons (stereo-panned):
+   * - 'next': gentle crisp advancing-cell chime (523 -> 659 Hz, ~48 ms)
+   * - 'space': soft low hollow pocket thud (148 -> 94 Hz, ~65 ms)
+   * - 'newline': crisp 2-note carriage return chime (880 Hz -> 587 Hz)
+   */
+  playBrailleCue(kind: 'next' | 'space' | 'newline', pan = 0): void {
+    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
+      return;
+    }
+    try {
+      const ctx = this.ctx;
+      const synthBus = this.synthBus;
+      const now = ctx.currentTime;
+      const dest = this.createPannedDest(ctx, synthBus, pan, now);
+
+      if (kind === 'space') {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(148, now);
+        osc.frequency.exponentialRampToValueAtTime(94, now + 0.064);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(280, now);
+        filter.Q.setValueAtTime(1.2, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.16, now + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.066);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+        osc.onended = () => {
+          osc.disconnect();
+          filter.disconnect();
+          gain.disconnect();
+          if (dest !== synthBus) {
+            dest.disconnect();
+          }
+        };
+        osc.start(now);
+        osc.stop(now + 0.072);
+        return;
+      }
+
+      const notes: ReadonlyArray<{ hz: number; offset: number; dur: number; peak: number }> =
+        kind === 'newline'
+          ? [
+              { hz: 880, offset: 0, dur: 0.048, peak: 0.12 },
+              { hz: 587.33, offset: 0.056, dur: 0.088, peak: 0.13 },
+            ]
+          : [
+              { hz: 523.25, offset: 0, dur: 0.026, peak: 0.1 },
+              { hz: 659.25, offset: 0.022, dur: 0.032, peak: 0.11 },
+            ];
+
+      let remaining = notes.length;
+      for (const note of notes) {
+        const start = now + note.offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(note.hz, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(note.peak, start + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+        osc.connect(gain);
+        gain.connect(dest);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+          remaining -= 1;
+          if (remaining === 0 && dest !== synthBus) {
+            dest.disconnect();
+          }
+        };
+        osc.start(start);
+        osc.stop(start + note.dur + 0.008);
+      }
+    } catch {
+      // Ignore unavailable or interrupted Web Audio context.
+    }
+  }
+
   private getOrSynthesizePluckBuffer(
     safeHz: number,
     sr: number,
