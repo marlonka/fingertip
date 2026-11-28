@@ -1,6 +1,7 @@
 import RBush from 'rbush';
 import type {
   AppLocale,
+  LivingAidSpec,
   SemanticRegion,
   StringInstrumentSpec,
   SvgBBox,
@@ -222,6 +223,7 @@ export function sortRegionsPerceptually(
         }
         return compareReadingSweep(a, b, vb);
       }
+      case 'braille':
       case 'chart': {
         const invalidCmp = compareInvalidCentroids(a, b);
         if (invalidCmp !== null) {
@@ -518,10 +520,12 @@ export class SvgSemanticizer {
   private hasExplicitOuterSilhouette = false;
   private field: TactileField | null = null;
   private isolatedRegionId: string | null = null;
+  private plateMode: LivingAidSpec['mode'] = 'static';
   private viewBox: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
   build(svgEl: SVGSVGElement | null, plate: TactilePlate, locale?: AppLocale): void {
     this.clear();
+    this.plateMode = plate.livingAid.mode;
     this.viewBox = svgEl ? getActiveSvgViewBox(svgEl, plate.viewBox) : plate.viewBox;
 
     const domById = new Map<string, Element>();
@@ -840,7 +844,10 @@ export class SvgSemanticizer {
     }
 
     // Primary path: O(1) true-ink TactileField query
-    if (this.field && (this.field.hasInk || this.isolatedRegionId !== null)) {
+    if (
+      this.field &&
+      (this.field.hasInk || this.isolatedRegionId !== null || this.plateMode === 'braille')
+    ) {
       const sample = this.field.query(point);
       const { ridgeZone, ridgeProximity } = computeRidgeMetrics(
         sample.inkDistanceSvg,
@@ -1043,5 +1050,6 @@ export class SvgSemanticizer {
     this.hasExplicitOuterSilhouette = false;
     this.field = null;
     this.isolatedRegionId = null;
+    this.plateMode = 'static';
   }
 }

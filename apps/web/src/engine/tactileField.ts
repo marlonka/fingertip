@@ -62,6 +62,8 @@ interface ParsedPrimitive {
   readonly explicitOuter: boolean;
   readonly explicitInner: boolean;
   readonly isMajorWall: boolean;
+  readonly solidDome: boolean;
+  readonly isHollowRing: boolean;
   readonly regionIndex: number;
   readonly candidateRegionIndices: readonly number[];
   readonly elementId: string | null;
@@ -1143,8 +1145,19 @@ function tryCreatePrimitive(
 
   const strokeWidth = hasStroke ? (style.strokeWidth ?? 1) : 0;
   const edgeTierAttr = getAttr('data-ft-edge-tier')?.trim().toLowerCase();
-  const explicitOuter = edgeTierAttr === 'outer' || isExplicitOuterId(elementId);
-  const explicitInner = !explicitOuter && (edgeTierAttr === 'inner' || isExplicitInnerId(elementId));
+  const dataRole = getAttr('data-role')?.trim().toLowerCase() ?? '';
+  const isBrailleDot = dataRole === 'braille-dot';
+  const isBrailleSocket = dataRole === 'braille-socket';
+  const isBrailleDivider = dataRole === 'braille-divider';
+
+  const explicitOuter =
+    isBrailleDot || edgeTierAttr === 'outer' || isExplicitOuterId(elementId);
+  const explicitInner =
+    !explicitOuter &&
+    (isBrailleSocket ||
+      isBrailleDivider ||
+      edgeTierAttr === 'inner' ||
+      isExplicitInnerId(elementId));
 
   const regionMetric =
     exclusiveRegionIndex >= 0 ? (regionMetrics.at(exclusiveRegionIndex) ?? null) : null;
@@ -1167,6 +1180,8 @@ function tryCreatePrimitive(
     explicitOuter,
     explicitInner,
     isMajorWall,
+    solidDome: isBrailleDot,
+    isHollowRing: isBrailleSocket,
     regionIndex: exclusiveRegionIndex,
     candidateRegionIndices: style.candidateRegionIndices,
     elementId,
@@ -2082,15 +2097,24 @@ export class TactileField {
         gridSubpaths.push(mapped);
       }
 
-      // 1. Fill interior for filled shapes AND closed stroked silhouettes (pure-outline plates)
-      if (prim.hasFill) {
+      // 1. Fill interior for filled shapes, solid raised Braille domes, and closed stroked silhouettes
+      //    (hollow Braille socket rings skip interior fill so their centers stay silent blank paper).
+      if (prim.hasFill || prim.solidDome) {
         rasterizeScanlineFill(gridSubpaths, gridW, gridH, (rowOffset, gx0, gx1) => {
-          fillMask.fill(1, rowOffset + gx0, rowOffset + gx1 + 1);
+          const spanStart = rowOffset + gx0;
+          const spanEnd = rowOffset + gx1 + 1;
+          fillMask.fill(1, spanStart, spanEnd);
+          if (prim.solidDome) {
+            edgeMask.fill(1, spanStart, spanEnd);
+            if (prim.isMajorWall) {
+              majorEdgeMask.fill(1, spanStart, spanEnd);
+            }
+          }
           if (targetRegionIdx >= 0) {
-            regionIdGrid.fill(targetRegionIdx, rowOffset + gx0, rowOffset + gx1 + 1);
+            regionIdGrid.fill(targetRegionIdx, spanStart, spanEnd);
           }
         });
-      } else if (prim.hasClosedSubpath) {
+      } else if (prim.hasClosedSubpath && !prim.isHollowRing) {
         const closedOnly: SvgPoint[][] = [];
         for (let s = 0; s < gridSubpaths.length; s += 1) {
           const sp = prim.subpaths.at(s);
