@@ -6,7 +6,10 @@ import { useA11yStore, type SpeechVerbosity } from '../state/a11yStore';
 export interface AccessibilityDrawerProps {
   open: boolean;
   onClose: () => void;
+  onOpenGesturesHelp?: () => void;
 }
+
+const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
 
 const COPY = {
   en: {
@@ -28,6 +31,7 @@ const COPY = {
     curtainOn: 'Enable screen curtain',
     curtainOff: 'Disable screen curtain',
     curtainNote: '0-nit display. Triple-tap three fingers to toggle.',
+    gesturesGuideBtn: 'Touch & keyboard guide (?)',
     announceThemePrefix: 'Theme',
     announceCurtainOn: 'Screen curtain on.',
     announceCurtainOff: 'Screen curtain off.',
@@ -55,6 +59,7 @@ const COPY = {
     curtainOn: 'Bildschirmvorhang aktivieren',
     curtainOff: 'Bildschirmvorhang deaktivieren',
     curtainNote: '0-Nit-Display. Dreifachtipp mit drei Fingern zum Umschalten.',
+    gesturesGuideBtn: 'Gesten- & Tastaturhilfe (?)',
     announceThemePrefix: 'Thema',
     announceCurtainOn: 'Bildschirmvorhang an.',
     announceCurtainOff: 'Bildschirmvorhang aus.',
@@ -88,7 +93,11 @@ const THEME_SWATCH_STYLES: Record<ThemeId, { readonly outer: string; readonly in
   },
 };
 
-export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps): JSX.Element {
+export function AccessibilityDrawer({
+  open,
+  onClose,
+  onOpenGesturesHelp,
+}: AccessibilityDrawerProps): JSX.Element {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -231,6 +240,17 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
     );
   };
 
+  const handleOpenGesturesGuide = () => {
+    onClose();
+    if (onOpenGesturesHelp) {
+      onOpenGesturesHelp();
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(OPEN_GESTURES_HELP_EVENT));
+    }
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -360,7 +380,9 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                           htmlFor={radioId}
                           className="flex flex-1 cursor-pointer items-center gap-2 py-1.5"
                         >
-                          <span className="f13-tnum text-[var(--ft-ink-secondary)]">{indexStr}</span>
+                          <span aria-hidden="true" className="f13-tnum text-[var(--ft-ink-secondary)]">
+                            {indexStr}
+                          </span>
                           <span>{labelText}</span>
                         </label>
                       </div>
@@ -459,6 +481,15 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 {t.curtainNote}
               </p>
             </div>
+
+            {/* Lazy Touch & Keyboard Guide Trigger */}
+            <button
+              type="button"
+              onClick={handleOpenGesturesGuide}
+              className="flex min-h-[48px] w-full items-center justify-between border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-2 text-left text-[0.875rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+            >
+              <span>{t.gesturesGuideBtn}</span>
+            </button>
 
             {/* Tactile & Low-Vision Checkboxes */}
             <fieldset className="m-0 border-0 p-0">

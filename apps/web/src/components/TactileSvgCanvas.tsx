@@ -44,6 +44,50 @@ import { F13FiducialDots } from './F13Icons';
 
 const LazyThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
 
+/**
+ * Narrow cross-slice extension covering blind-native methods added in parallel on
+ * TactileSessionController so both isolated worktree builds and merged builds remain
+ * 100% type-safe without `any`.
+ */
+type BlindNativeController = TactileSessionController & {
+  speakOverview?: () => Promise<void>;
+  announceAroundMe?: (fromPoint?: SvgPoint) => Promise<string>;
+  stepPerceptualRegion?: (delta: -1 | 1 | 'first' | 'last') => SemanticRegion | null;
+  startGuidedTour?: (
+    onStep?: (region: SemanticRegion, index: number, total: number) => void,
+    onEnd?: () => void
+  ) => void;
+  stopGuidedTour?: () => void;
+  isGuidedTourActive?: () => boolean;
+  silenceAll?: () => void;
+  playShutterEarcon?: () => void;
+  startProgressPulse?: () => void;
+  stopProgressPulse?: () => void;
+};
+
+interface PointerPos {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface TwoFingerGestureState {
+  active: boolean;
+  startMs: number;
+  maxPointers: number;
+  maxTravelPx: number;
+  startCentroidX: number;
+  startCentroidY: number;
+  scrubFired: boolean;
+  tourActiveAtSeqStart: boolean;
+  starts: Map<number, PointerPos>;
+  currents: Map<number, PointerPos>;
+}
+
+const TWO_FINGER_TAP_MAX_MS = 300;
+const TWO_FINGER_TAP_MAX_TRAVEL_PX = 18;
+const MAGIC_TAP_WINDOW_MS = 520;
+const TWO_FINGER_SCRUB_MIN_DX_PX = 56;
+
 export interface TactileSvgCanvasProps {
   plate: TactilePlate;
   mode?: 'interactive' | 'specimen' | 'dark_instrument';
@@ -205,6 +249,15 @@ const CANVAS_COPY = {
     depthRegions: 'Regions',
     depthFlow: 'Flow',
     depthAnnouncePrefix: 'Depth',
+    sensoryActionsLabel: 'Spatial audio actions',
+    overview: 'Overview',
+    tour: 'Tour',
+    aroundMe: 'Around me',
+    fullPlateAnnounce: 'Full plate.',
+    tourStartedAnnounce: 'Guided tour started.',
+    tourStoppedAnnounce: 'Guided tour stopped.',
+    isolatedPrefix: 'Isolated',
+    beaconOffAnnounce: 'Sonar beacon off.',
     regionListLabel: 'Accessible regions',
     noRegions: 'No named regions mapped on this plate.',
     isolate: 'Isolate',
@@ -229,6 +282,15 @@ const CANVAS_COPY = {
     depthRegions: 'Bereiche',
     depthFlow: 'Fluss',
     depthAnnouncePrefix: 'Tiefe',
+    sensoryActionsLabel: 'Raum-Audio-Aktionen',
+    overview: 'Überblick',
+    tour: 'Führung',
+    aroundMe: 'Um mich',
+    fullPlateAnnounce: 'Ganzes Tastblatt.',
+    tourStartedAnnounce: 'Geführte Tour gestartet.',
+    tourStoppedAnnounce: 'Geführte Tour beendet.',
+    isolatedPrefix: 'Isoliert',
+    beaconOffAnnounce: 'Sonar-Signal aus.',
     regionListLabel: 'Barrierefreie Bereiche',
     noRegions: 'Keine benannten Bereiche auf diesem Tastblatt.',
     isolate: 'Isolieren',
@@ -270,9 +332,26 @@ export function TactileSvgCanvas({
   const loupeRef = useRef<HTMLDivElement | null>(null);
   const loupeCoordRef = useRef<HTMLSpanElement | null>(null);
   const loupeRegionRef = useRef<HTMLSpanElement | null>(null);
-  const controllerRef = useRef<TactileSessionController | null>(null);
+  const controllerRef = useRef<BlindNativeController | null>(null);
   const activePointersRef = useRef<Set<number>>(new Set());
   const tripleTapTimesRef = useRef<number[]>([]);
+  const twoFingerStateRef = useRef<TwoFingerGestureState>({
+    active: false,
+    startMs: 0,
+    maxPointers: 0,
+    maxTravelPx: 0,
+    startCentroidX: 0,
+    startCentroidY: 0,
+    scrubFired: false,
+    tourActiveAtSeqStart: false,
+    starts: new Map(),
+    currents: new Map(),
+  });
+  const twoFingerLastTapMsRef = useRef<number>(0);
+  const tourWasActiveOnFirstTwoFingerTapRef = useRef<boolean>(false);
+  const tourActiveRef = useRef<boolean>(false);
+  const lastTourStoppedAtMsRef = useRef<number>(Number.NEGATIVE_INFINITY);
+  const beaconRegionIdRef = useRef<string | null>(null);
   const currentViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const targetViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const flowLayerRef = useRef<SVGGElement | null>(null);
@@ -285,6 +364,7 @@ export function TactileSvgCanvas({
   const pointerVisualRafRef = useRef<number | null>(null);
 
   const [zoomFactor, setZoomFactor] = useState<number>(1);
+  const [tourActive, setTourActive] = useState<boolean>(false);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
   const [anchors, setAnchors] = useState<AnchorNode[]>([]);
   const [pointerNormFor3D, setPointerNormFor3D] = useState<SvgPoint | null>(null);
@@ -369,10 +449,10 @@ export function TactileSvgCanvas({
       const copy = CANVAS_COPY[loc];
       const depthName =
         nextDepth === 'frame'
-          ? `01 ${copy.depthFrame}`
+          ? copy.depthFrame
           : nextDepth === 'regions'
-            ? `02 ${copy.depthRegions}`
-            : `03 ${copy.depthFlow}`;
+            ? copy.depthRegions
+            : copy.depthFlow;
       announceToAT(`${copy.depthAnnouncePrefix}: ${depthName}.`, 'normal', containerRef.current, {
         allowDuringGradiumSpeech: true,
       });
@@ -380,26 +460,322 @@ export function TactileSvgCanvas({
     [setTactileDepth]
   );
 
-  // Wire hardware / keyboard depth cycling (`[` / `]`) on interactive plates
+  const syncTourStopped = useCallback(() => {
+    if (tourActiveRef.current) {
+      lastTourStoppedAtMsRef.current = performance.now();
+    }
+    tourActiveRef.current = false;
+    setTourActive(false);
+  }, []);
+
+  const handleSilenceAll = useCallback(() => {
+    const ctrl = controllerRef.current;
+    syncTourStopped();
+    beaconRegionIdRef.current = null;
+    if (ctrl?.silenceAll) {
+      ctrl.silenceAll();
+      return;
+    }
+    ctrl?.stopGuidedTour?.();
+    ctrl?.stopSpeech();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speechSynthesis cancel errors in unsupported runtimes.
+      }
+    }
+  }, [syncTourStopped]);
+
+  const handleSpeakOverview = useCallback(() => {
+    const ctrl = controllerRef.current;
+    syncTourStopped();
+    if (ctrl?.speakOverview) {
+      void ctrl.speakOverview();
+      return;
+    }
+    const loc = useA11yStore.getState().locale;
+    const activePlate = plateRef.current;
+    const title = loc === 'de' && activePlate.titleDe ? activePlate.titleDe : activePlate.title;
+    const overview =
+      loc === 'de' && activePlate.livingAid.overviewSummaryDe
+        ? activePlate.livingAid.overviewSummaryDe
+        : activePlate.livingAid.overviewSummary;
+    const regionWord = loc === 'de' ? 'Bereiche' : 'regions';
+    const summary = `${title}. ${sortedRegions.length} ${regionWord}. ${overview}`;
+    const isVoiceMuted = useVoiceStore.getState().muted;
+    if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
+      if (!ctrl) {
+        useVoiceStore.getState().setLastSpokenText(summary);
+      }
+      announceToAT(summary, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+    } else {
+      void ctrl.speakText(summary, loc, 'barge_in');
+    }
+  }, [sortedRegions.length, syncTourStopped]);
+
+  const handleStartTour = useCallback(() => {
+    if (sortedRegions.length === 0) {
+      handleSpeakOverview();
+      return;
+    }
+    const ctrl = controllerRef.current;
+    tourActiveRef.current = true;
+    setTourActive(true);
+    if (ctrl?.startGuidedTour) {
+      ctrl.startGuidedTour(undefined, syncTourStopped);
+      return;
+    }
+    const first = sortedRegions[0];
+    if (first) {
+      setActiveRegion(first.id);
+      usePlateStore.getState().setHighlightedRegions([first.id]);
+    }
+    const copy = CANVAS_COPY[useA11yStore.getState().locale];
+    announceToAT(copy.tourStartedAnnounce, 'normal', containerRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [sortedRegions, handleSpeakOverview, setActiveRegion, syncTourStopped]);
+
+  const handleStopTour = useCallback(
+    (announce = false) => {
+      const ctrl = controllerRef.current;
+      const wasActive = tourActiveRef.current || Boolean(ctrl?.isGuidedTourActive?.());
+      ctrl?.stopGuidedTour?.();
+      syncTourStopped();
+      if (announce && wasActive) {
+        const copy = CANVAS_COPY[useA11yStore.getState().locale];
+        announceToAT(copy.tourStoppedAnnounce, 'normal', containerRef.current, {
+          allowDuringGradiumSpeech: true,
+        });
+      }
+    },
+    [syncTourStopped]
+  );
+
+  const handleToggleTour = useCallback(() => {
+    const ctrl = controllerRef.current;
+    const isActive = tourActiveRef.current || Boolean(ctrl?.isGuidedTourActive?.());
+    if (isActive) {
+      handleStopTour(true);
+      return;
+    }
+    handleStartTour();
+  }, [handleStartTour, handleStopTour]);
+
+  const handleAroundMe = useCallback(() => {
+    const ctrl = controllerRef.current;
+    if (ctrl?.announceAroundMe) {
+      void ctrl.announceAroundMe();
+      return;
+    }
+    const loc = useA11yStore.getState().locale;
+    const copy = CANVAS_COPY[loc];
+    if (sortedRegions.length === 0) {
+      announceToAT(copy.noRegions, 'normal', containerRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+      return;
+    }
+    const activeId = usePlateStore.getState().activeRegionId;
+    const neighbors = sortedRegions.filter((r) => r.id !== activeId).slice(0, 3);
+    const parts = neighbors.map((r) => {
+      const label = loc === 'de' && r.labelDe ? r.labelDe : r.label;
+      return r.clockBearing ? `${r.clockBearing}: ${label}` : label;
+    });
+    const text = `${parts.join('. ')}.`;
+    const isVoiceMuted = useVoiceStore.getState().muted;
+    if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
+      if (!ctrl) {
+        useVoiceStore.getState().setLastSpokenText(text);
+      }
+      announceToAT(text, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+    } else {
+      void ctrl.speakText(text, loc, 'barge_in');
+    }
+  }, [sortedRegions]);
+
+  const handleStepRegion = useCallback(
+    (delta: -1 | 1 | 'first' | 'last'): SemanticRegion | null => {
+      const ctrl = controllerRef.current;
+      if (tourActiveRef.current || ctrl?.isGuidedTourActive?.()) {
+        handleStopTour(false);
+      }
+      if (ctrl?.stepPerceptualRegion) {
+        return ctrl.stepPerceptualRegion(delta);
+      }
+      if (sortedRegions.length === 0) {
+        return null;
+      }
+      const currentId = usePlateStore.getState().activeRegionId;
+      const currentIdx = currentId ? sortedRegions.findIndex((r) => r.id === currentId) : -1;
+      let nextIdx: number;
+      if (delta === 'first') {
+        nextIdx = 0;
+      } else if (delta === 'last') {
+        nextIdx = sortedRegions.length - 1;
+      } else if (delta === 1) {
+        nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % sortedRegions.length;
+      } else {
+        nextIdx =
+          currentIdx <= 0 ? sortedRegions.length - 1 : (currentIdx - 1) % sortedRegions.length;
+      }
+      const next = sortedRegions[nextIdx] ?? null;
+      if (!next) {
+        return null;
+      }
+      setActiveRegion(next.id);
+      usePlateStore.getState().setHighlightedRegions([next.id]);
+      const loc = useA11yStore.getState().locale;
+      const label = loc === 'de' && next.labelDe ? next.labelDe : next.label;
+      const counter =
+        loc === 'de'
+          ? `${nextIdx + 1} von ${sortedRegions.length}`
+          : `${nextIdx + 1} of ${sortedRegions.length}`;
+      const cue = next.clockBearing
+        ? `${label}, ${next.clockBearing}, ${counter}.`
+        : `${label}, ${counter}.`;
+      const isVoiceMuted = useVoiceStore.getState().muted;
+      if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
+        if (!ctrl) {
+          useVoiceStore.getState().setLastSpokenText(cue);
+        }
+        announceToAT(cue, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+      } else {
+        void ctrl.speakText(cue, loc, 'barge_in');
+      }
+      return next;
+    },
+    [sortedRegions, handleStopTour, setActiveRegion]
+  );
+
+  const handleSpeakActiveRegionDetail = useCallback(() => {
+    const activeId = usePlateStore.getState().activeRegionId;
+    const region =
+      sortedRegions.find((r) => r.id === activeId) ?? sortedRegions[0] ?? null;
+    if (!region) {
+      handleSpeakOverview();
+      return;
+    }
+    if (activeId !== region.id) {
+      setActiveRegion(region.id);
+      usePlateStore.getState().setHighlightedRegions([region.id]);
+    }
+    const loc = useA11yStore.getState().locale;
+    const label = loc === 'de' && region.labelDe ? region.labelDe : region.label;
+    const desc = loc === 'de' && region.descriptionDe ? region.descriptionDe : region.description;
+    const bearingCue = region.clockBearing ?? region.neighborHint;
+    const spoken = bearingCue ? `${label}. ${bearingCue}. ${desc}` : `${label}. ${desc}`;
+    const ctrl = controllerRef.current;
+    const isVoiceMuted = useVoiceStore.getState().muted;
+    if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
+      if (!ctrl) {
+        useVoiceStore.getState().setLastSpokenText(spoken);
+      }
+      announceToAT(spoken, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+    } else {
+      void ctrl.speakText(spoken, loc, 'barge_in');
+    }
+  }, [sortedRegions, handleSpeakOverview, setActiveRegion]);
+
+  const handleToggleIsolateActiveRegion = useCallback(() => {
+    const loc = useA11yStore.getState().locale;
+    const copy = CANVAS_COPY[loc];
+    const plateState = usePlateStore.getState();
+    if (plateState.isolatedRegionId) {
+      setIsolatedRegion(null);
+      setZoomFactor(1);
+      announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+      return;
+    }
+    const target =
+      sortedRegions.find((r) => r.id === plateState.activeRegionId) ?? sortedRegions[0] ?? null;
+    if (!target) {
+      return;
+    }
+    setActiveRegion(target.id);
+    setIsolatedRegion(target.id);
+    const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
+    announceToAT(`${copy.isolatedPrefix}: ${label}.`, 'normal', containerRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [sortedRegions, setActiveRegion, setIsolatedRegion]);
+
+  const handleToggleBeaconActiveRegion = useCallback(() => {
+    const loc = useA11yStore.getState().locale;
+    const copy = CANVAS_COPY[loc];
+    const activeId = usePlateStore.getState().activeRegionId;
+    const target =
+      sortedRegions.find((r) => r.id === activeId) ?? sortedRegions[0] ?? null;
+    if (!target) {
+      return;
+    }
+    if (beaconRegionIdRef.current === target.id) {
+      handleSilenceAll();
+      announceToAT(copy.beaconOffAnnounce, 'normal', containerRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+      return;
+    }
+    beaconRegionIdRef.current = target.id;
+    const ctrl = controllerRef.current;
+    const hint = ctrl?.getCompassHint(target.id);
+    const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
+    const text = hint ?? (target.clockBearing ? `${label}, ${target.clockBearing}.` : `${label}.`);
+    const isVoiceMuted = useVoiceStore.getState().muted;
+    if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
+      announceToAT(text, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+    } else {
+      void ctrl.speakText(text, loc, 'barge_in');
+    }
+  }, [sortedRegions, handleSilenceAll]);
+
+  const handleResetPlateView = useCallback(() => {
+    setIsolatedRegion(null);
+    setZoomFactor(1);
+    handleStopTour(false);
+    const copy = CANVAS_COPY[useA11yStore.getState().locale];
+    announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [setIsolatedRegion, handleStopTour]);
+
+  // Wire hardware / keyboard depth cycling & VoiceVista/NVDA sensory shortcuts on interactive plates
   useEffect(() => {
     if (mode !== 'interactive') {
       return;
     }
     return subscribeHardwareActions((action) => {
-      if (action !== 'depth_prev' && action !== 'depth_next') {
-        return;
+      if (action === 'depth_prev' || action === 'depth_next') {
+        const current = useA11yStore.getState().tactileDepth;
+        const currentIdx = DEPTH_ORDER.indexOf(current);
+        const safeIdx = currentIdx === -1 ? 1 : currentIdx;
+        const nextIdx =
+          action === 'depth_prev'
+            ? Math.max(0, safeIdx - 1)
+            : Math.min(DEPTH_ORDER.length - 1, safeIdx + 1);
+        const nextDepth = DEPTH_ORDER[nextIdx] ?? 'regions';
+        selectDepthLayer(nextDepth);
+      } else if (action === 'speak_overview') {
+        handleSpeakOverview();
+      } else if (action === 'toggle_tour') {
+        handleToggleTour();
+      } else if (action === 'around_me') {
+        handleAroundMe();
+      } else if (action === 'silence_speech') {
+        handleSilenceAll();
       }
-      const current = useA11yStore.getState().tactileDepth;
-      const currentIdx = DEPTH_ORDER.indexOf(current);
-      const safeIdx = currentIdx === -1 ? 1 : currentIdx;
-      const nextIdx =
-        action === 'depth_prev'
-          ? Math.max(0, safeIdx - 1)
-          : Math.min(DEPTH_ORDER.length - 1, safeIdx + 1);
-      const nextDepth = DEPTH_ORDER[nextIdx] ?? 'regions';
-      selectDepthLayer(nextDepth);
     });
-  }, [mode, selectDepthLayer]);
+  }, [
+    mode,
+    selectDepthLayer,
+    handleSpeakOverview,
+    handleToggleTour,
+    handleAroundMe,
+    handleSilenceAll,
+  ]);
 
   const drawRaycastFrame = useCallback(
     (originNorm: SvgPoint | null) => {
@@ -689,6 +1065,8 @@ export function TactileSvgCanvas({
     currentViewBoxRef.current = { ...plate.viewBox };
     targetViewBoxRef.current = { ...plate.viewBox };
     setZoomFactor(1);
+    syncTourStopped();
+    beaconRegionIdRef.current = null;
     setSyncedViewBox({ ...plate.viewBox });
     overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(plate.viewBox));
 
@@ -697,13 +1075,16 @@ export function TactileSvgCanvas({
     drawRaycastFrameRef.current(null);
 
     return () => {
+      controllerRef.current?.stopGuidedTour?.();
       controllerRef.current?.detach();
+      syncTourStopped();
+      beaconRegionIdRef.current = null;
       mountedSvgRef.current = null;
       while (host.firstChild) {
         host.removeChild(host.firstChild);
       }
     };
-  }, [plate]);
+  }, [plate, syncTourStopped]);
 
   // Sync active/highlighted/isolated region styling & low-vision strokeScale on SVG DOM
   useEffect(() => {
@@ -964,11 +1345,49 @@ export function TactileSvgCanvas({
       if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
         syncCachedLayoutRects();
       }
+      const now = performance.now();
+      const wasEmpty = activePointersRef.current.size === 0;
       activePointersRef.current.add(e.pointerId);
+
+      const gesture = twoFingerStateRef.current;
+      gesture.currents.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (wasEmpty) {
+        gesture.active = false;
+        gesture.maxPointers = 1;
+        gesture.maxTravelPx = 0;
+        gesture.scrubFired = false;
+        gesture.starts.clear();
+        gesture.starts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        gesture.tourActiveAtSeqStart =
+          tourActiveRef.current || now - lastTourStoppedAtMsRef.current < 80;
+      } else {
+        gesture.maxPointers = Math.max(gesture.maxPointers, activePointersRef.current.size);
+        if (activePointersRef.current.size === 2 && !gesture.active) {
+          // Anchor both simultaneous fingers at the exact instant 2-finger contact begins
+          gesture.active = true;
+          gesture.startMs = now;
+          gesture.maxTravelPx = 0;
+          gesture.scrubFired = false;
+          gesture.starts.clear();
+          let sumX = 0;
+          let sumY = 0;
+          let count = 0;
+          for (const [pid, pos] of gesture.currents.entries()) {
+            gesture.starts.set(pid, { x: pos.x, y: pos.y });
+            sumX += pos.x;
+            sumY += pos.y;
+            count += 1;
+          }
+          if (count > 0) {
+            gesture.startCentroidX = sumX / count;
+            gesture.startCentroidY = sumY / count;
+          }
+        }
+      }
 
       // 3-finger triple-tap gesture toggles OLED Screen Curtain
       if (activePointersRef.current.size === 3) {
-        const now = performance.now();
+        gesture.maxPointers = 3;
         const recent = tripleTapTimesRef.current.filter((ts) => now - ts < 1200);
         recent.push(now);
         tripleTapTimesRef.current = recent;
@@ -995,9 +1414,174 @@ export function TactileSvgCanvas({
     [audioUnlocked, hapticsOnly, handleUnlockAudio, toggleScreenCurtain, syncCachedLayoutRects]
   );
 
-  const handlePointerUpOrCancel = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    activePointersRef.current.delete(e.pointerId);
-  }, []);
+  const handlePointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!activePointersRef.current.has(e.pointerId)) {
+        return;
+      }
+      const gesture = twoFingerStateRef.current;
+      gesture.currents.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (!gesture.active || gesture.maxPointers !== 2 || gesture.scrubFired) {
+        return;
+      }
+
+      const startPos = gesture.starts.get(e.pointerId);
+      if (startPos) {
+        const travel = Math.hypot(e.clientX - startPos.x, e.clientY - startPos.y);
+        if (travel > gesture.maxTravelPx) {
+          gesture.maxTravelPx = travel;
+        }
+      }
+
+      // 2-finger horizontal scrub (>= 56px horizontal drag) resets isolation, zoom & tour
+      if (gesture.currents.size === 2) {
+        let sumX = 0;
+        let sumY = 0;
+        for (const pos of gesture.currents.values()) {
+          sumX += pos.x;
+          sumY += pos.y;
+        }
+        const dx = Math.abs(sumX / 2 - gesture.startCentroidX);
+        const dy = Math.abs(sumY / 2 - gesture.startCentroidY);
+        if (dx >= TWO_FINGER_SCRUB_MIN_DX_PX && dx > dy * 1.2) {
+          gesture.scrubFired = true;
+          twoFingerLastTapMsRef.current = 0;
+          handleResetPlateView();
+        }
+      }
+    },
+    [handleResetPlateView]
+  );
+
+  const handlePointerUpOrCancel = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      const gesture = twoFingerStateRef.current;
+      if (e.type === 'pointercancel') {
+        gesture.maxPointers = 99;
+      }
+      activePointersRef.current.delete(e.pointerId);
+      gesture.currents.delete(e.pointerId);
+
+      if (activePointersRef.current.size > 0) {
+        return;
+      }
+
+      const isCleanTwoFingerTap =
+        gesture.active &&
+        gesture.maxPointers === 2 &&
+        !gesture.scrubFired &&
+        performance.now() - gesture.startMs <= TWO_FINGER_TAP_MAX_MS &&
+        gesture.maxTravelPx < TWO_FINGER_TAP_MAX_TRAVEL_PX;
+
+      const tourWasActiveAtSeqStart = gesture.tourActiveAtSeqStart;
+      gesture.active = false;
+      gesture.maxPointers = 0;
+      gesture.maxTravelPx = 0;
+      gesture.scrubFired = false;
+      gesture.tourActiveAtSeqStart = false;
+      gesture.starts.clear();
+      gesture.currents.clear();
+
+      if (!isCleanTwoFingerTap) {
+        return;
+      }
+
+      const now = performance.now();
+      if (now - twoFingerLastTapMsRef.current <= MAGIC_TAP_WINDOW_MS) {
+        // 2-finger double tap ("Magic Tap"): toggle Guided Spatial Tour (or repeat overview if no regions)
+        twoFingerLastTapMsRef.current = 0;
+        if (tourWasActiveOnFirstTwoFingerTapRef.current) {
+          tourWasActiveOnFirstTwoFingerTapRef.current = false;
+          handleStopTour(false);
+        } else {
+          handleStartTour();
+        }
+      } else {
+        // 2-finger single tap: VoiceOver instant silence + soft audio ack (zero noisy AT chatter)
+        twoFingerLastTapMsRef.current = now;
+        tourWasActiveOnFirstTwoFingerTapRef.current = tourWasActiveAtSeqStart;
+        handleSilenceAll();
+      }
+    },
+    [handleSilenceAll, handleStartTour, handleStopTour]
+  );
+
+  const handleStageKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) {
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        handleStepRegion(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        handleStepRegion(-1);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        handleStepRegion('first');
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        handleStepRegion('last');
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleSpeakActiveRegionDetail();
+      } else if (e.key === 'o' || e.key === 'O') {
+        e.preventDefault();
+        handleSpeakOverview();
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        handleToggleTour();
+      } else if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        handleAroundMe();
+      } else if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        handleToggleIsolateActiveRegion();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        handleToggleBeaconActiveRegion();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setIsolatedRegion(null);
+        setZoomFactor(1);
+        handleSilenceAll();
+      }
+    },
+    [
+      handleStepRegion,
+      handleSpeakActiveRegionDetail,
+      handleSpeakOverview,
+      handleToggleTour,
+      handleAroundMe,
+      handleToggleIsolateActiveRegion,
+      handleToggleBeaconActiveRegion,
+      setIsolatedRegion,
+      handleSilenceAll,
+    ]
+  );
+
+  // Allow Escape anywhere outside dialogs to stop an active Guided Spatial Tour (e.g. while Tour button has focus)
+  useEffect(() => {
+    if (!tourActive || typeof window === 'undefined') {
+      return;
+    }
+    const handleWindowEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape') {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null) {
+        return;
+      }
+      event.preventDefault();
+      handleSilenceAll();
+    };
+    window.addEventListener('keydown', handleWindowEscape);
+    return () => {
+      window.removeEventListener('keydown', handleWindowEscape);
+    };
+  }, [tourActive, handleSilenceAll]);
 
   const handleSplitSliderKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -1104,7 +1688,7 @@ export function TactileSvgCanvas({
   const pinHalfSvg = pinSizeSvg / 2;
 
   return (
-    <div className={`flex flex-col gap-2 ${className}`}>
+    <div id="tactile-plate" tabIndex={-1} className={`flex flex-col gap-2 ${className}`}>
       {isCurtain ? <p className="visually-hidden">{t.screenCurtainActive}</p> : null}
 
       {/* Main 4-Dot Framed Specimen / Interactive Stage (first touch unlocks tactile audio automatically) */}
@@ -1120,15 +1704,21 @@ export function TactileSvgCanvas({
             />
           ) : null}
           {/* Bezel dead-zone gutter (36px X / 18px Y prevents OS swipe-back on Android/iOS) */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- W3C ARIA 1.2 role="application" tactile plate requires direct keyboard & multi-touch handling */}
           <div
             ref={containerRef}
             role="application"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- W3C ARIA 1.2 role="application" surface must be keyboard-focusable for Braille/arrow stepping
+            tabIndex={0}
+            data-ft-plate-stage="true"
             aria-label={`${t.canvasLabel}: ${locale === 'de' && plate.titleDe ? plate.titleDe : plate.title}`}
             data-bezel-x={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_X_PX}
             data-bezel-y={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_Y_PX}
             onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
+            onKeyDown={handleStageKeyDown}
             onContextMenu={(e) => e.preventDefault()}
             className={`f13-tactile-surface f13-bezel-gutter relative overflow-hidden ${stageSizeClass} ${stageBgClass}`}
           >
@@ -1387,20 +1977,55 @@ export function TactileSvgCanvas({
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                   }`}
                 >
-                  <span className="f13-tnum opacity-75">{opt.index}</span>
+                  <span aria-hidden="true" className="f13-tnum opacity-75">
+                    {opt.index}
+                  </span>
                   <span>{opt.label}</span>
                 </button>
               );
             })}
           </div>
 
+          {/* Blind-Native VoiceVista Sensory Strip (Overview | Tour | Around me) */}
+          <div
+            role="group"
+            aria-label={t.sensoryActionsLabel}
+            className="max-w-full overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]"
+          >
+            <div className="-ml-[var(--ft-hairline-width)] -mt-[var(--ft-hairline-width)] flex flex-wrap items-stretch">
+              <button
+                type="button"
+                onClick={handleSpeakOverview}
+                className="flex min-h-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[0.8125rem] leading-[1.25] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              >
+                {t.overview}
+              </button>
+              <button
+                type="button"
+                aria-pressed={tourActive}
+                onClick={handleToggleTour}
+                className={`flex min-h-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[0.8125rem] leading-[1.25] tracking-[0.24px] transition-colors duration-150 ${
+                  tourActive
+                    ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
+                    : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                }`}
+              >
+                {t.tour}
+              </button>
+              <button
+                type="button"
+                onClick={handleAroundMe}
+                className="flex min-h-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[0.8125rem] leading-[1.25] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              >
+                {t.aroundMe}
+              </button>
+            </div>
+          </div>
+
           {isolatedRegionId || zoomFactor > 1 ? (
             <button
               type="button"
-              onClick={() => {
-                setIsolatedRegion(null);
-                setZoomFactor(1);
-              }}
+              onClick={handleResetPlateView}
               className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] hover:bg-[var(--ft-surface-inset)]"
             >
               {t.resetView}
@@ -1460,7 +2085,7 @@ export function TactileSvgCanvas({
                       }`}
                     >
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.875rem] leading-[1.35] text-[var(--ft-fg)]">
-                        <span className="f13-tnum text-[var(--ft-ink-secondary)]">
+                        <span aria-hidden="true" className="f13-tnum text-[var(--ft-ink-secondary)]">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <span className="font-medium">{label}</span>

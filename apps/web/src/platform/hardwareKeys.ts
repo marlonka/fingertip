@@ -4,12 +4,18 @@ export type HardwareAction =
   | 'depth_prev'
   | 'depth_next'
   | 'toggle_region_list'
-  | 'toggle_curtain';
+  | 'toggle_curtain'
+  | 'speak_overview'
+  | 'toggle_tour'
+  | 'around_me'
+  | 'silence_speech'
+  | 'show_shortcuts';
 
 export type HardwareActionHandler = (action: HardwareAction) => void;
 
 const subscribers = new Set<HardwareActionHandler>();
 let listenersAttached = false;
+let bareControlArmed = false;
 
 function dispatchAction(action: HardwareAction): void {
   for (const handler of [...subscribers]) {
@@ -44,9 +50,24 @@ function hasOpenDialog(): boolean {
   return document.querySelector('dialog[open]') !== null;
 }
 
+function isInteractionBlocked(target: EventTarget | null): boolean {
+  if (hasOpenDialog()) {
+    return true;
+  }
+  return (
+    isEditableTarget(target) ||
+    (typeof document !== 'undefined' && isEditableTarget(document.activeElement))
+  );
+}
+
 function resolveKeyboardAction(event: KeyboardEvent): HardwareAction | null {
   if (event.defaultPrevented || event.isComposing || event.repeat) {
     return null;
+  }
+
+  // Question mark opens the touch & keyboard guide outside inputs and dialogs.
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '?') {
+    return 'show_shortcuts';
   }
 
   // Brackets step tactile depth without interfering with Cmd+[ / Ctrl+[ browser navigation.
@@ -73,6 +94,15 @@ function resolveKeyboardAction(event: KeyboardEvent): HardwareAction | null {
     if (key === 'c' || event.code === 'KeyC') {
       return 'capture';
     }
+    if (key === 'o' || event.code === 'KeyO') {
+      return 'speak_overview';
+    }
+    if (key === 't' || event.code === 'KeyT') {
+      return 'toggle_tour';
+    }
+    if (key === 'w' || event.code === 'KeyW') {
+      return 'around_me';
+    }
   }
 
   return null;
@@ -92,14 +122,33 @@ function onVolumeDown(): void {
   dispatchAction('hold_to_ask');
 }
 
+function disarmBareControl(): void {
+  bareControlArmed = false;
+}
+
 function onKeyDown(event: KeyboardEvent): void {
-  if (hasOpenDialog()) {
+  if (event.key === 'Control') {
+    if (
+      !event.repeat &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      !isInteractionBlocked(event.target)
+    ) {
+      bareControlArmed = true;
+    } else if (event.altKey || event.metaKey || event.shiftKey) {
+      bareControlArmed = false;
+    }
     return;
   }
-  if (
-    isEditableTarget(event.target) ||
-    (typeof document !== 'undefined' && isEditableTarget(document.activeElement))
-  ) {
+
+  // Any other key pressed while Control is held disarms bare-Control speech silence (e.g. Ctrl+C).
+  if (bareControlArmed) {
+    bareControlArmed = false;
+  }
+
+  if (isInteractionBlocked(event.target)) {
     return;
   }
 
@@ -112,6 +161,23 @@ function onKeyDown(event: KeyboardEvent): void {
   dispatchAction(action);
 }
 
+function onKeyUp(event: KeyboardEvent): void {
+  if (event.key !== 'Control') {
+    return;
+  }
+  const shouldSilence = bareControlArmed;
+  bareControlArmed = false;
+  if (
+    !shouldSilence ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    isInteractionBlocked(event.target)
+  ) {
+    return;
+  }
+  dispatchAction('silence_speech');
+}
+
 function attachWindowListeners(): void {
   if (listenersAttached || typeof window === 'undefined') {
     return;
@@ -119,6 +185,9 @@ function attachWindowListeners(): void {
   window.addEventListener('fingertip:volumeUp', onVolumeUp);
   window.addEventListener('fingertip:volumeDown', onVolumeDown);
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('pointerdown', disarmBareControl);
+  window.addEventListener('blur', disarmBareControl);
   listenersAttached = true;
 }
 
@@ -129,13 +198,18 @@ function detachWindowListeners(): void {
   window.removeEventListener('fingertip:volumeUp', onVolumeUp);
   window.removeEventListener('fingertip:volumeDown', onVolumeDown);
   window.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('pointerdown', disarmBareControl);
+  window.removeEventListener('blur', disarmBareControl);
+  bareControlArmed = false;
   listenersAttached = false;
 }
 
 /**
  * Bridges native Capacitor/WebView Volume hardware keys (`fingertip:volumeUp` /
  * `fingertip:volumeDown`) and eyes-free keyboard shortcuts (`[`, `]`, `Alt+L`,
- * `Alt+S`, `Alt+H`, `Alt+C`) through a single shared listener registry.
+ * `Alt+S`, `Alt+H`, `Alt+C`, `Alt+O`, `Alt+T`, `Alt+W`, bare `Control`, `?`)
+ * through a single shared listener registry.
  */
 export function subscribeHardwareActions(handler: HardwareActionHandler): () => void {
   if (typeof window === 'undefined') {
