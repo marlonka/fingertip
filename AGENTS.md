@@ -2,19 +2,44 @@
 
 Read this file before writing or modifying code in this repository. Fingertip targets the **F13 Main Track**, **Aikido Security ("Most Secure Build")**, **Google DeepMind ("Best Use of Gemini")**, **Gradium**, and **Tavily** hackathon challenges.
 
-## 1. Mandatory Git Sync Before Any Change (Team Ship Happens: `@marlonka` & `@flo-kohl`)
+## 1. Trunk-Based Collaboration & Anti-Drift Protocol (Team Ship Happens: `@marlonka` & `@flo-kohl`)
 
-- **ALWAYS pull the latest `origin/main` BEFORE editing, creating, or deleting any file**, so both teammates and their agents stay in sync and avoid merge conflicts:
+Both teammates and all AI agents MUST advance **`main`** in **one unified direction** — no competing implementations, no silent drift, and **zero abandoned trash branches or orphan worktrees**.
+
+### A. Mandatory Sync & Awareness Before Any Change
+- **ALWAYS sync with `origin/main` and inspect recent team activity BEFORE editing, creating, or deleting any file:**
   ```bash
-  git fetch origin main
+  git fetch origin --prune
   git status -sb
   git pull --rebase --autostash origin main
+  git log --oneline -n 10
+  git branch -a
   ```
 - If a rebase conflict occurs, **stop immediately and resolve or report it** before making further edits.
-- Check `git log --oneline -n 5` after pulling to see what your teammate recently landed.
-- Keep commits small, focused, and atomic using [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`), verify changes (`typecheck` / `lint` / `test` once scaffolded), and push promptly after committing when asked so the other teammate stays current.
-- **Never commit `.env`, API keys, keystores, or personal secrets**, and never force-push `main`.
-- **Stage only the exact files you intend to commit** (do not blindly `git add .` when untracked local files exist).
+- Check recent commits (and Florian's `tools/` live commit tracker) so you never duplicate work your teammate just started or landed.
+
+### B. Clear Territory & Shared-Contract Discipline
+- **Shared foundation (`packages/shared/`, root `package.json`, `package-lock.json`):** Change in small, atomic commits and push to `main` **first** so both teammates and all agents build against the exact same types, schemas, brand tokens, and lockfile.
+- **Disjoint working areas:** Respect active ownership so two people/agents never edit the same file at once (e.g., `tools/` is Florian's live collaboration tooling; `apps/server/` and `apps/web/` split cleanly by module/page; `docs/pitch/` stays isolated from app code).
+- **No silent architecture pivots:** If a contract, model, or design choice must change, update `docs/` or `packages/shared/` on `main` first instead of coding in a conflicting direction.
+
+### C. Advance `main` Cleanly — Short-Lived Worktrees & Zero Trash Branches
+- **`main` is the single source of truth and must ALWAYS stay green, buildable, and demo-ready.**
+- **Small, focused changes** (docs, config, single-owner fixes): Commit directly on synced `main` with scoped [Conventional Commits](https://www.conventionalcommits.org/) (`feat(web):`, `feat(server):`, `feat(tools):`, `fix(security):`, `docs:`, `chore:`) so the `tools/` tracker stays crystal-clear, verify checks, and push promptly.
+- **Parallel features & agent swarm worktrees:** Use **short-lived** branches/worktrees (`feat/<area>`, `fix/<area>`) aimed at landing within **< 60 minutes** — never let branches diverge for hours.
+- **Merge to `main` as soon as a slice is verified and green:**
+  1. Rebase onto latest `origin/main` (`git fetch origin --prune && git rebase origin/main`).
+  2. Run verification (`typecheck` / `lint` / `test` / secret checks once scaffolded).
+  3. Fast-forward or cleanly merge into `main` and push `origin main`.
+- **Delete merged branches & worktrees IMMEDIATELY (zero clutter):**
+  ```bash
+  git branch -d <branch>
+  git worktree remove <path>   # if a worktree was used
+  git worktree prune
+  git push origin --delete <branch>  # if the branch was pushed
+  ```
+- Keep `git branch -a` and `git worktree list` clean at all times — only `main` plus actively running work. Never leave stale WIP, backup, or experiment branches behind.
+- **Safe staging & history hygiene:** Stage only the exact files you intend to commit (never blind `git add .` when untracked local files exist), never commit `.env`/keys/keystores, and never force-push `main`.
 
 ## 2. Canonical Project Specs (Read Before Implementing)
 
