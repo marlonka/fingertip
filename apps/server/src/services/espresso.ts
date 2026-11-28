@@ -1,0 +1,400 @@
+import { createHash } from 'node:crypto';
+import {
+  ESPRESSO_LIMITS,
+  decodeBase64ToBytes,
+  detectImageMagicBytes,
+  type DetectedImageMime,
+  type EspressoLanguage,
+} from '@fingertip/shared';
+import {
+  badRequestError,
+  payloadTooLargeError,
+  rateLimitError,
+  serviceUnavailableError,
+  unauthorizedError,
+  unprocessableEntityError,
+  upstreamError,
+} from '../lib/errors.js';
+import { EspressoQueue } from '../lib/espressoQueue.js';
+import { SafeHttpClient } from '../lib/httpClient.js';
+import type { Logger } from '../lib/logger.js';
+import { SingleFlight } from '../lib/singleFlight.js';
+
+export interface EspressoReferenceImage {
+  readonly bytes: Uint8Array;
+  readonly mimeType?: DetectedImageMime;
+}
+
+export interface EspressoGenerateInput {
+  readonly prompt?: string;
+  readonly labels?: boolean;
+  readonly language?: EspressoLanguage;
+  readonly photo?: boolean;
+  readonly referenceImage?: EspressoReferenceImage;
+}
+
+export interface EspressoGenerateOutput {
+  readonly rawSvg: string;
+  readonly photoBytes: Uint8Array | null;
+  readonly photoWidth?: number;
+  readonly photoHeight?: number;
+  readonly model: string;
+  readonly durationMs: number;
+  readonly hasReferenceImage: boolean;
+}
+
+export type EspressoKeyHealthStatus = 'ok' | 'unconfigured' | 'expired' | 'error';
+
+export interface EspressoKeyHealthResult {
+  readonly status: EspressoKeyHealthStatus;
+  readonly checkedAt: string;
+  readonly detail?: string;
+}
+
+export interface EspressoServiceOptions {
+  readonly baseUrl: string | undefined;
+  readonly apiKey: string | undefined;
+  readonly httpClient?: SafeHttpClient;
+  readonly queue?: EspressoQueue;
+  readonly singleFlight?: SingleFlight<EspressoGenerateOutput>;
+  readonly logger?: Logger;
+  readonly allowHttpLocalhost?: boolean;
+}
+
+interface EspressoErrorBody {
+  readonly error?: {
+    readonly message?: string;
+    readonly type?: string;
+    readonly param?: string | null;
+    readonly code?: string;
+  };
+}
+
+interface EspressoCompletionBody {
+  readonly model?: string;
+  readonly choices?: ReadonlyArray<{
+    readonly message?: {
+      readonly content?: string | null;
+    };
+  }>;
+  readonly generated_image?: {
+    readonly svg?: string;
+    readonly image?: {
+      readonly format?: string;
+      readonly width?: number;
+      readonly height?: number;
+      readonly b64_json?: string;
+    };
+  };
+}
+
+function parseRetryAfterSeconds(headers: Headers): number {
+  const raw = headers.get('retry-after')?.trim();
+  if (!raw) {
+    return 2;
+  }
+  const asNumber = Number.parseInt(raw, 10);
+  if (Number.isFinite(asNumber) && asNumber > 0) {
+    return Math.min(300, asNumber);
+  }
+  const parsedDate = Date.parse(raw);
+  if (Number.isFinite(parsedDate)) {
+    const deltaSeconds = Math.ceil((parsedDate - Date.now()) / 1000);
+    if (deltaSeconds > 0) {
+      return Math.min(300, deltaSeconds);
+    }
+  }
+  return 2;
+}
+
+function computeRequestDigest(
+  prompt: string,
+  labels: boolean | undefined,
+  language: EspressoLanguage | undefined,
+  photo: boolean | undefined,
+  refBytes: Uint8Array | undefined
+): string {
+  const hasher = createHash('sha256');
+  hasher.update('espresso-v1\0');
+  hasher.update(prompt);
+  hasher.update('\0');
+  hasher.update(labels === undefined ? '' : String(labels));
+  hasher.update('\0');
+  hasher.update(language ?? '');
+  hasher.update('\0');
+  hasher.update(photo === undefined ? '' : String(photo));
+  hasher.update('\0');
+  if (refBytes) {
+    hasher.update(refBytes);
+  }
+  return hasher.digest('hex');
+}
+
+export class EspressoService {
+  private readonly baseUrl: string | undefined;
+  private readonly apiKey: string | undefined;
+  private readonly httpClient: SafeHttpClient | null;
+  private readonly queue: EspressoQueue;
+  private readonly singleFlight: SingleFlight<EspressoGenerateOutput>;
+  private readonly logger: Logger | undefined;
+  private lastHealthStatus: EspressoKeyHealthStatus;
+
+  constructor(options: EspressoServiceOptions) {
+    this.baseUrl = options.baseUrl?.replace(/\/+$/, '');
+    this.apiKey = options.apiKey;
+    this.queue = options.queue ?? new EspressoQueue();
+    this.singleFlight = options.singleFlight ?? new SingleFlight<EspressoGenerateOutput>();
+    this.logger = options.logger;
+
+    if (this.baseUrl && this.apiKey) {
+      const parsed = new URL(this.baseUrl);
+      this.httpClient =
+        options.httpClient ??
+        new SafeHttpClient({
+          allowedHosts: [parsed.hostname],
+          defaultTimeoutMs: ESPRESSO_LIMITS.TIMEOUT_MS,
+          allowHttpLocalhost: options.allowHttpLocalhost ?? false,
+        });
+      this.lastHealthStatus = 'ok';
+    } else {
+      this.httpClient = null;
+      this.lastHealthStatus = 'unconfigured';
+    }
+  }
+
+  get isConfigured(): boolean {
+    return Boolean(this.baseUrl && this.apiKey && this.httpClient);
+  }
+
+  get queueDepth(): number {
+    return this.queue.depth;
+  }
+
+  get lastKeyHealthStatus(): EspressoKeyHealthStatus {
+    return this.lastHealthStatus;
+  }
+
+  async checkKeyHealth(timeoutMs = 10_000): Promise<EspressoKeyHealthResult> {
+    const checkedAt = new Date().toISOString();
+    if (!this.baseUrl || !this.apiKey || !this.httpClient) {
+      this.lastHealthStatus = 'unconfigured';
+      return { status: 'unconfigured', checkedAt, detail: 'Espresso credentials not configured.' };
+    }
+
+    try {
+      const res = await this.httpClient.fetchJson<Record<string, unknown>>(
+        `${this.baseUrl}/models`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            Accept: 'application/json',
+          },
+          timeoutMs,
+        }
+      );
+
+      if (res.ok) {
+        this.lastHealthStatus = 'ok';
+        return { status: 'ok', checkedAt };
+      }
+      if (res.status === 401 || res.status === 403) {
+        this.lastHealthStatus = 'expired';
+        return { status: 'expired', checkedAt, detail: `Key rejected with HTTP ${String(res.status)}.` };
+      }
+      this.lastHealthStatus = 'error';
+      return { status: 'error', checkedAt, detail: `Models probe returned HTTP ${String(res.status)}.` };
+    } catch (err) {
+      this.lastHealthStatus = 'error';
+      this.logger?.warn({ err }, 'Espresso key health check failed');
+      return { status: 'error', checkedAt, detail: 'Unable to reach Espresso models endpoint.' };
+    }
+  }
+
+  async generate(input: EspressoGenerateInput): Promise<EspressoGenerateOutput> {
+    if (!this.baseUrl || !this.apiKey || !this.httpClient) {
+      throw serviceUnavailableError(
+        'F13 Espresso API is not configured on this server.',
+        'espresso_unconfigured'
+      );
+    }
+
+    const prompt = (input.prompt ?? '').trim();
+    const refImage = input.referenceImage;
+
+    if (!refImage && prompt.length === 0) {
+      throw badRequestError('A text prompt or reference image is required.', 'invalid_request');
+    }
+    if (prompt.length > ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
+      throw badRequestError(
+        `Espresso prompt exceeds ${String(ESPRESSO_LIMITS.MAX_TEXT_CHARS)} character limit.`,
+        'invalid_request'
+      );
+    }
+
+    let userContent:
+      | string
+      | Array<
+          | { readonly type: 'text'; readonly text: string }
+          | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+        >;
+
+    if (refImage) {
+      const detectedMime = detectImageMagicBytes(refImage.bytes);
+      if (!detectedMime) {
+        throw badRequestError(
+          'Reference image must be valid PNG, JPEG, or WebP bytes within 5 MB.',
+          'invalid_reference_image'
+        );
+      }
+      const b64 = Buffer.from(
+        refImage.bytes.buffer,
+        refImage.bytes.byteOffset,
+        refImage.bytes.byteLength
+      ).toString('base64');
+      const dataUrl = `data:${detectedMime};base64,${b64}`;
+
+      const parts: Array<
+        | { readonly type: 'text'; readonly text: string }
+        | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+      > = [];
+      if (prompt.length > 0) {
+        parts.push({ type: 'text', text: prompt });
+      }
+      parts.push({ type: 'image_url', image_url: { url: dataUrl } });
+      userContent = parts;
+    } else {
+      userContent = prompt;
+    }
+
+    const requestPayload: Record<string, unknown> = {
+      model: ESPRESSO_LIMITS.MODEL,
+      messages: [{ role: 'user', content: userContent }],
+    };
+    if (input.labels !== undefined) {
+      requestPayload['labels'] = input.labels;
+    }
+    if (input.language !== undefined) {
+      requestPayload['language'] = input.language;
+    }
+    if (input.photo !== undefined) {
+      requestPayload['photo'] = input.photo;
+    }
+
+    const bodyJson = JSON.stringify(requestPayload);
+    if (Buffer.byteLength(bodyJson, 'utf8') > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
+      throw payloadTooLargeError(
+        'Espresso request JSON body exceeds 8 MB limit.',
+        'request_too_large'
+      );
+    }
+
+    const dedupKey = computeRequestDigest(
+      prompt,
+      input.labels,
+      input.language,
+      input.photo,
+      refImage?.bytes
+    );
+
+    const httpClient = this.httpClient;
+    const endpoint = `${this.baseUrl}/chat/completions`;
+    const authHeader = `Bearer ${this.apiKey}`;
+
+    return this.singleFlight.run(dedupKey, () =>
+      this.queue.enqueue(async () => {
+        const startedAtMs = Date.now();
+        // Zero automatic retries (maxRetries: 0), explicit 300s timeout, redirect: 'error'
+        const response = await httpClient.fetchJson<EspressoCompletionBody & EspressoErrorBody>(
+          endpoint,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: authHeader,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: bodyJson,
+            timeoutMs: ESPRESSO_LIMITS.TIMEOUT_MS,
+          }
+        );
+
+        const durationMs = Date.now() - startedAtMs;
+
+        if (!response.ok) {
+          const upstreamErr = response.data?.error;
+          const upstreamCode = upstreamErr?.code ?? 'espresso_error';
+          const upstreamMsg = upstreamErr?.message ?? `Espresso returned HTTP ${String(response.status)}.`;
+
+          if (response.status === 429) {
+            const retryAfterSeconds = parseRetryAfterSeconds(response.headers);
+            this.queue.backoffUntil(retryAfterSeconds);
+            throw rateLimitError(upstreamMsg, retryAfterSeconds, 'rate_limit_exceeded');
+          }
+          if (response.status === 422) {
+            throw unprocessableEntityError(
+              upstreamMsg,
+              upstreamCode === 'unsupported_request' ? 'unsupported_request' : 'espresso_unprocessable'
+            );
+          }
+          if (response.status === 401) {
+            this.lastHealthStatus = 'expired';
+            throw unauthorizedError(
+              'Espresso API key is invalid or expired.',
+              'invalid_api_key'
+            );
+          }
+          if (response.status === 413) {
+            throw payloadTooLargeError(upstreamMsg, 'request_too_large');
+          }
+          if (response.status === 400 || response.status === 404 || response.status === 415) {
+            throw badRequestError(upstreamMsg, upstreamCode);
+          }
+          throw upstreamError(
+            response.status === 504 ? 504 : 502,
+            upstreamCode,
+            upstreamMsg
+          );
+        }
+
+        const completion = response.data;
+        const primarySvg = completion?.choices?.at(0)?.message?.content ?? completion?.generated_image?.svg ?? '';
+        if (typeof primarySvg !== 'string' || primarySvg.trim().length === 0) {
+          throw upstreamError(502, 'espresso_empty_svg', 'Espresso response did not include an SVG payload.');
+        }
+
+        let photoBytes: Uint8Array | null = null;
+        let photoWidth: number | undefined;
+        let photoHeight: number | undefined;
+
+        const genImg = completion?.generated_image?.image;
+        if (genImg?.b64_json) {
+          const decoded = decodeBase64ToBytes(genImg.b64_json);
+          if (decoded && detectImageMagicBytes(decoded) === 'image/png') {
+            photoBytes = decoded;
+            if (typeof genImg.width === 'number' && Number.isInteger(genImg.width) && genImg.width > 0) {
+              photoWidth = genImg.width;
+            }
+            if (typeof genImg.height === 'number' && Number.isInteger(genImg.height) && genImg.height > 0) {
+              photoHeight = genImg.height;
+            }
+          } else {
+            this.logger?.warn('Discarded invalid generated_image PNG payload from Espresso');
+          }
+        }
+
+        this.lastHealthStatus = 'ok';
+
+        return {
+          rawSvg: primarySvg,
+          photoBytes,
+          ...(photoWidth !== undefined ? { photoWidth } : {}),
+          ...(photoHeight !== undefined ? { photoHeight } : {}),
+          model: completion?.model ?? ESPRESSO_LIMITS.MODEL,
+          durationMs,
+          hasReferenceImage: Boolean(refImage),
+        };
+      })
+    );
+  }
+}
