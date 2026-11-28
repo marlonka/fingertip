@@ -1,0 +1,6489 @@
+{
+  "schemaVersion": "1.0.0",
+  "graphDigest": "2ef1d0fe91187636",
+  "counts": {
+    "modules": 71,
+    "endpoints": 18,
+    "wsChannels": 2,
+    "envVars": 18,
+    "partners": 4,
+    "dbTables": 2,
+    "assets": 1,
+    "edges": 356,
+    "errors": 0,
+    "warnings": 0
+  },
+  "workspaces": [
+    {
+      "name": "@fingertip/server",
+      "dirRel": "apps/server",
+      "entryRel": "apps/server/src/index.ts"
+    },
+    {
+      "name": "@fingertip/shared",
+      "dirRel": "packages/shared",
+      "entryRel": "packages/shared/src/index.ts"
+    },
+    {
+      "name": "@fingertip/web",
+      "dirRel": "apps/web",
+      "entryRel": "apps/web/src/main.tsx"
+    }
+  ],
+  "barrelOrigins": {
+    "apps/web/src/engine/nativeHaptics.ts": {
+      "EdgeTickOptions": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "HapticCapabilities": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "HazardPulseOptions": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "HeartbeatOptions": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "SurfaceTextureOptions": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "TactileHapticsPluginInterface": "apps/web/src/engine/nativeHapticsTypes.ts"
+    },
+    "packages/shared/src/index.ts": {
+      "AppLocale": "packages/shared/src/constants.ts",
+      "AudienceClientMessage": "packages/shared/src/types.ts",
+      "AudienceServerMessage": "packages/shared/src/types.ts",
+      "BrailleCell": "packages/shared/src/braille.ts",
+      "BrailleDot": "packages/shared/src/braille.ts",
+      "BrailleLayoutOptions": "packages/shared/src/braille.ts",
+      "BrailleLayoutResult": "packages/shared/src/braille.ts",
+      "BrailleSvgOptions": "packages/shared/src/braille.ts",
+      "ChartComparisonMarker": "packages/shared/src/types.ts",
+      "ChartLutPoint": "packages/shared/src/types.ts",
+      "ContourHarmonicsResult": "packages/shared/src/fourier.ts",
+      "DecisionGateResult": "packages/shared/src/types.ts",
+      "DetectedImageMime": "packages/shared/src/schemas.ts",
+      "ESPRESSO_LANGUAGES": "packages/shared/src/constants.ts",
+      "ESPRESSO_LIMITS": "packages/shared/src/constants.ts",
+      "EXPERIENCE_WS_LIMITS": "packages/shared/src/constants.ts",
+      "EspressoLanguage": "packages/shared/src/constants.ts",
+      "ExperiencePhase": "packages/shared/src/types.ts",
+      "ExploreRequest": "packages/shared/src/types.ts",
+      "ExploreSseEvent": "packages/shared/src/types.ts",
+      "F13_BRAND_SEED": "packages/shared/src/brandTokens.ts",
+      "FLOW_PATH_REGEX": "packages/shared/src/constants.ts",
+      "FftResult": "packages/shared/src/fourier.ts",
+      "FingerQueryRequest": "packages/shared/src/types.ts",
+      "FingerQueryResponse": "packages/shared/src/types.ts",
+      "FlowPathSpec": "packages/shared/src/types.ts",
+      "GEMINI_MODELS": "packages/shared/src/constants.ts",
+      "GRADIUM_CONSTANTS": "packages/shared/src/constants.ts",
+      "HapticTelemetryKind": "packages/shared/src/types.ts",
+      "HealthzResponse": "packages/shared/src/types.ts",
+      "JudgeUnlockRequest": "packages/shared/src/types.ts",
+      "JudgeUnlockResponse": "packages/shared/src/types.ts",
+      "LensAnalyzeRequest": "packages/shared/src/types.ts",
+      "LensAnalyzeResponse": "packages/shared/src/types.ts",
+      "LensUpgradeRequest": "packages/shared/src/types.ts",
+      "LivingAidSpec": "packages/shared/src/types.ts",
+      "MapsGroundingChunk": "packages/shared/src/types.ts",
+      "MapsPrewalkRequest": "packages/shared/src/types.ts",
+      "MapsPrewalkResponse": "packages/shared/src/types.ts",
+      "PLATE_SLUG_REGEX": "packages/shared/src/constants.ts",
+      "PlateCategory": "packages/shared/src/types.ts",
+      "PlateDedication": "packages/shared/src/types.ts",
+      "PlateKind": "packages/shared/src/types.ts",
+      "PlateSummary": "packages/shared/src/types.ts",
+      "ProblemDetails": "packages/shared/src/types.ts",
+      "PublishArtifactRequest": "packages/shared/src/types.ts",
+      "PublishArtifactResponse": "packages/shared/src/types.ts",
+      "ReadyzResponse": "packages/shared/src/types.ts",
+      "RoutingLane": "packages/shared/src/types.ts",
+      "SUPPORTED_APP_LOCALES": "packages/shared/src/constants.ts",
+      "SVG_SANITIZER_LIMITS": "packages/shared/src/constants.ts",
+      "SemanticRegion": "packages/shared/src/types.ts",
+      "SemanticRole": "packages/shared/src/types.ts",
+      "StageHandSample": "packages/shared/src/types.ts",
+      "StageHostMessage": "packages/shared/src/types.ts",
+      "StageServerMessage": "packages/shared/src/types.ts",
+      "StringInstrumentSpec": "packages/shared/src/types.ts",
+      "SurfaceMaterial": "packages/shared/src/types.ts",
+      "SvgBBox": "packages/shared/src/types.ts",
+      "SvgPoint": "packages/shared/src/types.ts",
+      "SvgViewBox": "packages/shared/src/types.ts",
+      "TACTILE_CONSTANTS": "packages/shared/src/constants.ts",
+      "THEME_IDS": "packages/shared/src/brandTokens.ts",
+      "TactilePlate": "packages/shared/src/types.ts",
+      "ThemeId": "packages/shared/src/brandTokens.ts",
+      "ThemePalette": "packages/shared/src/brandTokens.ts",
+      "TransitAlert": "packages/shared/src/types.ts",
+      "VerifiedCitation": "packages/shared/src/types.ts",
+      "VoiceTokenRequest": "packages/shared/src/types.ts",
+      "VoiceTokenResponse": "packages/shared/src/types.ts",
+      "appLocaleSchema": "packages/shared/src/schemas.ts",
+      "audienceClientMessageSchema": "packages/shared/src/schemas.ts",
+      "buildSortedChartLut": "packages/shared/src/fourier.ts",
+      "captureIdSchema": "packages/shared/src/schemas.ts",
+      "chartComparisonMarkerSchema": "packages/shared/src/schemas.ts",
+      "chartLutPointSchema": "packages/shared/src/schemas.ts",
+      "compileBrailleCells": "packages/shared/src/braille.ts",
+      "computeFrequencyDomainEnergy": "packages/shared/src/fourier.ts",
+      "computePowerSpectrum": "packages/shared/src/fourier.ts",
+      "computeTimeDomainEnergy": "packages/shared/src/fourier.ts",
+      "decodeBase64ToBytes": "packages/shared/src/schemas.ts",
+      "detectImageMagicBytes": "packages/shared/src/schemas.ts",
+      "espressoLanguageSchema": "packages/shared/src/schemas.ts",
+      "experiencePhaseSchema": "packages/shared/src/schemas.ts",
+      "exploreRequestSchema": "packages/shared/src/schemas.ts",
+      "extractContourHarmonics": "packages/shared/src/fourier.ts",
+      "fftRadix2": "packages/shared/src/fourier.ts",
+      "fingerQueryRequestSchema": "packages/shared/src/schemas.ts",
+      "flowPathSpecSchema": "packages/shared/src/schemas.ts",
+      "hapticTelemetryKindSchema": "packages/shared/src/schemas.ts",
+      "httpsUrlSchema": "packages/shared/src/schemas.ts",
+      "imageBase64InputSchema": "packages/shared/src/schemas.ts",
+      "isPowerOf2": "packages/shared/src/fourier.ts",
+      "isValidOpenCubicFlowPath": "packages/shared/src/schemas.ts",
+      "judgeUnlockRequestSchema": "packages/shared/src/schemas.ts",
+      "lensAnalyzeRequestSchema": "packages/shared/src/schemas.ts",
+      "lensUpgradeRequestSchema": "packages/shared/src/schemas.ts",
+      "livingAidSpecSchema": "packages/shared/src/schemas.ts",
+      "mapsPrewalkRequestSchema": "packages/shared/src/schemas.ts",
+      "maskToUnicodeBraille": "packages/shared/src/braille.ts",
+      "nextPowerOf2": "packages/shared/src/fourier.ts",
+      "normalizedPointSchema": "packages/shared/src/schemas.ts",
+      "plateCategorySchema": "packages/shared/src/schemas.ts",
+      "plateIdSchema": "packages/shared/src/schemas.ts",
+      "plateKindSchema": "packages/shared/src/schemas.ts",
+      "plateSlugSchema": "packages/shared/src/schemas.ts",
+      "publishArtifactRequestSchema": "packages/shared/src/schemas.ts",
+      "renderBrailleSvgGroup": "packages/shared/src/braille.ts",
+      "routingLaneSchema": "packages/shared/src/schemas.ts",
+      "sampleChartLutY": "packages/shared/src/fourier.ts",
+      "semanticRegionSchema": "packages/shared/src/schemas.ts",
+      "semanticRoleSchema": "packages/shared/src/schemas.ts",
+      "stageHostMessageSchema": "packages/shared/src/schemas.ts",
+      "stringInstrumentSpecSchema": "packages/shared/src/schemas.ts",
+      "stripImageDataUrlPrefix": "packages/shared/src/schemas.ts",
+      "surfaceMaterialSchema": "packages/shared/src/schemas.ts",
+      "svgBBoxSchema": "packages/shared/src/schemas.ts",
+      "svgPointSchema": "packages/shared/src/schemas.ts",
+      "svgViewBoxSchema": "packages/shared/src/schemas.ts",
+      "themeIdSchema": "packages/shared/src/schemas.ts",
+      "transitAlertSchema": "packages/shared/src/schemas.ts",
+      "verifiedCitationSchema": "packages/shared/src/schemas.ts",
+      "voiceTokenRequestSchema": "packages/shared/src/schemas.ts"
+    }
+  },
+  "nodes": [
+    {
+      "id": "apps/server/__tests__/svgSanitizer.test.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "dc9b0c08acc79f48",
+      "loc": 269,
+      "exports": [],
+      "externalPackages": [
+        "saxes",
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/server/src/app.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-bootstrap",
+      "isEntrypoint": true,
+      "sha256": "ba53bf94a1cc321c",
+      "loc": 257,
+      "exports": [
+        {
+          "name": "computeJudgeCookieToken",
+          "kind": "function"
+        },
+        {
+          "name": "constantTimeEquals",
+          "kind": "function"
+        },
+        {
+          "name": "createApp",
+          "kind": "function"
+        },
+        {
+          "name": "isJudgeSessionAuthorized",
+          "kind": "function"
+        },
+        {
+          "name": "problemResponse",
+          "kind": "function"
+        },
+        {
+          "name": "readCookieValue",
+          "kind": "function"
+        },
+        {
+          "name": "RouteRegistrar",
+          "kind": "type"
+        },
+        {
+          "name": "ServerAppDeps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "hono",
+        "hono/cors",
+        "hono/secure-headers",
+        "node:crypto"
+      ]
+    },
+    {
+      "id": "apps/server/src/config.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-bootstrap",
+      "isEntrypoint": true,
+      "sha256": "fedeb31206f37bd0",
+      "loc": 196,
+      "exports": [
+        {
+          "name": "loadConfig",
+          "kind": "function"
+        },
+        {
+          "name": "LogLevel",
+          "kind": "type"
+        },
+        {
+          "name": "NodeEnvMode",
+          "kind": "type"
+        },
+        {
+          "name": "ServerConfig",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:path"
+      ]
+    },
+    {
+      "id": "apps/server/src/db/artifactStore.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-db",
+      "isEntrypoint": false,
+      "sha256": "eca3e5d196cbb5f5",
+      "loc": 444,
+      "exports": [
+        {
+          "name": "ArtifactStore",
+          "kind": "class"
+        },
+        {
+          "name": "ListPublicPlatesFilter",
+          "kind": "interface"
+        },
+        {
+          "name": "PublishPlateInput",
+          "kind": "interface"
+        },
+        {
+          "name": "SavedPhotoRef",
+          "kind": "interface"
+        },
+        {
+          "name": "StoredCapture",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:crypto",
+        "node:fs",
+        "node:path"
+      ]
+    },
+    {
+      "id": "apps/server/src/db/sqlite.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-db",
+      "isEntrypoint": false,
+      "sha256": "2d6f40cef0f77136",
+      "loc": 105,
+      "exports": [
+        {
+          "name": "SqliteStore",
+          "kind": "class"
+        },
+        {
+          "name": "SqliteStoreOptions",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:fs",
+        "node:path",
+        "node:sqlite"
+      ]
+    },
+    {
+      "id": "apps/server/src/index.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-bootstrap",
+      "isEntrypoint": true,
+      "sha256": "041645eba447248c",
+      "loc": 574,
+      "exports": [
+        {
+          "name": "BackendCoreRuntime",
+          "kind": "interface"
+        },
+        {
+          "name": "CreateBackendCoreOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "createBackendCoreRuntime",
+          "kind": "function"
+        },
+        {
+          "name": "StartedServer",
+          "kind": "interface"
+        },
+        {
+          "name": "startServer",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/node-server",
+        "hono",
+        "node:fs",
+        "node:path",
+        "node:url"
+      ]
+    },
+    {
+      "id": "apps/server/src/lib/errors.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "da6e0b1bad93725e",
+      "loc": 165,
+      "exports": [
+        {
+          "name": "AppError",
+          "kind": "class"
+        },
+        {
+          "name": "AppErrorOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "badRequestError",
+          "kind": "function"
+        },
+        {
+          "name": "isAppError",
+          "kind": "function"
+        },
+        {
+          "name": "notFoundError",
+          "kind": "function"
+        },
+        {
+          "name": "payloadTooLargeError",
+          "kind": "function"
+        },
+        {
+          "name": "rateLimitError",
+          "kind": "function"
+        },
+        {
+          "name": "sendProblem",
+          "kind": "function"
+        },
+        {
+          "name": "serviceUnavailableError",
+          "kind": "function"
+        },
+        {
+          "name": "toProblemDetails",
+          "kind": "function"
+        },
+        {
+          "name": "unauthorizedError",
+          "kind": "function"
+        },
+        {
+          "name": "unprocessableEntityError",
+          "kind": "function"
+        },
+        {
+          "name": "upstreamError",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "hono"
+      ]
+    },
+    {
+      "id": "apps/server/src/lib/espressoQueue.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "4de336a6f2633dcf",
+      "loc": 72,
+      "exports": [
+        {
+          "name": "EspressoQueue",
+          "kind": "class"
+        },
+        {
+          "name": "EspressoQueueOptions",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/server/src/lib/httpClient.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "4ca20f2cec35971a",
+      "loc": 241,
+      "exports": [
+        {
+          "name": "SafeFetchRequestOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "SafeHttpClient",
+          "kind": "class"
+        },
+        {
+          "name": "SafeHttpClientOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "SafeJsonResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "SafeRawResponse",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:net"
+      ]
+    },
+    {
+      "id": "apps/server/src/lib/logger.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "8165eb3f78d67cfc",
+      "loc": 35,
+      "exports": [
+        {
+          "name": "createLogger",
+          "kind": "function"
+        },
+        {
+          "name": "Logger",
+          "kind": "type"
+        },
+        {
+          "name": "LOGGER_REDACT_PATHS",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "pino"
+      ]
+    },
+    {
+      "id": "apps/server/src/lib/singleFlight.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-lib",
+      "isEntrypoint": false,
+      "sha256": "8f59976d721bc632",
+      "loc": 24,
+      "exports": [
+        {
+          "name": "SingleFlight",
+          "kind": "class"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/server/src/middleware/ogMeta.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-middleware",
+      "isEntrypoint": false,
+      "sha256": "6ce319847804f79d",
+      "loc": 418,
+      "exports": [
+        {
+          "name": "escapeHtml",
+          "kind": "function"
+        },
+        {
+          "name": "injectFeelOgTags",
+          "kind": "function"
+        },
+        {
+          "name": "OgMetaDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "registerOgAndStaticRoutes",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/node-server/serve-static",
+        "hono",
+        "node:path"
+      ]
+    },
+    {
+      "id": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-middleware",
+      "isEntrypoint": false,
+      "sha256": "449ba16101cd2b8e",
+      "loc": 306,
+      "exports": [
+        {
+          "name": "createRateLimitMiddleware",
+          "kind": "function"
+        },
+        {
+          "name": "HeaderReadableRequest",
+          "kind": "type"
+        },
+        {
+          "name": "isIpInCidrs",
+          "kind": "function"
+        },
+        {
+          "name": "RateLimitOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "resolveClientIp",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "hono",
+        "node:net"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/artifacts.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "459461368724793b",
+      "loc": 258,
+      "exports": [
+        {
+          "name": "ArtifactsLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "ArtifactsRouteDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "PublishArtifactInput",
+          "kind": "interface"
+        },
+        {
+          "name": "registerArtifactRoutes",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "hono/body-limit"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/commons.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "5f665370f87cd268",
+      "loc": 187,
+      "exports": [
+        {
+          "name": "CommonsListFilter",
+          "kind": "interface"
+        },
+        {
+          "name": "CommonsRouteDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "registerCommonsRoutes",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "zod"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/explore.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "b05a2a1e32b7bb19",
+      "loc": 481,
+      "exports": [
+        {
+          "name": "buildSafeSlug",
+          "kind": "function"
+        },
+        {
+          "name": "EspressoGenerateRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "EspressoGenerateResult",
+          "kind": "interface"
+        },
+        {
+          "name": "ExploreRouteDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "isEspressoUnsupportedRequestError",
+          "kind": "function"
+        },
+        {
+          "name": "registerExploreRoutes",
+          "kind": "function"
+        },
+        {
+          "name": "RouteLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "SanitizedSvgSummary",
+          "kind": "interface"
+        },
+        {
+          "name": "toSafeProblemDetails",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "hono/body-limit",
+        "hono/streaming",
+        "node:crypto"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/lens.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "0dd492ec37371a16",
+      "loc": 379,
+      "exports": [
+        {
+          "name": "LensRouteDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "registerLensRoutes",
+          "kind": "function"
+        },
+        {
+          "name": "SaveCaptureInput",
+          "kind": "interface"
+        },
+        {
+          "name": "StoredCaptureRecord",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "hono/body-limit",
+        "node:crypto"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/maps.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "fca5628fae048cd0",
+      "loc": 188,
+      "exports": [
+        {
+          "name": "MapsRouteDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "registerMapsRoutes",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "hono/body-limit",
+        "node:crypto"
+      ]
+    },
+    {
+      "id": "apps/server/src/routes/voice.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-route",
+      "isEntrypoint": false,
+      "sha256": "9c2adce9b69e63e3",
+      "loc": 95,
+      "exports": [
+        {
+          "name": "registerVoiceRoutes",
+          "kind": "function"
+        },
+        {
+          "name": "VoiceRouteDeps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "@hono/zod-validator",
+        "hono",
+        "hono/body-limit"
+      ]
+    },
+    {
+      "id": "apps/server/src/security/svgSanitizer.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-security",
+      "isEntrypoint": false,
+      "sha256": "49405af2eacb7d42",
+      "loc": 1487,
+      "exports": [
+        {
+          "name": "SanitizedSvgResult",
+          "kind": "interface"
+        },
+        {
+          "name": "sanitizeSvg",
+          "kind": "function"
+        },
+        {
+          "name": "SanitizeSvgOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgClusterItem",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgElementMetadata",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgTextSummary",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:crypto",
+        "saxes"
+      ]
+    },
+    {
+      "id": "apps/server/src/services/espresso.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-service",
+      "isEntrypoint": false,
+      "sha256": "493cffbbd6e3b4fe",
+      "loc": 362,
+      "exports": [
+        {
+          "name": "EspressoGenerateInput",
+          "kind": "interface"
+        },
+        {
+          "name": "EspressoGenerateOutput",
+          "kind": "interface"
+        },
+        {
+          "name": "EspressoKeyHealthResult",
+          "kind": "interface"
+        },
+        {
+          "name": "EspressoKeyHealthStatus",
+          "kind": "type"
+        },
+        {
+          "name": "EspressoReferenceImage",
+          "kind": "interface"
+        },
+        {
+          "name": "EspressoService",
+          "kind": "class"
+        },
+        {
+          "name": "EspressoServiceOptions",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:crypto"
+      ]
+    },
+    {
+      "id": "apps/server/src/services/gemini.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-service",
+      "isEntrypoint": false,
+      "sha256": "1e321b2ba9d79e7e",
+      "loc": 2213,
+      "exports": [
+        {
+          "name": "BindLivingAidInput",
+          "kind": "interface"
+        },
+        {
+          "name": "ClusterHint",
+          "kind": "interface"
+        },
+        {
+          "name": "CompiledEspressoPrompt",
+          "kind": "interface"
+        },
+        {
+          "name": "CompileEspressoPromptInput",
+          "kind": "interface"
+        },
+        {
+          "name": "DecisionGateInput",
+          "kind": "interface"
+        },
+        {
+          "name": "FingerQueryInput",
+          "kind": "interface"
+        },
+        {
+          "name": "GeminiServiceLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "GeminiTriadService",
+          "kind": "class"
+        },
+        {
+          "name": "GeminiTriadServiceOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "inferPlateCategory",
+          "kind": "function"
+        },
+        {
+          "name": "PrewalkLandmark",
+          "kind": "interface"
+        },
+        {
+          "name": "PrewalkMapPlanInput",
+          "kind": "interface"
+        },
+        {
+          "name": "PrewalkMapPlanResult",
+          "kind": "interface"
+        },
+        {
+          "name": "ScenePolygonSegmentResult",
+          "kind": "interface"
+        },
+        {
+          "name": "VOICE_AGENT_TOOLS",
+          "kind": "const"
+        },
+        {
+          "name": "VoiceDirectAnswerResult",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceToolCallDecision",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceToolDeclaration",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceToolTurnResult",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "@google/genai",
+        "zod"
+      ]
+    },
+    {
+      "id": "apps/server/src/services/gradium.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-service",
+      "isEntrypoint": false,
+      "sha256": "789cf920f7e5ef3a",
+      "loc": 327,
+      "exports": [
+        {
+          "name": "buildGradiumSttSetupPayload",
+          "kind": "function"
+        },
+        {
+          "name": "buildGradiumTtsSetupPayload",
+          "kind": "function"
+        },
+        {
+          "name": "GradiumOutputFormat",
+          "kind": "type"
+        },
+        {
+          "name": "GradiumPcmInputFormat",
+          "kind": "type"
+        },
+        {
+          "name": "GradiumService",
+          "kind": "class"
+        },
+        {
+          "name": "GradiumServiceError",
+          "kind": "class"
+        },
+        {
+          "name": "GradiumServiceLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "GradiumServiceOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "GradiumSttSetupOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "GradiumSttSetupPayload",
+          "kind": "interface"
+        },
+        {
+          "name": "GradiumTtsSetupOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "GradiumTtsSetupPayload",
+          "kind": "interface"
+        },
+        {
+          "name": "resolveGradiumVoiceId",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "zod"
+      ]
+    },
+    {
+      "id": "apps/server/src/services/tavily.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-service",
+      "isEntrypoint": false,
+      "sha256": "96aa06c11d4020af",
+      "loc": 400,
+      "exports": [
+        {
+          "name": "BerlinBvgAlertsResult",
+          "kind": "interface"
+        },
+        {
+          "name": "ServiceLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "TavilyContextBundle",
+          "kind": "interface"
+        },
+        {
+          "name": "TavilySearchOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "TavilyService",
+          "kind": "class"
+        },
+        {
+          "name": "TavilyServiceOptions",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "zod"
+      ]
+    },
+    {
+      "id": "apps/server/src/ws/experienceHub.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-ws",
+      "isEntrypoint": false,
+      "sha256": "396857fe18b582bb",
+      "loc": 763,
+      "exports": [
+        {
+          "name": "createExperienceHub",
+          "kind": "function"
+        },
+        {
+          "name": "ExperienceHub",
+          "kind": "interface"
+        },
+        {
+          "name": "ExperienceHubDeps",
+          "kind": "interface"
+        },
+        {
+          "name": "ExperienceHubLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "ExperienceHubStats",
+          "kind": "interface"
+        },
+        {
+          "name": "UpgradeCapableHttpServer",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "node:crypto",
+        "node:http",
+        "node:stream",
+        "ws"
+      ]
+    },
+    {
+      "id": "apps/web/capacitor.config.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-config",
+      "isEntrypoint": true,
+      "sha256": "e62ec733c32a5bd9",
+      "loc": 18,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/cli"
+      ]
+    },
+    {
+      "id": "apps/web/public/worklets/tactile-friction.js",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": true,
+      "sha256": "44f06274155c2782",
+      "loc": 257,
+      "exports": [],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/App.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": true,
+      "sha256": "b0934c51edeae5d4",
+      "loc": 287,
+      "exports": [
+        {
+          "name": "App",
+          "kind": "function"
+        },
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/app",
+        "react",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-component",
+      "isEntrypoint": false,
+      "sha256": "6b4170b83aa7e5eb",
+      "loc": 399,
+      "exports": [
+        {
+          "name": "AccessibilityDrawer",
+          "kind": "function"
+        },
+        {
+          "name": "AccessibilityDrawerProps",
+          "kind": "interface"
+        },
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/components/AppShell.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-component",
+      "isEntrypoint": false,
+      "sha256": "96bcff92a64878e3",
+      "loc": 299,
+      "exports": [
+        {
+          "name": "AppPrimaryTab",
+          "kind": "type"
+        },
+        {
+          "name": "AppShell",
+          "kind": "function"
+        },
+        {
+          "name": "AppShellProps",
+          "kind": "interface"
+        },
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/components/F13Icons.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-component",
+      "isEntrypoint": false,
+      "sha256": "e2103d3809820192",
+      "loc": 135,
+      "exports": [
+        {
+          "name": "F13ChevronDown",
+          "kind": "function"
+        },
+        {
+          "name": "F13ChevronProps",
+          "kind": "interface"
+        },
+        {
+          "name": "F13CompactChevron",
+          "kind": "function"
+        },
+        {
+          "name": "F13Crosshair",
+          "kind": "function"
+        },
+        {
+          "name": "F13CrosshairProps",
+          "kind": "interface"
+        },
+        {
+          "name": "F13FiducialDots",
+          "kind": "function"
+        },
+        {
+          "name": "F13FiducialDotsProps",
+          "kind": "interface"
+        },
+        {
+          "name": "F13Mark",
+          "kind": "function"
+        },
+        {
+          "name": "F13MarkProps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/components/ShareFabricateModal.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-component",
+      "isEntrypoint": false,
+      "sha256": "6a8c35ca536bdff1",
+      "loc": 958,
+      "exports": [
+        {
+          "name": "JudgeUnlockModal",
+          "kind": "function"
+        },
+        {
+          "name": "JudgeUnlockModalProps",
+          "kind": "interface"
+        },
+        {
+          "name": "ShareFabricateModal",
+          "kind": "function"
+        },
+        {
+          "name": "ShareFabricateModalProps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "uqr"
+      ]
+    },
+    {
+      "id": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-component",
+      "isEntrypoint": false,
+      "sha256": "bcdb6df67e8ced37",
+      "loc": 1147,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "TactileSvgCanvas",
+          "kind": "function"
+        },
+        {
+          "name": "TactileSvgCanvasProps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/engine/fourierTimbre.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "e2e4bceab315cdf5",
+      "loc": 241,
+      "exports": [
+        {
+          "name": "buildContourTimbreProfile",
+          "kind": "function"
+        },
+        {
+          "name": "ContourTimbreProfile",
+          "kind": "interface"
+        },
+        {
+          "name": "createPeriodicWaveFromProfile",
+          "kind": "function"
+        },
+        {
+          "name": "FourierTimbreSynth",
+          "kind": "class"
+        },
+        {
+          "name": "sampleElementContourPoints",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/gradiumClient.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "f1472e9bcac8822f",
+      "loc": 1004,
+      "exports": [
+        {
+          "name": "GradiumClient",
+          "kind": "class"
+        },
+        {
+          "name": "GradiumClientCallbacks",
+          "kind": "interface"
+        },
+        {
+          "name": "WordTiming",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/hapticScheduler.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "7c103c9db4f59afe",
+      "loc": 166,
+      "exports": [
+        {
+          "name": "HapticEventListener",
+          "kind": "interface"
+        },
+        {
+          "name": "HapticScheduler",
+          "kind": "class"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/nativeHaptics.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "a6f2908f3be18668",
+      "loc": 102,
+      "exports": [
+        {
+          "name": "EdgeTickOptions",
+          "kind": "re-export"
+        },
+        {
+          "name": "HapticCapabilities",
+          "kind": "re-export"
+        },
+        {
+          "name": "HazardPulseOptions",
+          "kind": "re-export"
+        },
+        {
+          "name": "HeartbeatOptions",
+          "kind": "re-export"
+        },
+        {
+          "name": "nativeHaptics",
+          "kind": "const"
+        },
+        {
+          "name": "SurfaceTextureOptions",
+          "kind": "re-export"
+        },
+        {
+          "name": "TactileHapticsPluginInterface",
+          "kind": "re-export"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/core"
+      ]
+    },
+    {
+      "id": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-engine-contract",
+      "isEntrypoint": false,
+      "sha256": "379ba240b2d90510",
+      "loc": 85,
+      "exports": [
+        {
+          "name": "clampBpm",
+          "kind": "function"
+        },
+        {
+          "name": "clampDurationMs",
+          "kind": "function"
+        },
+        {
+          "name": "clampUnit",
+          "kind": "function"
+        },
+        {
+          "name": "EdgeTickOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "HAPTIC_MATERIALS",
+          "kind": "const"
+        },
+        {
+          "name": "HapticCapabilities",
+          "kind": "interface"
+        },
+        {
+          "name": "HazardPulseOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "HeartbeatOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "sanitizeHapticMaterial",
+          "kind": "function"
+        },
+        {
+          "name": "SurfaceTextureOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileHapticsPluginInterface",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/nativeHapticsWeb.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "972a3558428d4b0a",
+      "loc": 174,
+      "exports": [
+        {
+          "name": "TactileHapticsWeb",
+          "kind": "class"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/core"
+      ]
+    },
+    {
+      "id": "apps/web/src/engine/orientationAids.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "bf60fc22b4eb40c5",
+      "loc": 158,
+      "exports": [
+        {
+          "name": "ClockBearing",
+          "kind": "interface"
+        },
+        {
+          "name": "computeClockBearing",
+          "kind": "function"
+        },
+        {
+          "name": "computeEdgeRailHalfWidthSvg",
+          "kind": "function"
+        },
+        {
+          "name": "computeOpenStrokeTraceWidthSvg",
+          "kind": "function"
+        },
+        {
+          "name": "computePxPerMm",
+          "kind": "function"
+        },
+        {
+          "name": "computeSonoiceSignal",
+          "kind": "function"
+        },
+        {
+          "name": "detectBezelEdge",
+          "kind": "function"
+        },
+        {
+          "name": "formatCompassHint",
+          "kind": "function"
+        },
+        {
+          "name": "FrameEdge",
+          "kind": "type"
+        },
+        {
+          "name": "SonoiceSignal",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/raycastShadow.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "57ba2c92cd42c5e3",
+      "loc": 685,
+      "exports": [
+        {
+          "name": "computeVisibilityPolygon",
+          "kind": "function"
+        },
+        {
+          "name": "extractRaycastSegmentsFromSvg",
+          "kind": "function"
+        },
+        {
+          "name": "RaycastSegment",
+          "kind": "interface"
+        },
+        {
+          "name": "RaycastShadowOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "renderRaycastShadowCanvas",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "0cde516ee8b1dfa4",
+      "loc": 461,
+      "exports": [
+        {
+          "name": "clientPointToSvgPoint",
+          "kind": "function"
+        },
+        {
+          "name": "getActiveSvgViewBox",
+          "kind": "function"
+        },
+        {
+          "name": "SpatialHitResult",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgSemanticizer",
+          "kind": "class"
+        }
+      ],
+      "externalPackages": [
+        "rbush"
+      ]
+    },
+    {
+      "id": "apps/web/src/engine/tactileAudio.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "66cd8c0d6af72447",
+      "loc": 683,
+      "exports": [
+        {
+          "name": "setSafariAudioSessionType",
+          "kind": "function"
+        },
+        {
+          "name": "TactileAudioEngine",
+          "kind": "class"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "254be14427920f65",
+      "loc": 687,
+      "exports": [
+        {
+          "name": "TactilePointerTelemetry",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileSessionCallbacks",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileSessionController",
+          "kind": "class"
+        },
+        {
+          "name": "TactileSessionControllerOptions",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-3d-lazy",
+      "isEntrypoint": false,
+      "sha256": "b36c20ec040fedc5",
+      "loc": 816,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "ThreeReliefCanvas",
+          "kind": "function"
+        },
+        {
+          "name": "ThreeReliefCanvasProps",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "three",
+        "three/examples/jsm/loaders/SVGLoader.js"
+      ]
+    },
+    {
+      "id": "apps/web/src/export/replayExporter.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-export",
+      "isEntrypoint": false,
+      "sha256": "0124ec57a8656019",
+      "loc": 1288,
+      "exports": [
+        {
+          "name": "downloadWonderReel",
+          "kind": "function"
+        },
+        {
+          "name": "exportWonderReel",
+          "kind": "function"
+        },
+        {
+          "name": "WonderReelOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "WonderReelResult",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "uqr"
+      ]
+    },
+    {
+      "id": "apps/web/src/export/stlExporter.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-export",
+      "isEntrypoint": false,
+      "sha256": "15a43c9d12dedd66",
+      "loc": 331,
+      "exports": [
+        {
+          "name": "downloadPlateStl",
+          "kind": "function"
+        },
+        {
+          "name": "exportPlateToStl",
+          "kind": "function"
+        },
+        {
+          "name": "StlExportOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "StlExportResult",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "three",
+        "three/examples/jsm/exporters/STLExporter.js",
+        "three/examples/jsm/loaders/SVGLoader.js"
+      ]
+    },
+    {
+      "id": "apps/web/src/export/swellPaperCompiler.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-export",
+      "isEntrypoint": false,
+      "sha256": "ef66719cf31e4872",
+      "loc": 921,
+      "exports": [
+        {
+          "name": "compileSwellPaperSvg",
+          "kind": "function"
+        },
+        {
+          "name": "downloadSwellPaperSvg",
+          "kind": "function"
+        },
+        {
+          "name": "SwellPaperCompileOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "SwellPaperResult",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/main.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": true,
+      "sha256": "01fe6d9db0e30805",
+      "loc": 13,
+      "exports": [],
+      "externalPackages": [
+        "react",
+        "react-dom/client"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/CommonsPage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "4b3c34995fac2d53",
+      "loc": 350,
+      "exports": [
+        {
+          "name": "CommonsPage",
+          "kind": "function"
+        },
+        {
+          "name": "CommonsPageProps",
+          "kind": "interface"
+        },
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/DownloadApkPage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "19b9b674000558d0",
+      "loc": 339,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "DownloadApkPage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "uqr",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "71a92b1836e5f720",
+      "loc": 640,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "ExperiencePhonePage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "8d40f91f4afc0f57",
+      "loc": 1187,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "ExperienceStagePage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "uqr"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/ExplorePage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "b96608b4d7867ce3",
+      "loc": 1004,
+      "exports": [
+        {
+          "name": "CorePageProps",
+          "kind": "interface"
+        },
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "ExplorePage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "8cd6e06e54ca345c",
+      "loc": 503,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "FeelPostcardPage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react",
+        "wouter"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/LensPage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "615c8795198970d4",
+      "loc": 472,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "LensPage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/pages/MapsPage.tsx",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-page",
+      "isEntrypoint": false,
+      "sha256": "4595886b3d17f28d",
+      "loc": 377,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        },
+        {
+          "name": "MapsPage",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "react"
+      ]
+    },
+    {
+      "id": "apps/web/src/platform/apiClient.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "1bf3ae77de4d9d7b",
+      "loc": 505,
+      "exports": [
+        {
+          "name": "analyzeLens",
+          "kind": "function"
+        },
+        {
+          "name": "ApiProblemError",
+          "kind": "class"
+        },
+        {
+          "name": "askFingerQuery",
+          "kind": "function"
+        },
+        {
+          "name": "fetchCommons",
+          "kind": "function"
+        },
+        {
+          "name": "fetchMapsPrewalk",
+          "kind": "function"
+        },
+        {
+          "name": "fetchPlateBySlug",
+          "kind": "function"
+        },
+        {
+          "name": "fetchVoiceToken",
+          "kind": "function"
+        },
+        {
+          "name": "getApiBaseUrl",
+          "kind": "function"
+        },
+        {
+          "name": "getJudgeStatus",
+          "kind": "function"
+        },
+        {
+          "name": "getWsUrl",
+          "kind": "function"
+        },
+        {
+          "name": "publishArtifact",
+          "kind": "function"
+        },
+        {
+          "name": "resolveAssetUrl",
+          "kind": "function"
+        },
+        {
+          "name": "streamExplore",
+          "kind": "function"
+        },
+        {
+          "name": "unlockJudge",
+          "kind": "function"
+        },
+        {
+          "name": "upgradeLens",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "3fad704e5b084635",
+      "loc": 270,
+      "exports": [
+        {
+          "name": "CapturedPhoto",
+          "kind": "interface"
+        },
+        {
+          "name": "captureFromCameraOrFile",
+          "kind": "function"
+        },
+        {
+          "name": "isNativeCapacitor",
+          "kind": "function"
+        },
+        {
+          "name": "resizeImageFileToDataUrl",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/camera",
+        "@capacitor/core"
+      ]
+    },
+    {
+      "id": "apps/web/src/state/a11yStore.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-cold-state",
+      "isEntrypoint": false,
+      "sha256": "6baf752c7e5299af",
+      "loc": 200,
+      "exports": [
+        {
+          "name": "A11yState",
+          "kind": "interface"
+        },
+        {
+          "name": "useA11yStore",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "zustand"
+      ]
+    },
+    {
+      "id": "apps/web/src/state/plateStore.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-cold-state",
+      "isEntrypoint": false,
+      "sha256": "662be5c922fee3f6",
+      "loc": 801,
+      "exports": [
+        {
+          "name": "PipelineStageStatus",
+          "kind": "interface"
+        },
+        {
+          "name": "PlateState",
+          "kind": "interface"
+        },
+        {
+          "name": "usePlateStore",
+          "kind": "const"
+        },
+        {
+          "name": "WonderTracePoint",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "zustand"
+      ]
+    },
+    {
+      "id": "apps/web/src/state/voiceStore.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-cold-state",
+      "isEntrypoint": false,
+      "sha256": "c32046a653d16385",
+      "loc": 72,
+      "exports": [
+        {
+          "name": "useVoiceStore",
+          "kind": "const"
+        },
+        {
+          "name": "VoiceState",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "zustand"
+      ]
+    },
+    {
+      "id": "apps/web/vite.config.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-config",
+      "isEntrypoint": true,
+      "sha256": "d474d24c9d495c63",
+      "loc": 54,
+      "exports": [
+        {
+          "name": "default",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "@tailwindcss/vite",
+        "@vitejs/plugin-react",
+        "vite"
+      ]
+    },
+    {
+      "id": "asset:/worklets/tactile-friction.js",
+      "kind": "asset",
+      "path": "/worklets/tactile-friction.js",
+      "exists": true
+    },
+    {
+      "id": "env:APP_ORIGIN",
+      "kind": "env_var",
+      "name": "APP_ORIGIN",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:DB_PATH",
+      "kind": "env_var",
+      "name": "DB_PATH",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:ESPRESSO_API_KEY",
+      "kind": "env_var",
+      "name": "ESPRESSO_API_KEY",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:ESPRESSO_BASE_URL",
+      "kind": "env_var",
+      "name": "ESPRESSO_BASE_URL",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:EXTRA_ALLOWED_ORIGINS",
+      "kind": "env_var",
+      "name": "EXTRA_ALLOWED_ORIGINS",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:GEMINI_API_KEY",
+      "kind": "env_var",
+      "name": "GEMINI_API_KEY",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:GRADIUM_API_KEY",
+      "kind": "env_var",
+      "name": "GRADIUM_API_KEY",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:HOST",
+      "kind": "env_var",
+      "name": "HOST",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:JUDGE_PASSCODE",
+      "kind": "env_var",
+      "name": "JUDGE_PASSCODE",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:LOG_LEVEL",
+      "kind": "env_var",
+      "name": "LOG_LEVEL",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:NODE_ENV",
+      "kind": "env_var",
+      "name": "NODE_ENV",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:PHOTOS_DIR",
+      "kind": "env_var",
+      "name": "PHOTOS_DIR",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:PORT",
+      "kind": "env_var",
+      "name": "PORT",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:STAGE_HOST_SECRET",
+      "kind": "env_var",
+      "name": "STAGE_HOST_SECRET",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:TAVILY_API_KEY",
+      "kind": "env_var",
+      "name": "TAVILY_API_KEY",
+      "classification": "server-secret"
+    },
+    {
+      "id": "env:TRUST_PROXY_CIDRS",
+      "kind": "env_var",
+      "name": "TRUST_PROXY_CIDRS",
+      "classification": "server-config"
+    },
+    {
+      "id": "env:VITE_API_BASE_URL",
+      "kind": "env_var",
+      "name": "VITE_API_BASE_URL",
+      "classification": "public-client"
+    },
+    {
+      "id": "env:WEB_DIST_DIR",
+      "kind": "env_var",
+      "name": "WEB_DIST_DIR",
+      "classification": "server-config"
+    },
+    {
+      "id": "packages/shared/__tests__/brailleAndFourier.test.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "8f297e6faa054959",
+      "loc": 210,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "packages/shared/src/braille.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "8d137f1294fcad00",
+      "loc": 265,
+      "exports": [
+        {
+          "name": "BrailleCell",
+          "kind": "interface"
+        },
+        {
+          "name": "BrailleDot",
+          "kind": "interface"
+        },
+        {
+          "name": "BrailleLayoutOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "BrailleLayoutResult",
+          "kind": "interface"
+        },
+        {
+          "name": "BrailleSvgOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "compileBrailleCells",
+          "kind": "function"
+        },
+        {
+          "name": "maskToUnicodeBraille",
+          "kind": "function"
+        },
+        {
+          "name": "renderBrailleSvgGroup",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "packages/shared/src/brandTokens.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "4796478956d49ef5",
+      "loc": 253,
+      "exports": [
+        {
+          "name": "F13_BRAND_SEED",
+          "kind": "const"
+        },
+        {
+          "name": "THEME_IDS",
+          "kind": "const"
+        },
+        {
+          "name": "ThemeId",
+          "kind": "type"
+        },
+        {
+          "name": "ThemePalette",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "packages/shared/src/constants.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "f8fb764fe8f0530e",
+      "loc": 142,
+      "exports": [
+        {
+          "name": "AppLocale",
+          "kind": "type"
+        },
+        {
+          "name": "ESPRESSO_LANGUAGES",
+          "kind": "const"
+        },
+        {
+          "name": "ESPRESSO_LIMITS",
+          "kind": "const"
+        },
+        {
+          "name": "EspressoLanguage",
+          "kind": "type"
+        },
+        {
+          "name": "EXPERIENCE_WS_LIMITS",
+          "kind": "const"
+        },
+        {
+          "name": "FLOW_PATH_REGEX",
+          "kind": "const"
+        },
+        {
+          "name": "GEMINI_MODELS",
+          "kind": "const"
+        },
+        {
+          "name": "GRADIUM_CONSTANTS",
+          "kind": "const"
+        },
+        {
+          "name": "PLATE_SLUG_REGEX",
+          "kind": "const"
+        },
+        {
+          "name": "SUPPORTED_APP_LOCALES",
+          "kind": "const"
+        },
+        {
+          "name": "SVG_SANITIZER_LIMITS",
+          "kind": "const"
+        },
+        {
+          "name": "TACTILE_CONSTANTS",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "packages/shared/src/fourier.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "ecb9c4a8d43ff81f",
+      "loc": 299,
+      "exports": [
+        {
+          "name": "buildSortedChartLut",
+          "kind": "function"
+        },
+        {
+          "name": "computeFrequencyDomainEnergy",
+          "kind": "function"
+        },
+        {
+          "name": "computePowerSpectrum",
+          "kind": "function"
+        },
+        {
+          "name": "computeTimeDomainEnergy",
+          "kind": "function"
+        },
+        {
+          "name": "ContourHarmonicsResult",
+          "kind": "interface"
+        },
+        {
+          "name": "extractContourHarmonics",
+          "kind": "function"
+        },
+        {
+          "name": "fftRadix2",
+          "kind": "function"
+        },
+        {
+          "name": "FftResult",
+          "kind": "interface"
+        },
+        {
+          "name": "isPowerOf2",
+          "kind": "function"
+        },
+        {
+          "name": "nextPowerOf2",
+          "kind": "function"
+        },
+        {
+          "name": "sampleChartLutY",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "packages/shared/src/index.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": true,
+      "sha256": "8c6293594a963bb7",
+      "loc": 6,
+      "exports": [],
+      "externalPackages": []
+    },
+    {
+      "id": "packages/shared/src/schemas.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "0fb6ef00e7ee0835",
+      "loc": 409,
+      "exports": [
+        {
+          "name": "appLocaleSchema",
+          "kind": "const"
+        },
+        {
+          "name": "audienceClientMessageSchema",
+          "kind": "const"
+        },
+        {
+          "name": "captureIdSchema",
+          "kind": "const"
+        },
+        {
+          "name": "chartComparisonMarkerSchema",
+          "kind": "const"
+        },
+        {
+          "name": "chartLutPointSchema",
+          "kind": "const"
+        },
+        {
+          "name": "decodeBase64ToBytes",
+          "kind": "function"
+        },
+        {
+          "name": "DetectedImageMime",
+          "kind": "type"
+        },
+        {
+          "name": "detectImageMagicBytes",
+          "kind": "function"
+        },
+        {
+          "name": "espressoLanguageSchema",
+          "kind": "const"
+        },
+        {
+          "name": "experiencePhaseSchema",
+          "kind": "const"
+        },
+        {
+          "name": "exploreRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "fingerQueryRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "flowPathSpecSchema",
+          "kind": "const"
+        },
+        {
+          "name": "hapticTelemetryKindSchema",
+          "kind": "const"
+        },
+        {
+          "name": "httpsUrlSchema",
+          "kind": "const"
+        },
+        {
+          "name": "imageBase64InputSchema",
+          "kind": "const"
+        },
+        {
+          "name": "isValidOpenCubicFlowPath",
+          "kind": "function"
+        },
+        {
+          "name": "judgeUnlockRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "lensAnalyzeRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "lensUpgradeRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "livingAidSpecSchema",
+          "kind": "const"
+        },
+        {
+          "name": "mapsPrewalkRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "normalizedPointSchema",
+          "kind": "const"
+        },
+        {
+          "name": "plateCategorySchema",
+          "kind": "const"
+        },
+        {
+          "name": "plateIdSchema",
+          "kind": "const"
+        },
+        {
+          "name": "plateKindSchema",
+          "kind": "const"
+        },
+        {
+          "name": "plateSlugSchema",
+          "kind": "const"
+        },
+        {
+          "name": "publishArtifactRequestSchema",
+          "kind": "const"
+        },
+        {
+          "name": "routingLaneSchema",
+          "kind": "const"
+        },
+        {
+          "name": "semanticRegionSchema",
+          "kind": "const"
+        },
+        {
+          "name": "semanticRoleSchema",
+          "kind": "const"
+        },
+        {
+          "name": "stageHostMessageSchema",
+          "kind": "const"
+        },
+        {
+          "name": "stringInstrumentSpecSchema",
+          "kind": "const"
+        },
+        {
+          "name": "stripImageDataUrlPrefix",
+          "kind": "function"
+        },
+        {
+          "name": "surfaceMaterialSchema",
+          "kind": "const"
+        },
+        {
+          "name": "svgBBoxSchema",
+          "kind": "const"
+        },
+        {
+          "name": "svgPointSchema",
+          "kind": "const"
+        },
+        {
+          "name": "svgViewBoxSchema",
+          "kind": "const"
+        },
+        {
+          "name": "themeIdSchema",
+          "kind": "const"
+        },
+        {
+          "name": "transitAlertSchema",
+          "kind": "const"
+        },
+        {
+          "name": "verifiedCitationSchema",
+          "kind": "const"
+        },
+        {
+          "name": "voiceTokenRequestSchema",
+          "kind": "const"
+        }
+      ],
+      "externalPackages": [
+        "zod"
+      ]
+    },
+    {
+      "id": "packages/shared/src/types.ts",
+      "kind": "module",
+      "workspace": "shared",
+      "layer": "shared-contract",
+      "isEntrypoint": false,
+      "sha256": "6b8d069b10c63cfc",
+      "loc": 415,
+      "exports": [
+        {
+          "name": "AudienceClientMessage",
+          "kind": "type"
+        },
+        {
+          "name": "AudienceServerMessage",
+          "kind": "type"
+        },
+        {
+          "name": "ChartComparisonMarker",
+          "kind": "interface"
+        },
+        {
+          "name": "ChartLutPoint",
+          "kind": "interface"
+        },
+        {
+          "name": "DecisionGateResult",
+          "kind": "interface"
+        },
+        {
+          "name": "ExperiencePhase",
+          "kind": "type"
+        },
+        {
+          "name": "ExploreRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "ExploreSseEvent",
+          "kind": "type"
+        },
+        {
+          "name": "FingerQueryRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "FingerQueryResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "FlowPathSpec",
+          "kind": "interface"
+        },
+        {
+          "name": "HapticTelemetryKind",
+          "kind": "type"
+        },
+        {
+          "name": "HealthzResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "JudgeUnlockRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "JudgeUnlockResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "LensAnalyzeRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "LensAnalyzeResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "LensUpgradeRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "LivingAidSpec",
+          "kind": "interface"
+        },
+        {
+          "name": "MapsGroundingChunk",
+          "kind": "interface"
+        },
+        {
+          "name": "MapsPrewalkRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "MapsPrewalkResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "PlateCategory",
+          "kind": "type"
+        },
+        {
+          "name": "PlateDedication",
+          "kind": "interface"
+        },
+        {
+          "name": "PlateKind",
+          "kind": "type"
+        },
+        {
+          "name": "PlateSummary",
+          "kind": "interface"
+        },
+        {
+          "name": "ProblemDetails",
+          "kind": "interface"
+        },
+        {
+          "name": "PublishArtifactRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "PublishArtifactResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "ReadyzResponse",
+          "kind": "interface"
+        },
+        {
+          "name": "RoutingLane",
+          "kind": "type"
+        },
+        {
+          "name": "SemanticRegion",
+          "kind": "interface"
+        },
+        {
+          "name": "SemanticRole",
+          "kind": "type"
+        },
+        {
+          "name": "StageHandSample",
+          "kind": "interface"
+        },
+        {
+          "name": "StageHostMessage",
+          "kind": "type"
+        },
+        {
+          "name": "StageServerMessage",
+          "kind": "type"
+        },
+        {
+          "name": "StringInstrumentSpec",
+          "kind": "interface"
+        },
+        {
+          "name": "SurfaceMaterial",
+          "kind": "type"
+        },
+        {
+          "name": "SvgBBox",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgPoint",
+          "kind": "interface"
+        },
+        {
+          "name": "SvgViewBox",
+          "kind": "interface"
+        },
+        {
+          "name": "TactilePlate",
+          "kind": "interface"
+        },
+        {
+          "name": "TransitAlert",
+          "kind": "interface"
+        },
+        {
+          "name": "VerifiedCitation",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceTokenRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "VoiceTokenResponse",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "partner:espresso",
+      "kind": "partner",
+      "name": "espresso",
+      "details": [
+        "ESPRESSO_API_KEY",
+        "ESPRESSO_BASE_URL"
+      ]
+    },
+    {
+      "id": "partner:gemini",
+      "kind": "partner",
+      "name": "gemini",
+      "details": [
+        "@google/genai",
+        "GEMINI_API_KEY",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-decision-1"
+      ]
+    },
+    {
+      "id": "partner:gradium",
+      "kind": "partner",
+      "name": "gradium",
+      "details": [
+        "GRADIUM_API_KEY",
+        "api.gradium.ai"
+      ]
+    },
+    {
+      "id": "partner:tavily",
+      "kind": "partner",
+      "name": "tavily",
+      "details": [
+        "TAVILY_API_KEY",
+        "api.tavily.com"
+      ]
+    },
+    {
+      "id": "route:GET /api/artifacts/:param",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/artifacts/:param",
+      "rawPaths": [
+        "/api/artifacts/:id"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /api/artifacts/:param/photo",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/artifacts/:param/photo",
+      "rawPaths": [
+        "/api/artifacts/:id/photo"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /api/auth/judge-status",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/auth/judge-status",
+      "rawPaths": [
+        "/api/auth/judge-status"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /api/commons",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/commons",
+      "rawPaths": [
+        "/api/commons"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /api/commons/:param",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/api/commons/:param",
+      "rawPaths": [
+        "/api/commons/:slug"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /commons/:param",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/commons/:param",
+      "rawPaths": [
+        "/commons/:slug"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /feel/:param",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/feel/:param",
+      "rawPaths": [
+        "/feel/:id"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /healthz",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/healthz",
+      "rawPaths": [
+        "/healthz"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /index.html",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/index.html",
+      "rawPaths": [
+        "/index.html"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:GET /readyz",
+      "kind": "endpoint",
+      "method": "GET",
+      "path": "/readyz",
+      "rawPaths": [
+        "/readyz"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/artifacts/publish",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/artifacts/publish",
+      "rawPaths": [
+        "/api/artifacts/publish"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/auth/judge-unlock",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/auth/judge-unlock",
+      "rawPaths": [
+        "/api/auth/judge-unlock"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/explore",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/explore",
+      "rawPaths": [
+        "/api/explore"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/explore/query",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/explore/query",
+      "rawPaths": [
+        "/api/explore/query"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/lens/analyze",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/lens/analyze",
+      "rawPaths": [
+        "/api/lens/analyze"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/lens/upgrade",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/lens/upgrade",
+      "rawPaths": [
+        "/api/lens/upgrade"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/maps/prewalk",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/maps/prewalk",
+      "rawPaths": [
+        "/api/maps/prewalk"
+      ],
+      "registered": true
+    },
+    {
+      "id": "route:POST /api/voice/token",
+      "kind": "endpoint",
+      "method": "POST",
+      "path": "/api/voice/token",
+      "rawPaths": [
+        "/api/voice/token"
+      ],
+      "registered": true
+    },
+    {
+      "id": "table:captures",
+      "kind": "db_table",
+      "name": "captures"
+    },
+    {
+      "id": "table:plates",
+      "kind": "db_table",
+      "name": "plates"
+    },
+    {
+      "id": "ws:/ws/experience",
+      "kind": "ws_channel",
+      "channel": "/ws/experience"
+    },
+    {
+      "id": "ws:/ws/stage",
+      "kind": "ws_channel",
+      "channel": "/ws/stage"
+    }
+  ],
+  "edges": [
+    {
+      "from": "apps/server/__tests__/svgSanitizer.test.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/__tests__/svgSanitizer.test.ts",
+      "to": "apps/server/src/security/svgSanitizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sanitizeSvg"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/__tests__/svgSanitizer.test.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/svgSanitizer.test.ts",
+      "to": "apps/server/src/security/svgSanitizer.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "judgeUnlockRequestSchema"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "HealthzResponse",
+        "JudgeUnlockResponse",
+        "ProblemDetails",
+        "ReadyzResponse"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "env:NODE_ENV",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 103
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "route:GET /api/auth/judge-status",
+      "kind": "REGISTERS_ROUTE",
+      "line": 172
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "route:GET /healthz",
+      "kind": "REGISTERS_ROUTE",
+      "line": 148
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "route:GET /readyz",
+      "kind": "REGISTERS_ROUTE",
+      "line": 156
+    },
+    {
+      "from": "apps/server/src/app.ts",
+      "to": "route:POST /api/auth/judge-unlock",
+      "kind": "REGISTERS_ROUTE",
+      "line": 179
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "partner:espresso",
+      "kind": "CALLS_PARTNER",
+      "detail": "ESPRESSO_BASE_URL",
+      "line": 212
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "GEMINI_API_KEY",
+      "line": 215
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "partner:gradium",
+      "kind": "CALLS_PARTNER",
+      "detail": "GRADIUM_API_KEY",
+      "line": 214
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "partner:tavily",
+      "kind": "CALLS_PARTNER",
+      "detail": "TAVILY_API_KEY",
+      "line": 216
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:APP_ORIGIN",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 168
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:DB_PATH",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 187
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:ESPRESSO_API_KEY",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 213
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:ESPRESSO_BASE_URL",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 212
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:EXTRA_ALLOWED_ORIGINS",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 180
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:GEMINI_API_KEY",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 215
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:GRADIUM_API_KEY",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 214
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:HOST",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 166
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:JUDGE_PASSCODE",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 211
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:LOG_LEVEL",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 217
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:NODE_ENV",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 164
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:PHOTOS_DIR",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 190
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:PORT",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 165
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:STAGE_HOST_SECRET",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 210
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:TAVILY_API_KEY",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 216
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:TRUST_PROXY_CIDRS",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 196
+    },
+    {
+      "from": "apps/server/src/config.ts",
+      "to": "env:WEB_DIST_DIR",
+      "kind": "READS_ENV",
+      "source": "env-helper",
+      "line": 193
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "badRequestError"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "captureIdSchema",
+        "decodeBase64ToBytes",
+        "detectImageMagicBytes",
+        "plateIdSchema",
+        "plateSlugSchema"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "apps/server/src/db/sqlite.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SqliteStore"
+      ],
+      "line": 23
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DetectedImageMime",
+        "EspressoLanguage",
+        "LivingAidSpec",
+        "PlateCategory",
+        "PlateDedication",
+        "PlateKind",
+        "PlateSummary",
+        "SvgViewBox",
+        "TactilePlate",
+        "TransitAlert",
+        "VerifiedCitation"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "table:captures",
+      "kind": "TOUCHES_TABLE",
+      "op": "INSERT",
+      "line": 441
+    },
+    {
+      "from": "apps/server/src/db/artifactStore.ts",
+      "to": "table:plates",
+      "kind": "TOUCHES_TABLE",
+      "op": "INSERT",
+      "line": 195
+    },
+    {
+      "from": "apps/server/src/db/sqlite.ts",
+      "to": "table:captures",
+      "kind": "TOUCHES_TABLE",
+      "op": "CREATE",
+      "line": 15
+    },
+    {
+      "from": "apps/server/src/db/sqlite.ts",
+      "to": "table:plates",
+      "kind": "TOUCHES_TABLE",
+      "op": "CREATE",
+      "line": 15
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "ws:/ws/experience",
+      "kind": "HANDLES_WS",
+      "line": 38
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createApp",
+        "isJudgeSessionAuthorized"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "loadConfig"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/db/artifactStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ArtifactStore"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/db/sqlite.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SqliteStore"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/lib/logger.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createLogger"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/middleware/ogMeta.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerOgAndStaticRoutes"
+      ],
+      "line": 16
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createRateLimitMiddleware"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/artifacts.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerArtifactRoutes"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/commons.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerCommonsRoutes"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerExploreRoutes"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/lens.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerLensRoutes"
+      ],
+      "line": 26
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/maps.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerMapsRoutes"
+      ],
+      "line": 27
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/voice.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "registerVoiceRoutes"
+      ],
+      "line": 28
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/security/svgSanitizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sanitizeSvg"
+      ],
+      "line": 29
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EspressoService"
+      ],
+      "line": 30
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GradiumService"
+      ],
+      "line": 32
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TavilyService"
+      ],
+      "line": 33
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createExperienceHub"
+      ],
+      "line": 34
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "plateSlugSchema"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ServerAppDeps"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ServerConfig"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/lib/logger.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "Logger"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoGenerateRequest",
+        "EspressoGenerateResult",
+        "SanitizedSvgSummary"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ClusterHint"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ExperienceHub",
+        "UpgradeCapableHttpServer"
+      ],
+      "line": 34
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ReadyzResponse",
+        "TactilePlate"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/lib/errors.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/lib/errors.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ProblemDetails"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/lib/errors.ts",
+      "to": "env:NODE_ENV",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 51
+    },
+    {
+      "from": "apps/server/src/lib/espressoQueue.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "serviceUnavailableError"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/lib/espressoQueue.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/server/src/lib/httpClient.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError",
+        "badRequestError",
+        "upstreamError"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/lib/logger.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ServerConfig"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "plateIdSchema",
+        "plateSlugSchema"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePlate"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "route:GET /commons/:param",
+      "kind": "REGISTERS_ROUTE",
+      "line": 421
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "route:GET /feel/:param",
+      "kind": "REGISTERS_ROUTE",
+      "line": 384
+    },
+    {
+      "from": "apps/server/src/middleware/ogMeta.ts",
+      "to": "route:GET /index.html",
+      "kind": "REGISTERS_ROUTE",
+      "line": 350
+    },
+    {
+      "from": "apps/server/src/middleware/rateLimit.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "plateIdSchema",
+        "publishArtifactRequestSchema"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "PlateDedication",
+        "PublishArtifactResponse",
+        "TactilePlate"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "route:GET /api/artifacts/:param",
+      "kind": "REGISTERS_ROUTE",
+      "line": 193
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "route:GET /api/artifacts/:param/photo",
+      "kind": "REGISTERS_ROUTE",
+      "line": 128
+    },
+    {
+      "from": "apps/server/src/routes/artifacts.ts",
+      "to": "route:POST /api/artifacts/publish",
+      "kind": "REGISTERS_ROUTE",
+      "line": 223
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "espressoLanguageSchema",
+        "plateCategorySchema",
+        "plateSlugSchema"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoLanguage",
+        "PlateCategory",
+        "PlateSummary",
+        "TactilePlate"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "route:GET /api/commons",
+      "kind": "REGISTERS_ROUTE",
+      "line": 141
+    },
+    {
+      "from": "apps/server/src/routes/commons.ts",
+      "to": "route:GET /api/commons/:param",
+      "kind": "REGISTERS_ROUTE",
+      "line": 176
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "inferPlateCategory"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "exploreRequestSchema",
+        "fingerQueryRequestSchema"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ClusterHint",
+        "GeminiTriadService"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TavilyService"
+      ],
+      "line": 24
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DetectedImageMime",
+        "EspressoLanguage",
+        "ExploreSseEvent",
+        "FingerQueryResponse",
+        "ProblemDetails",
+        "SvgViewBox",
+        "TactilePlate",
+        "VerifiedCitation"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "route:POST /api/explore",
+      "kind": "REGISTERS_ROUTE",
+      "line": 178
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
+      "to": "route:POST /api/explore/query",
+      "kind": "REGISTERS_ROUTE",
+      "line": 459
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 16
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildSafeSlug",
+        "isEspressoUnsupportedRequestError",
+        "toSafeProblemDetails"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "inferPlateCategory"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "decodeBase64ToBytes",
+        "detectImageMagicBytes",
+        "lensAnalyzeRequestSchema",
+        "lensUpgradeRequestSchema",
+        "stripImageDataUrlPrefix"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoGenerateRequest",
+        "EspressoGenerateResult",
+        "RouteLogger",
+        "SanitizedSvgSummary"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DetectedImageMime",
+        "LensAnalyzeResponse",
+        "TactilePlate"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "route:POST /api/lens/analyze",
+      "kind": "REGISTERS_ROUTE",
+      "line": 85
+    },
+    {
+      "from": "apps/server/src/routes/lens.ts",
+      "to": "route:POST /api/lens/upgrade",
+      "kind": "REGISTERS_ROUTE",
+      "line": 240
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildSafeSlug",
+        "isEspressoUnsupportedRequestError",
+        "toSafeProblemDetails"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "mapsPrewalkRequestSchema"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoGenerateRequest",
+        "EspressoGenerateResult",
+        "RouteLogger",
+        "SanitizedSvgSummary"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TavilyService"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "MapsPrewalkResponse",
+        "TactilePlate"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/routes/maps.ts",
+      "to": "route:POST /api/maps/prewalk",
+      "kind": "REGISTERS_ROUTE",
+      "line": 67
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "problemResponse"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GradiumServiceError"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "voiceTokenRequestSchema"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "RouteLogger"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "GradiumService"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "VoiceTokenResponse"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "route:POST /api/voice/token",
+      "kind": "REGISTERS_ROUTE",
+      "line": 38
+    },
+    {
+      "from": "apps/server/src/security/svgSanitizer.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "payloadTooLargeError",
+        "unprocessableEntityError"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/src/security/svgSanitizer.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SVG_SANITIZER_LIMITS"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/security/svgSanitizer.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgBBox",
+        "SvgViewBox"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "badRequestError",
+        "payloadTooLargeError",
+        "rateLimitError",
+        "serviceUnavailableError",
+        "unauthorizedError",
+        "unprocessableEntityError",
+        "upstreamError"
+      ],
+      "line": 9
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "apps/server/src/lib/espressoQueue.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EspressoQueue"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "apps/server/src/lib/httpClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SafeHttpClient"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "apps/server/src/lib/singleFlight.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SingleFlight"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "decodeBase64ToBytes",
+        "detectImageMagicBytes"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "apps/server/src/lib/logger.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "Logger"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/src/services/espresso.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DetectedImageMime",
+        "EspressoLanguage"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/gemini.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "@google/genai",
+      "line": 1
+    },
+    {
+      "from": "apps/server/src/services/gemini.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "GEMINI_MODELS",
+        "TACTILE_CONSTANTS",
+        "captureIdSchema",
+        "chartComparisonMarkerSchema",
+        "chartLutPointSchema",
+        "flowPathSpecSchema",
+        "httpsUrlSchema",
+        "isValidOpenCubicFlowPath",
+        "livingAidSpecSchema",
+        "semanticRegionSchema",
+        "stringInstrumentSpecSchema"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/services/gemini.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "ChartComparisonMarker",
+        "ChartLutPoint",
+        "DecisionGateResult",
+        "DetectedImageMime",
+        "EspressoLanguage",
+        "FingerQueryResponse",
+        "FlowPathSpec",
+        "LivingAidSpec",
+        "MapsGroundingChunk",
+        "PlateKind",
+        "RoutingLane",
+        "SemanticRegion",
+        "SemanticRole",
+        "StringInstrumentSpec",
+        "SvgBBox",
+        "SvgPoint",
+        "SvgViewBox",
+        "TactilePlate",
+        "VerifiedCitation"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/src/services/gemini.ts",
+      "to": "env:GEMINI_API_KEY",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 1126
+    },
+    {
+      "from": "apps/server/src/services/gradium.ts",
+      "to": "partner:gradium",
+      "kind": "CALLS_PARTNER",
+      "detail": "GRADIUM_API_KEY",
+      "line": 233
+    },
+    {
+      "from": "apps/server/src/services/gradium.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GRADIUM_CONSTANTS"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/gradium.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "VoiceTokenRequest",
+        "VoiceTokenResponse"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/gradium.ts",
+      "to": "env:GRADIUM_API_KEY",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 233
+    },
+    {
+      "from": "apps/server/src/services/tavily.ts",
+      "to": "partner:tavily",
+      "kind": "CALLS_PARTNER",
+      "detail": "api.tavily.com",
+      "line": 11
+    },
+    {
+      "from": "apps/server/src/services/tavily.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "httpsUrlSchema",
+        "transitAlertSchema",
+        "verifiedCitationSchema"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/tavily.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "TransitAlert",
+        "VerifiedCitation"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/server/src/services/tavily.ts",
+      "to": "env:TAVILY_API_KEY",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 168
+    },
+    {
+      "from": "apps/server/src/ws/experienceHub.ts",
+      "to": "ws:/ws/experience",
+      "kind": "HANDLES_WS",
+      "line": 708
+    },
+    {
+      "from": "apps/server/src/ws/experienceHub.ts",
+      "to": "ws:/ws/stage",
+      "kind": "HANDLES_WS",
+      "line": 708
+    },
+    {
+      "from": "apps/server/src/ws/experienceHub.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "constantTimeEquals"
+      ],
+      "line": 16
+    },
+    {
+      "from": "apps/server/src/ws/experienceHub.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EXPERIENCE_WS_LIMITS",
+        "TACTILE_CONSTANTS",
+        "audienceClientMessageSchema",
+        "stageHostMessageSchema"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/server/src/ws/experienceHub.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AudienceServerMessage",
+        "ExperiencePhase",
+        "HapticTelemetryKind",
+        "StageHandSample",
+        "StageServerMessage"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/components/ShareFabricateModal.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/CommonsPage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/DownloadApkPage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/ExplorePage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/LensPage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/pages/MapsPage.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 9
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "getJudgeStatus"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/App.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED",
+        "THEME_IDS"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ThemeId"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13Mark"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/export/replayExporter.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "downloadWonderReel",
+        "exportWonderReel"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/export/stlExporter.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "downloadPlateStl"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/export/swellPaperCompiler.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "downloadSwellPaperSvg"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ApiProblemError",
+        "publishArtifact",
+        "unlockJudge"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/export/swellPaperCompiler.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SwellPaperResult"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WonderTracePoint"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/components/ShareFabricateModal.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "PublishArtifactResponse",
+        "TactilePlate"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 448
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 36
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots"
+      ],
+      "line": 34
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/raycastShadow.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "extractRaycastSegmentsFromSvg",
+        "renderRaycastShadowCanvas"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "resolveAssetUrl"
+      ],
+      "line": 30
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 32
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 33
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "FLOW_PATH_REGEX",
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/raycastShadow.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "RaycastSegment"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePointerTelemetry",
+        "TactileSessionController"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion",
+        "SvgPoint",
+        "SvgViewBox",
+        "TactilePlate"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/engine/fourierTimbre.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "extractContourHarmonics"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/fourierTimbre.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ContourHarmonicsResult",
+        "SvgPoint"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/gradiumClient.ts",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchVoiceToken"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/engine/gradiumClient.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/gradiumClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GRADIUM_CONSTANTS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/gradiumClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "VoiceTokenResponse"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/gradiumClient.ts",
+      "to": "asset:/worklets/tactile-friction.js",
+      "kind": "LOADS_ASSET",
+      "line": 33
+    },
+    {
+      "from": "apps/web/src/engine/hapticScheduler.ts",
+      "to": "apps/web/src/engine/nativeHaptics.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "nativeHaptics"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/engine/hapticScheduler.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "clampBpm",
+        "clampDurationMs",
+        "clampUnit",
+        "sanitizeHapticMaterial"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/hapticScheduler.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/hapticScheduler.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "HapticCapabilities",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/hapticScheduler.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "HapticTelemetryKind",
+        "SurfaceMaterial"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/nativeHaptics.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "clampBpm",
+        "clampDurationMs",
+        "clampUnit",
+        "sanitizeHapticMaterial"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/nativeHaptics.ts",
+      "to": "apps/web/src/engine/nativeHapticsWeb.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileHapticsWeb"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/engine/nativeHaptics.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "HazardPulseOptions",
+        "HeartbeatOptions",
+        "SurfaceTextureOptions",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/nativeHaptics.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "HazardPulseOptions",
+        "HeartbeatOptions",
+        "SurfaceTextureOptions",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 104
+    },
+    {
+      "from": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SurfaceMaterial"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/nativeHapticsWeb.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "clampBpm",
+        "clampDurationMs",
+        "clampUnit",
+        "sanitizeHapticMaterial"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/nativeHapticsWeb.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "HazardPulseOptions",
+        "HeartbeatOptions",
+        "SurfaceTextureOptions",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/orientationAids.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/orientationAids.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "SemanticRegion",
+        "SvgPoint",
+        "SvgViewBox"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/raycastShadow.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/raycastShadow.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgPoint",
+        "SvgViewBox"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "apps/web/src/engine/fourierTimbre.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sampleElementContourPoints"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion",
+        "StringInstrumentSpec",
+        "SvgBBox",
+        "SvgPoint",
+        "SvgViewBox",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "apps/web/src/engine/fourierTimbre.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "FourierTimbreSynth"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "apps/web/src/engine/orientationAids.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "FrameEdge"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SurfaceMaterial",
+        "SvgPoint"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "asset:/worklets/tactile-friction.js",
+      "kind": "LOADS_ASSET",
+      "line": 32
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/gradiumClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GradiumClient"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/hapticScheduler.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "HapticScheduler"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/orientationAids.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "computeEdgeRailHalfWidthSvg",
+        "computeSonoiceSignal",
+        "detectBezelEdge",
+        "formatCompassHint"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SvgSemanticizer",
+        "clientPointToSvgPoint",
+        "getActiveSvgViewBox"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/tactileAudio.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileAudioEngine"
+      ],
+      "line": 27
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS",
+        "sampleChartLutY"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/gradiumClient.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WordTiming"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/engine/orientationAids.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "FrameEdge"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WonderTracePoint"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "HapticTelemetryKind",
+        "SemanticRegion",
+        "SvgPoint",
+        "TactilePlate"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgPoint"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "resolveAssetUrl"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WonderTracePoint"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/export/replayExporter.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/export/stlExporter.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS",
+        "compileBrailleCells"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/export/stlExporter.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/export/swellPaperCompiler.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED",
+        "TACTILE_CONSTANTS",
+        "compileBrailleCells"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/export/swellPaperCompiler.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "BrailleLayoutResult",
+        "TactilePlate"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/main.tsx",
+      "to": "apps/web/src/App.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "App"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/components/AppShell.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppShell"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchCommons",
+        "fetchPlateBySlug",
+        "resolveAssetUrl"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "apps/web/src/pages/ExplorePage.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CorePageProps"
+      ],
+      "line": 9
+    },
+    {
+      "from": "apps/web/src/pages/CommonsPage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "PlateCategory",
+        "PlateSummary"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/pages/DownloadApkPage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots",
+        "F13Mark"
+      ],
+      "line": 5
+    },
+    {
+      "from": "apps/web/src/pages/DownloadApkPage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "ws:/ws/experience",
+      "kind": "CONNECTS_WS",
+      "line": 226
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots",
+        "F13Mark"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/components/ShareFabricateModal.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ShareFabricateModal"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSvgCanvas"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/export/replayExporter.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "downloadWonderReel",
+        "exportWonderReel"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchPlateBySlug",
+        "getWsUrl"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EXPERIENCE_WS_LIMITS"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePointerTelemetry",
+        "TactileSessionController"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WonderTracePoint"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "AudienceClientMessage",
+        "AudienceServerMessage",
+        "ExperiencePhase",
+        "TactilePlate"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "ws:/ws/stage",
+      "kind": "CONNECTS_WS",
+      "line": 439
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 27
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots",
+        "F13Mark"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchPlateBySlug",
+        "getWsUrl",
+        "resolveAssetUrl"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 23
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 24
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED",
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ExperiencePhase",
+        "HapticTelemetryKind",
+        "StageHandSample",
+        "StageHostMessage",
+        "StageServerMessage",
+        "TactilePlate"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/components/AppShell.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppShell"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSvgCanvas"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ApiProblemError",
+        "askFingerQuery",
+        "fetchPlateBySlug",
+        "streamExplore"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 32
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 33
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LANGUAGES",
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePointerTelemetry",
+        "TactileSessionController"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoLanguage",
+        "ExploreSseEvent",
+        "SemanticRegion",
+        "TactilePlate"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "kind": "DYNAMIC_IMPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/components/AppShell.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppShell"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots",
+        "F13Mark"
+      ],
+      "line": 16
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/components/ShareFabricateModal.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ShareFabricateModal"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSvgCanvas"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/export/swellPaperCompiler.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "downloadSwellPaperSvg"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchPlateBySlug",
+        "resolveAssetUrl"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 9
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePointerTelemetry",
+        "TactileSessionController"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "WonderTracePoint"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "SvgPoint",
+        "TactilePlate"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/components/AppShell.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppShell"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSvgCanvas"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ApiProblemError",
+        "analyzeLens",
+        "upgradeLens"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "captureFromCameraOrFile",
+        "resizeImageFileToDataUrl"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 24
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 26
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileSessionController"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/pages/ExplorePage.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CorePageProps"
+      ],
+      "line": 27
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CapturedPhoto"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LensAnalyzeResponse"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/components/AppShell.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppShell"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSvgCanvas"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ApiProblemError",
+        "fetchMapsPrewalk"
+      ],
+      "line": 14
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useA11yStore"
+      ],
+      "line": 15
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 16
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileSessionController"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "apps/web/src/pages/ExplorePage.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CorePageProps"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/web/src/pages/MapsPage.tsx",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "MapsPrewalkResponse"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:GET /api/artifacts/:param",
+      "kind": "CALLS_ROUTE",
+      "line": 497
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:GET /api/auth/judge-status",
+      "kind": "CALLS_ROUTE",
+      "line": 532
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:GET /api/commons",
+      "kind": "CALLS_ROUTE",
+      "line": 479
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/artifacts/publish",
+      "kind": "CALLS_ROUTE",
+      "line": 521
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/auth/judge-unlock",
+      "kind": "CALLS_ROUTE",
+      "line": 536
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/explore",
+      "kind": "CALLS_ROUTE",
+      "line": 328
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/explore/query",
+      "kind": "CALLS_ROUTE",
+      "line": 446
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/lens/analyze",
+      "kind": "CALLS_ROUTE",
+      "line": 400
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/lens/upgrade",
+      "kind": "CALLS_ROUTE",
+      "line": 415
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/maps/prewalk",
+      "kind": "CALLS_ROUTE",
+      "line": 431
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "route:POST /api/voice/token",
+      "kind": "CALLS_ROUTE",
+      "line": 461
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "ws:/ws/experience",
+      "kind": "CONNECTS_WS",
+      "line": 66
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "ws:/ws/stage",
+      "kind": "CONNECTS_WS",
+      "line": 66
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ExploreRequest",
+        "ExploreSseEvent",
+        "FingerQueryRequest",
+        "FingerQueryResponse",
+        "JudgeUnlockRequest",
+        "JudgeUnlockResponse",
+        "LensAnalyzeRequest",
+        "LensAnalyzeResponse",
+        "LensUpgradeRequest",
+        "MapsPrewalkRequest",
+        "MapsPrewalkResponse",
+        "PlateCategory",
+        "PlateSummary",
+        "ProblemDetails",
+        "PublishArtifactRequest",
+        "PublishArtifactResponse",
+        "TactilePlate",
+        "VoiceTokenRequest",
+        "VoiceTokenResponse"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/platform/apiClient.ts",
+      "to": "env:VITE_API_BASE_URL",
+      "kind": "READS_ENV",
+      "source": "import.meta.env",
+      "line": 43
+    },
+    {
+      "from": "apps/web/src/platform/cameraBridge.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LIMITS",
+        "decodeBase64ToBytes",
+        "detectImageMagicBytes"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/platform/cameraBridge.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "DetectedImageMime"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/state/a11yStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED",
+        "SUPPORTED_APP_LOCALES",
+        "TACTILE_CONSTANTS",
+        "THEME_IDS"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/state/a11yStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "ThemeId"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/state/plateStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS",
+        "buildSortedChartLut"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/state/plateStore.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "HapticTelemetryKind",
+        "PlateSummary",
+        "TactilePlate",
+        "VerifiedCitation"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/__tests__/brailleAndFourier.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildSortedChartLut",
+        "compileBrailleCells",
+        "computeFrequencyDomainEnergy",
+        "computePowerSpectrum",
+        "computeTimeDomainEnergy",
+        "extractContourHarmonics",
+        "fftRadix2",
+        "maskToUnicodeBraille",
+        "renderBrailleSvgGroup",
+        "sampleChartLutY"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/__tests__/brailleAndFourier.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgPoint"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/__tests__/brailleAndFourier.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "packages/shared/src/braille.ts",
+      "to": "packages/shared/src/brandTokens.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13_BRAND_SEED"
+      ],
+      "line": 1
+    },
+    {
+      "from": "packages/shared/src/braille.ts",
+      "to": "packages/shared/src/constants.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TACTILE_CONSTANTS"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/src/constants.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "gemini-decision-1",
+      "line": 137
+    },
+    {
+      "from": "packages/shared/src/constants.ts",
+      "to": "partner:gradium",
+      "kind": "CALLS_PARTNER",
+      "detail": "api.gradium.ai",
+      "line": 118
+    },
+    {
+      "from": "packages/shared/src/fourier.ts",
+      "to": "packages/shared/src/types.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ChartLutPoint",
+        "SvgPoint"
+      ],
+      "line": 1
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/braille.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 5
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/brandTokens.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/constants.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 1
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/fourier.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 6
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/schemas.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 4
+    },
+    {
+      "from": "packages/shared/src/index.ts",
+      "to": "packages/shared/src/types.ts",
+      "kind": "RE_EXPORTS",
+      "symbols": [
+        "*"
+      ],
+      "line": 3
+    },
+    {
+      "from": "packages/shared/src/schemas.ts",
+      "to": "packages/shared/src/brandTokens.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "THEME_IDS"
+      ],
+      "line": 9
+    },
+    {
+      "from": "packages/shared/src/schemas.ts",
+      "to": "packages/shared/src/constants.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ESPRESSO_LANGUAGES",
+        "ESPRESSO_LIMITS",
+        "FLOW_PATH_REGEX",
+        "PLATE_SLUG_REGEX",
+        "SUPPORTED_APP_LOCALES"
+      ],
+      "line": 2
+    },
+    {
+      "from": "packages/shared/src/types.ts",
+      "to": "packages/shared/src/constants.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "AppLocale",
+        "EspressoLanguage"
+      ],
+      "line": 1
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/app.ts",
+      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/config.ts",
+      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/index.ts",
+      "message": "Security/core node (server-bootstrap) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/artifacts.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/commons.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/explore.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/lens.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/maps.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/routes/voice.ts",
+      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    },
+    {
+      "severity": "INFO",
+      "code": "UNTESTED_CRITICAL_NODE",
+      "nodeId": "apps/server/src/ws/experienceHub.ts",
+      "message": "Security/core node (server-ws) has 0 incoming TESTS edges.",
+      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
+      "relatedIds": []
+    }
+  ]
+}
