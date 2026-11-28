@@ -53,9 +53,12 @@ public final class TactileHapticsPlugin: CAPPlugin, CAPBridgedPlugin {
         return Float(min(1.0, max(0.0, value)))
     }
 
+    private func clampDurationMs(_ value: Int?, fallbackMs: Int) -> Int {
+        return min(250, max(1, value ?? fallbackMs))
+    }
+
     private func clampDurationSeconds(_ value: Int?, fallbackMs: Int) -> TimeInterval {
-        let clampedMs = min(250, max(1, value ?? fallbackMs))
-        return TimeInterval(clampedMs) / 1000.0
+        return TimeInterval(clampDurationMs(value, fallbackMs: fallbackMs)) / 1000.0
     }
 
     private func clampBpm(_ value: Int?, fallback: Int) -> Int {
@@ -169,10 +172,96 @@ public final class TactileHapticsPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let sharpness = clampUnit(call.getDouble("sharpness"), fallback: 0.85)
-        let event = transientEvent(intensity: intensity, sharpness: sharpness)
+        let durationMs = clampDurationMs(call.getInt("durationMs"), fallbackMs: 16)
+        let tier = (call.getString("tier") ?? call.getString("kind"))?.lowercased()
+        let isExplicitOuter = tier == "outer" || tier == "edgehit"
+        let isExplicitInner = tier == "inner" || tier == "boundarytick"
+
+        let events: [CHHapticEvent]
+        if (isExplicitOuter && intensity >= 0.98 && durationMs >= 58) ||
+            (!isExplicitInner && !isExplicitOuter && intensity >= 0.95 && durationMs >= 58) {
+            // Initial heavy outer-silhouette crossing double-impact matching Android [0, 62, 16, 48] @ 255.
+            events = [
+                transientEvent(intensity: 1.0, sharpness: 1.0, relativeTime: 0),
+                continuousEvent(intensity: 1.0, sharpness: 0.92, relativeTime: 0, duration: 0.062),
+                transientEvent(intensity: 1.0, sharpness: 1.0, relativeTime: 0.078),
+                continuousEvent(intensity: 1.0, sharpness: 0.96, relativeTime: 0.078, duration: 0.048),
+            ]
+        } else if isExplicitOuter {
+            if intensity >= 0.85 {
+                // Dead-center outer crest: sustained full-power ridge body + crisp transient attack.
+                let crestMs = min(54, max(36, durationMs))
+                let crestIntensity: Float = intensity >= 0.90
+                    ? 1.0
+                    : min(1.0, max(0.92, 0.92 + ((intensity - 0.85) / 0.05) * 0.08))
+                events = [
+                    transientEvent(intensity: crestIntensity, sharpness: sharpness, relativeTime: 0),
+                    continuousEvent(
+                        intensity: crestIntensity,
+                        sharpness: sharpness,
+                        relativeTime: 0,
+                        duration: TimeInterval(crestMs) / 1000.0
+                    ),
+                ]
+            } else if intensity >= 0.35 {
+                // Outer edge drop-off: proportional continuous feel without any flattening floor.
+                let edgeMs = min(38, max(14, durationMs))
+                events = [
+                    continuousEvent(
+                        intensity: intensity,
+                        sharpness: sharpness,
+                        relativeTime: 0,
+                        duration: TimeInterval(edgeMs) / 1000.0
+                    ),
+                ]
+            } else {
+                // Far shoulder whisper: crisp low-intensity transient tick preserving full drop-off.
+                events = [transientEvent(intensity: intensity, sharpness: sharpness)]
+            }
+        } else if isExplicitInner {
+            if intensity >= 0.70 {
+                // Inner ridge center: firm continuous feel, capped slightly below outer's 1.0 crest.
+                let centerMs = min(34, max(24, durationMs))
+                let scaledIntensity = min(0.88, intensity)
+                events = [
+                    continuousEvent(
+                        intensity: scaledIntensity,
+                        sharpness: sharpness,
+                        relativeTime: 0,
+                        duration: TimeInterval(centerMs) / 1000.0
+                    ),
+                ]
+            } else if intensity >= 0.35 {
+                // Inner edge drop-off: proportional continuous tick.
+                let edgeMs = min(24, max(14, durationMs))
+                events = [
+                    continuousEvent(
+                        intensity: intensity,
+                        sharpness: sharpness,
+                        relativeTime: 0,
+                        duration: TimeInterval(edgeMs) / 1000.0
+                    ),
+                ]
+            } else {
+                // Inner far shoulder: light transient whisper.
+                events = [transientEvent(intensity: intensity, sharpness: sharpness)]
+            }
+        } else if durationMs >= 20 && intensity >= 0.45 {
+            let genericMs = min(54, max(14, durationMs))
+            events = [
+                continuousEvent(
+                    intensity: intensity,
+                    sharpness: sharpness,
+                    relativeTime: 0,
+                    duration: TimeInterval(genericMs) / 1000.0
+                ),
+            ]
+        } else {
+            events = [transientEvent(intensity: intensity, sharpness: sharpness)]
+        }
 
         hapticsQueue.async { [weak self] in
-            self?.playEventsLocked([event])
+            self?.playEventsLocked(events)
         }
         call.resolve()
     }

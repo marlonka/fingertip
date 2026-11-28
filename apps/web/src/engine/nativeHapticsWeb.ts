@@ -64,18 +64,25 @@ export class TactileHapticsWeb
       return;
     }
     const sharpness = clampUnit(options.sharpness ?? 0.85, 0.85);
+    const requestedMs =
+      options.durationMs !== undefined && Number.isFinite(options.durationMs)
+        ? Math.round(options.durationMs)
+        : undefined;
     if (options.tier === 'outer') {
-      if (intensity >= 0.88) {
-        // Full-power unmistakable outer-silhouette wall hit
+      if (intensity >= 0.98 && (requestedMs ?? 0) >= 58) {
+        // Initial heavy outer-silhouette crossing hit (matches Android double-impact wall hit)
         safeVibrate([65, 16, 48]);
         return;
       }
-      safeVibrate(clampDurationMs(options.durationMs, 36));
+      // Proportional outer ridge crest (48ms) -> edge (25ms) -> shoulder whisper (8..10ms)
+      const rawOuterMs = requestedMs ?? Math.round(8 + intensity * 42);
+      safeVibrate(Math.min(54, Math.max(6, rawOuterMs)));
       return;
     }
     if (options.tier === 'inner') {
-      // Clearly felt, gentler inner structural line tap
-      safeVibrate(clampDurationMs(options.durationMs, 24));
+      // Proportional inner structural ridge center (30ms) -> edge (17ms) -> shoulder (8..9ms)
+      const rawInnerMs = requestedMs ?? Math.round(6 + intensity * 28);
+      safeVibrate(Math.min(34, Math.max(5, rawInnerMs)));
       return;
     }
     const defaultMs = Math.round(14 + intensity * 24 + (1 - sharpness) * 10);
