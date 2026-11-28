@@ -168,6 +168,9 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
     return c.json(status, status.ok ? 200 : 503);
   });
 
+  // Register rate limiters BEFORE auth and API route handlers so Hono applies them to /api/auth/judge-unlock
+  deps.registerRateLimiters?.(app);
+
   // Judge Unlock Passcode gate (constant-time comparison + HttpOnly SameSite=Strict cookie)
   app.get('/api/auth/judge-status', (c) => {
     const required = Boolean(deps.judgePasscode && deps.judgePasscode.trim().length > 0);
@@ -234,8 +237,7 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
     return c.json(payload, 200);
   });
 
-  // Plug in Phase-1 middleware & route groups cleanly without editing this file
-  deps.registerRateLimiters?.(app);
+  // Plug in Phase-1 route groups cleanly without editing this file
   deps.registerExploreRoutes?.(app);
   deps.registerLensRoutes?.(app);
   deps.registerMapsRoutes?.(app);
