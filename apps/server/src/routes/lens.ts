@@ -4,17 +4,25 @@ import { bodyLimit } from 'hono/body-limit';
 import { zValidator } from '@hono/zod-validator';
 import {
   ESPRESSO_LIMITS,
+  buildBraillePlateRegions,
+  compileBrailleCells,
   decodeBase64ToBytes,
   detectImageMagicBytes,
   lensAnalyzeRequestSchema,
   lensUpgradeRequestSchema,
+  renderMacroBraillePlateSvg,
   stripImageDataUrlPrefix,
+  type BrailleDocument,
   type DetectedImageMime,
   type LensAnalyzeResponse,
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
-import { inferPlateCategory, type GeminiTriadService } from '../services/gemini.js';
+import {
+  inferPlateCategory,
+  type BrailleExtractResult,
+  type GeminiTriadService,
+} from '../services/gemini.js';
 import {
   buildSafeSlug,
   isEspressoUnsupportedRequestError,
@@ -60,6 +68,87 @@ export interface LensRouteDeps {
   readonly rateLimit?: MiddlewareHandler;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
   readonly logger?: RouteLogger;
+}
+
+async function buildAndSaveBraillePlate(params: {
+  readonly deps: LensRouteDeps;
+  readonly extracted: BrailleExtractResult;
+  readonly prompt?: string;
+  readonly startedAtMs: number;
+}): Promise<{ readonly plate: TactilePlate; readonly brailleDocument: BrailleDocument }> {
+  const { deps, extracted, prompt, startedAtMs } = params;
+  const brailleDocument: BrailleDocument = {
+    fullText: extracted.fullText,
+    language: extracted.language,
+    blocks: extracted.blocks,
+  };
+
+  const layout = compileBrailleCells(extracted.fullText, {
+    locale: extracted.language,
+    includeCapitalSign: true,
+  });
+  const initialCells = layout.cells.slice(0, 1);
+  const rawBrailleSvg = renderMacroBraillePlateSvg(initialCells, {
+    cellsPerFrame: 1,
+    showEmptySockets: true,
+  });
+
+  const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const sanitized = deps.sanitizeSvg(rawBrailleSvg, { diagramId: plateId });
+  const svgIdPrefix = `ft_${plateId.slice(0, 16)}_`;
+  const rawRegions = buildBraillePlateRegions(initialCells, {
+    cellsPerFrame: 1,
+    locale: extracted.language,
+  });
+  const prefixedRegions = rawRegions.map((region) => ({
+    ...region,
+    pathIds: region.pathIds.map((rawPathId) =>
+      rawPathId.startsWith(svgIdPrefix) ? rawPathId : `${svgIdPrefix}${rawPathId}`
+    ),
+  }));
+
+  const firstBlock = extracted.blocks.at(0);
+  const plateTitle =
+    firstBlock?.label.trim().slice(0, 120) ||
+    extracted.headline.trim().slice(0, 120) ||
+    prompt?.trim().slice(0, 120) ||
+    (extracted.language === 'de' ? 'Blindenschrift-Text' : 'Braille Text');
+  const plateTitleDe = firstBlock?.labelDe?.trim().slice(0, 120);
+
+  const plate: TactilePlate = {
+    id: plateId,
+    slug: buildSafeSlug(plateTitle, plateId),
+    title: plateTitle,
+    ...(plateTitleDe ? { titleDe: plateTitleDe } : {}),
+    prompt:
+      prompt?.trim() ||
+      (extracted.language === 'de' ? 'Kamera-zu-Blindenschrift' : 'Picture to Braille'),
+    kind: 'braille',
+    category: inferPlateCategory('braille', prompt ?? plateTitle),
+    language: extracted.language,
+    svg: sanitized.svg,
+    viewBox: sanitized.viewBox,
+    photoUrl: null,
+    livingAid: {
+      mode: 'braille',
+      flowPaths: [],
+      strings: [],
+      chartLut: [],
+      comparisonMarkers: [],
+      regions: prefixedRegions,
+      overviewSummary: extracted.overviewSummary,
+      overviewSummaryDe: extracted.overviewSummaryDe,
+    },
+    brailleDocument,
+    citations: [],
+    isPublic: false,
+    isSeeded: false,
+    generationMs: Date.now() - startedAtMs,
+    createdAt: new Date().toISOString(),
+  };
+
+  await deps.savePlate(plate);
+  return { plate, brailleDocument };
 }
 
 export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
@@ -136,19 +225,104 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
       });
 
       try {
-        const [decision, segmented] = await Promise.all([
-          deps.gemini.evaluateDecisionGate({
+        if (payload.mode === 'braille') {
+          const [decision, extracted] = await Promise.all([
+            deps.gemini.evaluateDecisionGate({
+              prompt: payload.prompt,
+              image: { base64: cleanBase64, mimeType: verifiedMime },
+              fallbackLocale: payload.appLocale,
+            }),
+            deps.gemini.extractTextForBraille({
+              base64: cleanBase64,
+              mimeType: verifiedMime,
+              prompt: payload.prompt,
+              appLocale: payload.appLocale,
+            }),
+          ]);
+
+          const { plate, brailleDocument } = await buildAndSaveBraillePlate({
+            deps,
+            extracted,
+            prompt: payload.prompt,
+            startedAtMs,
+          });
+
+          const response: LensAnalyzeResponse = {
+            captureId,
+            lane: 'lane_1_voice',
+            frameQuality: decision.frameQuality ?? 'good',
+            ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+            headline: extracted.headline,
+            plate,
+            canUpgradeToEspresso: false,
+            suggestedUpgradeMode: 'none',
+            hasReadableText: extracted.fullText.trim().length > 0,
+            brailleDocument,
+          };
+
+          return c.json(response, 200);
+        }
+
+        let decision;
+        let segmented;
+        if (payload.mode === 'auto') {
+          decision = await deps.gemini.evaluateDecisionGate({
             prompt: payload.prompt,
             image: { base64: cleanBase64, mimeType: verifiedMime },
             fallbackLocale: payload.appLocale,
-          }),
-          deps.gemini.segmentScenePolygons({
+          });
+
+          if (decision.lane === 'lane_1_voice') {
+            const extracted = await deps.gemini.extractTextForBraille({
+              base64: cleanBase64,
+              mimeType: verifiedMime,
+              prompt: payload.prompt,
+              appLocale: payload.appLocale,
+            });
+            const { plate, brailleDocument } = await buildAndSaveBraillePlate({
+              deps,
+              extracted,
+              prompt: payload.prompt,
+              startedAtMs,
+            });
+
+            const response: LensAnalyzeResponse = {
+              captureId,
+              lane: 'lane_1_voice',
+              frameQuality: decision.frameQuality ?? 'good',
+              ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+              headline: extracted.headline,
+              plate,
+              canUpgradeToEspresso: false,
+              suggestedUpgradeMode: 'none',
+              hasReadableText: extracted.fullText.trim().length > 0,
+              brailleDocument,
+            };
+
+            return c.json(response, 200);
+          }
+
+          segmented = await deps.gemini.segmentScenePolygons({
             base64: cleanBase64,
             mimeType: verifiedMime,
             prompt: payload.prompt,
             appLocale: payload.appLocale,
-          }),
-        ]);
+          });
+        } else {
+          [decision, segmented] = await Promise.all([
+            deps.gemini.evaluateDecisionGate({
+              prompt: payload.prompt,
+              image: { base64: cleanBase64, mimeType: verifiedMime },
+              fallbackLocale: payload.appLocale,
+            }),
+            deps.gemini.segmentScenePolygons({
+              base64: cleanBase64,
+              mimeType: verifiedMime,
+              prompt: payload.prompt,
+              appLocale: payload.appLocale,
+            }),
+          ]);
+        }
 
         const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
         const sanitized = deps.sanitizeSvg(segmented.rawSvg, { diagramId: plateId });
@@ -211,6 +385,10 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           suggestedUpgradeMode = segmented.suggestedUpgradeMode;
         }
 
+        const hasReadableText =
+          segmented.regions.some((region) => region.role === 'text') ||
+          decision.lane === 'lane_1_voice';
+
         const response: LensAnalyzeResponse = {
           captureId,
           lane: segmented.hasHazard ? 'lane_2_polygons' : decision.lane,
@@ -220,6 +398,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           plate,
           canUpgradeToEspresso: suggestedUpgradeMode !== 'none',
           suggestedUpgradeMode,
+          hasReadableText,
         };
 
         return c.json(response, 200);
@@ -312,6 +491,22 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
       const captureBase64 = Buffer.from(capture.bytes).toString('base64');
 
       try {
+        if (payload.mode === 'braille') {
+          const extracted = await deps.gemini.extractTextForBraille({
+            base64: captureBase64,
+            mimeType: verifiedMime,
+            prompt: payload.caption ?? capture.prompt,
+            appLocale: payload.appLocale,
+          });
+          const { plate } = await buildAndSaveBraillePlate({
+            deps,
+            extracted,
+            prompt: payload.caption ?? capture.prompt,
+            startedAtMs,
+          });
+          return c.json({ plate }, 200);
+        }
+
         const compiled = await deps.gemini.compileEspressoPrompt({
           userPrompt: payload.caption ?? capture.prompt,
           image: { base64: captureBase64, mimeType: verifiedMime },

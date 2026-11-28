@@ -184,6 +184,7 @@ const ALLOWED_GEOMETRY_AND_STRUCT_ATTRS = new Set<string>([
   'aria-labelledby',
   'aria-describedby',
   'lang',
+  'data-role',
 ]);
 
 const SAFE_ID_RE = /^[A-Za-z_][A-Za-z0-9_.:-]{0,120}$/;
@@ -654,7 +655,8 @@ function sanitizeGeometryOrStructAttr(name: string, rawValue: string): string | 
     name === 'maskUnits' ||
     name === 'maskContentUnits' ||
     name === 'markerUnits' ||
-    name === 'lengthAdjust'
+    name === 'lengthAdjust' ||
+    name === 'data-role'
   ) {
     return SAFE_KEYWORD_RE.test(value) ? value : null;
   }
