@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
@@ -15,6 +19,8 @@ import {
   type VoiceTokenResponse,
 } from '@fingertip/shared';
 import { loadConfig } from '../src/config.js';
+import { ArtifactStore } from '../src/db/artifactStore.js';
+import { SqliteStore } from '../src/db/sqlite.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
 import { AppError, unprocessableEntityError } from '../src/lib/errors.js';
 import { SafeHttpClient } from '../src/lib/httpClient.js';
@@ -1393,6 +1399,117 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     // F13 Espresso MUST NEVER be invoked by Braille extraction or upgrade
     expect(recordedEspressoCalls).toHaveLength(0);
     expect(neonCalls.length).toBeGreaterThanOrEqual(4);
+
+    // 4. SQLite round-trip: GET /api/artifacts/:id restores full brailleDocument verbatim
+    const fetchedRes = await runtime.app.request(
+      `http://localhost/api/artifacts/${brailleBody.plate.id}`,
+      { method: 'GET' }
+    );
+    expect(fetchedRes.status).toBe(200);
+    const fetchedPlate = (await fetchedRes.json()) as TactilePlate;
+    expect(fetchedPlate.kind).toBe('braille');
+    expect(fetchedPlate.brailleDocument).toEqual(brailleBody.brailleDocument);
+
+    // Invalid braille_document_json in SQLite fails closed (omitted cleanly via brailleDocumentSchema)
+    runtime.sqliteStore.db
+      .prepare('UPDATE plates SET braille_document_json = ? WHERE id = ?')
+      .run(JSON.stringify({ fullText: 'ok', language: 'fr', blocks: [] }), brailleBody.plate.id);
+    const invalidDocPlate = runtime.artifactStore.getPlateById(brailleBody.plate.id);
+    expect(invalidDocPlate).not.toBeNull();
+    expect(invalidDocPlate?.brailleDocument).toBeUndefined();
+  });
+
+  it('migrates legacy SQLite plates tables lacking braille_document_json idempotently and round-trips brailleDocument', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'fingertip-braille-migrate-'));
+    const dbPath = join(tempDir, 'legacy.sqlite');
+    let migratedA: SqliteStore | null = null;
+    let migratedB: SqliteStore | null = null;
+
+    try {
+      // Simulate a pre-migration database file without braille_document_json
+      const legacyDb = new DatabaseSync(dbPath);
+      legacyDb.exec(`
+        CREATE TABLE plates (
+          id TEXT PRIMARY KEY,
+          slug TEXT NOT NULL UNIQUE,
+          title TEXT NOT NULL,
+          title_de TEXT,
+          prompt TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          category TEXT NOT NULL,
+          language TEXT NOT NULL,
+          svg TEXT NOT NULL,
+          view_box_json TEXT NOT NULL,
+          photo_url TEXT,
+          photo_sha256 TEXT,
+          photo_width INTEGER,
+          photo_height INTEGER,
+          living_aid_json TEXT NOT NULL,
+          citations_json TEXT NOT NULL,
+          transit_alerts_json TEXT,
+          dedication_json TEXT,
+          is_public INTEGER NOT NULL DEFAULT 0,
+          is_seeded INTEGER NOT NULL DEFAULT 0,
+          generation_ms INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+      `);
+      legacyDb.close();
+
+      // Opening SqliteStore twice must add braille_document_json once without failing on second open
+      migratedA = new SqliteStore({ dbPath });
+      const storeA = new ArtifactStore(migratedA);
+      const braillePlate: TactilePlate = {
+        id: 'pl_a1b2c3d4e5f60708',
+        slug: 'legacy-braille-doc',
+        title: 'Legacy Migrated Braille',
+        prompt: 'Picture to Braille',
+        kind: 'braille',
+        category: 'lens',
+        language: 'de',
+        svg: SAMPLE_SVG,
+        viewBox: { x: 0, y: 0, width: 1000, height: 1000 },
+        photoUrl: null,
+        livingAid: {
+          mode: 'braille',
+          flowPaths: [],
+          strings: [],
+          chartLut: [],
+          comparisonMarkers: [],
+          regions: [],
+          overviewSummary: 'German street sign in Braille.',
+        },
+        brailleDocument: {
+          fullText: 'Friedrichstraße 12',
+          language: 'de',
+          blocks: [
+            {
+              id: 'street_1',
+              label: 'Street Sign',
+              labelDe: 'Straßenschild',
+              text: 'Friedrichstraße 12',
+            },
+          ],
+        },
+        citations: [],
+        isPublic: false,
+        isSeeded: false,
+        generationMs: 5,
+        createdAt: '2026-11-28T23:00:00.000Z',
+      };
+      storeA.savePlate(braillePlate);
+      migratedA.checkpointAndClose();
+      migratedA = null;
+
+      migratedB = new SqliteStore({ dbPath });
+      const storeB = new ArtifactStore(migratedB);
+      const reloaded = storeB.getPlateById(braillePlate.id);
+      expect(reloaded?.brailleDocument).toEqual(braillePlate.brailleDocument);
+    } finally {
+      migratedA?.checkpointAndClose();
+      migratedB?.checkpointAndClose();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it('preserves safe data-role Braille attributes in svgSanitizer while stripping scripts and unsafe data-role values', () => {

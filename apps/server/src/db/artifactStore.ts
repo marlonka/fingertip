@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  brailleDocumentSchema,
   captureIdSchema,
   decodeBase64ToBytes,
   detectImageMagicBytes,
   plateIdSchema,
   plateSlugSchema,
+  type BrailleDocument,
   type DetectedImageMime,
   type EspressoLanguage,
   type LivingAidSpec,
@@ -67,6 +69,7 @@ interface PlateRow {
   photo_width: number | null;
   photo_height: number | null;
   living_aid_json: string;
+  braille_document_json: string | null;
   citations_json: string;
   transit_alerts_json: string | null;
   dedication_json: string | null;
@@ -131,6 +134,18 @@ function rowToPlate(row: PlateRow): TactilePlate {
     ? (JSON.parse(row.dedication_json) as PlateDedication)
     : undefined;
 
+  let brailleDocument: BrailleDocument | undefined;
+  if (row.braille_document_json) {
+    try {
+      const parsedDoc = brailleDocumentSchema.safeParse(JSON.parse(row.braille_document_json));
+      if (parsedDoc.success) {
+        brailleDocument = parsedDoc.data;
+      }
+    } catch {
+      brailleDocument = undefined;
+    }
+  }
+
   return {
     id: row.id,
     slug: row.slug,
@@ -146,6 +161,7 @@ function rowToPlate(row: PlateRow): TactilePlate {
     ...(row.photo_width !== null ? { photoWidth: row.photo_width } : {}),
     ...(row.photo_height !== null ? { photoHeight: row.photo_height } : {}),
     livingAid,
+    ...(brailleDocument ? { brailleDocument } : {}),
     citations,
     ...(transitAlerts ? { transitAlerts } : {}),
     ...(dedication ? { dedication } : {}),
@@ -197,16 +213,25 @@ export class ArtifactStore {
         ? options.photoSha256
         : null;
 
+    let brailleDocumentJson: string | null = null;
+    if (plate.brailleDocument !== undefined) {
+      const parsedDoc = brailleDocumentSchema.safeParse(plate.brailleDocument);
+      if (!parsedDoc.success) {
+        throw badRequestError('Braille document failed validation.', 'invalid_braille_document');
+      }
+      brailleDocumentJson = JSON.stringify(parsedDoc.data);
+    }
+
     const stmt = this.store.db.prepare(`
       INSERT INTO plates (
         id, slug, title, title_de, prompt, kind, category, language,
         svg, view_box_json, photo_url, photo_sha256, photo_width, photo_height,
-        living_aid_json, citations_json, transit_alerts_json, dedication_json,
+        living_aid_json, braille_document_json, citations_json, transit_alerts_json, dedication_json,
         is_public, is_seeded, generation_ms, created_at
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
         ?, ?, ?, ?
       )
       ON CONFLICT(id) DO UPDATE SET
@@ -224,6 +249,7 @@ export class ArtifactStore {
         photo_width = excluded.photo_width,
         photo_height = excluded.photo_height,
         living_aid_json = excluded.living_aid_json,
+        braille_document_json = excluded.braille_document_json,
         citations_json = excluded.citations_json,
         transit_alerts_json = excluded.transit_alerts_json,
         dedication_json = excluded.dedication_json,
@@ -248,6 +274,7 @@ export class ArtifactStore {
       plate.photoWidth ?? null,
       plate.photoHeight ?? null,
       JSON.stringify(plate.livingAid),
+      brailleDocumentJson,
       JSON.stringify(plate.citations),
       plate.transitAlerts ? JSON.stringify(plate.transitAlerts) : null,
       plate.dedication ? JSON.stringify(plate.dedication) : null,
