@@ -885,6 +885,7 @@ class GitWatcherEngine:
         # ONLY when clean, behind, not diverged, status/rev-list OK, and no conflict/error.
         if (
             auto_pull
+            and (not self.watch_branch or branch == self.watch_branch)
             and not fetch_error
             and status_ok
             and ab_ok
