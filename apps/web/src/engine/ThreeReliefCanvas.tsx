@@ -485,6 +485,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
         canvas,
         antialias: true,
         alpha: false,
+        preserveDrawingBuffer: true,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -711,14 +712,25 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     runtimeRef.current = runtime;
 
     // Resize sync without injecting inline style attributes (strict CSP style-src 'self').
-    const syncSize = (): void => {
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let lastDpr = 0;
+    const syncSize = (): boolean => {
       const rect = container.getBoundingClientRect();
       const width = Math.max(1, Math.floor(rect.width));
       const height = Math.max(1, Math.floor(rect.height));
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (width === lastWidth && height === lastHeight && dpr === lastDpr) {
+        return false;
+      }
+      lastWidth = width;
+      lastHeight = height;
+      lastDpr = dpr;
+      renderer.setPixelRatio(dpr);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      return true;
     };
     syncSize();
     requestRender();
@@ -726,8 +738,9 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
-        syncSize();
-        requestRender();
+        if (syncSize()) {
+          requestRender();
+        }
       });
       resizeObserver.observe(container);
     }
@@ -954,7 +967,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
           onPointerCancel={handlePointerEnd}
           onWheel={handleWheel}
           onKeyDown={handleKeyDown}
-          className="block h-full w-full cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FFCF22]"
+          className="absolute inset-0 block h-full w-full cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FFCF22]"
         />
       )}
     </div>

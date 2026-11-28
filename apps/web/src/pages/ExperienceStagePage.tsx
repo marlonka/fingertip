@@ -754,7 +754,7 @@ export function ExperienceStagePage() {
   const handleSelectPhase = useCallback(
     (nextPhase: ExperiencePhase) => {
       setPhase(nextPhase);
-      if (nextPhase === 'dark_explore') {
+      if (nextPhase !== 'lobby') {
         setShowQrOverlay(false);
       }
       sendHostCommand({ type: 'set_phase', phase: nextPhase, plateSlug });
@@ -1145,14 +1145,14 @@ export function ExperienceStagePage() {
 
           ctx.restore();
 
-          // Vector X-Ray single-row top-left CAD telemetry readout painted cleanly on canvas
+          // Vector X-Ray single-row bottom-left CAD telemetry readout painted cleanly on canvas
           if (isXrayActive) {
             const telemetry = `Vector X-Ray · ${stagePrimitives.length} paths · ${xrayAnchorSummary.totalAnchors} anchors · ${plate.livingAid.regions.length} regions · <0.2 ms hit-test · Native SVG`;
             ctx.font = '400 11px "f13-saans", "f13-inter", sans-serif';
             const measuredW = ctx.measureText(telemetry).width;
             const boxX = 16;
-            const boxY = 14;
             const boxH = 26;
+            const boxY = Math.max(14, ch - boxH - 12);
             const boxW = Math.min(cw - 32, Math.ceil(measuredW) + 30);
 
             ctx.save();
@@ -1404,7 +1404,7 @@ export function ExperienceStagePage() {
           </>
         ) : (
           /* Register B Specimen Reveal + Lazy ThreeReliefCanvas */
-          <div className="grid h-full w-full grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-[36%_1fr] md:p-10">
+          <div className="grid h-full min-h-0 w-full grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-[36%_1fr] md:p-10">
             <div className="flex min-w-0 flex-col justify-between gap-4">
               <div>
                 <h1 className="break-words text-[2.25rem] font-normal leading-[1.04] tracking-[-0.03em] text-[#20231F] lg:text-[3.375rem]">
@@ -1435,7 +1435,7 @@ export function ExperienceStagePage() {
             </div>
 
             {/* Borderless #EFF0ED Specimen Tray with 4 inner #20231F dots */}
-            <div className="relative flex min-h-[260px] flex-col bg-[#EFF0ED] p-6">
+            <div className="relative flex min-h-[260px] flex-col bg-[#EFF0ED] p-6 md:min-h-0">
               <F13FiducialDots variant="inner" />
 
               <div className="mb-2 flex justify-end">
@@ -1444,7 +1444,7 @@ export function ExperienceStagePage() {
                 </div>
               </div>
 
-              <div className="relative flex-1 bg-[#FBFCFA] p-4">
+              <div className="relative min-h-[220px] flex-1 bg-[#FBFCFA] p-4 md:min-h-0">
                 <Suspense
                   fallback={
                     <div className="flex h-full items-center justify-center bg-[#F4F5F2] text-[0.8125rem] text-[#434843]">
