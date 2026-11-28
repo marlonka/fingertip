@@ -1,0 +1,50 @@
+{
+  "name": "fingertip",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice-first tactile vector graphics mobile & web platform for blind and visually impaired people.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0 <27.0.0",
+    "npm": ">=11.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,yellow \"npm run dev:server\" \"npm run dev:web\"",
+    "dev:server": "npm run dev --workspace=@fingertip/server",
+    "dev:web": "npm run dev --workspace=@fingertip/web",
+    "build": "npm run build --workspace=@fingertip/shared && npm run build --workspace=@fingertip/server && npm run build --workspace=@fingertip/web",
+    "typecheck": "tsc -b",
+    "lint": "eslint . --max-warnings=0",
+    "test": "vitest run",
+    "test:security": "vitest run apps/server/__tests__/svgSanitizer.test.ts packages/shared/__tests__/schemas.test.ts apps/server/__tests__/routes.test.ts",
+    "test:e2e": "playwright test",
+    "audit:deps": "npm audit --audit-level=moderate --omit=dev && npm audit --audit-level=high",
+    "cap:sync": "npm run cap:sync --workspace=@fingertip/web",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run audit:deps"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.0.7",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.14.0",
+    "pino-pretty": "^13.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

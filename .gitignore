@@ -99,18 +99,27 @@ out/
 .wrangler/
 coverage/
 *.tsbuildinfo
+.tsbuild/
 .eslintcache
 .stylelintcache
+playwright-report/
+test-results/
 
 # Mobile / native artifacts
 .expo/
 ios/Pods/
 android/.gradle/
+android/local.properties
+android/app/build/
+apps/web/android/.gradle/
+apps/web/android/local.properties
+apps/web/android/app/build/
 *.apk
 *.aab
 *.ipa
 
 # Local databases & runtime data
+data/
 *.db
 *.sqlite
 *.sqlite3

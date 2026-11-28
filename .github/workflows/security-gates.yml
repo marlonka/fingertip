@@ -63,6 +63,14 @@ jobs:
                   return
               for k, v in perms.items():
                   if v not in ("read", "none"):
+                      # Allow contents: write strictly on the isolated APK release publish job
+                      if (
+                          path == ".github/workflows/build-apk.yml"
+                          and scope_label == "job 'publish-release'"
+                          and k == "contents"
+                          and v == "write"
+                      ):
+                          continue
                       err(path, f"{scope_label}: scope '{k}: {v}' exceeds least-privilege (read/none)")
 
           def check_uses(path: str, ref: str, context: str) -> None:
@@ -239,7 +247,30 @@ jobs:
             printf '%s' "$s"
           }
 
-          # Fail closed if a package.json or pyproject.toml exists without a committed lockfile
+          # Fail closed if a package.json or pyproject.toml exists without a committed lockfile.
+          # Workspace packages declared in root package.json are covered by the single root lockfile.
+          has_root_npm_lock=0
+          if [[ -f "./package-lock.json" || -f "./pnpm-lock.yaml" || -f "./yarn.lock" || -f "./bun.lock" || -f "./bun.lockb" ]]; then
+            has_root_npm_lock=1
+          fi
+
+          is_declared_workspace() {
+            local rel_dir="$1"
+            rel_dir="${rel_dir#./}"
+            python3 -c 'import fnmatch, json, os, sys
+target = sys.argv[1]
+if not os.path.isfile("package.json"):
+    sys.exit(1)
+with open("package.json", encoding="utf-8") as f:
+    pkg = json.load(f)
+ws = pkg.get("workspaces")
+patterns = ws if isinstance(ws, list) else (ws.get("packages", []) if isinstance(ws, dict) else [])
+for pat in patterns:
+    if isinstance(pat, str) and fnmatch.fnmatch(target, pat.rstrip("/")):
+        sys.exit(0)
+sys.exit(1)' "$rel_dir"
+          }
+
           while IFS= read -r -d '' manifest; do
             has_manifest=1
             dir="$(dirname "$manifest")"
@@ -247,8 +278,10 @@ jobs:
             safe_manifest="$(escape_annot "$manifest")"
             if [[ "$base" == "package.json" ]]; then
               if [[ ! -f "${dir}/package-lock.json" && ! -f "${dir}/pnpm-lock.yaml" && ! -f "${dir}/yarn.lock" && ! -f "${dir}/bun.lock" && ! -f "${dir}/bun.lockb" ]]; then
-                echo "::error file=${safe_manifest}::package.json found without a committed lockfile"
-                missing_lockfile=1
+                if ! (( has_root_npm_lock == 1 )) || [[ "$dir" == "." ]] || ! is_declared_workspace "$dir"; then
+                  echo "::error file=${safe_manifest}::package.json found without a committed lockfile"
+                  missing_lockfile=1
+                fi
               fi
             elif [[ "$base" == "pyproject.toml" || "$base" == "Pipfile" ]]; then
               if [[ ! -f "${dir}/uv.lock" && ! -f "${dir}/poetry.lock" && ! -f "${dir}/pdm.lock" && ! -f "${dir}/Pipfile.lock" && ! -f "${dir}/pylock.toml" ]]; then
