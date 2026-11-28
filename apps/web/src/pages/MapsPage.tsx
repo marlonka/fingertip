@@ -26,9 +26,17 @@ const BERLIN_PRESETS = [
   'Potsdamer Platz, Berlin',
 ] as const;
 
+type BlindNativeSessionController = TactileSessionController & {
+  startProgressPulse?: () => void;
+  stopProgressPulse?: () => void;
+};
+
 const COPY = {
   en: {
     title: 'Study a route before you go.',
+    safetyHeading: 'Safety notice',
+    tactileMapHeading: 'Tactile map',
+    announceMapping: 'Mapping route',
     safetyBanner:
       'Pre-walk cognitive map. Built to study routes and landmarks before you go — never for live street crossing.',
     destinationLabel: 'Destination',
@@ -55,6 +63,9 @@ const COPY = {
   },
   de: {
     title: 'Wege vorab ertasten.',
+    safetyHeading: 'Sicherheitshinweis',
+    tactileMapHeading: 'Tastkarte',
+    announceMapping: 'Erstelle Route',
     safetyBanner:
       'Vorab-Tastkarte zum Einprägen von Wegen und Orten — nicht zum Überqueren von Straßen.',
     destinationLabel: 'Zielort',
@@ -153,7 +164,7 @@ function ElapsedStopwatch({
   }, [active, runId, decimals]);
 
   return (
-    <span ref={spanRef} className={className}>
+    <span ref={spanRef} aria-hidden="true" className={className}>
       {(0).toFixed(decimals)} s
     </span>
   );
@@ -164,7 +175,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const destErrorId = useId();
   const originInputId = useId();
   const originErrorId = useId();
-  const controllerRef = useRef<TactileSessionController | null>(null);
+  const controllerRef = useRef<BlindNativeSessionController | null>(null);
   const announcedPlateKeyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -223,6 +234,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      controllerRef.current?.stopProgressPulse?.();
     };
   }, []);
 
@@ -236,6 +248,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       }
 
       abortRef.current?.abort();
+      controllerRef.current?.stopProgressPulse?.();
       const ac = new AbortController();
       abortRef.current = ac;
 
@@ -244,6 +257,8 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setDestError(null);
       setOriginError(null);
       setRunId((n) => n + 1);
+      controllerRef.current?.startProgressPulse?.();
+      announceToAT(t.announceMapping, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
         const res = await fetchMapsPrewalk(
@@ -257,6 +272,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ac.signal
         );
         if (ac.signal.aborted || abortRef.current !== ac) return;
+        controllerRef.current?.stopProgressPulse?.();
         setLiveData(res);
         setPlate(res.plate);
         const summary = formatMapAnnouncement(res.landmarks.length, res.transitAlerts, locale);
@@ -300,6 +316,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         }
       } finally {
         if (abortRef.current === ac) {
+          controllerRef.current?.stopProgressPulse?.();
           setLoading(false);
         }
       }
@@ -327,17 +344,18 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   return (
     <AppShell activeTab="maps" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
-        {/* Mandatory Pre-Walk Cognitive Map Safety Banner */}
-        <div className="break-words border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-[12px] py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)] sm:px-5">
-          <span className="mr-2 inline-block size-[6px] bg-[var(--ft-accent)]" aria-hidden="true" />
-          <span>{data.safetyNotice || t.safetyBanner}</span>
-        </div>
-
         {/* Route Form Band */}
         <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-2.5 sm:px-5 sm:py-3">
           <h1 className="break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] sm:text-[1.5rem]">
             {t.title}
           </h1>
+
+          {/* Mandatory Pre-Walk Cognitive Map Safety Notice (h2 directly follows h1 for clean Rotor order) */}
+          <div className="mt-2 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)]">
+            <h2 className="visually-hidden">{t.safetyHeading}</h2>
+            <span className="mr-2 inline-block size-[6px] bg-[var(--ft-accent)]" aria-hidden="true" />
+            <span>{data.safetyNotice || t.safetyBanner}</span>
+          </div>
 
           <form
             noValidate
@@ -442,7 +460,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   }}
                   className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
                 >
-                  <span className="f13-tnum mr-1">0{idx + 1}</span>
+                  <span aria-hidden="true" className="f13-tnum mr-1">0{idx + 1}</span>
                   <span>{place.split(',')[0]}</span>
                 </button>
               ))}
@@ -463,6 +481,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="f13-drafting-grid flex min-w-0 flex-col items-center p-3 sm:p-5">
             <div className="w-full max-w-[640px]">
+              <h2 className="visually-hidden">{t.tactileMapHeading}</h2>
               <TactileSvgCanvas
                 plate={data.plate}
                 mode="interactive"

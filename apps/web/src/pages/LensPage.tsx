@@ -10,7 +10,7 @@ import {
 import type { LensAnalyzeResponse } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
-import type { TactileSessionController } from '../engine/TactileSessionController';
+import { TactileSessionController } from '../engine/TactileSessionController';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import {
   ApiProblemError,
@@ -29,6 +29,12 @@ import { useVoiceStore } from '../state/voiceStore';
 import type { CorePageProps } from './ExplorePage';
 
 type LensModeOption = 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram';
+
+type BlindNativeSessionController = TactileSessionController & {
+  playShutterEarcon?: () => void;
+  startProgressPulse?: () => void;
+  stopProgressPulse?: () => void;
+};
 
 const FRAME_COACHING = {
   en: {
@@ -63,9 +69,14 @@ const COPY = {
     modeDiagram: 'Textbook diagram',
     analyzing: 'Mapping geometry...',
     upgrading: 'Drafting Espresso vector...',
+    announceAnalyzing: 'Analyzing scene',
+    announceUpgrading: 'Drawing vectors',
+    announceReady: 'Plate ready',
     upgradeRefBtn: 'Draft drawing',
     upgradeDiagramBtn: 'Draft diagram',
-    hazardsTitle: 'Detected hazards & objects',
+    capturedPlateTitle: 'Captured plate',
+    hazardsTitle: 'Hazards',
+    objectsTitle: 'Mapped objects',
     noCaptureTitle: 'Camera ready.',
     noCaptureBody:
       'Capture a tabletop, printed diagram or physical object. Geometry maps in seconds.',
@@ -90,9 +101,14 @@ const COPY = {
     modeDiagram: 'Lehrbuch-Diagramm',
     analyzing: 'Geometrie wird erfasst...',
     upgrading: 'Espresso-Vektor wird erstellt...',
+    announceAnalyzing: 'Analysiere Szene',
+    announceUpgrading: 'Zeichne Vektoren',
+    announceReady: 'Tastblatt bereit',
     upgradeRefBtn: 'Zeichnung erstellen',
     upgradeDiagramBtn: 'Diagramm erstellen',
-    hazardsTitle: 'Erkannte Gefahren & Objekte',
+    capturedPlateTitle: 'Erfasstes Tastblatt',
+    hazardsTitle: 'Gefahren',
+    objectsTitle: 'Erfasste Objekte',
     noCaptureTitle: 'Kamera bereit.',
     noCaptureBody:
       'Fotografiere einen Tisch, eine Buchseite oder ein Objekt. Die Geometrie entsteht in Sekunden.',
@@ -129,7 +145,7 @@ function ElapsedStopwatch({
   }, [active, runId]);
 
   return (
-    <span ref={spanRef} className={className}>
+    <span ref={spanRef} aria-hidden="true" className={className}>
       0.00 s
     </span>
   );
@@ -140,7 +156,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const noteInputId = useId();
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const controllerRef = useRef<TactileSessionController | null>(null);
+  const controllerRef = useRef<BlindNativeSessionController | null>(null);
+  const standbyControllerRef = useRef<BlindNativeSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
@@ -157,15 +174,35 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
   const t = COPY[locale];
 
+  const getAudioController = useCallback((): BlindNativeSessionController => {
+    if (controllerRef.current) {
+      return controllerRef.current;
+    }
+    if (!standbyControllerRef.current) {
+      standbyControllerRef.current = new TactileSessionController();
+    }
+    return standbyControllerRef.current;
+  }, []);
+
+  const stopAllProgressPulses = useCallback(() => {
+    controllerRef.current?.stopProgressPulse?.();
+    standbyControllerRef.current?.stopProgressPulse?.();
+  }, []);
+
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      controllerRef.current?.stopProgressPulse?.();
+      standbyControllerRef.current?.stopProgressPulse?.();
+      standbyControllerRef.current?.dispose();
+      standbyControllerRef.current = null;
     };
   }, []);
 
   const runAnalysis = useCallback(
     async (captured: CapturedPhoto) => {
       abortRef.current?.abort();
+      stopAllProgressPulses();
       const ac = new AbortController();
       abortRef.current = ac;
 
@@ -173,6 +210,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setBusy('analyzing');
       setError(null);
       setRunId((n) => n + 1);
+      getAudioController().startProgressPulse?.();
+      announceToAT(t.announceAnalyzing, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
         const res = await analyzeLens(
@@ -186,33 +225,48 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ac.signal
         );
         if (ac.signal.aborted || abortRef.current !== ac) return;
+        stopAllProgressPulses();
         setResult(res);
         setPlate(res.plate);
 
         const coaching = res.coachingTip || FRAME_COACHING[locale][res.frameQuality];
+        const formatRegionList = (regions: typeof res.plate.livingAid.regions): string =>
+          regions
+            .slice(0, 2)
+            .map((r) => {
+              const label = locale === 'de' && r.labelDe ? r.labelDe : r.label;
+              return r.clockBearing ? `${label} ${r.clockBearing}` : label;
+            })
+            .join(', ');
+
         const hotHazards = res.plate.livingAid.regions.filter(
           (r) => r.role === 'hazard_hot' || r.hazardLevel === 'hot'
         );
-        const hasHotHazard = hotHazards.length > 0;
-        const hotSummary = hotHazards
-          .slice(0, 2)
-          .map((r) => {
-            const label = locale === 'de' && r.labelDe ? r.labelDe : r.label;
-            return r.clockBearing ? `${label} ${r.clockBearing}` : label;
-          })
-          .join(', ');
-        const spoken = hasHotHazard
-          ? `${t.hotTag}: ${hotSummary}. ${res.headline}. ${coaching}`
+        const cautionHazards = res.plate.livingAid.regions.filter(
+          (r) =>
+            !(r.role === 'hazard_hot' || r.hazardLevel === 'hot') &&
+            (r.role === 'hazard_spill' || r.hazardLevel === 'caution')
+        );
+        const hazardParts: string[] = [];
+        if (hotHazards.length > 0) {
+          hazardParts.push(`${t.hotTag}: ${formatRegionList(hotHazards)}.`);
+        }
+        if (cautionHazards.length > 0) {
+          hazardParts.push(`${t.cautionTag}: ${formatRegionList(cautionHazards)}.`);
+        }
+        const hasHazard = hazardParts.length > 0;
+        const hazardPrefix = hazardParts.join(' ');
+        const spoken = hasHazard
+          ? `${hazardPrefix} ${res.headline}. ${coaching}`
           : `${res.headline}. ${coaching}`;
 
         setLastSpokenText(spoken);
-        if (useVoiceStore.getState().muted || !controllerRef.current) {
-          announceToAT(
-            spoken,
-            hasHotHazard ? 'high' : 'normal',
-            undefined,
-            hasHotHazard ? { allowDuringGradiumSpeech: true } : undefined
-          );
+        if (hasHazard) {
+          announceToAT(`${hazardPrefix} ${res.headline}.`, 'high', undefined, {
+            allowDuringGradiumSpeech: true,
+          });
+        } else if (useVoiceStore.getState().muted || !controllerRef.current) {
+          announceToAT(spoken, 'normal');
         }
         void controllerRef.current?.speakText(spoken, locale, 'barge_in');
       } catch (err: unknown) {
@@ -232,22 +286,36 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(errMessage, 'high', undefined, { allowDuringGradiumSpeech: true });
       } finally {
         if (abortRef.current === ac) {
+          stopAllProgressPulses();
           setBusy('idle');
         }
       }
     },
-    [locale, mode, note, onOpenJudgeUnlock, setLastSpokenText, setPlate, t]
+    [
+      getAudioController,
+      locale,
+      mode,
+      note,
+      onOpenJudgeUnlock,
+      setLastSpokenText,
+      setPlate,
+      stopAllProgressPulses,
+      t,
+    ]
   );
 
   const handleCaptureClick = useCallback(async () => {
     setError(null);
+    const audioCtrl = getAudioController();
+    void audioCtrl.unlockAudio();
     try {
       const captured = await captureFromCameraOrFile();
+      audioCtrl.playShutterEarcon?.();
       await runAnalysis(captured);
     } catch {
       fileInputRef.current?.click();
     }
-  }, [runAnalysis]);
+  }, [getAudioController, runAnalysis]);
 
   // Guided Frame hardware Volume Up / Alt+C triggers hands-free capture
   useEffect(() => {
@@ -267,6 +335,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
+      const audioCtrl = getAudioController();
+      audioCtrl.playShutterEarcon?.();
       try {
         const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
         await runAnalysis(captured);
@@ -275,7 +345,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
       }
     },
-    [runAnalysis, t.errPhoto]
+    [getAudioController, runAnalysis, t.errPhoto]
   );
 
   const handleUpgrade = useCallback(
@@ -285,12 +355,15 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       const headline = result.headline;
 
       abortRef.current?.abort();
+      stopAllProgressPulses();
       const ac = new AbortController();
       abortRef.current = ac;
 
       setBusy('upgrading');
       setError(null);
       setRunId((n) => n + 1);
+      getAudioController().startProgressPulse?.();
+      announceToAT(t.announceUpgrading, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
         const upgraded = await upgradeLens(
@@ -306,6 +379,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ac.signal
         );
         if (ac.signal.aborted || abortRef.current !== ac) return;
+        stopAllProgressPulses();
         setResult((prev) =>
           prev?.captureId === captureId
             ? {
@@ -319,12 +393,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         setPlate(upgraded);
         const readyCue =
           locale === 'de'
-            ? 'Vektorzeichnung fertig. Leg deinen Finger auf das Glas.'
-            : 'Vector drawing ready. Rest your finger on the plate.';
+            ? `${t.announceReady}. Leg deinen Finger auf das Glas.`
+            : `${t.announceReady}. Rest your finger on the plate.`;
         setLastSpokenText(readyCue);
-        if (useVoiceStore.getState().muted || !controllerRef.current) {
-          announceToAT(readyCue, 'normal');
-        }
+        announceToAT(t.announceReady, 'normal');
         void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
@@ -341,11 +413,22 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(errMessage, 'high', undefined, { allowDuringGradiumSpeech: true });
       } finally {
         if (abortRef.current === ac) {
+          stopAllProgressPulses();
           setBusy('idle');
         }
       }
     },
-    [locale, note, onOpenJudgeUnlock, result, setLastSpokenText, setPlate, t]
+    [
+      getAudioController,
+      locale,
+      note,
+      onOpenJudgeUnlock,
+      result,
+      setLastSpokenText,
+      setPlate,
+      stopAllProgressPulses,
+      t,
+    ]
   );
 
   const hazardRegions =
@@ -477,7 +560,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           {busy !== 'idle' ? (
             <div
               role="status"
-              aria-live="polite"
               className="mt-3 flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35]"
             >
               <span>{busy === 'analyzing' ? t.analyzing : t.upgrading}</span>
@@ -501,6 +583,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
             {result ? (
               <div className="w-full max-w-[640px]">
+                <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
                 <TactileSvgCanvas
                   plate={result.plate}
                   mode="interactive"
@@ -508,6 +591,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   showRaycast
                   showBezierAnchors
                   onControllerReady={(ctrl) => {
+                    standbyControllerRef.current?.stopProgressPulse?.();
+                    standbyControllerRef.current?.dispose();
+                    standbyControllerRef.current = null;
                     controllerRef.current = ctrl;
                   }}
                 />
@@ -552,7 +638,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
                 {/* Hazards & Mapped Objects List */}
                 <div className="p-4">
-                  <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.hazardsTitle}</h2>
+                  <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">
+                    {hazardRegions.length > 0 ? t.hazardsTitle : t.objectsTitle}
+                  </h2>
                   <ul className="mt-2 m-0 list-none divide-y-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
                     {(hazardRegions.length > 0 ? hazardRegions : result.plate.livingAid.regions).map(
                       (reg) => {

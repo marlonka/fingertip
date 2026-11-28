@@ -1027,3 +1027,150 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
     ).toEqual([]);
   });
 });
+
+test.describe('Blind-Native Navigation & Spatial Conventions', () => {
+  test('AppleVis / NFB navigation parity: skip to tactile plate, dynamic document.title, and action-first nav labels', async ({
+    page,
+  }, testInfo) => {
+    const isMobile = testInfo.project.name === 'mobile-chromium';
+    const navSelector = isMobile ? 'nav[aria-label="Workspace tabs"]' : 'nav[aria-label="Primary"]';
+
+    await gotoAndSettle(page, '/');
+
+    // 1. Skip-to-tactile-plate skip link targets live #tactile-plate stage
+    const skipToPlate = page.locator('a[href="#tactile-plate"]');
+    await expect(skipToPlate).toBeAttached();
+    await expect(skipToPlate).toHaveText(/Skip to tactile plate/i);
+    await expect(page.locator('#tactile-plate')).toBeVisible();
+
+    // 2. Clean h1 -> h2 Rotor landmarks & action-first preset buttons (decorative 01 hidden)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 2, name: 'Tactile plate' })).toBeAttached();
+    await expect(page.getByRole('heading', { level: 2, name: 'Ask about this plate' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Regions' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Human heart', exact: true })).toBeVisible();
+
+    // 3. Decorative tab indices (01)-(04) are aria-hidden="true" so nav accessible names start with action word
+    const navIndexAudit = await page.evaluate(() => {
+      const links = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>(
+          'nav[aria-label="Primary"] a, nav[aria-label="Workspace tabs"] a'
+        )
+      );
+      const unhiddenIndices: string[] = [];
+      for (const link of links) {
+        const spans = Array.from(link.querySelectorAll<HTMLElement>('span'));
+        for (const span of spans) {
+          const text = span.textContent?.trim() ?? '';
+          if (/^\(\d{2}\)$/.test(text) && span.getAttribute('aria-hidden') !== 'true') {
+            unhiddenIndices.push(`${link.getAttribute('href') ?? ''}:${text}`);
+          }
+        }
+      }
+      return { linkCount: links.length, unhiddenIndices };
+    });
+    expect(navIndexAudit.linkCount).toBe(8);
+    expect(navIndexAudit.unhiddenIndices).toEqual([]);
+
+    const visibleNav = page.locator(navSelector);
+    for (const label of ['Explore', 'Lens', 'Maps', 'Commons'] as const) {
+      await expect(visibleNav.getByRole('link', { name: label, exact: true })).toBeVisible();
+    }
+
+    // 4. Dynamic document.title updates across / -> /lens -> /maps -> /commons
+    await expect(page).toHaveTitle(/Explore.*Fingertip/i);
+
+    await visibleNav.getByRole('link', { name: 'Lens', exact: true }).click();
+    await expect(page).toHaveURL(/\/lens$/);
+    await expect(page).toHaveTitle(/Lens.*Fingertip/i);
+
+    await visibleNav.getByRole('link', { name: 'Maps', exact: true }).click();
+    await expect(page).toHaveURL(/\/maps$/);
+    await expect(page).toHaveTitle(/Maps.*Fingertip/i);
+
+    await visibleNav.getByRole('link', { name: 'Commons', exact: true }).click();
+    await expect(page).toHaveURL(/\/commons$/);
+    await expect(page).toHaveTitle(/Commons.*Fingertip/i);
+  });
+
+  test('Desmos/MAIDR canvas keyboard stepper and VoiceVista sensory bar (Overview, Tour, Around me)', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+
+    await gotoAndSettle(page, '/');
+
+    // 1. Focus #tactile-plate stage and step through perceptual regions via ArrowRight
+    const plateStage = page
+      .locator('#tactile-plate [data-ft-plate-stage="true"], #tactile-plate[tabindex="0"], #tactile-plate [tabindex="0"]')
+      .first();
+    await expect(plateStage).toBeVisible();
+    await plateStage.focus();
+    await page.keyboard.press('ArrowRight');
+
+    const expandedRegionBtn = page.locator('aside button[aria-expanded="true"]');
+    await expect(expandedRegionBtn).toHaveCount(1);
+    const firstRegionLabel = (await expandedRegionBtn.first().textContent())?.trim() ?? '';
+    expect(firstRegionLabel.length).toBeGreaterThan(0);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(expandedRegionBtn).toHaveCount(1);
+    await expect(expandedRegionBtn.first()).not.toHaveText(firstRegionLabel);
+
+    // 2. VoiceVista sensory controls: Tour toggle (aria-pressed), Overview, and Around me
+    const main = page.locator('main');
+    const overviewBtn = main.getByRole('button', { name: /^Overview$/i });
+    const tourBtn = main.getByRole('button', { name: /^Tour$/i });
+    const aroundMeBtn = main.getByRole('button', { name: /^Around me$/i });
+
+    await expect(overviewBtn).toBeVisible();
+    await expect(tourBtn).toBeVisible();
+    await expect(aroundMeBtn).toBeVisible();
+
+    await expect(tourBtn).toHaveAttribute('aria-pressed', 'false');
+    await tourBtn.click();
+    await expect(tourBtn).toHaveAttribute('aria-pressed', 'true');
+    await tourBtn.click();
+    await expect(tourBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await overviewBtn.click();
+    await aroundMeBtn.click();
+
+    expect(pageErrors, 'pageerror during canvas keyboard stepper & sensory bar').toEqual([]);
+    expect(
+      consoleErrors,
+      `console.error during canvas keyboard stepper & sensory bar (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
+    ).toEqual([]);
+  });
+
+  test('Touch and keyboard guide modal opens via ?, passes WCAG 2.2 axe, and closes via Escape', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+
+    await gotoAndSettle(page, '/');
+
+    await page.keyboard.press('?');
+    const helpDialog = page.locator('dialog[open]');
+    await expect(helpDialog).toBeVisible({ timeout: 10_000 });
+
+    await expect(helpDialog).toContainText(/Magic Tap/i);
+    await expect(helpDialog).toContainText(/Screen Curtain/i);
+    await expect(helpDialog).toContainText(/Around me/i);
+
+    const violations = await analyzeWcag(page);
+    expect(
+      violations,
+      `WCAG 2.2 critical/serious violations in GesturesHelpModal: ${JSON.stringify(violations, null, 2)}`
+    ).toEqual([]);
+
+    await page.keyboard.press('Escape');
+    await expect(helpDialog).toBeHidden();
+
+    expect(pageErrors, 'pageerror in GesturesHelpModal').toEqual([]);
+    expect(
+      consoleErrors,
+      `console.error in GesturesHelpModal (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
+    ).toEqual([]);
+  });
+});
