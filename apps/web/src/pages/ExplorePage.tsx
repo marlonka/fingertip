@@ -75,6 +75,7 @@ const COPY = {
     stageGround: '02 - Ground',
     stageEspresso: '03 - Espresso',
     stageSanitize: '04 - Sanitize',
+    stageBind: '05 - Bind',
     telemetryTitle: 'Espresso engine',
     modelRow: 'Model',
     regionsRow: 'Regions',
@@ -127,6 +128,7 @@ const COPY = {
     stageGround: '02 - Fakten',
     stageEspresso: '03 - Espresso',
     stageSanitize: '04 - Prüfen',
+    stageBind: '05 - Binden',
     telemetryTitle: 'Espresso-Engine',
     modelRow: 'Modell',
     regionsRow: 'Bereiche',
@@ -543,6 +545,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     { key: 'ground', label: t.stageGround },
     { key: 'espresso', label: t.stageEspresso },
     { key: 'sanitize', label: t.stageSanitize },
+    { key: 'bind', label: t.stageBind },
   ] as const;
 
   const currentStageIndex = pipelineStages.findIndex((s) => s.key === pipeline.stage);
