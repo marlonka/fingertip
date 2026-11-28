@@ -11,6 +11,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @CapacitorPlugin(name = "TactileHaptics")
@@ -158,20 +159,74 @@ class TactileHapticsPlugin : Plugin() {
     }
 
     /**
-     * Clear, unmistakable medium-firm Pixel 11 Pro LRA pulse for key INNER structural lines:
-     * 26ms @ 185 amplitude — clearly felt under a gliding finger, yet ~2.5x lighter than the
-     * thunderous double-impact 255-amplitude outer silhouette wall.
+     * Proportional Pixel 11 Pro LRA pulse for OUTER / major silhouette gliding & shoulder drop-off:
+     * - Dead-center crest (intensity >= 0.85): sustained full-power crest (245..255 amp, 36..54ms;
+     *   full 255 at >= 0.90) without firing the double-impact initial crossing waveform.
+     * - Edge & shoulder drop-off (intensity < 0.85): smooth curved proportional drop-off across
+     *   [0.10, 0.85] -> 45..235 amp and 8..38ms (~143 amp at 0.50, ~63 amp whisper at 0.18).
+     */
+    private fun triggerOuterRidgePulse(
+        vibrator: Vibrator,
+        intensity: Float,
+        durationMs: Long,
+    ) {
+        val pulseMs: Long
+        val pulseAmp: Int
+        if (intensity >= 0.85f) {
+            pulseMs = durationMs.coerceIn(36L, 54L)
+            pulseAmp = if (intensity >= 0.90f) {
+                255
+            } else {
+                val crestNorm = ((intensity - 0.85f) / 0.05f).coerceIn(0f, 1f)
+                (245f + crestNorm * 10f).roundToInt().coerceIn(245, 255)
+            }
+        } else {
+            pulseMs = durationMs.coerceIn(8L, 38L)
+            val norm = ((intensity - 0.10f) / 0.75f).coerceIn(0f, 1f)
+            val curved = norm.pow(1.05f)
+            pulseAmp = (45f + curved * 190f).roundToInt().coerceIn(45, 235)
+        }
+        vibrateEffect(
+            vibrator,
+            VibrationEffect.createOneShot(pulseMs.coerceIn(1L, 250L), pulseAmp.coerceIn(1, 255)),
+            accessibilityPriority = true,
+        )
+    }
+
+    /**
+     * Proportional Pixel 11 Pro LRA pulse for INNER structural ridges (center -> edge -> shoulder):
+     * - Center (intensity >= 0.70): firm 195..225 amp, 24..34ms (distinctly lighter than the
+     *   255-amp outer silhouette crest and double-impact wall crossing).
+     * - Edge (0.35 <= intensity < 0.70): 110..190 amp, 14..24ms.
+     * - Far shoulder (intensity < 0.35): gentle 42..105 amp, 8..14ms.
      */
     private fun triggerInnerLineTick(
         vibrator: Vibrator,
         intensity: Float,
         durationMs: Long,
     ) {
-        val innerMs = durationMs.coerceIn(24L, 32L)
-        val innerAmp = (165f + intensity.coerceIn(0.2f, 0.8f) * 35f).roundToInt().coerceIn(165, 195)
+        val innerMs: Long
+        val innerAmp: Int
+        when {
+            intensity >= 0.70f -> {
+                innerMs = durationMs.coerceIn(24L, 34L)
+                val norm = ((intensity - 0.70f) / 0.20f).coerceIn(0f, 1f)
+                innerAmp = (195f + norm * 30f).roundToInt().coerceIn(195, 225)
+            }
+            intensity >= 0.35f -> {
+                innerMs = durationMs.coerceIn(14L, 24L)
+                val norm = ((intensity - 0.35f) / 0.35f).coerceIn(0f, 1f)
+                innerAmp = (110f + norm * 80f).roundToInt().coerceIn(110, 190)
+            }
+            else -> {
+                innerMs = durationMs.coerceIn(8L, 14L)
+                val norm = ((intensity - 0.10f) / 0.25f).coerceIn(0f, 1f)
+                innerAmp = (42f + norm * 63f).roundToInt().coerceIn(42, 105)
+            }
+        }
         vibrateEffect(
             vibrator,
-            VibrationEffect.createOneShot(innerMs, innerAmp),
+            VibrationEffect.createOneShot(innerMs.coerceIn(1L, 250L), innerAmp.coerceIn(1, 255)),
             accessibilityPriority = true,
         )
     }
@@ -193,22 +248,17 @@ class TactileHapticsPlugin : Plugin() {
             val isExplicitInner = tier == "inner" || tier == "boundarytick"
 
             when {
-                (isExplicitOuter && intensity >= 0.85f) ||
-                    (!isExplicitInner && !isExplicitOuter && intensity >= 0.85f) -> {
-                    // Heavy outer silhouette crossing thump (PRIMITIVE_THUD @ 1.0 + PRIMITIVE_CLICK @ 0.95)
+                (isExplicitOuter && intensity >= 0.98f && durationMs >= 58L) ||
+                    (!isExplicitInner && !isExplicitOuter && intensity >= 0.95f && durationMs >= 58L) -> {
+                    // Initial heavy outer-silhouette crossing double-impact ([0, 62, 16, 48] @ 255)
                     triggerOuterContourPulse(vibrator, intensity, durationMs)
                 }
                 isExplicitOuter -> {
-                    // Full-power sustained raised-wire glide pulse along the outer silhouette (36ms @ 255)
-                    val glideMs = durationMs.coerceIn(34L, 48L)
-                    vibrateEffect(
-                        vibrator,
-                        VibrationEffect.createOneShot(glideMs, 255),
-                        accessibilityPriority = true,
-                    )
+                    // Proportional outer silhouette crest (245..255) & edge/shoulder drop-off (45..235)
+                    triggerOuterRidgePulse(vibrator, intensity, durationMs)
                 }
                 isExplicitInner || intensity <= 0.45f -> {
-                    // Rare inner structural line tick (~3x softer: PRIMITIVE_LOW_TICK @ 0.30)
+                    // Proportional inner structural ridge center (195..225) -> edge (110..190) -> shoulder (42..105)
                     triggerInnerLineTick(vibrator, intensity, durationMs)
                 }
                 else -> {
