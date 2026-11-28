@@ -24,19 +24,11 @@ Leichtgewichtiges, **Zero-Dependency** Desktop-Widget (macOS & Windows, Python 3
   pyw -3 tools\git-watcher\git_watcher.py
   ```
 
-## Bedienung & Sicherheitslogik
+## Bedienung & Verhalten
 
-- **Bottom-Right Floating Pill:** Immer im Vordergrund (`always-on-top`), klickbar zum Aufklappen nach oben, frei ziehbar (Doppelklick dockt wieder unten rechts an).
-- **Sicheres Auto-Pull (`--ff-only`):** Zieht neue Commits **nur dann automatisch**, wenn:
-  1. `behind > 0` und `ahead == 0`,
-  2. das Arbeitsverzeichnis **komplett sauber** ist (`dirty == 0`),
-  3. kein Merge-/Rebase-Konflikt aktiv ist.
-- **Schutz für aktive Agent-Edits:** Sobald lokale Änderungen (`dirty > 0`) oder eigene Commits (`ahead > 0`) existieren, wird **niemals still überschrieben**. Stattdessen:
-  - OS-Desktop-Notification (einmal pro neuem Remote-Commit, kein Spam) + amber Badge,
-  - Drawer klappt einmalig auf mit den eingehenden Commits,
-  - **1-Klick `Pull + Rebase`** (`git rebase --autostash`, rollt bei eigenem Rebase-Konflikt automatisch mit `git rebase --abort` zurück; bei einem Autostash-Konflikt wird klar gewarnt und deine lokalen Änderungen bleiben sicher in `git stash` / `stash@{0}` erhalten),
-  - **1-Klick `Agent-Prompt`** kopiert eine kurze deutsche Sync-Anweisung inkl. Commits (sauber getrennt in `<untrusted-git-metadata>`) in die Zwischenablage.
-- **Konflikt- & Detached-HEAD-Erkennung:** Erkennt aktive Merge-/Rebase-Konflikte (`.git/MERGE_HEAD`, `.git/rebase-merge`, `.git/rebase-apply`, unmerged `git status`-Einträge) in Rot sowie Detached HEAD in Amber.
+- **Reiner Read-Only `origin/main`-Monitor:** Der Watcher ändert oder pullt das Repo **niemals selbst**. Er prüft alle `8s` per `git fetch --prune`, ob auf `origin/main` neue Commits gelandet sind, meldet sie einmalig per Desktop-Notification + Amber-Badge und lässt dich deinen AI-Agent per **1-Klick `Agent-Prompt kopieren`** sofort pullen lassen.
+- **Multi-Monitor Floating Pill:** Immer im Vordergrund (`always-on-top`), klickbar zum Aufklappen nach oben, **frei über alle Bildschirme ziehbar** (macOS & Windows, inkl. negativer Koordinaten). Bei mehreren Monitoren erscheint im Header ein **`Display 1/2`-Button** (und Rechtsklick auf die Pill springt direkt auf den nächsten Bildschirm); Doppelklick dockt unten rechts auf dem aktuellen Bildschirm an. Die gewählte Position wird in `<git-dir>/git-watcher-ui.json` gespeichert.
+- **Konflikt-Erkennung:** Erkennt aktive Merge-/Rebase-Konflikte (`.git/MERGE_HEAD`, `.git/rebase-merge`, `.git/rebase-apply`, unmerged `git status`-Einträge) in Rot.
 
 ## AI-Agent Integration (CLI & Status-JSON)
 

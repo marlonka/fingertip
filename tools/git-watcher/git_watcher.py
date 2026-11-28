@@ -110,9 +110,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Polling interval in seconds for GUI mode (default: 8, minimum: 3).",
     )
     parser.add_argument(
+        "--branch",
+        type=str,
+        default=None,
+        help="Remote branch name to watch in GUI mode (default: main; pass empty string for current branch).",
+    )
+    parser.add_argument(
         "--no-auto-pull",
         action="store_true",
-        help="Start GUI with automatic --ff-only pulls disabled.",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--no-notify",
@@ -157,11 +163,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     interval = max(3, int(args.interval))
     cli_mode = bool(args.check or args.ensure_synced)
 
+    watch_branch = args.branch
+    if watch_branch is None and not cli_mode:
+        watch_branch = "main"
+
     try:
         repo_root = _auto_detect_repo(args.repo)
         engine = GitWatcherEngine(
             repo_path=repo_root,
             notify_enabled=(not args.no_notify) and (not cli_mode),
+            watch_branch=watch_branch or None,
         )
     except GitRepoError as exc:
         if cli_mode and args.as_json:
@@ -208,7 +219,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         app = GitWatcherWidget(
             engine=engine,
             interval=interval,
-            auto_pull=not args.no_auto_pull,
             smoke_test_ms=args.smoke_test_ms,
         )
     except Exception as exc:  # pragma: no cover - display/GUI init errors

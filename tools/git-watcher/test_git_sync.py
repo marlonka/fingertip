@@ -630,5 +630,57 @@ class TestSecurityAndPrompts(unittest.TestCase):
         self.assertNotIn("origin/main", no_up_prompt)
 
 
+class TestMultiMonitorHelpers(GitRepoFixtureMixin, unittest.TestCase):
+    """Test pure multi-monitor geometry, UI position persistence, and pinned main monitor."""
+
+    def test_multi_monitor_bounds_lookup_and_negative_geometry(self) -> None:
+        try:
+            import widget as watcher_widget
+        except ImportError:
+            self.skipTest("tkinter not available in this Python interpreter")
+
+        # Left external display (negative X), primary laptop display, right external display
+        displays = [
+            (0, 28, 1512, 942),
+            (-1920, 28, 0, 1040),
+            (1512, 28, 4072, 1400),
+        ]
+        self.assertEqual(watcher_widget._union_bounds(displays), (-1920, 28, 4072, 1400))
+        self.assertEqual(watcher_widget._find_display_for_point(displays, 200, 200), 0)
+        self.assertEqual(watcher_widget._find_display_for_point(displays, -800, 500), 1)
+        self.assertEqual(watcher_widget._find_display_for_point(displays, 3800, 1200), 2)
+        self.assertEqual(watcher_widget._format_geometry(272, 44, -400, 100), "272x44+-400+100")
+
+        # Visibility check detects connected vs disconnected external displays
+        self.assertTrue(watcher_widget._is_rect_visible_on_displays(3700, 1300, 272, 44, displays))
+        self.assertFalse(watcher_widget._is_rect_visible_on_displays(3700, 1300, 272, 44, [displays[0]]))
+
+        # Position persistence writes cleanly inside git_dir without cluttering working tree
+        with tempfile.TemporaryDirectory() as tmp:
+            git_dir = Path(tmp)
+            payload = {
+                "anchor_mode": False,
+                "display_index": 2,
+                "custom_right": 4056,
+                "custom_bottom": 1388,
+            }
+            watcher_widget._save_ui_state(git_dir, payload)
+            self.assertEqual(watcher_widget._load_ui_state(git_dir), payload)
+
+    def test_watch_branch_main_detects_origin_main_updates_from_feature_branch(self) -> None:
+        _git(self.local, "checkout", "-b", "feat-local")
+        self._teammate_push("main_update.txt", "from marlon\n", "feat: new main commit")
+
+        engine = GitWatcherEngine(self.local, notify_enabled=False, watch_branch="main")
+        status = engine.poll(auto_pull=False, do_fetch=True)
+        self.assertEqual(status.upstream, "origin/main")
+        self.assertEqual(status.behind, 1)
+        self.assertIn(status.state, ("behind", "behind_dirty", "diverged"))
+        self.assertEqual(status.other_branch_updates, [])
+        self.assertEqual(status.incoming_commits[0].subject, "feat: new main commit")
+        # Strictly read-only: main_update.txt must NOT have been pulled into working tree
+        self.assertFalse((self.local / "main_update.txt").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

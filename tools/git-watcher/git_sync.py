@@ -506,11 +506,15 @@ class GitWatcherEngine:
         self,
         repo_path: Optional[Path] = None,
         notify_enabled: bool = False,
+        watch_branch: Optional[str] = None,
     ) -> None:
         self.repo_root = resolve_repo_root(repo_path)
         self.git_dir = resolve_git_dir(self.repo_root)
         self.status_path = self.git_dir / STATUS_FILENAME
         self.notify_enabled = notify_enabled
+        self.watch_branch: Optional[str] = (
+            watch_branch.strip() if (watch_branch and _is_safe_git_ref(watch_branch.strip())) else None
+        )
 
         self._lock = threading.Lock()
         self.last_notified_remote_head: str = ""
@@ -571,7 +575,26 @@ class GitWatcherEngine:
         upstream_canonical = ""
         upstream_pruned = False
 
-        if not is_detached and not is_unborn:
+        if self.watch_branch:
+            # Pinned branch monitor (e.g. always track origin/main even from another branch)
+            rc_r, out_r, _ = _run_git(
+                self.repo_root,
+                ["config", "--get", "--", f"branch.{self.watch_branch}.remote"],
+            )
+            cfg_remote = out_r.strip() if rc_r == 0 else ""
+            if _is_safe_remote_name(cfg_remote) and cfg_remote in known_remotes:
+                fetch_remote = cfg_remote
+            elif "origin" in known_remotes:
+                fetch_remote = "origin"
+
+            if fetch_remote:
+                cand_full = f"refs/remotes/{fetch_remote}/{self.watch_branch}"
+                if _is_safe_git_ref(cand_full):
+                    upstream_canonical = cand_full
+                    upstream_display = f"{fetch_remote}/{self.watch_branch}"
+                    if not self._get_head_sha(upstream_canonical):
+                        upstream_pruned = True
+        elif not is_detached and not is_unborn:
             rc_r, out_r, _ = _run_git(
                 self.repo_root,
                 ["config", "--get", "--", f"branch.{branch}.remote"],
@@ -901,10 +924,13 @@ class GitWatcherEngine:
             )
 
         recent = self._get_commits("HEAD", limit=5) if local_head else []
-        other_updates, newly_changed_branches = self._inspect_other_remote_branches(
-            fetch_remote,
-            upstream_display,
-        )
+        if self.watch_branch:
+            other_updates, newly_changed_branches = [], []
+        else:
+            other_updates, newly_changed_branches = self._inspect_other_remote_branches(
+                fetch_remote,
+                upstream_display,
+            )
 
         error_message = fetch_error or status_err or ab_err
         if upstream_pruned and not error_message:

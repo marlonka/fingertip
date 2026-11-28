@@ -7,9 +7,13 @@ Frames/Labels so rendering is crisp and uniform on both macOS Tk 8.6 and Windows
 from __future__ import annotations
 
 import ctypes
+import json
+import os
+from pathlib import Path
 import queue
 import signal
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -17,7 +21,6 @@ from typing import Callable, Optional
 
 from git_sync import (
     GitWatcherEngine,
-    PullResult,
     SyncStatus,
     build_agent_sync_prompt,
     sanitize_notification_text,
@@ -51,6 +54,7 @@ BORDER_ERROR = "#7F1D1D"
 COMPACT_WIDTH = 272
 COMPACT_HEIGHT = 44
 EXPANDED_WIDTH = 352
+UI_STATE_FILENAME = "git-watcher-ui.json"
 
 _NON_SYNCABLE_STATES = frozenset({"conflict", "detached", "no_upstream"})
 
@@ -94,8 +98,10 @@ def _pin_window_topmost_win32(root: tk.Tk) -> None:
         return
     try:
         user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        user32.GetParent.argtypes = [ctypes.c_void_p]
+        user32.GetParent.restype = ctypes.c_void_p
         wid = root.winfo_id()
-        hwnd = user32.GetParent(wid) or wid
+        hwnd = user32.GetParent(ctypes.c_void_p(wid)) or wid
         hwnd_topmost = ctypes.c_void_p(-1)
         swp_flags = 0x0001 | 0x0002 | 0x0010 | 0x0040  # NOSIZE | NOMOVE | NOACTIVATE | SHOWWINDOW
         user32.SetWindowPos.argtypes = [
@@ -107,13 +113,84 @@ def _pin_window_topmost_win32(root: tk.Tk) -> None:
             ctypes.c_int,
             ctypes.c_uint,
         ]
+        user32.SetWindowPos.restype = ctypes.c_int
         user32.SetWindowPos(ctypes.c_void_p(hwnd), hwnd_topmost, 0, 0, 0, 0, swp_flags)
     except (AttributeError, OSError, tk.TclError, ValueError):
         pass
 
 
+def _format_geometry(w: int, h: int, x: int, y: int) -> str:
+    """Format Tk geometry with explicit '+' prefixes so negative multi-monitor coords work."""
+    return f"{int(w)}x{int(h)}+{int(x)}+{int(y)}"
+
+
+def _union_bounds(displays: list[tuple[int, int, int, int]]) -> tuple[int, int, int, int]:
+    left = min(d[0] for d in displays)
+    top = min(d[1] for d in displays)
+    right = max(d[2] for d in displays)
+    bottom = max(d[3] for d in displays)
+    return left, top, right, bottom
+
+
+def _clamp_to_rect(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    rect: tuple[int, int, int, int],
+    pad_x: int = 0,
+    pad_y: int = 0,
+) -> tuple[int, int]:
+    left, top, right, bottom = rect
+    min_x = left + pad_x
+    max_x = right - w - pad_x
+    min_y = top + pad_y
+    max_y = bottom - h - pad_y
+    nx = min_x if max_x < min_x else max(min_x, min(max_x, x))
+    ny = min_y if max_y < min_y else max(min_y, min(max_y, y))
+    return nx, ny
+
+
+def _find_display_for_point(
+    displays: list[tuple[int, int, int, int]],
+    px: int,
+    py: int,
+) -> int:
+    """Return index of display containing (px, py), or the nearest display."""
+    best_idx = 0
+    best_dist_sq: Optional[int] = None
+    for idx, (left, top, right, bottom) in enumerate(displays):
+        if left <= px < right and top <= py < bottom:
+            return idx
+        dx = left - px if px < left else (px - right if px > right else 0)
+        dy = top - py if py < top else (py - bottom if py > bottom else 0)
+        dist_sq = dx * dx + dy * dy
+        if best_dist_sq is None or dist_sq < best_dist_sq:
+            best_dist_sq = dist_sq
+            best_idx = idx
+    return best_idx
+
+
+def _is_rect_visible_on_displays(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    displays: list[tuple[int, int, int, int]],
+) -> bool:
+    """Verify at least a clickable slice of the window overlaps an active display."""
+    rx2 = x + w
+    ry2 = y + h
+    for left, top, right, bottom in displays:
+        overlap_w = min(rx2, right) - max(x, left)
+        overlap_h = min(ry2, bottom) - max(y, top)
+        if overlap_w >= 40 and overlap_h >= 20:
+            return True
+    return False
+
+
 def _get_work_area(root: tk.Tk) -> tuple[int, int, int, int]:
-    """Return usable desktop work area (left, top, right, bottom) accounting for Windows taskbar."""
+    """Return usable primary desktop work area (left, top, right, bottom)."""
     screen_w = root.winfo_screenwidth()
     screen_h = root.winfo_screenheight()
 
@@ -145,6 +222,169 @@ def _get_work_area(root: tk.Tk) -> tuple[int, int, int, int]:
         return 0, 28, screen_w, max(100, screen_h - 40)
 
     return 0, 0, screen_w, max(100, screen_h - 40)
+
+
+def _get_macos_displays() -> list[tuple[int, int, int, int]]:
+    """Query active macOS display usable rects via CoreGraphics (primary display first)."""
+    try:
+        cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+
+        class _CGPoint(ctypes.Structure):
+            _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+        class _CGSize(ctypes.Structure):
+            _fields_ = [("width", ctypes.c_double), ("height", ctypes.c_double)]
+
+        class _CGRect(ctypes.Structure):
+            _fields_ = [("origin", _CGPoint), ("size", _CGSize)]
+
+        cg.CGMainDisplayID.argtypes = []
+        cg.CGMainDisplayID.restype = ctypes.c_uint32
+        cg.CGGetActiveDisplayList.argtypes = [
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        cg.CGGetActiveDisplayList.restype = ctypes.c_int32
+        cg.CGDisplayBounds.argtypes = [ctypes.c_uint32]
+        cg.CGDisplayBounds.restype = _CGRect
+
+        max_displays = 16
+        ids = (ctypes.c_uint32 * max_displays)()
+        count = ctypes.c_uint32(0)
+        if cg.CGGetActiveDisplayList(max_displays, ids, ctypes.byref(count)) != 0 or count.value == 0:
+            return []
+
+        main_id = int(cg.CGMainDisplayID())
+        found: list[tuple[bool, tuple[int, int, int, int]]] = []
+        for idx in range(int(count.value)):
+            did = int(ids[idx])
+            bounds = cg.CGDisplayBounds(did)
+            left = int(round(bounds.origin.x))
+            top = int(round(bounds.origin.y))
+            width = int(round(bounds.size.width))
+            height = int(round(bounds.size.height))
+            if width <= 0 or height <= 0:
+                continue
+            usable_top = top + 28
+            usable_bottom = max(usable_top + 120, top + height - 40)
+            found.append((did == main_id, (left, usable_top, left + width, usable_bottom)))
+
+        found.sort(key=lambda item: (0 if item[0] else 1, item[1][0], item[1][1]))
+        return [rect for _, rect in found]
+    except (AttributeError, OSError, ValueError):
+        return []
+
+
+def _get_windows_displays() -> list[tuple[int, int, int, int]]:
+    """Query active Windows monitor work areas via EnumDisplayMonitors (primary first)."""
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+
+        class _Rect(ctypes.Structure):
+            _fields_ = [
+                ("left", ctypes.c_long),
+                ("top", ctypes.c_long),
+                ("right", ctypes.c_long),
+                ("bottom", ctypes.c_long),
+            ]
+
+        class _MonitorInfo(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", ctypes.c_uint32),
+                ("rcMonitor", _Rect),
+                ("rcWork", _Rect),
+                ("dwFlags", ctypes.c_uint32),
+            ]
+
+        found: list[tuple[bool, tuple[int, int, int, int]]] = []
+        monitor_enum_proc = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(_Rect),
+            ctypes.c_ssize_t,
+        )
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MonitorInfo)]
+        user32.GetMonitorInfoW.restype = ctypes.c_int
+        user32.EnumDisplayMonitors.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            monitor_enum_proc,
+            ctypes.c_ssize_t,
+        ]
+        user32.EnumDisplayMonitors.restype = ctypes.c_int
+
+        def _callback(hmonitor: int, _hdc: int, _lprect: object, _lparam: int) -> int:
+            info = _MonitorInfo()
+            info.cbSize = ctypes.sizeof(_MonitorInfo)
+            if user32.GetMonitorInfoW(ctypes.c_void_p(hmonitor), ctypes.byref(info)):
+                work = info.rcWork
+                if work.right > work.left and work.bottom > work.top:
+                    is_primary = bool(info.dwFlags & 1)
+                    found.append((is_primary, (int(work.left), int(work.top), int(work.right), int(work.bottom))))
+            return 1
+
+        cb = monitor_enum_proc(_callback)
+        if not user32.EnumDisplayMonitors(None, None, cb, 0) or not found:
+            return []
+
+        found.sort(key=lambda item: (0 if item[0] else 1, item[1][0], item[1][1]))
+        return [rect for _, rect in found]
+    except (AttributeError, OSError, ValueError):
+        return []
+
+
+def _get_displays(root: tk.Tk) -> list[tuple[int, int, int, int]]:
+    """Return usable work areas for all active monitors (primary display at index 0)."""
+    displays: list[tuple[int, int, int, int]] = []
+    if sys.platform == "darwin":
+        displays = _get_macos_displays()
+    elif sys.platform == "win32":
+        displays = _get_windows_displays()
+    if displays:
+        return displays
+    return [_get_work_area(root)]
+
+
+def _load_ui_state(git_dir: Path) -> dict[str, object]:
+    path = git_dir / UI_STATE_FILENAME
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return raw
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _save_ui_state(git_dir: Path, payload: dict[str, object]) -> None:
+    path = git_dir / UI_STATE_FILENAME
+    data = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    tmp_path = ""
+    try:
+        fd, tmp_path = tempfile.mkstemp(
+            prefix=f".{UI_STATE_FILENAME}.",
+            suffix=".tmp",
+            dir=str(git_dir),
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(data)
+        for attempt in range(3):
+            try:
+                os.replace(tmp_path, str(path))
+                tmp_path = ""
+                break
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.03)
+    except OSError:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
 
 class PillButton(tk.Frame):
@@ -243,21 +483,22 @@ class GitWatcherWidget:
         engine: GitWatcherEngine,
         *,
         interval: int = 8,
-        auto_pull: bool = True,
         smoke_test_ms: Optional[int] = None,
     ) -> None:
         self.engine = engine
         self.interval = max(3, int(interval))
-        self.auto_pull = bool(auto_pull)
         self.smoke_test_ms = smoke_test_ms
 
         self._expanded = False
         self._anchor_mode = True
+        self._display_index = 0
         self._custom_right: Optional[int] = None
         self._custom_bottom: Optional[int] = None
         self._drag_origin: Optional[tuple[int, int]] = None
         self._win_origin: Optional[tuple[int, int]] = None
+        self._drag_bounds: Optional[tuple[int, int, int, int]] = None
         self._did_drag = False
+        self._last_double_click_at = 0.0
 
         self._busy = False
         self._status: Optional[SyncStatus] = None
@@ -294,6 +535,7 @@ class GitWatcherWidget:
         self.root.bind("<Escape>", self._on_escape)
 
         self._build_ui()
+        self._restore_saved_position()
         self._reposition()
 
     def _build_ui(self) -> None:
@@ -343,6 +585,19 @@ class GitWatcherWidget:
         self._close_btn.bind("<Enter>", lambda _e: self._close_btn.configure(fg=COLOR_ERROR, bg=BG_HOVER))
         self._close_btn.bind("<Leave>", lambda _e: self._close_btn.configure(fg=TEXT_MUTED, bg=BG_SURFACE))
         self._close_btn.bind("<ButtonRelease-1>", self._on_close_click)
+
+        self._display_btn = PillButton(
+            header,
+            "Display 1/2",
+            self._on_cycle_display,
+            font=font_tiny,
+            bg=BG_ELEVATED,
+            fg=TEXT_MUTED,
+            hover_bg=BG_HOVER,
+            border_color=BORDER,
+            padx=6,
+            pady=2,
+        )
 
         self._bind_drag(header, toggle_on_click=False)
         self._bind_drag(self._repo_label, toggle_on_click=False)
@@ -457,27 +712,15 @@ class GitWatcherWidget:
             wraplength=EXPANDED_WIDTH - 24,
         )
 
-        # Action Buttons (2 compact rows)
+        # Action Buttons (single minimal read-only row: copy agent prompt + manual check)
         self._actions_row1 = tk.Frame(self._drawer, bg=BG_SURFACE, bd=0, highlightthickness=0)
-        self._actions_row1.pack(fill="x", padx=12, pady=(2, 6))
-        self._actions_row1.columnconfigure(0, weight=1, uniform="act1")
-        self._actions_row1.columnconfigure(1, weight=1, uniform="act1")
-
-        self._sync_btn = PillButton(
-            self._actions_row1,
-            "Sync",
-            self._on_manual_sync,
-            font=font_small_bold,
-            bg=BG_SYNCED_TINT,
-            fg=TEXT_PRIMARY,
-            hover_bg=BG_SYNCED_HOVER,
-            border_color=BORDER_SYNCED,
-        )
-        self._sync_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self._actions_row1.pack(fill="x", padx=12, pady=(2, 10))
+        self._actions_row1.columnconfigure(0, weight=3)
+        self._actions_row1.columnconfigure(1, weight=2)
 
         self._prompt_btn = PillButton(
             self._actions_row1,
-            "Agent-Prompt",
+            "Agent-Prompt kopieren",
             self._on_copy_agent_prompt,
             font=font_small_bold,
             bg=BG_ELEVATED,
@@ -485,28 +728,11 @@ class GitWatcherWidget:
             hover_bg=BG_HOVER,
             border_color=BORDER,
         )
-        self._prompt_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-
-        actions_row2 = tk.Frame(self._drawer, bg=BG_SURFACE, bd=0, highlightthickness=0)
-        actions_row2.pack(fill="x", padx=12, pady=(0, 10))
-        actions_row2.columnconfigure(0, weight=1, uniform="act2")
-        actions_row2.columnconfigure(1, weight=1, uniform="act2")
-
-        self._auto_btn = PillButton(
-            actions_row2,
-            "Auto: AN" if self.auto_pull else "Auto: AUS",
-            self._on_toggle_auto,
-            font=font_small,
-            bg=BG_ELEVATED,
-            fg=COLOR_SYNCED if self.auto_pull else TEXT_MUTED,
-            hover_bg=BG_HOVER,
-            border_color=BORDER,
-        )
-        self._auto_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self._prompt_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
 
         self._check_btn = PillButton(
-            actions_row2,
-            "Check",
+            self._actions_row1,
+            "Jetzt prüfen",
             self._on_force_check,
             font=font_small,
             bg=BG_ELEVATED,
@@ -542,7 +768,7 @@ class GitWatcherWidget:
 
         self._pill_label = tk.Label(
             self._pill,
-            text="Syncing…",
+            text="Prüfe main…",
             font=font_regular,
             bg=BG_SURFACE,
             fg=TEXT_PRIMARY,
@@ -562,27 +788,11 @@ class GitWatcherWidget:
         )
         self._chevron_label.pack(side="right", padx=(0, 4))
 
-        self._auto_badge_border = tk.Frame(self._pill, bg=BORDER, bd=0, highlightthickness=0, cursor="hand2")
-        self._auto_badge_border.pack(side="right", padx=(4, 2))
-        self._auto_badge = tk.Label(
-            self._auto_badge_border,
-            text="Auto",
-            font=font_tiny,
-            bg=BG_ELEVATED,
-            fg=COLOR_SYNCED if self.auto_pull else TEXT_SUBTLE,
-            padx=5,
-            pady=1,
-            cursor="hand2",
-        )
-        self._auto_badge.pack(padx=1, pady=1)
-
         for widget in (
             self._pill,
             self._dot_canvas,
             self._pill_label,
             self._chevron_label,
-            self._auto_badge_border,
-            self._auto_badge,
         ):
             self._bind_drag(widget, toggle_on_click=True)
 
@@ -598,10 +808,81 @@ class GitWatcherWidget:
             lambda e, tog=toggle_on_click: self._on_drag_end(e, toggle_on_click=tog),
         )
         widget.bind("<Double-Button-1>", self._on_double_click)
+        # Right-click on pill/header quickly hops to the next monitor when multi-monitor is active
+        if sys.platform == "darwin":
+            widget.bind("<ButtonRelease-2>", self._on_secondary_click)
+        widget.bind("<ButtonRelease-3>", self._on_secondary_click)
+
+    def _restore_saved_position(self) -> None:
+        saved = _load_ui_state(self.engine.git_dir)
+        if not saved:
+            return
+        displays = _get_displays(self.root)
+        anchor = saved.get("anchor_mode")
+        disp_idx = saved.get("display_index")
+        if isinstance(disp_idx, int) and 0 <= disp_idx < len(displays):
+            self._display_index = disp_idx
+        else:
+            self._display_index = 0
+
+        if anchor is False:
+            c_right = saved.get("custom_right")
+            c_bottom = saved.get("custom_bottom")
+            if isinstance(c_right, int) and isinstance(c_bottom, int):
+                x = c_right - COMPACT_WIDTH
+                y = c_bottom - COMPACT_HEIGHT
+                if _is_rect_visible_on_displays(x, y, COMPACT_WIDTH, COMPACT_HEIGHT, displays):
+                    self._anchor_mode = False
+                    self._custom_right = c_right
+                    self._custom_bottom = c_bottom
+                    self._display_index = _find_display_for_point(
+                        displays,
+                        x + COMPACT_WIDTH // 2,
+                        y + COMPACT_HEIGHT // 2,
+                    )
+
+    def _persist_position(self) -> None:
+        if self.smoke_test_ms is not None:
+            return
+        _save_ui_state(
+            self.engine.git_dir,
+            {
+                "anchor_mode": self._anchor_mode,
+                "display_index": self._display_index,
+                "custom_right": self._custom_right,
+                "custom_bottom": self._custom_bottom,
+            },
+        )
+
+    def _update_display_switcher(self, displays: list[tuple[int, int, int, int]]) -> None:
+        count = len(displays)
+        if count > 1:
+            idx = self._display_index if 0 <= self._display_index < count else 0
+            self._display_btn.set_text(f"Display {idx + 1}/{count}")
+            if self._display_btn.winfo_manager() != "pack":
+                self._display_btn.pack(side="right", padx=(4, 6))
+        else:
+            if self._display_btn.winfo_manager() == "pack":
+                self._display_btn.pack_forget()
+
+    def _on_cycle_display(self) -> None:
+        displays = _get_displays(self.root)
+        if len(displays) <= 1:
+            return
+        self._display_index = (self._display_index + 1) % len(displays)
+        self._anchor_mode = True
+        self._custom_right = None
+        self._custom_bottom = None
+        self._reposition()
+        self._persist_position()
+
+    def _on_secondary_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
+        self._on_cycle_display()
 
     def _on_drag_start(self, event: tk.Event) -> None:  # type: ignore[type-arg]
         self._drag_origin = (event.x_root, event.y_root)
         self._win_origin = (self.root.winfo_x(), self.root.winfo_y())
+        self._drag_bounds = _union_bounds(_get_displays(self.root))
         self._did_drag = False
 
     def _on_drag_motion(self, event: tk.Event) -> None:  # type: ignore[type-arg]
@@ -616,11 +897,9 @@ class GitWatcherWidget:
 
         w = self.root.winfo_width()
         h = self.root.winfo_height()
-        work_left, work_top, work_right, work_bottom = _get_work_area(self.root)
-
-        nx = max(work_left + 8, min(work_right - w - 8, self._win_origin[0] + dx))
-        ny = max(work_top + 4, min(work_bottom - h - 4, self._win_origin[1] + dy))
-        self.root.geometry(f"{w}x{h}+{nx}+{ny}")
+        bounds = self._drag_bounds if self._drag_bounds is not None else _union_bounds(_get_displays(self.root))
+        nx, ny = _clamp_to_rect(self._win_origin[0] + dx, self._win_origin[1] + dy, w, h, bounds)
+        self.root.geometry(_format_geometry(w, h, nx, ny))
         self._custom_right = nx + w
         self._custom_bottom = ny + h
 
@@ -628,15 +907,33 @@ class GitWatcherWidget:
         was_drag = self._did_drag
         self._drag_origin = None
         self._win_origin = None
+        self._drag_bounds = None
         self._did_drag = False
-        if not was_drag and toggle_on_click:
+
+        if was_drag:
+            displays = _get_displays(self.root)
+            cx = self.root.winfo_x() + self.root.winfo_width() // 2
+            cy = self.root.winfo_y() + self.root.winfo_height() // 2
+            self._display_index = _find_display_for_point(displays, cx, cy)
+            self._update_display_switcher(displays)
+            self._assert_topmost()
+            self._persist_position()
+            return
+
+        if toggle_on_click and (time.monotonic() - self._last_double_click_at) > 0.35:
             self._set_expanded(not self._expanded)
 
     def _on_double_click(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
+        self._last_double_click_at = time.monotonic()
+        displays = _get_displays(self.root)
+        cx = self.root.winfo_x() + self.root.winfo_width() // 2
+        cy = self.root.winfo_y() + self.root.winfo_height() // 2
+        self._display_index = _find_display_for_point(displays, cx, cy)
         self._anchor_mode = True
         self._custom_right = None
         self._custom_bottom = None
         self._reposition()
+        self._persist_position()
 
     def _on_escape(self, _event: tk.Event) -> None:  # type: ignore[type-arg]
         if self._expanded:
@@ -663,20 +960,32 @@ class GitWatcherWidget:
         w = max(target_w, req_w) if self._expanded else target_w
         h = max(COMPACT_HEIGHT + 2, self.root.winfo_reqheight())
 
-        work_left, work_top, work_right, work_bottom = _get_work_area(self.root)
+        displays = _get_displays(self.root)
+        if not (0 <= self._display_index < len(displays)):
+            self._display_index = 0
+        self._update_display_switcher(displays)
+
         margin_right = 16
         margin_bottom = 12
 
         if self._anchor_mode or self._custom_right is None or self._custom_bottom is None:
-            x = work_right - w - margin_right
-            y = work_bottom - h - margin_bottom
+            disp = displays[self._display_index]
+            x = disp[2] - w - margin_right
+            y = disp[3] - h - margin_bottom
+            x, y = _clamp_to_rect(x, y, w, h, disp, pad_x=8, pad_y=4)
         else:
             x = self._custom_right - w
             y = self._custom_bottom - h
+            anchor_disp_idx = _find_display_for_point(
+                displays,
+                self._custom_right - w // 2,
+                self._custom_bottom - COMPACT_HEIGHT // 2,
+            )
+            self._display_index = anchor_disp_idx
+            self._update_display_switcher(displays)
+            x, y = _clamp_to_rect(x, y, w, h, displays[anchor_disp_idx], pad_x=4, pad_y=4)
 
-        x = max(work_left + 8, min(work_right - w - 8, x))
-        y = max(work_top + 4, min(work_bottom - h - 4, y))
-        self.root.geometry(f"{w}x{h}+{x}+{y}")
+        self.root.geometry(_format_geometry(w, h, x, y))
         self._assert_topmost()
 
     def _assert_topmost(self) -> None:
@@ -696,42 +1005,33 @@ class GitWatcherWidget:
         except tk.TclError:
             pass
 
-    def _sync_allowed_for_current_status(self) -> bool:
-        if self._status is None:
-            return True
-        return self._status.state not in _NON_SYNCABLE_STATES
-
-    def _set_busy(self, busy: bool, label: str = "Syncing…") -> None:
+    def _set_busy(self, busy: bool, label: str = "Prüfe…") -> None:
         self._busy = busy
-        self._sync_btn.set_enabled((not busy) and self._sync_allowed_for_current_status())
         self._check_btn.set_enabled(not busy)
         if busy:
             self._dot_canvas.itemconfig(self._dot_oval, fill=COLOR_SYNCING)
             self._pill_label.configure(text=label)
-
-    def _on_toggle_auto(self) -> None:
-        self.auto_pull = not self.auto_pull
-        self._auto_btn.set_text("Auto: AN" if self.auto_pull else "Auto: AUS")
-        self._auto_btn.set_style(
-            bg=BG_ELEVATED,
-            fg=COLOR_SYNCED if self.auto_pull else TEXT_MUTED,
-            hover_bg=BG_HOVER,
-            border_color=BORDER,
-        )
-        self._auto_badge.configure(fg=COLOR_SYNCED if self.auto_pull else TEXT_SUBTLE)
-        if self.auto_pull and not self._busy:
-            self._set_busy(True, "Prüfe…")
-            self._enqueue_cmd("check")
 
     def _on_force_check(self) -> None:
         if not self._busy:
             self._set_busy(True, "Prüfe…")
             self._enqueue_cmd("check")
 
-    def _on_manual_sync(self) -> None:
-        if not self._busy and self._sync_allowed_for_current_status():
-            self._set_busy(True, "Pull + Rebase…")
-            self._enqueue_cmd("pull")
+    def _style_prompt_button(self) -> None:
+        if self._status is not None and (self._status.behind > 0 or self._status.state == "conflict"):
+            self._prompt_btn.set_style(
+                bg=BG_WARN_TINT,
+                fg=COLOR_WARN,
+                hover_bg=BG_WARN_HOVER,
+                border_color=BORDER_WARN,
+            )
+        else:
+            self._prompt_btn.set_style(
+                bg=BG_ELEVATED,
+                fg=TEXT_PRIMARY,
+                hover_bg=BG_HOVER,
+                border_color=BORDER,
+            )
 
     def _on_copy_agent_prompt(self) -> None:
         if self._status is None:
@@ -759,13 +1059,8 @@ class GitWatcherWidget:
 
     def _reset_copy_button(self) -> None:
         self._copy_reset_after_id = None
-        self._prompt_btn.set_text("Agent-Prompt")
-        self._prompt_btn.set_style(
-            bg=BG_ELEVATED,
-            fg=TEXT_PRIMARY,
-            hover_bg=BG_HOVER,
-            border_color=BORDER,
-        )
+        self._prompt_btn.set_text("Agent-Prompt kopieren")
+        self._style_prompt_button()
 
     def _set_feedback(self, message: str, color: str) -> None:
         self._feedback_msg = _truncate(message, 150)
@@ -800,26 +1095,15 @@ class GitWatcherWidget:
                 break
             if cmd == "check":
                 self._execute_poll()
-            elif cmd == "pull":
-                self._execute_manual_pull()
 
     def _execute_poll(self) -> None:
         self._ui_queue.put(("busy", "Prüfe…"))
         try:
-            status = self.engine.poll(auto_pull=self.auto_pull, do_fetch=True)
+            # Strictly read-only monitor: never pulls or modifies local working tree.
+            status = self.engine.poll(auto_pull=False, do_fetch=True)
             self._ui_queue.put(("status", status))
         except Exception as exc:
-            self._ui_queue.put(("worker_error", f"Sync-Check fehlgeschlagen: {_truncate(str(exc), 110)}"))
-
-    def _execute_manual_pull(self) -> None:
-        self._ui_queue.put(("busy", "Pull + Rebase…"))
-        try:
-            result = self.engine.manual_pull(rebase_autostash=True)
-            status = result.status if result.status is not None else self.engine.poll(auto_pull=False, do_fetch=False)
-            self._ui_queue.put(("pull_result", result))
-            self._ui_queue.put(("status", status))
-        except Exception as exc:
-            self._ui_queue.put(("worker_error", f"Pull fehlgeschlagen: {_truncate(str(exc), 110)}"))
+            self._ui_queue.put(("worker_error", f"Check fehlgeschlagen: {_truncate(str(exc), 110)}"))
 
     def _drain_queue(self) -> None:
         if self._shutdown_called:
@@ -838,10 +1122,7 @@ class GitWatcherWidget:
                     self._set_feedback(str(payload), COLOR_ERROR)
                     if self._status is None:
                         self._dot_canvas.itemconfig(self._dot_oval, fill=COLOR_ERROR)
-                        self._pill_label.configure(text="Sync-Fehler")
-                elif kind == "pull_result" and isinstance(payload, PullResult):
-                    color = COLOR_SYNCED if payload.ok else COLOR_ERROR
-                    self._set_feedback(payload.message, color)
+                        self._pill_label.configure(text="Check-Fehler")
                 elif kind == "status" and isinstance(payload, SyncStatus):
                     self._status = payload
                     self._set_busy(False)
@@ -856,57 +1137,52 @@ class GitWatcherWidget:
         self._status = status
         now = time.monotonic()
 
-        if status.auto_pulled_count > 0:
-            self._last_auto_pull_at = now
-            self._last_auto_pull_count = status.auto_pulled_count
-            self._set_feedback(status.notice, COLOR_SYNCED)
-        elif status.state == "synced":
-            # Reset alert expansion memory once repo returns to synced so future alerts re-expand
+        if status.state == "synced":
             self._last_auto_expanded_key = ""
             if self._feedback_msg and (now - self._feedback_at) > 8.0:
                 self._set_feedback("", TEXT_MUTED)
 
-        # Determine semantic color + compact pill label
+        target_label = self.engine.watch_branch or status.branch
+        upstream_display = status.upstream if status.upstream else "kein Upstream"
+
+        # Determine semantic color + compact pill label (pure read-only main monitor)
         dot_color = COLOR_SYNCED
-        pill_text = f"{_truncate(status.branch, 16)} · aktuell"
+        pill_text = f"{_truncate(target_label, 14)} · aktuell"
 
         if status.state == "conflict":
             dot_color = COLOR_ERROR
             pill_text = "Konflikt!"
         elif status.state == "error":
             dot_color = COLOR_ERROR
-            pill_text = "Sync-Fehler"
-        elif status.state == "detached":
-            dot_color = COLOR_WARN
-            pill_text = "Detached HEAD"
-        elif status.state in ("behind_dirty", "diverged", "behind"):
+            pill_text = "Fetch-Fehler"
+        elif status.behind > 0:
             dot_color = COLOR_WARN
             lead_author = status.incoming_commits[0].author if status.incoming_commits else ""
             if lead_author:
-                pill_text = f"↓{status.behind} neu · {_truncate(lead_author, 13)}"
+                pill_text = f"{_truncate(target_label, 8)} ↓{status.behind} · {_truncate(lead_author, 12)}"
             else:
-                pill_text = f"↓{status.behind} neu"
+                pill_text = f"{_truncate(target_label, 10)} · ↓{status.behind} neu"
+        elif status.state == "detached":
+            dot_color = COLOR_WARN
+            pill_text = "Detached HEAD"
         elif status.state == "no_upstream":
             dot_color = COLOR_NEUTRAL
-            pill_text = f"{_truncate(status.branch, 16)} · lokal"
+            pill_text = f"{_truncate(target_label, 14)} · lokal"
         else:
             dot_color = COLOR_SYNCED
-            if self._last_auto_pull_count > 0 and (now - self._last_auto_pull_at) < 15.0:
-                pill_text = f"Synced ↓{self._last_auto_pull_count}"
-            elif status.dirty > 0:
-                pill_text = f"{_truncate(status.branch, 14)} · {status.dirty} geänd."
-            elif status.ahead > 0:
-                pill_text = f"{_truncate(status.branch, 15)} · ↑{status.ahead}"
-            else:
-                pill_text = f"{_truncate(status.branch, 16)} · aktuell"
+            pill_text = f"{_truncate(target_label, 14)} · aktuell"
 
         self._dot_canvas.itemconfig(self._dot_oval, fill=dot_color)
         self._pill_label.configure(text=_truncate(pill_text, 27))
 
         # Drawer header & meta
-        self._repo_label.configure(text=_truncate(status.repo_name, 26))
-        upstream_display = status.upstream if status.upstream else "kein Upstream"
-        self._branch_meta.configure(text=_truncate(f"{status.branch} → {upstream_display}", 34))
+        self._repo_label.configure(text=_truncate(status.repo_name, 22))
+        meta_branch = (
+            upstream_display
+            if status.branch == target_label
+            else f"{status.branch} vs {upstream_display}"
+        )
+        self._branch_meta.configure(text=_truncate(meta_branch, 34))
         self._time_meta.configure(text=f"{self.interval}s · {status.last_checked_local or '--:--:--'}")
 
         # Status card accent & text
@@ -919,103 +1195,44 @@ class GitWatcherWidget:
             )
             self._status_card_border.configure(bg=BORDER_ERROR)
         elif status.state == "error":
-            self._tree_label.configure(text="Git Fetch/Check fehlgeschlagen", fg=COLOR_ERROR)
+            self._tree_label.configure(text="Git Fetch fehlgeschlagen", fg=COLOR_ERROR)
             self._detail_label.configure(
                 text=_truncate(status.error_message or "Remote nicht erreichbar.", 110),
                 fg=TEXT_MUTED,
             )
             self._status_card_border.configure(bg=BORDER_ERROR)
+        elif status.behind > 0:
+            self._tree_label.configure(
+                text=f"↓{status.behind} neue Commit(s) auf {upstream_display}",
+                fg=COLOR_WARN,
+            )
+            self._detail_label.configure(
+                text="Sag deinem Agent, dass er nochmal pullen muss.",
+                fg=TEXT_MUTED,
+            )
+            self._status_card_border.configure(bg=BORDER_WARN)
         elif status.state == "detached":
-            self._tree_label.configure(text="Detached HEAD — auf Branch wechseln", fg=COLOR_WARN)
+            self._tree_label.configure(text="Detached HEAD erkannt", fg=COLOR_WARN)
             self._detail_label.configure(
-                text="Auto-Pull pausiert (z. B. `git switch main` ausführen).",
-                fg=TEXT_MUTED,
-            )
-            self._status_card_border.configure(bg=BORDER_WARN)
-        elif status.state == "behind_dirty":
-            self._tree_label.configure(
-                text=f"{status.dirty} geändert · ↓{status.behind} neue Commit(s)",
-                fg=COLOR_WARN,
-            )
-            self._detail_label.configure(
-                text="Auto-Pull pausiert (Arbeitsverzeichnis nicht sauber).",
-                fg=TEXT_MUTED,
-            )
-            self._status_card_border.configure(bg=BORDER_WARN)
-        elif status.state == "diverged":
-            self._tree_label.configure(
-                text=f"Divergiert: ↑{status.ahead} lokal · ↓{status.behind} remote",
-                fg=COLOR_WARN,
-            )
-            self._detail_label.configure(
-                text="Auto-Pull pausiert — Pull + Rebase ausführen.",
-                fg=TEXT_MUTED,
-            )
-            self._status_card_border.configure(bg=BORDER_WARN)
-        elif status.state == "behind":
-            self._tree_label.configure(
-                text=f"Sauber · ↓{status.behind} neue Commit(s) verfügbar",
-                fg=COLOR_WARN,
-            )
-            self._detail_label.configure(
-                text="Auto-Pull ist deaktiviert — klicke Sync zum Laden.",
+                text=f"Kein neuer Commit auf {upstream_display}, aber nicht auf einem Branch.",
                 fg=TEXT_MUTED,
             )
             self._status_card_border.configure(bg=BORDER_WARN)
         elif status.state == "no_upstream":
-            tree_txt = "Sauber" if status.dirty == 0 else f"{status.dirty} geändert"
-            self._tree_label.configure(text=f"Arbeitsverzeichnis: {tree_txt}", fg=TEXT_PRIMARY)
-            self._detail_label.configure(text="Kein Remote-Tracking-Branch gesetzt.", fg=TEXT_MUTED)
+            self._tree_label.configure(text="Kein Remote-Branch gefunden", fg=TEXT_PRIMARY)
+            self._detail_label.configure(text="Kein origin/main zum Vergleichen konfiguriert.", fg=TEXT_MUTED)
             self._status_card_border.configure(bg=BORDER)
         else:
-            tree_txt = "Sauber" if status.dirty == 0 else f"{status.dirty} geändert"
-            ahead_txt = f" · ↑{status.ahead} voraus" if status.ahead > 0 else ""
-            self._tree_label.configure(text=f"Arbeitsverzeichnis: {tree_txt}{ahead_txt}", fg=TEXT_PRIMARY)
-            detail_txt = (
-                "Auto-Pull aktiv — lädt neue Commits automatisch."
-                if (self.auto_pull and status.dirty == 0 and status.ahead == 0)
-                else "Synchron mit Upstream."
+            self._tree_label.configure(text=f"{upstream_display} ist aktuell", fg=COLOR_SYNCED)
+            dirty_note = f" ({status.dirty} lokal geändert)" if status.dirty > 0 else ""
+            self._detail_label.configure(
+                text=f"Keine neuen Updates zum Pullen.{dirty_note}",
+                fg=TEXT_MUTED,
             )
-            self._detail_label.configure(text=detail_txt, fg=TEXT_MUTED)
             self._status_card_border.configure(bg=BORDER)
 
-        # Update Sync / Pull+Rebase primary CTA style & enabled state
-        if status.state in _NON_SYNCABLE_STATES:
-            self._sync_btn.set_text("Sync")
-            self._sync_btn.set_style(
-                bg=BG_ELEVATED,
-                fg=TEXT_SUBTLE,
-                hover_bg=BG_ELEVATED,
-                border_color=BORDER,
-            )
-            self._sync_btn.set_enabled(False)
-        elif status.state in ("behind_dirty", "diverged"):
-            self._sync_btn.set_text("Pull + Rebase")
-            self._sync_btn.set_style(
-                bg=BG_WARN_TINT,
-                fg=COLOR_WARN,
-                hover_bg=BG_WARN_HOVER,
-                border_color=BORDER_WARN,
-            )
-            self._sync_btn.set_enabled(not self._busy)
-        elif status.state == "behind":
-            self._sync_btn.set_text(f"Pull ↓{status.behind}")
-            self._sync_btn.set_style(
-                bg=BG_WARN_TINT,
-                fg=COLOR_WARN,
-                hover_bg=BG_WARN_HOVER,
-                border_color=BORDER_WARN,
-            )
-            self._sync_btn.set_enabled(not self._busy)
-        else:
-            self._sync_btn.set_text("Sync")
-            self._sync_btn.set_style(
-                bg=BG_SYNCED_TINT,
-                fg=TEXT_PRIMARY,
-                hover_bg=BG_SYNCED_HOVER,
-                border_color=BORDER_SYNCED,
-            )
-            self._sync_btn.set_enabled(not self._busy)
+        if self._copy_reset_after_id is None:
+            self._style_prompt_button()
 
         # Rebuild commits list
         for child in self._commits_body.winfo_children():
