@@ -1,7 +1,7 @@
 # F13 Website & Application Design System — 1:1 Engineering Specification
 
 > **Document Purpose:** Production-ready UI, layout, CSS, Tailwind v4, SVG, motion, and application architecture blueprint for building an **on-brand F13 marketing website** AND an **on-brand F13 web/mobile application (Fingertip)** with **1:1 visual, typographic, geometric, and kinetic parity** to `https://www.f13.com/`.  
-> **Companion Executive Deck:** [`docs/f13-brand-ci-presentation.md`](./f13-brand-ci-presentation.md)  
+> **Companion Executive Deck & Voice Playbook:** [`docs/f13-brand-ci-presentation.md`](./f13-brand-ci-presentation.md) · [`docs/f13-brand-voice.md`](./f13-brand-voice.md)  
 > **Forensic Verification Base:** 100% extracted from live `f13.com` production bundles (`1enxv0jk69qjo.css`, all 16 Turbopack JS chunks, binary `Saans` v4.004 WOFF2 OpenType tables, all 8 sitemap routes, all 14 live SVG assets) and pixel-verified against the 6-slide `F13 Precision Graphics` deck.
 
 ---
