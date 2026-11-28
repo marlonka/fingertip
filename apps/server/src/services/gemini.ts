@@ -4,6 +4,7 @@ import {
   ESPRESSO_LIMITS,
   GEMINI_MODELS,
   TACTILE_CONSTANTS,
+  brailleDocumentSchema,
   captureIdSchema,
   chartComparisonMarkerSchema,
   chartLutPointSchema,
@@ -16,6 +17,7 @@ import {
   semanticRegionSchema,
   stringInstrumentSpecSchema,
   type AppLocale,
+  type BrailleTextBlock,
   type ChartComparisonMarker,
   type ChartLutPoint,
   type DecisionGateResult,
@@ -75,6 +77,15 @@ export interface ScenePolygonSegmentResult {
   readonly hasHazard: boolean;
 }
 
+export interface BrailleExtractResult {
+  readonly headline: string;
+  readonly language: AppLocale;
+  readonly fullText: string;
+  readonly overviewSummary: string;
+  readonly overviewSummaryDe: string;
+  readonly blocks: BrailleTextBlock[];
+}
+
 export interface CompileEspressoPromptInput {
   readonly userPrompt?: string;
   readonly image?: {
@@ -92,7 +103,7 @@ export interface CompileEspressoPromptInput {
 export interface CompiledEspressoPrompt {
   readonly prompt: string;
   readonly useReferenceImage: boolean;
-  readonly kind: Exclude<PlateKind, 'scene_polygons'>;
+  readonly kind: Exclude<PlateKind, 'scene_polygons' | 'braille'>;
   readonly title: string;
   readonly titleDe?: string;
 }
@@ -715,7 +726,7 @@ export function isExplicitTactileFeelIntent(prompt: string): boolean {
   );
 }
 
-function detectEspressoKindHeuristic(prompt: string): Exclude<PlateKind, 'scene_polygons'> {
+function detectEspressoKindHeuristic(prompt: string): Exclude<PlateKind, 'scene_polygons' | 'braille'> {
   const lower = prompt.toLowerCase();
   const isLandmarkObject =
     /\b(tower|gate|tor|fernsehturm|eiffel|cathedral|statue|monument|bridge|palace|castle)\b/.test(
@@ -761,8 +772,20 @@ function evaluateDecisionFallback(input: DecisionGateInput): DecisionGateResult 
         lower
       );
     const looksLikePureText =
-      /\b(receipt|letter|bon|quittung|brief|read this text|lies.*vor)\b/.test(lower);
+      /\b(receipt|letter|bon|quittung|brief|packungsbeilage|beipackzettel|read this text|lies.*vor|braille|blindenschrift)\b/.test(
+        lower
+      );
 
+    if (looksLikeHazardScene) {
+      return {
+        lane: 'lane_2_polygons',
+        needsTactileSvg: true,
+        espressoKind: 'none',
+        needsLiveWebContext: false,
+        userLanguage,
+        frameQuality: 'good',
+      };
+    }
     if (looksLikePureText) {
       return {
         lane: 'lane_1_voice',
@@ -773,7 +796,7 @@ function evaluateDecisionFallback(input: DecisionGateInput): DecisionGateResult 
         frameQuality: 'good',
       };
     }
-    if (looksLikeHazardScene || text.length === 0) {
+    if (text.length === 0) {
       return {
         lane: 'lane_2_polygons',
         needsTactileSvg: true,
@@ -1231,6 +1254,8 @@ function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
   let mode: LivingAidSpec['mode'] = 'static';
   if (input.kind === 'scene_polygons') {
     mode = 'hazard_scene';
+  } else if (input.kind === 'braille') {
+    mode = 'braille';
   } else if (input.kind === 'chart') {
     mode = 'chart';
   } else if (input.kind === 'map') {
@@ -1666,6 +1691,23 @@ const compiledPromptSchema = z.object({
   kind: z.enum(['drawing', 'diagram', 'chart', 'map']),
   title: z.string().trim().min(1).max(120),
   titleDe: z.string().trim().min(1).max(120).optional(),
+});
+
+const rawBrailleTextBlockSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  label: z.string().trim().min(1).max(120),
+  labelDe: z.string().trim().min(1).max(120).optional(),
+  text: z.string().trim().max(4_000),
+  clockBearing: z.string().trim().max(40).optional(),
+});
+
+const rawBrailleExtractResponseSchema = z.object({
+  headline: z.string().trim().min(1).max(180),
+  language: z.enum(['en', 'de']),
+  fullText: z.string().max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
+  overviewSummary: z.string().trim().min(1).max(800),
+  overviewSummaryDe: z.string().trim().min(1).max(800).optional(),
+  blocks: z.array(rawBrailleTextBlockSchema).max(32).default([]),
 });
 
 const fingerQueryModelSchema = z.object({
@@ -2149,6 +2191,224 @@ export class GeminiTriadService {
   }
 
   /**
+   * Stage 1a-braille: Direct vision-to-UTF-8 text extraction via `gemini-4-neon` (fallback `gemini-4-hydrogen`).
+   * Strictly returns structured UTF-8 text blocks (`BrailleDocument`) — never SVG — so `@fingertip/shared`
+   * compiles deterministic ISO 17351 / DIN 32976 Braille cells mathematically.
+   */
+  async extractTextForBraille(params: {
+    readonly base64: string;
+    readonly mimeType: DetectedImageMime;
+    readonly prompt?: string;
+    readonly appLocale: AppLocale;
+  }): Promise<BrailleExtractResult> {
+    const buildFallback = (): BrailleExtractResult => {
+      const language = detectLanguageHeuristic(params.prompt ?? '', params.appLocale);
+      const rawHint = params.prompt?.trim() ?? '';
+      const fullText =
+        rawHint.length > 0
+          ? rawHint.slice(0, 400)
+          : language === 'de'
+            ? 'Straße 12, Ausgang B'
+            : 'Platform 4, Exit B';
+      const blocks: BrailleTextBlock[] = [
+        {
+          id: 'block_1',
+          label: 'Captured text',
+          labelDe: 'Erkannter Text',
+          text: fullText,
+          clockBearing: "12 o'clock",
+        },
+      ];
+      return {
+        headline:
+          language === 'de'
+            ? 'Text für Blindenschrift bereit. Ertaste die Punkte.'
+            : 'Text ready in Braille. Rest your finger on the dots.',
+        language,
+        fullText,
+        overviewSummary: `Extracted text in English: ${fullText.slice(0, 240)}.`,
+        overviewSummaryDe: `Erkannter Text auf Deutsch: ${fullText.slice(0, 240)}.`,
+        blocks,
+      };
+    };
+
+    if (!this.v1Client) {
+      return buildFallback();
+    }
+
+    const brailleExtractSchema: Record<string, unknown> = {
+      type: 'object',
+      properties: {
+        headline: { type: 'string' },
+        language: { type: 'string', enum: ['en', 'de'] },
+        fullText: { type: 'string' },
+        overviewSummary: { type: 'string' },
+        overviewSummaryDe: { type: 'string' },
+        blocks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              label: { type: 'string' },
+              labelDe: { type: 'string' },
+              text: { type: 'string' },
+              clockBearing: { type: 'string' },
+            },
+            required: ['id', 'label', 'text'],
+          },
+        },
+      },
+      required: ['headline', 'language', 'fullText', 'overviewSummary', 'blocks'],
+    };
+
+    const userText = [
+      'Transcribe every legible piece of printed or handwritten text in this photograph faithfully for blind Braille reading.',
+      'Preserve exact numbers, decimals, prices, dosages, street/room/platform codes, punctuation, German umlauts (ä, ö, ü, Ä, Ö, Ü) and ß, line breaks, and natural reading order.',
+      'Group the transcribed text into logical blocks (for example Title, Heading, Dosage, Price, Ingredients, Address, Warning, Body) with concise English label, German labelDe, exact text, and optional clockBearing relative to the image center.',
+      `Detect whether the photographed text is primarily German ("de") or English ("en") and set language accordingly. If text is purely numeric or ambiguous, default to "${params.appLocale}".`,
+      'If no legible text is visible in the photograph, set fullText to "" and blocks to [], and state calmly in headline, overviewSummary, and overviewSummaryDe that no readable text was detected.',
+      'Never invent or guess unseen text. Never emit SVG, HTML, markdown, emojis, or exclamation marks.',
+      params.prompt ? wrapUntrustedData('camera_prompt', params.prompt.slice(0, 800)) : '',
+    ]
+      .filter((part) => part.length > 0)
+      .join('\n');
+
+    try {
+      const { outputText } = await this.runNeonWithHydrogenFallback({
+        input: [
+          {
+            type: 'user_input',
+            content: [
+              { type: 'text', text: userText },
+              {
+                type: 'image',
+                data: params.base64,
+                mime_type: params.mimeType,
+                resolution: 'high',
+              },
+            ],
+          },
+        ],
+        systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Extract structured UTF-8 text blocks strictly conforming to the JSON schema for deterministic Braille compilation.`,
+        thinkingLevel: 'low',
+        responseFormatSchema: brailleExtractSchema,
+      });
+
+      const parsedJson = safeJsonParse(outputText);
+      const parsed = rawBrailleExtractResponseSchema.safeParse(parsedJson);
+      if (!parsed.success) {
+        this.logger?.error?.(
+          {
+            operation: 'extractTextForBraille',
+            issueCount: parsed.error.issues.length,
+            firstIssue: parsed.error.issues.at(0)?.message ?? 'schema_mismatch',
+          },
+          'gemini-4-neon Braille text extraction returned invalid JSON payload'
+        );
+        throw upstreamError(
+          502,
+          'gemini_braille_extract_invalid',
+          'Text extraction returned an unreadable response. Please capture again.'
+        );
+      }
+
+      const usedIds = new Set<string>();
+      const normalizedBlocks: BrailleTextBlock[] = [];
+      for (const [idx, block] of parsed.data.blocks.entries()) {
+        const cleanText = block.text.replace(/\r\n/g, '\n').trim();
+        if (cleanText.length === 0) {
+          continue;
+        }
+        const cleanedIdBase = (block.id ?? `block_${String(idx + 1)}`)
+          .replace(/[^A-Za-z0-9_-]/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 64);
+        let candidateId = cleanedIdBase.length > 0 ? cleanedIdBase : `block_${String(idx + 1)}`;
+        if (usedIds.has(candidateId)) {
+          candidateId = `block_${String(idx + 1)}`;
+        }
+        usedIds.add(candidateId);
+        normalizedBlocks.push({
+          id: candidateId,
+          label: block.label.replace(/!+/g, '.').trim().slice(0, 120),
+          ...(block.labelDe ? { labelDe: block.labelDe.replace(/!+/g, '.').trim().slice(0, 120) } : {}),
+          text: cleanText.slice(0, 4_000),
+          ...(block.clockBearing ? { clockBearing: block.clockBearing.trim().slice(0, 40) } : {}),
+        });
+      }
+
+      let fullText = parsed.data.fullText.replace(/\r\n/g, '\n').trim().slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+      if (fullText.length === 0 && normalizedBlocks.length > 0) {
+        fullText = normalizedBlocks
+          .map((block) => block.text)
+          .join('\n')
+          .slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+      }
+      if (fullText.length > 0 && normalizedBlocks.length === 0) {
+        normalizedBlocks.push({
+          id: 'block_1',
+          label: 'Captured text',
+          labelDe: 'Erkannter Text',
+          text: fullText.slice(0, 4_000),
+        });
+      }
+
+      const validatedDoc = brailleDocumentSchema.safeParse({
+        fullText,
+        language: parsed.data.language,
+        blocks: normalizedBlocks,
+      });
+      if (!validatedDoc.success) {
+        this.logger?.error?.(
+          {
+            operation: 'extractTextForBraille',
+            issueCount: validatedDoc.error.issues.length,
+            firstIssue: validatedDoc.error.issues.at(0)?.message ?? 'document_schema_mismatch',
+          },
+          'Normalized BrailleDocument failed shared schema validation'
+        );
+        throw upstreamError(
+          502,
+          'gemini_braille_extract_invalid',
+          'Text extraction returned an unreadable response. Please capture again.'
+        );
+      }
+
+      const cleanHeadline = parsed.data.headline.replace(/!+/g, '.').trim();
+      const cleanSummary = parsed.data.overviewSummary.replace(/!+/g, '.').trim();
+      const cleanSummaryDe = (parsed.data.overviewSummaryDe ?? parsed.data.overviewSummary)
+        .replace(/!+/g, '.')
+        .trim();
+
+      return {
+        headline: cleanHeadline,
+        language: validatedDoc.data.language,
+        fullText: validatedDoc.data.fullText,
+        overviewSummary: cleanSummary,
+        overviewSummaryDe: cleanSummaryDe,
+        blocks: validatedDoc.data.blocks,
+      };
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      this.logger?.error?.(
+        {
+          operation: 'extractTextForBraille',
+          reason: err instanceof Error ? err.message : 'braille_extract_error',
+        },
+        'gemini-4-neon Braille text extraction failed'
+      );
+      throw upstreamError(
+        502,
+        'gemini_braille_extract_failed',
+        'Text extraction is temporarily unavailable. Please try again.'
+      );
+    }
+  }
+
+  /**
    * Stage 1b: Surgical F13 Espresso prompt compiler (`gemini-4-neon`, fallback to `gemini-4-hydrogen`).
    * Enforces the critical Espresso Reference-Image routing invariant:
    * - Single object/product/artwork photos -> Lane 3a (`useReferenceImage: true`, Drawing mode + concise caption)
@@ -2163,7 +2423,7 @@ export class GeminiTriadService {
     const forceReference = Boolean(input.image) && input.targetMode === 'espresso_ref';
     const forceTextOnly = !input.image || input.targetMode === 'espresso_diagram';
 
-    const fallbackKind: Exclude<PlateKind, 'scene_polygons'> = forceReference
+    const fallbackKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = forceReference
       ? 'drawing'
       : input.decisionKind && input.decisionKind !== 'none'
         ? input.decisionKind
@@ -2283,7 +2543,7 @@ export class GeminiTriadService {
         return fallback;
       }
 
-      const resolvedKind: Exclude<PlateKind, 'scene_polygons'> = forceReference
+      const resolvedKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = forceReference
         ? 'drawing'
         : parsed.data.kind;
       const useReferenceImage =
@@ -2383,7 +2643,7 @@ export class GeminiTriadService {
       properties: {
         mode: {
           type: 'string',
-          enum: ['static', 'cardiac', 'strings', 'chart', 'map', 'hazard_scene'],
+          enum: ['static', 'cardiac', 'strings', 'chart', 'map', 'hazard_scene', 'braille'],
         },
         baseBpm: { type: 'number' },
         sprintBpm: { type: 'number' },
@@ -3386,7 +3646,7 @@ export class GeminiTriadService {
 }
 
 export function inferPlateCategory(kind: PlateKind, prompt: string): TactilePlate['category'] {
-  if (kind === 'scene_polygons') {
+  if (kind === 'scene_polygons' || kind === 'braille') {
     return 'lens';
   }
   if (kind === 'map') {
