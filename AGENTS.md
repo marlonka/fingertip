@@ -49,6 +49,7 @@ Both teammates and all AI agents MUST advance **`main`** in **one unified direct
 - 1:1 F13 Brand CI & UI laws (`0px` radius, `0.5px` hairlines, `Saans`/`Inter` 400/500 only, no emojis/uppercase/shadows/animation libs): `docs/f13-brand-ci-presentation.md` and `docs/f13-website-design.md`
 - **Frontend & landing page craft:** When building or redesigning web pages or landing pages, load and follow `.agents/skills/gemini-frontend-design/SKILL.md` while keeping Fingertip's F13 Brand CI rules (`docs/f13-brand-ci-presentation.md` and `docs/f13-website-design.md`) as the overriding visual authority.
 - **Testing discipline (useful tests only):** Before writing, editing, or reviewing tests, load and follow `.agents/skills/test-audit/SKILL.md` — write and keep only high-signal behavioral, security, and invariant tests (never tests for tests' sake).
+- **Swarm code review, simplification & AI-slop rounds:** After every wave merge and before ship, load and follow `.agents/skills/swarm-code-quality/SKILL.md` (deterministic gates, 4-specialist adversarial review, app UI/text-bloat AI-slop detection, Aikido MCP scans, and bounded 2-loop simplification).
 - **Local-only partner API guidelines:** Keep F13's unreleased Espresso API guide (`docs/f13-espresso-api.md`, gitignored) and its raw private endpoint URL strictly local — **never** commit them to the public repository; always configure the endpoint via `ESPRESSO_BASE_URL` in `.env`.
 
 ## 3. Aikido Security-by-Design Rules (Zero-Vulnerability Target)
