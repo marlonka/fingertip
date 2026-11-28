@@ -460,7 +460,17 @@ export function ExperiencePhonePage() {
         </div>
 
         <div className="flex items-center gap-3 text-[11px] tabular-nums">
-          <span className={connectionState === 'open' ? 'text-[#05661E]' : 'text-[#8C8C8C]'}>
+          <span
+            className={
+              connectionState === 'open'
+                ? isDarkMode
+                  ? 'text-[#2CE65C]'
+                  : 'text-[#05661E]'
+                : isDarkMode
+                  ? 'text-[#BFBFBF]'
+                  : 'text-[#595959]'
+            }
+          >
             {connectionLabel}
           </span>
           <span className={isDarkMode ? 'text-[#BFBFBF]' : 'text-[#595959]'}>

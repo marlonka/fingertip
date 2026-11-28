@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type JSX } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { PlateCategory, PlateSummary } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
@@ -35,6 +35,7 @@ const COPY = {
     empty: 'No matching plates in this filter.',
     openingSlug: 'Opening plate',
     slugNotFound: 'Requested plate was not found. Choose a plate from the commons below.',
+    loadFailed: 'Plate could not be loaded. Check your connection and retry.',
   },
   de: {
     title: 'Offene Tastbibliothek.',
@@ -56,6 +57,7 @@ const COPY = {
     empty: 'Keine passenden Tastblätter in diesem Filter.',
     openingSlug: 'Tastblatt wird geöffnet',
     slugNotFound: 'Angefordertes Tastblatt wurde nicht gefunden. Wähle ein Tastblatt aus der Bibliothek.',
+    loadFailed: 'Tastblatt konnte nicht geladen werden. Verbindung prüfen und erneut versuchen.',
   },
 } as const;
 
@@ -66,6 +68,7 @@ export function CommonsPage({
 }: CommonsPageProps): JSX.Element {
   const searchId = useId();
   const [, navigate] = useLocation();
+  const plateAbortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
   const commons = usePlateStore((s) => s.commons);
@@ -78,8 +81,15 @@ export function CommonsPage({
   const [query, setQuery] = useState<string>('');
   const [loadingSlug, setLoadingSlug] = useState<string | null>(null);
   const [missingSlug, setMissingSlug] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const t = COPY[locale];
+
+  useEffect(() => {
+    return () => {
+      plateAbortRef.current?.abort();
+    };
+  }, []);
 
   // Deep-link /commons/:slug hydration — open the requested plate cleanly in Explore
   useEffect(() => {
@@ -89,18 +99,19 @@ export function CommonsPage({
       return;
     }
 
-    let cancelled = false;
+    const ac = new AbortController();
     setMissingSlug(null);
+    setLoadError(null);
     setLoadingSlug(slug);
 
-    void fetchPlateBySlug(slug)
+    void fetchPlateBySlug(slug, ac.signal)
       .then((plate) => {
-        if (cancelled) return;
+        if (ac.signal.aborted) return;
         setPlate(plate);
         navigate('/explore', { replace: true });
       })
       .catch(() => {
-        if (cancelled) return;
+        if (ac.signal.aborted) return;
         const hasFallback = getFallbackCommons().some((item) => item.slug === slug);
         if (hasFallback) {
           setPlate(getFallbackPlate(slug));
@@ -110,27 +121,26 @@ export function CommonsPage({
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           setLoadingSlug(null);
         }
       });
 
     return () => {
-      cancelled = true;
+      ac.abort();
     };
   }, [initialSlug, getFallbackCommons, getFallbackPlate, navigate, setPlate]);
 
-  // Seed offline plates immediately, then hydrate from /api/commons (0 Espresso calls)
+  // Seed offline plates immediately, then hydrate full list once from /api/commons (0 Espresso calls)
   useEffect(() => {
-    if (commons.length === 0) {
+    if (usePlateStore.getState().commons.length === 0) {
       setCommons(getFallbackCommons());
     }
 
-    let cancelled = false;
-    const catParam = category === 'all' ? undefined : category;
-    void fetchCommons(catParam)
+    const ac = new AbortController();
+    void fetchCommons(undefined, ac.signal)
       .then((list) => {
-        if (!cancelled && list.length > 0) {
+        if (!ac.signal.aborted && list.length > 0) {
           setCommons(list);
         }
       })
@@ -139,9 +149,9 @@ export function CommonsPage({
       });
 
     return () => {
-      cancelled = true;
+      ac.abort();
     };
-  }, [category, commons.length, getFallbackCommons, setCommons]);
+  }, [getFallbackCommons, setCommons]);
 
   const filtered = useMemo(() => {
     const base: readonly PlateSummary[] = commons.length > 0 ? commons : getFallbackCommons();
@@ -162,23 +172,41 @@ export function CommonsPage({
 
   const loadPlate = useCallback(
     async (slug: string, action: 'explore' | 'export') => {
+      plateAbortRef.current?.abort();
+      const ac = new AbortController();
+      plateAbortRef.current = ac;
+
       setLoadingSlug(slug);
+      setLoadError(null);
+      let loaded = false;
       try {
-        const plate = await fetchPlateBySlug(slug);
+        const plate = await fetchPlateBySlug(slug, ac.signal);
+        if (ac.signal.aborted || plateAbortRef.current !== ac) return;
         setPlate(plate);
+        loaded = true;
       } catch {
-        setPlate(getFallbackPlate(slug));
+        if (ac.signal.aborted || plateAbortRef.current !== ac) return;
+        const hasFallback = getFallbackCommons().some((item) => item.slug === slug);
+        if (hasFallback) {
+          setPlate(getFallbackPlate(slug));
+          loaded = true;
+        } else {
+          setLoadError(t.loadFailed);
+        }
       } finally {
-        setLoadingSlug(null);
+        if (plateAbortRef.current === ac) {
+          setLoadingSlug(null);
+        }
       }
 
+      if (!loaded || ac.signal.aborted || plateAbortRef.current !== ac) return;
       if (action === 'explore') {
         navigate('/explore');
       } else {
         onOpenExport?.();
       }
     },
-    [getFallbackPlate, navigate, onOpenExport, setPlate]
+    [getFallbackCommons, getFallbackPlate, navigate, onOpenExport, setPlate, t.loadFailed]
   );
 
   const categories: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
@@ -272,6 +300,14 @@ export function CommonsPage({
               className="mb-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-ink-secondary)]"
             >
               {t.slugNotFound} ({missingSlug})
+            </p>
+          ) : null}
+          {loadError ? (
+            <p
+              role="alert"
+              className="mb-4 border-[var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-4 py-3 text-[12px] text-[var(--ft-alert-text)]"
+            >
+              {loadError}
             </p>
           ) : null}
           {filtered.length === 0 ? (

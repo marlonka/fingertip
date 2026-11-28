@@ -189,57 +189,67 @@ export function App(): JSX.Element {
     let urlListener: { remove: () => Promise<void> } | null = null;
     let backListener: { remove: () => Promise<void> } | null = null;
 
-    void import('@capacitor/app').then(({ App: CapApp }) => {
-      if (disposed) return;
+    void import('@capacitor/app')
+      .then(({ App: CapApp }) => {
+        if (disposed) return;
 
-      void CapApp.addListener('appUrlOpen', (event) => {
-        const target = sanitizeDeepLinkPath(event.url);
-        if (target) {
-          navigate(target);
-        }
-      }).then((handle) => {
-        if (disposed) {
-          void handle.remove();
-        } else {
-          urlListener = handle;
-        }
-      });
+        void CapApp.addListener('appUrlOpen', (event) => {
+          const target = sanitizeDeepLinkPath(event.url);
+          if (target) {
+            navigate(target);
+          }
+        })
+          .then((handle) => {
+            if (disposed) {
+              void handle.remove().catch(() => {});
+            } else {
+              urlListener = handle;
+            }
+          })
+          .catch(() => {});
 
-      void CapApp.addListener('backButton', ({ canGoBack }) => {
-        if (useA11yStore.getState().drawerOpen) {
-          useA11yStore.getState().setDrawerOpen(false);
-          return;
-        }
-        if (exportOpen) {
-          setExportOpen(false);
-          return;
-        }
-        if (judgeModalOpen) {
-          setJudgeModalOpen(false);
-          return;
-        }
-        if (canGoBack && window.location.pathname !== '/' && window.location.pathname !== '/explore') {
-          window.history.back();
-          return;
-        }
-        if (window.location.pathname !== '/explore' && window.location.pathname !== '/') {
-          navigate('/explore');
-          return;
-        }
-        void CapApp.exitApp();
-      }).then((handle) => {
-        if (disposed) {
-          void handle.remove();
-        } else {
-          backListener = handle;
-        }
-      });
-    });
+        void CapApp.addListener('backButton', ({ canGoBack }) => {
+          if (useA11yStore.getState().drawerOpen) {
+            useA11yStore.getState().setDrawerOpen(false);
+            return;
+          }
+          if (exportOpen) {
+            setExportOpen(false);
+            return;
+          }
+          if (judgeModalOpen) {
+            setJudgeModalOpen(false);
+            return;
+          }
+          if (
+            canGoBack &&
+            window.location.pathname !== '/' &&
+            window.location.pathname !== '/explore'
+          ) {
+            window.history.back();
+            return;
+          }
+          if (window.location.pathname !== '/explore' && window.location.pathname !== '/') {
+            navigate('/explore');
+            return;
+          }
+          void CapApp.exitApp().catch(() => {});
+        })
+          .then((handle) => {
+            if (disposed) {
+              void handle.remove().catch(() => {});
+            } else {
+              backListener = handle;
+            }
+          })
+          .catch(() => {});
+      })
+      .catch(() => {});
 
     return () => {
       disposed = true;
-      if (urlListener) void urlListener.remove();
-      if (backListener) void backListener.remove();
+      if (urlListener) void urlListener.remove().catch(() => {});
+      if (backListener) void backListener.remove().catch(() => {});
     };
   }, [navigate, exportOpen, judgeModalOpen]);
 

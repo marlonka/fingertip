@@ -43,6 +43,7 @@ const COPY = {
     landmarksTitle: 'Clock-face landmarks',
     sourcesTitle: 'Google Maps grounding',
     offlineNotice: 'Offline. Loaded pre-seeded Berlin Mitte pre-walk plate.',
+    errGeneral: 'Route request failed. Retry or choose a Berlin preset.',
     errJudgeLocked: 'Live pre-walk mapping requires judge unlock. Enter the passcode to continue.',
     errDestRequired: 'Destination required. Enter a square, station or neighborhood.',
     statusOperational: 'Operational',
@@ -68,6 +69,7 @@ const COPY = {
     landmarksTitle: 'Orientierungspunkte (Uhrzeit)',
     sourcesTitle: 'Google Maps Quellen',
     offlineNotice: 'Offline. Gespeicherte Vorab-Tastkarte Berlin-Mitte geladen.',
+    errGeneral: 'Kartenanfrage fehlgeschlagen. Erneut versuchen oder ein Berliner Ziel wählen.',
     errJudgeLocked: 'Live-Karten erfordern Freigabe. Passcode eingeben zum Fortfahren.',
     errDestRequired: 'Zielort fehlt. Platz, Bahnhof oder Stadtteil eingeben.',
     statusOperational: 'In Betrieb',
@@ -124,6 +126,39 @@ function formatMapAnnouncement(
   };
 }
 
+function ElapsedStopwatch({
+  active,
+  runId,
+  decimals = 1,
+  className,
+}: {
+  active: boolean;
+  runId: number;
+  decimals?: number;
+  className?: string;
+}): JSX.Element {
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const start = performance.now();
+    const update = () => {
+      if (spanRef.current) {
+        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(decimals)} s`;
+      }
+    };
+    update();
+    const id = window.setInterval(update, 100);
+    return () => window.clearInterval(id);
+  }, [active, runId, decimals]);
+
+  return (
+    <span ref={spanRef} className={className}>
+      {(0).toFixed(decimals)} s
+    </span>
+  );
+}
+
 export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const destInputId = useId();
   const destErrorId = useId();
@@ -131,6 +166,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const originErrorId = useId();
   const controllerRef = useRef<TactileSessionController | null>(null);
   const announcedPlateKeyRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
@@ -141,7 +177,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [origin, setOrigin] = useState<string>('');
   const [includeAlerts, setIncludeAlerts] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
-  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [runId, setRunId] = useState<number>(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [destError, setDestError] = useState<string | null>(null);
   const [originError, setOriginError] = useState<string | null>(null);
@@ -180,16 +216,10 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, [data.plate.id, data.landmarks.length, data.transitAlerts, locale]);
 
   useEffect(() => {
-    if (!loading) return;
-    const start = performance.now();
-    let rafId = 0;
-    const tick = (now: number) => {
-      setElapsedMs(now - start);
-      rafId = requestAnimationFrame(tick);
+    return () => {
+      abortRef.current?.abort();
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [loading]);
+  }, []);
 
   const runPrewalk = useCallback(
     async (destText: string) => {
@@ -199,20 +229,29 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(t.errDestRequired, 'high');
         return;
       }
+
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
       setLoading(true);
       setNotice(null);
       setDestError(null);
       setOriginError(null);
-      setElapsedMs(0);
+      setRunId((n) => n + 1);
 
       try {
-        const res = await fetchMapsPrewalk({
-          destination: cleaned,
-          origin: origin.trim() || undefined,
-          language: locale,
-          appLocale: locale,
-          includeLiveAlerts: includeAlerts,
-        });
+        const res = await fetchMapsPrewalk(
+          {
+            destination: cleaned,
+            origin: origin.trim() || undefined,
+            language: locale,
+            appLocale: locale,
+            includeLiveAlerts: includeAlerts,
+          },
+          ac.signal
+        );
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         setLiveData(res);
         setPlate(res.plate);
         const summary = formatMapAnnouncement(res.landmarks.length, res.transitAlerts, locale);
@@ -222,25 +261,35 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         setLastSpokenText(spokenCue);
         void controllerRef.current?.speakText(spokenCue, locale, 'barge_in');
       } catch (err: unknown) {
-        if (err instanceof ApiProblemError) {
-          if (err.problem.status === 401) {
-            setNotice(t.errJudgeLocked);
-            announceToAT(t.errJudgeLocked, 'high');
-            onOpenJudgeUnlock?.();
-          } else if (err.problem.status === 400 || err.problem.status === 422) {
-            const detail = err.problem.detail || t.errDestRequired;
-            setDestError(detail);
-            announceToAT(detail, 'high');
-          } else {
-            setNotice(t.offlineNotice);
-            announceToAT(t.offlineNotice, 'normal');
-          }
-        } else {
+        if (ac.signal.aborted || abortRef.current !== ac) return;
+        if (err instanceof ApiProblemError && err.problem.status === 401) {
+          setNotice(t.errJudgeLocked);
+          announceToAT(t.errJudgeLocked, 'high');
+          onOpenJudgeUnlock?.();
+        } else if (
+          err instanceof ApiProblemError &&
+          (err.problem.status === 400 || err.problem.status === 422)
+        ) {
+          const detail = err.problem.detail || t.errDestRequired;
+          setDestError(detail);
+          announceToAT(detail, 'high');
+        } else if (
+          !(err instanceof ApiProblemError) ||
+          err.problem.status === 0 ||
+          err.problem.code === 'network_error'
+        ) {
+          setLiveData(null);
           setNotice(t.offlineNotice);
           announceToAT(t.offlineNotice, 'normal');
+        } else {
+          const detail = err.problem.detail || t.errGeneral;
+          setNotice(detail);
+          announceToAT(detail, 'high');
         }
       } finally {
-        setLoading(false);
+        if (abortRef.current === ac) {
+          setLoading(false);
+        }
       }
     },
     [includeAlerts, locale, onOpenJudgeUnlock, origin, setLastSpokenText, setPlate, t]
@@ -346,7 +395,14 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 disabled={loading || destination.trim().length === 0}
                 className="min-h-[48px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] md:w-auto"
               >
-                {loading ? `${t.drafting} ${(elapsedMs / 1000).toFixed(1)} s` : t.mapCta}
+                {loading ? (
+                  <>
+                    {t.drafting}{' '}
+                    <ElapsedStopwatch active={loading} runId={runId} decimals={1} className="f13-tnum" />
+                  </>
+                ) : (
+                  t.mapCta
+                )}
               </button>
             </div>
           </form>

@@ -268,6 +268,37 @@ function isSafeHttpsUrl(url: string): boolean {
   }
 }
 
+function ElapsedStopwatch({
+  active,
+  runId,
+  className,
+}: {
+  active: boolean;
+  runId: number;
+  className?: string;
+}): JSX.Element {
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const start = performance.now();
+    const update = () => {
+      if (spanRef.current) {
+        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(2)} s`;
+      }
+    };
+    update();
+    const id = window.setInterval(update, 100);
+    return () => window.clearInterval(id);
+  }, [active, runId]);
+
+  return (
+    <span ref={spanRef} className={className}>
+      0.00 s
+    </span>
+  );
+}
+
 export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const promptInputId = useId();
   const promptErrorId = useId();
@@ -310,28 +341,45 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
   const [prompt, setPrompt] = useState<string>('');
   const [promptInvalid, setPromptInvalid] = useState<boolean>(false);
-  const [plateLang, setPlateLang] = useState<EspressoLanguage>(locale);
+  const [plateLangOverride, setPlateLangOverride] = useState<{
+    forLocale: typeof locale;
+    lang: EspressoLanguage;
+  } | null>(null);
   const [labelsEnabled, setLabelsEnabled] = useState<boolean>(true);
   const [photoEnabled, setPhotoEnabled] = useState<boolean>(true);
   const [liveWebEnabled, setLiveWebEnabled] = useState<boolean>(true);
   const [showPhotoLayer, setShowPhotoLayer] = useState<boolean>(true);
   const [showRaycast, setShowRaycast] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [runId, setRunId] = useState<number>(0);
   const [question, setQuestion] = useState<string>('');
   const [qaError, setQaError] = useState<string | null>(null);
   const [isAsking, setIsAsking] = useState<boolean>(false);
   const [voiceOnlyAnswer, setVoiceOnlyAnswer] = useState<string | null>(null);
-  const [expandedRegionId, setExpandedRegionId] = useState<string | null>(null);
-  const [telemetry, setTelemetry] = useState<TactilePointerTelemetry | null>(null);
   const [spatialPin, setSpatialPin] = useState<TactileSpatialPin | null>(null);
+  const [regionExpandOverride, setRegionExpandOverride] = useState<{
+    forActiveId: string | null;
+    expandedId: string | null;
+  } | null>(null);
 
   const controllerRef = useRef<TactileSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const qaAbortRef = useRef<AbortController | null>(null);
+  const hydratedRef = useRef<boolean>(false);
+  const telemetryRef = useRef<TactilePointerTelemetry | null>(null);
+  const coordsDdRef = useRef<HTMLElement | null>(null);
+  const velocityDdRef = useRef<HTMLElement | null>(null);
   const telemetryTsRef = useRef<number>(0);
   const holdPointerActiveRef = useRef<boolean>(false);
   const lastHoldPointerUpTsRef = useRef<number>(0);
   const spatialPinRef = useRef<TactileSpatialPin | null>(null);
+
+  const plateLang: EspressoLanguage =
+    plateLangOverride?.forLocale === locale ? plateLangOverride.lang : locale;
+  const expandedRegionId: string | null =
+    regionExpandOverride && regionExpandOverride.forActiveId === activeRegionId
+      ? regionExpandOverride.expandedId
+      : activeRegionId;
 
   const t = COPY[locale];
   const presets = HERO_PRESETS[locale];
@@ -343,18 +391,24 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
   // Hydrate initial plate immediately (offline fallback first, then live upgrade without cancelling on state set)
   useEffect(() => {
+    if (hydratedRef.current) return;
     const existing = usePlateStore.getState().currentPlate;
-    if (!existing) {
-      setPlate(getFallbackPlate('human-heart'));
-    } else if (existing.id !== 'plate-human-heart') {
+    const fallback = getFallbackPlate('human-heart');
+    if (existing && existing.id !== fallback.id) {
+      hydratedRef.current = true;
       return;
     }
 
-    let cancelled = false;
-    void fetchPlateBySlug('human-heart')
+    hydratedRef.current = true;
+    if (!existing) {
+      setPlate(fallback);
+    }
+
+    const ac = new AbortController();
+    void fetchPlateBySlug('human-heart', ac.signal)
       .then((livePlate) => {
         const latest = usePlateStore.getState().currentPlate;
-        if (!cancelled && (!latest || latest.id === 'plate-human-heart')) {
+        if (!ac.signal.aborted && (!latest || latest.id === fallback.id)) {
           setPlate(livePlate);
         }
       })
@@ -363,7 +417,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       });
 
     return () => {
-      cancelled = true;
+      ac.abort();
+      if (usePlateStore.getState().currentPlate?.id === fallback.id) {
+        hydratedRef.current = false;
+      }
     };
   }, [getFallbackPlate, setPlate]);
 
@@ -374,36 +431,27 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     updateSpatialPin(null);
   }, [currentPlateId, updateSpatialPin]);
 
-  // Sync plate language default when app locale switches
+  // Abort any in-flight generation or spatial Q&A request on unmount
   useEffect(() => {
-    setPlateLang(locale);
-  }, [locale]);
-
-  // Honest tabular stopwatch during non-streaming Espresso generation
-  useEffect(() => {
-    if (!isGenerating) return;
-    const start = performance.now();
-    let rafId = 0;
-    const tick = (now: number) => {
-      setElapsedMs(now - start);
-      rafId = requestAnimationFrame(tick);
+    return () => {
+      abortRef.current?.abort();
+      qaAbortRef.current?.abort();
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [isGenerating]);
-
-  // Keep accordion synchronized with touched region
-  useEffect(() => {
-    if (activeRegionId) {
-      setExpandedRegionId(activeRegionId);
-    }
-  }, [activeRegionId]);
+  }, []);
 
   const handlePointerTelemetry = useCallback((frame: TactilePointerTelemetry) => {
+    telemetryRef.current = frame;
     const now = performance.now();
     if (now - telemetryTsRef.current >= 90 || !frame.active) {
       telemetryTsRef.current = now;
-      setTelemetry(frame);
+      if (coordsDdRef.current) {
+        coordsDdRef.current.textContent = frame.active
+          ? `x ${Math.round(frame.svgX)} · y ${Math.round(frame.svgY)}`
+          : 'x 0 · y 0';
+      }
+      if (velocityDdRef.current) {
+        velocityDdRef.current.textContent = `${Math.round(frame.velocityPxPerSec)} px/s`;
+      }
     }
   }, []);
 
@@ -418,17 +466,19 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       }
 
       abortRef.current?.abort();
+      qaAbortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
 
       setIsGenerating(true);
-      setElapsedMs(0);
       setPromptInvalid(false);
+      setRunId((n) => n + 1);
       setLastError(null);
       setVoiceOnlyAnswer(null);
       setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleaned });
 
       const onEvent = (event: ExploreSseEvent) => {
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         if (event.type === 'stage') {
           setPipeline({
             stage: event.stage,
@@ -506,7 +556,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           ac.signal
         );
       } catch (err: unknown) {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         let errMessage: string = t.errTimeout;
         if (err instanceof ApiProblemError) {
           if (err.problem.status === 401) {
@@ -525,7 +575,9 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         announceToAT(errMessage, 'high');
         setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
       } finally {
-        setIsGenerating(false);
+        if (abortRef.current === ac) {
+          setIsGenerating(false);
+        }
       }
     },
     [
@@ -565,35 +617,51 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       pinOverride?: TactileSpatialPin | null
     ) => {
       const cleaned = rawQuestion.trim();
-      const plate = currentPlate;
       if (!cleaned) {
         setQaError(t.errQaRequired);
         announceToAT(t.errQaRequired, 'high');
         return;
       }
+      const plate = usePlateStore.getState().currentPlate;
       if (!plate) return;
+      const plateId = plate.id;
 
+      qaAbortRef.current?.abort();
+      const ac = new AbortController();
+      qaAbortRef.current = ac;
+
+      setIsAsking(true);
+      setQaError(null);
+      setLastError(null);
+      const liveTelemetry = telemetryRef.current;
       const activePin =
         pinOverride ?? spatialPinRef.current ?? controllerRef.current?.getSpatialPin() ?? null;
       const effectiveRegionId = regionOverride?.id ?? activePin?.regionId ?? activeRegionId ?? undefined;
       const effectivePointerNorm = activePin
         ? { x: activePin.xNorm, y: activePin.yNorm }
-        : telemetry && telemetry.active
-          ? { x: telemetry.xNorm, y: telemetry.yNorm }
+        : liveTelemetry && liveTelemetry.active
+          ? { x: liveTelemetry.xNorm, y: liveTelemetry.yNorm }
           : undefined;
-
-      setIsAsking(true);
-      setQaError(null);
-      setLastError(null);
       try {
-        const res = await askFingerQuery({
-          plateId: plate.id,
-          question: cleaned,
-          language: locale,
-          activeRegionId: effectiveRegionId,
-          pointerNorm: effectivePointerNorm,
-          previousInteractionId: interactionId ?? undefined,
-        });
+        const res = await askFingerQuery(
+          {
+            plateId,
+            question: cleaned,
+            language: locale,
+            activeRegionId: effectiveRegionId,
+            pointerNorm: effectivePointerNorm,
+            previousInteractionId: interactionId ?? undefined,
+          },
+          ac.signal
+        );
+
+        if (
+          ac.signal.aborted ||
+          qaAbortRef.current !== ac ||
+          usePlateStore.getState().currentPlate?.id !== plateId
+        ) {
+          return;
+        }
 
         setHighlightedRegions(res.highlightRegionIds);
         if (res.highlightRegionIds.length > 0) {
@@ -614,8 +682,17 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         setLastSpokenText(res.answer);
         announceToAT(res.answer, 'normal');
         await controllerRef.current?.speakText(res.answer, locale, 'barge_in');
-        setQuestion('');
+        if (!ac.signal.aborted && qaAbortRef.current === ac) {
+          setQuestion('');
+        }
       } catch (err: unknown) {
+        if (
+          ac.signal.aborted ||
+          qaAbortRef.current !== ac ||
+          usePlateStore.getState().currentPlate?.id !== plateId
+        ) {
+          return;
+        }
         let errMessage: string = t.errTimeout;
         if (err instanceof ApiProblemError && err.problem.status === 401) {
           errMessage = t.errJudgeLocked;
@@ -626,14 +703,14 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         setQaError(errMessage);
         announceToAT(errMessage, 'high');
       } finally {
-        setIsAsking(false);
+        if (qaAbortRef.current === ac) {
+          setIsAsking(false);
+        }
       }
     },
     [
-      currentPlate,
       locale,
       activeRegionId,
-      telemetry,
       interactionId,
       setLastError,
       setHighlightedRegions,
@@ -882,7 +959,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 <select
                   id={langSelectId}
                   value={plateLang}
-                  onChange={(e) => setPlateLang(e.target.value as EspressoLanguage)}
+                  onChange={(e) =>
+                    setPlateLangOverride({
+                      forLocale: locale,
+                      lang: e.target.value as EspressoLanguage,
+                    })
+                  }
                   className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 text-[11px] text-[var(--ft-fg)]"
                 >
                   {ESPRESSO_LANGUAGES.map((code) => (
@@ -945,9 +1027,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     );
                   })}
                 </div>
-                <span className="f13-tnum text-[12px] text-[var(--ft-fg)]">
-                  {(elapsedMs / 1000).toFixed(2)} s
-                </span>
+                <ElapsedStopwatch
+                  active={isGenerating}
+                  runId={runId}
+                  className="f13-tnum text-[12px] text-[var(--ft-fg)]"
+                />
               </div>
             </div>
           ) : null}
@@ -1125,15 +1209,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 <dd className="f13-tnum text-right">{sortedRegions.length}</dd>
 
                 <dt className="text-[var(--ft-espresso-meta)]">{t.coordsRow}</dt>
-                <dd className="f13-tnum text-right">
-                  {telemetry && telemetry.active
-                    ? `x ${Math.round(telemetry.svgX)} · y ${Math.round(telemetry.svgY)}`
-                    : 'x 0 · y 0'}
+                <dd ref={coordsDdRef} className="f13-tnum text-right">
+                  x 0 · y 0
                 </dd>
 
                 <dt className="text-[var(--ft-espresso-meta)]">{t.velocityRow}</dt>
-                <dd className="f13-tnum text-right">
-                  {telemetry ? `${Math.round(telemetry.velocityPxPerSec)} px/s` : '0 px/s'}
+                <dd ref={velocityDdRef} className="f13-tnum text-right">
+                  0 px/s
                 </dd>
 
                 {isCardiac ? (
@@ -1259,7 +1341,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                         aria-expanded={isOpen}
                         aria-controls={panelId}
                         onClick={() => {
-                          setExpandedRegionId(isOpen ? null : region.id);
+                          setRegionExpandOverride({
+                            forActiveId: region.id,
+                            expandedId: isOpen ? null : region.id,
+                          });
                           setActiveRegion(region.id);
                           void controllerRef.current?.speakText(
                             `${label}. ${desc}`,
@@ -1284,7 +1369,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                         id={panelId}
                         isOpen={isOpen}
                         onBeforeMatch={() => {
-                          setExpandedRegionId(region.id);
+                          setRegionExpandOverride({
+                            forActiveId: region.id,
+                            expandedId: region.id,
+                          });
                           setActiveRegion(region.id);
                         }}
                       >

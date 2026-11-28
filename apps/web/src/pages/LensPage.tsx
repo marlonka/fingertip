@@ -104,12 +104,44 @@ const COPY = {
   },
 } as const;
 
+function ElapsedStopwatch({
+  active,
+  runId,
+  className,
+}: {
+  active: boolean;
+  runId: number;
+  className?: string;
+}): JSX.Element {
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const start = performance.now();
+    const update = () => {
+      if (spanRef.current) {
+        spanRef.current.textContent = `${((performance.now() - start) / 1000).toFixed(2)} s`;
+      }
+    };
+    update();
+    const id = window.setInterval(update, 100);
+    return () => window.clearInterval(id);
+  }, [active, runId]);
+
+  return (
+    <span ref={spanRef} className={className}>
+      0.00 s
+    </span>
+  );
+}
+
 export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const fileInputId = useId();
   const noteInputId = useId();
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
@@ -120,38 +152,40 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
   const [result, setResult] = useState<LensAnalyzeResponse | null>(null);
   const [busy, setBusy] = useState<'idle' | 'analyzing' | 'upgrading'>('idle');
-  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [runId, setRunId] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
   const t = COPY[locale];
 
   useEffect(() => {
-    if (busy === 'idle') return;
-    const start = performance.now();
-    let rafId = 0;
-    const tick = (now: number) => {
-      setElapsedMs(now - start);
-      rafId = requestAnimationFrame(tick);
+    return () => {
+      abortRef.current?.abort();
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [busy]);
+  }, []);
 
   const runAnalysis = useCallback(
     async (captured: CapturedPhoto) => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
       setPhoto(captured);
       setBusy('analyzing');
       setError(null);
-      setElapsedMs(0);
+      setRunId((n) => n + 1);
 
       try {
-        const res = await analyzeLens({
-          imageBase64: captured.imageBase64,
-          prompt: note.trim() || undefined,
-          language: locale,
-          appLocale: locale,
-          mode,
-        });
+        const res = await analyzeLens(
+          {
+            imageBase64: captured.imageBase64,
+            prompt: note.trim() || undefined,
+            language: locale,
+            appLocale: locale,
+            mode,
+          },
+          ac.signal
+        );
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         setResult(res);
         setPlate(res.plate);
 
@@ -174,6 +208,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(announcement, hasHotHazard ? 'high' : 'normal');
         void controllerRef.current?.speakText(spoken, locale, 'barge_in');
       } catch (err: unknown) {
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         let errMessage: string = t.errGeneral;
         if (err instanceof ApiProblemError) {
           if (err.problem.status === 401) {
@@ -188,7 +223,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         setError(errMessage);
         announceToAT(errMessage, 'high');
       } finally {
-        setBusy('idle');
+        if (abortRef.current === ac) {
+          setBusy('idle');
+        }
       }
     },
     [locale, mode, note, onOpenJudgeUnlock, setLastSpokenText, setPlate, t]
@@ -236,26 +273,41 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const handleUpgrade = useCallback(
     async (upgradeMode: 'espresso_ref' | 'espresso_diagram') => {
       if (!result) return;
+      const captureId = result.captureId;
+      const headline = result.headline;
+
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
       setBusy('upgrading');
       setError(null);
-      setElapsedMs(0);
+      setRunId((n) => n + 1);
 
       try {
-        const upgraded = await upgradeLens({
-          captureId: result.captureId,
-          mode: upgradeMode,
-          caption: note.trim() || result.headline,
-          language: locale,
-          appLocale: locale,
-          labels: true,
-          photo: true,
-        });
-        setResult({
-          ...result,
-          plate: upgraded,
-          canUpgradeToEspresso: false,
-          suggestedUpgradeMode: 'none',
-        });
+        const upgraded = await upgradeLens(
+          {
+            captureId,
+            mode: upgradeMode,
+            caption: note.trim() || headline,
+            language: locale,
+            appLocale: locale,
+            labels: true,
+            photo: true,
+          },
+          ac.signal
+        );
+        if (ac.signal.aborted || abortRef.current !== ac) return;
+        setResult((prev) =>
+          prev?.captureId === captureId
+            ? {
+                ...prev,
+                plate: upgraded,
+                canUpgradeToEspresso: false,
+                suggestedUpgradeMode: 'none',
+              }
+            : prev
+        );
         setPlate(upgraded);
         const readyCue =
           locale === 'de'
@@ -265,17 +317,22 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         announceToAT(readyCue, 'normal');
         void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
       } catch (err: unknown) {
+        if (ac.signal.aborted || abortRef.current !== ac) return;
         let errMessage: string = t.errGeneral;
         if (err instanceof ApiProblemError && err.problem.status === 401) {
           errMessage = t.errJudgeLocked;
           onOpenJudgeUnlock?.();
+        } else if (err instanceof ApiProblemError) {
+          errMessage = err.problem.detail || t.errGeneral;
         } else if (err instanceof Error && err.message) {
           errMessage = err.message;
         }
         setError(errMessage);
         announceToAT(errMessage, 'high');
       } finally {
-        setBusy('idle');
+        if (abortRef.current === ac) {
+          setBusy('idle');
+        }
       }
     },
     [locale, note, onOpenJudgeUnlock, result, setLastSpokenText, setPlate, t]
@@ -414,7 +471,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               className="mt-3 flex items-center justify-between border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px]"
             >
               <span>{busy === 'analyzing' ? t.analyzing : t.upgrading}</span>
-              <span className="f13-tnum">{(elapsedMs / 1000).toFixed(2)} s</span>
+              <ElapsedStopwatch active runId={runId} className="f13-tnum" />
             </div>
           ) : null}
 
