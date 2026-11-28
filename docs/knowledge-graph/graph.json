@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "4a63ebb0a49d212c",
+  "graphDigest": "892160c01bbad8bc",
   "counts": {
-    "modules": 89,
+    "modules": 90,
     "endpoints": 25,
     "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 560,
+    "edges": 564,
     "errors": 13,
     "warnings": 0
   },
@@ -1255,6 +1255,19 @@
       ]
     },
     {
+      "id": "apps/web/src/__tests__/ridgeHaptics.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "b44c1fb2231ad3d9",
+      "loc": 158,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
       "id": "apps/web/src/__tests__/tactileField.test.ts",
       "kind": "module",
       "workspace": "web",
@@ -1575,9 +1588,13 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "191586f48cd3c9bd",
-      "loc": 379,
+      "sha256": "92eef1be4ca75f63",
+      "loc": 470,
       "exports": [
+        {
+          "name": "computeRidgeHapticProfile",
+          "kind": "function"
+        },
         {
           "name": "HapticEventListener",
           "kind": "interface"
@@ -1585,6 +1602,10 @@
         {
           "name": "HapticScheduler",
           "kind": "class"
+        },
+        {
+          "name": "RidgeHapticProfile",
+          "kind": "interface"
         }
       ],
       "externalPackages": []
@@ -1701,8 +1722,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "da848563b260757d",
-      "loc": 188,
+      "sha256": "cc07465b1e25fdbd",
+      "loc": 195,
       "exports": [
         {
           "name": "TactileHapticsWeb",
@@ -2019,8 +2040,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "e96c28f6e003c34b",
-      "loc": 2069,
+      "sha256": "f9e5060334eddd68",
+      "loc": 2148,
       "exports": [
         {
           "name": "TactilePointerTelemetry",
@@ -5999,6 +6020,38 @@
     {
       "from": "apps/web/src/__tests__/blindOrientation.test.ts",
       "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/ridgeHaptics.test.ts",
+      "to": "apps/web/src/engine/hapticScheduler.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "HapticScheduler",
+        "computeRidgeHapticProfile"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/ridgeHaptics.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "TactileEdgeTier",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/__tests__/ridgeHaptics.test.ts",
+      "to": "apps/web/src/engine/hapticScheduler.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/ridgeHaptics.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
       "kind": "TESTS"
     },
     {
