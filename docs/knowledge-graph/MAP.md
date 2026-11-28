@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `18c50fc94b52ecf0` (schema `1.0.0`)
-- **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
-- **Edges:** 501 total · **Diagnostics:** 12 errors, 0 warnings
+- **Graph Digest:** `5581006c2804f9a8` (schema `1.0.0`)
+- **Nodes:** 83 modules · 20 HTTP endpoints · 3 WS channels · 17 env vars · 4 partners · 3 DB tables · 26 static assets
+- **Edges:** 510 total · **Diagnostics:** 12 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -20,10 +20,10 @@ flowchart LR
   L_server_service["server-service (4)"]
   L_server_ws["server-ws (1)"]
   L_shared_contract["shared-contract (7)"]
-  L_test["test (6)"]
+  L_test["test (7)"]
   L_web_3d_lazy["web-3d-lazy (1)"]
   L_web_cold_state["web-cold-state (3)"]
-  L_web_component["web-component (5)"]
+  L_web_component["web-component (6)"]
   L_web_config["web-config (2)"]
   L_web_engine_contract["web-engine-contract (1)"]
   L_web_export["web-export (3)"]
@@ -77,6 +77,7 @@ flowchart LR
   L_test --> L_server_service
   L_test --> L_server_ws
   L_test --> L_shared_contract
+  L_test --> L_web_hot_path
   L_test --> X_partners
   L_test -->|calls| X_http
   L_test -->|ws| X_ws
@@ -146,25 +147,27 @@ flowchart LR
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 763 | 6 | 3 | 3 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 257 | 0 | 0 | 0 | 0 |
+| `apps/web/src/__tests__/blindOrientation.test.ts` | `test` | 156 | 0 | 0 | 2 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 297 | 2 | 1 | 14 | 0 |
-| `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 554 | 3 | 1 | 5 | 0 |
-| `apps/web/src/components/AppShell.tsx` | `web-component` | 449 | 4 | 5 | 7 | 0 |
+| `apps/web/src/components/AccessibilityDrawer.tsx` | `web-component` | 582 | 3 | 1 | 5 | 0 |
+| `apps/web/src/components/AppShell.tsx` | `web-component` | 573 | 5 | 5 | 8 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 174 | 10 | 7 | 0 | 0 |
+| `apps/web/src/components/GesturesHelpModal.tsx` | `web-component` | 360 | 3 | 1 | 2 | 0 |
 | `apps/web/src/components/ShareFabricateModal.tsx` | `web-component` | 885 | 4 | 3 | 10 | 0 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1391 | 3 | 5 | 17 | 0 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 1987 | 3 | 5 | 17 | 0 |
 | `apps/web/src/engine/fourierTimbre.ts` | `web-hot-path` | 241 | 5 | 2 | 2 | 0 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1295 | 3 | 2 | 4 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 191 | 2 | 1 | 5 | 0 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 102 | 7 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 85 | 11 | 8 | 1 | 0 |
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 174 | 1 | 1 | 2 | 0 |
-| `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 158 | 10 | 4 | 2 | 0 |
+| `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 243 | 11 | 5 | 2 | 1 |
 | `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 652 | 5 | 2 | 3 | 0 |
 | `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 441 | 11 | 7 | 1 | 0 |
 | `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 244 | 3 | 3 | 2 | 0 |
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 757 | 5 | 4 | 5 | 0 |
-| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 910 | 2 | 1 | 4 | 0 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1164 | 7 | 7 | 13 | 0 |
+| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1152 | 2 | 1 | 4 | 0 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 1626 | 7 | 7 | 15 | 0 |
 | `apps/web/src/engine/ThreeReliefCanvas.tsx` | `web-3d-lazy` | 882 | 3 | 3 | 3 | 0 |
 | `apps/web/src/export/replayExporter.ts` | `web-export` | 1048 | 4 | 2 | 6 | 0 |
 | `apps/web/src/export/stlExporter.ts` | `web-export` | 302 | 4 | 1 | 3 | 0 |
@@ -174,17 +177,17 @@ flowchart LR
 | `apps/web/src/pages/DownloadApkPage.tsx` | `web-page` | 373 | 2 | 1 | 3 | 0 |
 | `apps/web/src/pages/ExperiencePhonePage.tsx` | `web-page` | 743 | 2 | 1 | 13 | 0 |
 | `apps/web/src/pages/ExperienceStagePage.tsx` | `web-page` | 1567 | 2 | 1 | 9 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1401 | 3 | 4 | 12 | 0 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1444 | 3 | 4 | 12 | 0 |
 | `apps/web/src/pages/FeelPostcardPage.tsx` | `web-page` | 609 | 2 | 1 | 14 | 0 |
-| `apps/web/src/pages/LensPage.tsx` | `web-page` | 569 | 2 | 1 | 13 | 0 |
-| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 556 | 2 | 1 | 10 | 0 |
-| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 12 | 1 | 0 |
+| `apps/web/src/pages/LensPage.tsx` | `web-page` | 653 | 2 | 1 | 13 | 0 |
+| `apps/web/src/pages/MapsPage.tsx` | `web-page` | 574 | 2 | 1 | 10 | 0 |
+| `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 105 | 3 | 13 | 1 | 0 |
 | `apps/web/src/platform/apiClient.ts` | `web-platform` | 519 | 15 | 12 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 270 | 4 | 2 | 2 | 0 |
-| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 132 | 3 | 5 | 0 | 0 |
-| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 337 | 4 | 17 | 2 | 0 |
+| `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 200 | 3 | 5 | 0 | 0 |
+| `apps/web/src/state/a11yStore.ts` | `web-cold-state` | 337 | 4 | 18 | 2 | 0 |
 | `apps/web/src/state/plateStore.ts` | `web-cold-state` | 801 | 4 | 16 | 2 | 0 |
-| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 8 | 0 | 0 |
+| `apps/web/src/state/voiceStore.ts` | `web-cold-state` | 72 | 2 | 9 | 0 | 0 |
 | `apps/web/vite.config.ts` | `web-config` | 54 | 1 | 0 | 0 | 0 |
 | `packages/shared/__tests__/brailleAndFourier.test.ts` | `test` | 212 | 0 | 0 | 2 | 0 |
 | `packages/shared/__tests__/schemas.test.ts` | `test` | 249 | 0 | 0 | 1 | 0 |
@@ -192,11 +195,11 @@ flowchart LR
 | `packages/shared/src/brandTokens.ts` | `shared-contract` | 253 | 4 | 3 | 0 | 0 |
 | `packages/shared/src/constants.ts` | `shared-contract` | 142 | 12 | 4 | 0 | 0 |
 | `packages/shared/src/fourier.ts` | `shared-contract` | 299 | 11 | 1 | 1 | 0 |
-| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 91 | 6 | 4 |
+| `packages/shared/src/index.ts` | `shared-contract` | 6 | 0 | 93 | 6 | 5 |
 | `packages/shared/src/schemas.ts` | `shared-contract` | 409 | 42 | 1 | 2 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 415 | 46 | 2 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
-| `tests/e2e/smoke.spec.ts` | `test` | 897 | 0 | 0 | 0 | 0 |
+| `tests/e2e/smoke.spec.ts` | `test` | 1017 | 0 | 0 | 0 | 0 |
 
 ## 3. Cross-Boundary Surface
 
