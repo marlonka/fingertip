@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ESPRESSO_LIMITS,
   audienceClientMessageSchema,
+  brailleDocumentSchema,
   captureIdSchema,
   detectImageMagicBytes,
   exploreRequestSchema,
@@ -9,7 +10,11 @@ import {
   httpsUrlSchema,
   imageBase64InputSchema,
   isValidOpenCubicFlowPath,
+  lensAnalyzeRequestSchema,
+  lensUpgradeRequestSchema,
+  livingAidSpecSchema,
   plateIdSchema,
+  plateKindSchema,
   plateSlugSchema,
   publishArtifactRequestSchema,
   stageHostMessageSchema,
@@ -277,6 +282,110 @@ describe('shared security schemas & validators', () => {
       ).toBe(true);
 
       expect(stageHostMessageSchema.safeParse({ type: 'set_bpm', bpm: 150 }).success).toBe(true);
+    });
+  });
+
+  describe('Picture-to-Braille contract schemas and bounds', () => {
+    it('accepts braille mode across plateKind, livingAidSpec, lensAnalyze, lensUpgrade, and bilingual BrailleDocument', () => {
+      const validPngDataUrl = `data:image/png;base64,${Buffer.from(makeValidPngBytes()).toString('base64')}`;
+
+      expect(plateKindSchema.safeParse('braille').success).toBe(true);
+      expect(
+        livingAidSpecSchema.safeParse({
+          mode: 'braille',
+          flowPaths: [],
+          strings: [],
+          chartLut: [],
+          comparisonMarkers: [],
+          regions: [],
+          overviewSummary: 'Braille text extracted from medicine box.',
+          overviewSummaryDe: 'Blindenschrift aus Medikamentenpackung extrahiert.',
+        }).success
+      ).toBe(true);
+      expect(
+        lensAnalyzeRequestSchema.safeParse({
+          imageBase64: validPngDataUrl,
+          mode: 'braille',
+          language: 'de',
+          appLocale: 'de',
+        }).success
+      ).toBe(true);
+      expect(
+        lensUpgradeRequestSchema.safeParse({
+          captureId: 'cap_AbCdEf0123456789',
+          mode: 'braille',
+          language: 'de',
+          appLocale: 'de',
+          labels: false,
+          photo: false,
+        }).success
+      ).toBe(true);
+
+      // Multi-block bilingual document & empty-text fallback (no legible text in photo)
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'Ibuprofen 400 mg\n1 Tablette morgens',
+          language: 'de',
+          blocks: [
+            {
+              id: 'title',
+              label: 'Product name',
+              labelDe: 'Produktname',
+              text: 'Ibuprofen 400 mg',
+              clockBearing: "12 o'clock",
+            },
+            {
+              id: 'dosage',
+              label: 'Dosage',
+              labelDe: 'Dosierung',
+              text: '1 Tablette morgens',
+              clockBearing: "6 o'clock",
+            },
+          ],
+        }).success
+      ).toBe(true);
+      expect(brailleDocumentSchema.safeParse({ fullText: '', language: 'en', blocks: [] }).success).toBe(
+        true
+      );
+    });
+
+    it('enforces size and locale boundaries on brailleDocumentSchema', () => {
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'a'.repeat(ESPRESSO_LIMITS.MAX_TEXT_CHARS + 1),
+          language: 'en',
+          blocks: [],
+        }).success
+      ).toBe(false);
+
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'Ok',
+          language: 'fr',
+          blocks: [],
+        }).success
+      ).toBe(false);
+
+      const tooManyBlocks = Array.from({ length: 33 }, (_, idx) => ({
+        id: `b_${idx}`,
+        label: `Block ${idx}`,
+        text: 'Hi',
+      }));
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'Hi',
+          language: 'en',
+          blocks: tooManyBlocks,
+        }).success
+      ).toBe(false);
+
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'Hi',
+          language: 'de',
+          blocks: [{ id: 'empty', label: 'Empty', text: '   ' }],
+        }).success
+      ).toBe(false);
     });
   });
 });

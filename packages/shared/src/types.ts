@@ -1,6 +1,6 @@
 import type { AppLocale, EspressoLanguage } from './constants.js';
 
-export type PlateKind = 'drawing' | 'diagram' | 'chart' | 'map' | 'scene_polygons';
+export type PlateKind = 'drawing' | 'diagram' | 'chart' | 'map' | 'scene_polygons' | 'braille';
 
 export type PlateCategory =
   | 'stem'
@@ -110,7 +110,7 @@ export interface ChartComparisonMarker {
 }
 
 export interface LivingAidSpec {
-  mode: 'static' | 'cardiac' | 'strings' | 'chart' | 'map' | 'hazard_scene';
+  mode: 'static' | 'cardiac' | 'strings' | 'chart' | 'map' | 'hazard_scene' | 'braille';
   baseBpm?: number;
   sprintBpm?: number;
   flowPaths: FlowPathSpec[];
@@ -120,6 +120,20 @@ export interface LivingAidSpec {
   regions: SemanticRegion[];
   overviewSummary: string;
   overviewSummaryDe?: string;
+}
+
+export interface BrailleTextBlock {
+  id: string;
+  label: string;
+  labelDe?: string;
+  text: string;
+  clockBearing?: string;
+}
+
+export interface BrailleDocument {
+  fullText: string;
+  language: AppLocale;
+  blocks: BrailleTextBlock[];
 }
 
 export interface VerifiedCitation {
@@ -160,6 +174,7 @@ export interface TactilePlate {
   photoWidth?: number;
   photoHeight?: number;
   livingAid: LivingAidSpec;
+  brailleDocument?: BrailleDocument;
   citations: VerifiedCitation[];
   transitAlerts?: TransitAlert[];
   dedication?: PlateDedication;
@@ -253,7 +268,7 @@ export interface LensAnalyzeRequest {
   prompt?: string;
   language: EspressoLanguage;
   appLocale: AppLocale;
-  mode?: 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram';
+  mode?: 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram' | 'braille';
 }
 
 export interface LensAnalyzeResponse {
@@ -265,11 +280,13 @@ export interface LensAnalyzeResponse {
   plate: TactilePlate;
   canUpgradeToEspresso: boolean;
   suggestedUpgradeMode: 'espresso_ref' | 'espresso_diagram' | 'none';
+  hasReadableText?: boolean;
+  brailleDocument?: BrailleDocument;
 }
 
 export interface LensUpgradeRequest {
   captureId: string;
-  mode: 'espresso_ref' | 'espresso_diagram';
+  mode: 'espresso_ref' | 'espresso_diagram' | 'braille';
   caption?: string;
   language: EspressoLanguage;
   appLocale: AppLocale;

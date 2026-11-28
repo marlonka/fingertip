@@ -12,7 +12,14 @@ export const appLocaleSchema = z.enum(SUPPORTED_APP_LOCALES);
 export const espressoLanguageSchema = z.enum(ESPRESSO_LANGUAGES);
 export const themeIdSchema = z.enum(THEME_IDS);
 
-export const plateKindSchema = z.enum(['drawing', 'diagram', 'chart', 'map', 'scene_polygons']);
+export const plateKindSchema = z.enum([
+  'drawing',
+  'diagram',
+  'chart',
+  'map',
+  'scene_polygons',
+  'braille',
+]);
 
 export const plateCategorySchema = z.enum([
   'stem',
@@ -215,7 +222,7 @@ export const chartComparisonMarkerSchema = z.object({
 });
 
 export const livingAidSpecSchema = z.object({
-  mode: z.enum(['static', 'cardiac', 'strings', 'chart', 'map', 'hazard_scene']),
+  mode: z.enum(['static', 'cardiac', 'strings', 'chart', 'map', 'hazard_scene', 'braille']),
   baseBpm: z.number().finite().min(20).max(240).optional(),
   sprintBpm: z.number().finite().min(20).max(240).optional(),
   flowPaths: z.array(flowPathSpecSchema).max(12),
@@ -225,6 +232,20 @@ export const livingAidSpecSchema = z.object({
   regions: z.array(semanticRegionSchema).max(200),
   overviewSummary: z.string().trim().min(1).max(1_000),
   overviewSummaryDe: z.string().trim().min(1).max(1_000).optional(),
+});
+
+export const brailleTextBlockSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(120),
+  labelDe: z.string().trim().min(1).max(120).optional(),
+  text: z.string().trim().min(1).max(4_000),
+  clockBearing: z.string().trim().max(40).optional(),
+});
+
+export const brailleDocumentSchema = z.object({
+  fullText: z.string().trim().max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
+  language: appLocaleSchema,
+  blocks: z.array(brailleTextBlockSchema).max(32),
 });
 
 export const verifiedCitationSchema = z.object({
@@ -362,12 +383,12 @@ export const lensAnalyzeRequestSchema = z.object({
   prompt: z.string().trim().max(1_000).optional(),
   language: espressoLanguageSchema.default('en'),
   appLocale: appLocaleSchema.default('en'),
-  mode: z.enum(['auto', 'polygons', 'espresso_ref', 'espresso_diagram']).default('auto'),
+  mode: z.enum(['auto', 'polygons', 'espresso_ref', 'espresso_diagram', 'braille']).default('auto'),
 });
 
 export const lensUpgradeRequestSchema = z.object({
   captureId: captureIdSchema,
-  mode: z.enum(['espresso_ref', 'espresso_diagram']),
+  mode: z.enum(['espresso_ref', 'espresso_diagram', 'braille']),
   caption: z.string().trim().max(1_000).optional(),
   language: espressoLanguageSchema.default('en'),
   appLocale: appLocaleSchema.default('en'),
