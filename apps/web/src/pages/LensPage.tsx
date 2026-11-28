@@ -23,6 +23,7 @@ import {
 import {
   captureFrameFromVideo,
   captureFromCameraOrFile,
+  isNativeCapacitor,
   openLiveCameraStream,
   resizeImageFileToDataUrl,
   stopMediaStream,
@@ -41,6 +42,12 @@ interface PendingSpeech {
   readonly text: string;
   readonly locale: AppLocale;
 }
+
+const VIEWFINDER_ACTION_GRID_COLS: Readonly<Record<1 | 2 | 3, string>> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+};
 
 const FRAME_COACHING = {
   en: {
@@ -152,6 +159,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const standbyControllerRef = useRef<TactileSessionController | null>(null);
   const pendingSpeechRef = useRef<PendingSpeech | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef<boolean>(true);
+  const capturingRef = useRef<boolean>(false);
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
@@ -170,6 +179,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
   const t = COPY[locale];
   const showViewfinder = (!result || viewfinderOpen) && busy === 'idle';
+  const showViewfinderRef = useRef<boolean>(showViewfinder);
+  showViewfinderRef.current = showViewfinder;
+  const facingModeRef = useRef<CameraFacingMode>(facingMode);
+  facingModeRef.current = facingMode;
 
   const stopLiveCamera = useCallback(() => {
     liveStreamEpochRef.current += 1;
@@ -184,7 +197,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     async (targetFacing: CameraFacingMode) => {
       stopLiveCamera();
       const epoch = liveStreamEpochRef.current;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      if (
+        !mountedRef.current ||
+        (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+      ) {
         return;
       }
 
@@ -192,6 +208,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       try {
         const stream = await openLiveCameraStream(targetFacing);
         if (
+          !mountedRef.current ||
           liveStreamEpochRef.current !== epoch ||
           (typeof document !== 'undefined' && document.visibilityState === 'hidden')
         ) {
@@ -208,7 +225,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         }
         videoEl.srcObject = stream;
         await videoEl.play().catch(() => undefined);
-        if (liveStreamEpochRef.current !== epoch) {
+        if (!mountedRef.current || liveStreamEpochRef.current !== epoch) {
           stopMediaStream(stream);
           if (liveStreamRef.current === stream) {
             liveStreamRef.current = null;
@@ -217,7 +234,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         }
         setCameraState('live');
       } catch {
-        if (liveStreamEpochRef.current === epoch) {
+        if (mountedRef.current && liveStreamEpochRef.current === epoch) {
           setCameraState('unavailable');
         }
       }
@@ -251,7 +268,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     const prevCtrl = controllerRef.current;
     if (prevCtrl && prevCtrl !== ctrl) {
       prevCtrl.stopProgressPulse();
-      prevCtrl.dispose();
     }
 
     controllerRef.current = ctrl;
@@ -266,10 +282,28 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopLiveCamera();
+      abortRef.current?.abort();
+      abortRef.current = null;
+      pendingSpeechRef.current = null;
+      controllerRef.current?.stopProgressPulse();
+      controllerRef.current = null;
+      standbyControllerRef.current?.stopProgressPulse();
+      standbyControllerRef.current?.dispose();
+      standbyControllerRef.current = null;
+    };
+  }, [stopLiveCamera]);
+
+  useEffect(() => {
     if (!showViewfinder) {
       stopLiveCamera();
       return;
     }
+    controllerRef.current?.stopProgressPulse();
+    controllerRef.current = null;
     void startLiveCamera(facingMode);
 
     const handleVisibilityChange = () => {
@@ -291,18 +325,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       stopLiveCamera();
     };
   }, [showViewfinder, facingMode, startLiveCamera, stopLiveCamera]);
-
-  useEffect(() => {
-    return () => {
-      stopLiveCamera();
-      abortRef.current?.abort();
-      pendingSpeechRef.current = null;
-      controllerRef.current?.stopProgressPulse();
-      standbyControllerRef.current?.stopProgressPulse();
-      standbyControllerRef.current?.dispose();
-      standbyControllerRef.current = null;
-    };
-  }, [stopLiveCamera]);
 
   const runAnalysis = useCallback(
     async (captured: CapturedPhoto) => {
@@ -419,6 +441,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   );
 
   const handleCaptureClick = useCallback(async () => {
+    if (capturingRef.current || busy !== 'idle') {
+      return;
+    }
+
     setError(null);
     const audioCtrl = getAudioController();
     void audioCtrl.unlockAudio();
@@ -431,6 +457,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       liveVideo.readyState >= 2 &&
       liveVideo.videoWidth > 0
     ) {
+      capturingRef.current = true;
       try {
         const captured = captureFrameFromVideo(liveVideo, 1024, 0.82);
         stopLiveCamera();
@@ -440,26 +467,66 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         return;
       } catch {
         // Fall through to native/file capture if live frame read fails.
+      } finally {
+        capturingRef.current = false;
       }
     }
 
+    if (!isNativeCapacitor() && cameraState === 'unavailable') {
+      cameraFallbackInputRef.current?.click();
+      return;
+    }
+
+    capturingRef.current = true;
     stopLiveCamera();
     try {
-      const captured = await captureFromCameraOrFile();
-      setViewfinderOpen(false);
-      audioCtrl.playShutterEarcon();
-      await runAnalysis(captured);
-    } catch {
+      let captured: CapturedPhoto | null = null;
+      try {
+        captured = await captureFromCameraOrFile();
+      } catch {
+        captured = null;
+      }
+
+      if (!mountedRef.current) {
+        return;
+      }
+
+      if (captured) {
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
+        await runAnalysis(captured);
+        return;
+      }
+
+      capturingRef.current = false;
       cameraFallbackInputRef.current?.click();
+      if (showViewfinderRef.current && mountedRef.current) {
+        void startLiveCamera(facingModeRef.current);
+      }
+    } finally {
+      capturingRef.current = false;
     }
-  }, [cameraState, getAudioController, runAnalysis, showViewfinder, stopLiveCamera]);
+  }, [
+    busy,
+    cameraState,
+    getAudioController,
+    runAnalysis,
+    showViewfinder,
+    startLiveCamera,
+    stopLiveCamera,
+  ]);
 
   const handleFlipCamera = useCallback(() => {
+    if (capturingRef.current || busy !== 'idle') {
+      return;
+    }
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
-  }, []);
+  }, [busy]);
 
   const handleOpenViewfinder = useCallback(() => {
     setError(null);
+    controllerRef.current?.stopProgressPulse();
+    controllerRef.current = null;
     setViewfinderOpen(true);
   }, []);
 
@@ -480,25 +547,40 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       e.target.value = '';
-      if (!file) return;
+      if (!file || capturingRef.current || busy !== 'idle') return;
       if (file.type === 'image/svg+xml') {
         setError(t.errPhoto);
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
+      capturingRef.current = true;
+      const shouldRestoreLiveCamera =
+        liveStreamRef.current !== null || cameraState === 'starting';
       stopLiveCamera();
-      setViewfinderOpen(false);
       const audioCtrl = getAudioController();
-      audioCtrl.playShutterEarcon();
+      void audioCtrl.unlockAudio();
       try {
         const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
+        if (!mountedRef.current) {
+          return;
+        }
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
         await runAnalysis(captured);
       } catch {
+        if (!mountedRef.current) {
+          return;
+        }
         setError(t.errPhoto);
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
+        if (showViewfinderRef.current && shouldRestoreLiveCamera) {
+          void startLiveCamera(facingModeRef.current);
+        }
+      } finally {
+        capturingRef.current = false;
       }
     },
-    [getAudioController, runAnalysis, stopLiveCamera, t.errPhoto]
+    [busy, cameraState, getAudioController, runAnalysis, startLiveCamera, stopLiveCamera, t.errPhoto]
   );
 
   const handleUpgrade = useCallback(
@@ -606,6 +688,129 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const hasError = Boolean(error);
   const busyStatusLabel =
     busy === 'upgrading' || mode === 'espresso_ref' ? t.upgrading : t.analyzing;
+  const showFlipCameraAction = cameraState !== 'unavailable';
+  const showCloseViewfinderAction = Boolean(result);
+  const viewfinderActionCount = (1 +
+    (showFlipCameraAction ? 1 : 0) +
+    (showCloseViewfinderAction ? 1 : 0)) as 1 | 2 | 3;
+  const viewfinderGridCols = VIEWFINDER_ACTION_GRID_COLS[viewfinderActionCount];
+
+  const renderStageContent = (): JSX.Element => {
+    if (showViewfinder) {
+      return (
+        <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+          <F13FiducialDots variant="inner" className="z-[6]" />
+          <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--ft-surface-inset)]">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              aria-label={t.viewfinderLabel}
+              className={`block h-full w-full object-cover ${
+                facingMode === 'user' ? 'scale-x-[-1]' : ''
+              } ${cameraState === 'live' ? 'opacity-100' : 'opacity-0'}`}
+            />
+            {cameraState === 'starting' ? (
+              <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                {t.startingCamera}
+              </div>
+            ) : null}
+            {cameraState === 'unavailable' ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+                <h2 className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-fg)]">
+                  {t.cameraUnavailableTitle}
+                </h2>
+                <p className="mt-2 max-w-[36ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                  {t.cameraUnavailableBody}
+                </p>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+            <button
+              type="button"
+              onClick={() => void handleCaptureClick()}
+              disabled={busy !== 'idle'}
+              className="flex min-h-[52px] w-full items-center justify-center rounded-none bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+            >
+              {t.captureBtn}
+            </button>
+            <div
+              className={`grid border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] divide-x-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] ${viewfinderGridCols}`}
+            >
+              {showFlipCameraAction ? (
+                <button
+                  type="button"
+                  onClick={handleFlipCamera}
+                  disabled={busy !== 'idle'}
+                  aria-label={
+                    facingMode === 'environment'
+                      ? t.switchToFrontAria
+                      : t.switchToRearAria
+                  }
+                  className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                >
+                  {t.flipCameraBtn}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy !== 'idle'}
+                className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+              >
+                {t.uploadBtn}
+              </button>
+              {showCloseViewfinderAction ? (
+                <button
+                  type="button"
+                  onClick={handleCloseViewfinder}
+                  className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                >
+                  {t.closeCameraBtn}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (result) {
+      return (
+        <div className="w-full max-w-[560px] xl:max-w-[600px]">
+          <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
+          <TactileSvgCanvas
+            plate={result.plate}
+            mode="interactive"
+            showPhotoLayer
+            showRaycast
+            showBezierAnchors
+            onControllerReady={handleControllerReady}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
+        <F13FiducialDots variant="inner" className="z-[6]" />
+        {photo ? (
+          <img
+            src={photo.imageBase64}
+            alt={t.title}
+            className="max-h-[420px] w-full object-contain"
+          />
+        ) : null}
+        <div className="mt-4 flex items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+          <span>{busyStatusLabel}</span>
+          <ElapsedStopwatch active={busy !== 'idle'} runId={runId} className="f13-tnum" />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
@@ -749,118 +954,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         {/* Tactile Scene Canvas, Live Camera Viewfinder & Right Telemetry / Upgrade Panel */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
-            {showViewfinder ? (
-              <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-                <F13FiducialDots variant="inner" className="z-[6]" />
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--ft-surface-inset)]">
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    autoPlay
-                    aria-label={t.viewfinderLabel}
-                    className={`block h-full w-full object-cover ${
-                      facingMode === 'user' ? 'scale-x-[-1]' : ''
-                    } ${cameraState === 'live' ? 'opacity-100' : 'opacity-0'}`}
-                  />
-                  {cameraState === 'starting' ? (
-                    <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                      {t.startingCamera}
-                    </div>
-                  ) : null}
-                  {cameraState === 'unavailable' ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                      <h2 className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-fg)]">
-                        {t.cameraUnavailableTitle}
-                      </h2>
-                      <p className="mt-2 max-w-[36ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                        {t.cameraUnavailableBody}
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-                  <button
-                    type="button"
-                    onClick={() => void handleCaptureClick()}
-                    disabled={busy !== 'idle'}
-                    className="flex min-h-[52px] w-full items-center justify-center rounded-none bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
-                  >
-                    {t.captureBtn}
-                  </button>
-                  <div
-                    className={`grid border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] divide-x-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] ${
-                      cameraState !== 'unavailable' && result
-                        ? 'grid-cols-3'
-                        : cameraState !== 'unavailable' || result
-                          ? 'grid-cols-2'
-                          : 'grid-cols-1'
-                    }`}
-                  >
-                    {cameraState !== 'unavailable' ? (
-                      <button
-                        type="button"
-                        onClick={handleFlipCamera}
-                        disabled={busy !== 'idle'}
-                        aria-label={
-                          facingMode === 'environment'
-                            ? t.switchToFrontAria
-                            : t.switchToRearAria
-                        }
-                        className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
-                      >
-                        {t.flipCameraBtn}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={busy !== 'idle'}
-                      className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
-                    >
-                      {t.uploadBtn}
-                    </button>
-                    {result ? (
-                      <button
-                        type="button"
-                        onClick={handleCloseViewfinder}
-                        className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
-                      >
-                        {t.closeCameraBtn}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : result ? (
-              <div className="w-full max-w-[560px] xl:max-w-[600px]">
-                <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
-                <TactileSvgCanvas
-                  plate={result.plate}
-                  mode="interactive"
-                  showPhotoLayer
-                  showRaycast
-                  showBezierAnchors
-                  onControllerReady={handleControllerReady}
-                />
-              </div>
-            ) : (
-              <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
-                <F13FiducialDots variant="inner" className="z-[6]" />
-                {photo ? (
-                  <img
-                    src={photo.imageBase64}
-                    alt={t.title}
-                    className="max-h-[420px] w-full object-contain"
-                  />
-                ) : null}
-                <div className="mt-4 flex items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
-                  <span>{busyStatusLabel}</span>
-                  <ElapsedStopwatch active={busy !== 'idle'} runId={runId} className="f13-tnum" />
-                </div>
-              </div>
-            )}
+            {renderStageContent()}
           </div>
 
           <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">

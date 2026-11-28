@@ -2498,18 +2498,16 @@ export class GeminiTriadService {
       });
     })();
 
+    let fallbackTitle = 'Tactile Vector Plate';
+    if (forceReference) {
+      fallbackTitle = input.appLocale === 'de' ? 'Tast-Fotozeichnung' : 'Tactile Photo Drawing';
+    }
+
     const fallback: CompiledEspressoPrompt = {
       prompt: fallbackPromptText,
       useReferenceImage: forceReference,
       kind: fallbackKind,
-      title: formatSubjectTitle(
-        cleanSubject || rawUser,
-        forceReference
-          ? input.appLocale === 'de'
-            ? 'Tast-Fotozeichnung'
-            : 'Tactile Photo Drawing'
-          : 'Tactile Vector Plate'
-      ),
+      title: formatSubjectTitle(cleanSubject || rawUser, fallbackTitle),
     };
 
     if (!this.v1Client) {
