@@ -5,9 +5,11 @@ import {
   type SvgPoint,
   type TactilePlate,
 } from '@fingertip/shared';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { fetchPlateBySlug, resolveAssetUrl } from '../platform/apiClient';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
+import { useVoiceStore } from '../state/voiceStore';
 import type {
   TactilePointerTelemetry,
   TactileSessionController,
@@ -28,10 +30,13 @@ function getPostcardCopy(locale: AppLocale) {
       eyebrow: 'Tastgrafik · 01 / 01',
       navExplore: 'Erkunden',
       regionListBtn: 'Bereichsliste',
+      regionListOn: 'Bereichsliste an.',
+      regionListOff: 'Bereichsliste aus.',
       displayBtn: 'Anzeige',
       inviteHeading: 'Schließ 15 Sekunden die Augen.',
       inviteBody: 'Leg einen Finger auf die Fläche und folge der Kante.',
       feelCta: 'Grafik ertasten',
+      feelActive: 'Tastgrafik aktiv',
       playDedication: 'Widmung anhören',
       fromPrefix: 'Von',
       modeLabel: 'Ansichtsmodus',
@@ -39,6 +44,7 @@ function getPostcardCopy(locale: AppLocale) {
       modePhoto: 'Vektor und Foto',
       modeRelief: '3D-Relief',
       printA4: 'A4 drucken',
+      printReady: 'A4 Braille-Vorlage geladen',
       reliefCta: '3D-Relief',
       sendBackCta: 'Eine zurücksenden',
       createNewCta: 'Eigene erstellen',
@@ -53,10 +59,13 @@ function getPostcardCopy(locale: AppLocale) {
     eyebrow: 'Tactile plate · 01 / 01',
     navExplore: 'Explore',
     regionListBtn: 'Region list',
+    regionListOn: 'Region list on.',
+    regionListOff: 'Region list off.',
     displayBtn: 'Display',
     inviteHeading: 'Close your eyes for 15 seconds.',
     inviteBody: 'Rest one finger on the plate and follow the edge.',
     feelCta: 'Feel plate',
+    feelActive: 'Tactile plate active',
     playDedication: 'Play dedication',
     fromPrefix: 'From',
     modeLabel: 'Specimen view mode',
@@ -64,6 +73,7 @@ function getPostcardCopy(locale: AppLocale) {
     modePhoto: 'Vector and photo',
     modeRelief: '3D relief',
     printA4: 'Print A4',
+    printReady: 'A4 Braille plate downloaded',
     reliefCta: '3D relief',
     sendBackCta: 'Send one back',
     createNewCta: 'Create your own',
@@ -98,11 +108,19 @@ export function FeelPostcardPage() {
   const [printStatus, setPrintStatus] = useState<string>('');
   const [shareOpen, setShareOpen] = useState<boolean>(false);
 
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
   const traceRef = useRef<WonderTracePoint[]>([]);
   const traceStartRef = useRef<number>(0);
   const latestPointerNormRef = useRef<SvgPoint | null>(null);
   const wasPointerActiveRef = useRef<boolean>(false);
+
+  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
+  const overviewSummary =
+    locale === 'de'
+      ? (plate.livingAid.overviewSummaryDe ?? plate.livingAid.overviewSummary)
+      : plate.livingAid.overviewSummary;
+  const resolvedPhotoUrl = resolveAssetUrl(plate.photoUrl);
 
   // Fetch plate by slug with automatic offline fallback
   useEffect(() => {
@@ -147,47 +165,63 @@ export function FeelPostcardPage() {
     };
   }, [slug]);
 
-  const speakDedication = useCallback(
-    async (text: string, lang: AppLocale) => {
-      const cleaned = text.trim();
-      if (cleaned.length === 0) {
+  const speakDedication = useCallback(async (text: string, lang: AppLocale) => {
+    const cleaned = text.trim();
+    if (cleaned.length === 0) {
+      return;
+    }
+    if (useVoiceStore.getState().muted) {
+      announceToAT(cleaned, 'normal', pageRef.current, { allowDuringGradiumSpeech: true });
+      return;
+    }
+    if (controllerRef.current) {
+      try {
+        await controllerRef.current.unlockAudio();
+        await controllerRef.current.speakText(cleaned, lang, 'barge_in');
         return;
+      } catch {
+        // Fall through to Web Speech API fallback
       }
-      if (controllerRef.current) {
-        try {
-          await controllerRef.current.unlockAudio();
-          await controllerRef.current.speakText(cleaned, lang, 'barge_in');
-          return;
-        } catch {
-          // Fall through to Web Speech API fallback
-        }
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(cleaned);
+        utterance.lang = lang === 'de' ? 'de-DE' : 'en-US';
+        window.speechSynthesis.speak(utterance);
+        return;
+      } catch {
+        // Fall through to assistive-technology announcement
       }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(cleaned);
-          utterance.lang = lang === 'de' ? 'de-DE' : 'en-US';
-          window.speechSynthesis.speak(utterance);
-        } catch {
-          // Speech unavailable in current environment
-        }
-      }
-    },
-    []
-  );
+    }
+    announceToAT(cleaned, 'normal', pageRef.current, { allowDuringGradiumSpeech: true });
+  }, []);
 
   const handleFeelPlate = useCallback(async () => {
     setExploring(true);
     setViewMode('trace');
+    const dedicationText = plate.dedication?.text?.trim() ?? '';
+    const isMuted = useVoiceStore.getState().muted;
+
+    if (dedicationText && isMuted) {
+      announceToAT(`${copy.feelActive}: ${plateTitle}. ${dedicationText}`, 'normal', pageRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+    } else {
+      announceToAT(`${copy.feelActive}: ${plateTitle}.`, 'normal', pageRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+    }
+
     try {
       await controllerRef.current?.unlockAudio();
     } catch {
       // Continue tactile mode even if audio unlock is deferred
     }
-    if (plate.dedication?.text) {
-      await speakDedication(plate.dedication.text, plate.dedication.language ?? locale);
+    if (dedicationText && !isMuted) {
+      await speakDedication(dedicationText, plate.dedication?.language ?? locale);
     }
-  }, [plate.dedication, locale, speakDedication]);
+  }, [copy.feelActive, locale, plate.dedication, plateTitle, speakDedication]);
 
   const handleControllerReady = useCallback((controller: TactileSessionController) => {
     controllerRef.current = controller;
@@ -227,21 +261,37 @@ export function FeelPostcardPage() {
       paperFormat: 'A4',
       includeBrailleLegend: true,
     });
-    setPrintStatus(`${res.filename} · ${res.brailleDotCount} Braille dots · DIN 32976`);
-  }, [plate, locale]);
+    const status = `${res.filename} · ${res.brailleDotCount} Braille dots · DIN 32976`;
+    setPrintStatus(status);
+    announceToAT(`${copy.printReady}: ${status}`, 'normal', pageRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [copy.printReady, locale, plate]);
 
-  const handleSelectViewMode = useCallback((nextMode: PostcardViewMode) => {
-    if (nextMode === 'relief' && latestPointerNormRef.current) {
-      setPointerNorm(latestPointerNormRef.current);
-    }
-    if (nextMode === 'photo') {
-      const a11y = useA11yStore.getState();
-      if (a11y.vectorPhotoBlend === 0) {
-        a11y.setVectorPhotoBlend(50);
+  const handleSelectViewMode = useCallback(
+    (nextMode: PostcardViewMode) => {
+      if (nextMode === 'relief' && latestPointerNormRef.current) {
+        setPointerNorm(latestPointerNormRef.current);
       }
-    }
-    setViewMode(nextMode);
-  }, []);
+      if (nextMode === 'photo') {
+        const a11y = useA11yStore.getState();
+        if (a11y.vectorPhotoBlend === 0) {
+          a11y.setVectorPhotoBlend(50);
+        }
+      }
+      setViewMode(nextMode);
+      const modeName =
+        nextMode === 'trace'
+          ? copy.modeTrace
+          : nextMode === 'photo'
+            ? copy.modePhoto
+            : copy.modeRelief;
+      announceToAT(`${copy.modeLabel}: ${modeName}.`, 'normal', pageRef.current, {
+        allowDuringGradiumSpeech: true,
+      });
+    },
+    [copy.modeLabel, copy.modePhoto, copy.modeRelief, copy.modeTrace]
+  );
 
   const handleOpenRelief = useCallback(() => {
     if (latestPointerNormRef.current) {
@@ -249,7 +299,10 @@ export function FeelPostcardPage() {
     }
     setExploring(true);
     setViewMode('relief');
-  }, []);
+    announceToAT(`${copy.modeLabel}: ${copy.modeRelief}.`, 'normal', pageRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [copy.modeLabel, copy.modeRelief]);
 
   const handleToggleRegionList = useCallback(() => {
     const next = !regionListMode;
@@ -260,14 +313,10 @@ export function FeelPostcardPage() {
         setViewMode('trace');
       }
     }
-  }, [regionListMode, setRegionListMode, viewMode]);
-
-  const plateTitle = locale === 'de' && plate.titleDe ? plate.titleDe : plate.title;
-  const overviewSummary =
-    locale === 'de'
-      ? (plate.livingAid.overviewSummaryDe ?? plate.livingAid.overviewSummary)
-      : plate.livingAid.overviewSummary;
-  const resolvedPhotoUrl = resolveAssetUrl(plate.photoUrl);
+    announceToAT(next ? copy.regionListOn : copy.regionListOff, 'normal', pageRef.current, {
+      allowDuringGradiumSpeech: true,
+    });
+  }, [copy.regionListOff, copy.regionListOn, regionListMode, setRegionListMode, viewMode]);
 
   const activeRegionLabel = useMemo(() => {
     if (!activeRegionId) {
@@ -282,28 +331,38 @@ export function FeelPostcardPage() {
 
   return (
     <AppShell hideChrome>
-      <div className="min-h-dvh w-full bg-[var(--ft-deck-canvas)] text-[var(--ft-deck-ink)]">
+      <div
+        ref={pageRef}
+        className="min-h-dvh w-full bg-[var(--ft-deck-canvas)] text-[var(--ft-deck-ink)]"
+      >
         {/* Register B Running Deck Header */}
-        <header className="mx-auto flex max-w-[1013px] flex-wrap items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <Link href="/" aria-label="Fingertip" className="inline-flex items-center gap-2.5">
-              <F13Mark className="h-auto w-[18px] text-[var(--ft-deck-ink)]" />
-              <span className="text-[13px] font-normal tracking-[0.2px] text-[var(--ft-deck-ink)]">
+        <header className="mx-auto flex max-w-[1013px] flex-wrap items-center justify-between gap-2 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] px-[12px] py-2 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Link
+              href="/"
+              aria-label="Fingertip"
+              className="inline-flex min-h-[48px] items-center gap-2.5 text-[var(--ft-deck-ink)]"
+            >
+              <F13Mark className="h-auto w-[18px] shrink-0 text-[var(--ft-deck-ink)]" />
+              <span className="text-[0.875rem] font-normal leading-[1.35] tracking-[0.2px] text-[var(--ft-deck-ink)]">
                 Fingertip
               </span>
             </Link>
-            <span aria-hidden="true" className="h-3.5 w-[0.5px] bg-[var(--ft-deck-rule)]" />
-            <span className="text-[12px] tabular-nums text-[var(--ft-deck-muted)]">
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-[var(--ft-hairline-width)] bg-[var(--ft-deck-rule)]"
+            />
+            <span className="f13-tnum min-w-0 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-deck-muted)]">
               {copy.eyebrow}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               aria-pressed={regionListMode}
               onClick={handleToggleRegionList}
-              className={`min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+              className={`min-h-[48px] min-w-0 max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
                 regionListMode
                   ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                   : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -314,51 +373,53 @@ export function FeelPostcardPage() {
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="min-h-[48px] min-w-0 max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {copy.displayBtn}
             </button>
             <button
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
-              className="min-h-[44px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="min-h-[48px] min-w-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {locale === 'en' ? 'DE' : 'EN'}
             </button>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+              className="inline-flex min-h-[48px] min-w-0 max-w-full items-center break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
             >
               {copy.navExplore}
             </Link>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1013px] px-4 py-6 sm:px-6 sm:py-8">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr] lg:items-start">
+        <div className="mx-auto max-w-[1013px] px-[12px] py-5 sm:px-6 sm:py-8">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start">
             {/* Left Column — Editorial Title, Dedication & Controls */}
-            <section className="flex flex-col justify-between space-y-6">
-              <div>
-                <h1 className="text-[28px] font-normal leading-[1.06] tracking-[-0.03em] text-[var(--ft-deck-ink)] sm:text-[36px]">
+            <section className="flex min-w-0 flex-col justify-between space-y-6">
+              <div className="min-w-0">
+                <h1 className="break-words text-[1.5rem] font-normal leading-[1.08] tracking-[-0.02em] text-[var(--ft-deck-ink)] sm:text-[2.25rem]">
                   {exploring ? plateTitle : copy.inviteHeading}
                 </h1>
-                <p className="mt-3 text-[14px] leading-[1.45] text-[var(--ft-deck-muted)]">
+                <p className="mt-3 break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-deck-muted)]">
                   {exploring ? overviewSummary : copy.inviteBody}
                 </p>
 
                 {usingFallback && (
-                  <p className="mt-3 text-[12px] text-[var(--ft-deck-muted)]">{copy.offlineNote}</p>
+                  <p className="mt-3 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-deck-muted)]">
+                    {copy.offlineNote}
+                  </p>
                 )}
               </div>
 
               {/* Dedication Block (if attached) */}
               {plate.dedication?.text && (
-                <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
-                  <p className="text-[14px] leading-[1.45] text-[var(--ft-deck-ink)]">
+                <div className="min-w-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
+                  <p className="break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-deck-ink)]">
                     {plate.dedication.text}
                   </p>
                   {plate.dedication.senderName && (
-                    <p className="mt-1.5 text-[12px] text-[var(--ft-deck-muted)]">
+                    <p className="mt-1.5 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-deck-muted)]">
                       {copy.fromPrefix} {plate.dedication.senderName}
                     </p>
                   )}
@@ -370,7 +431,7 @@ export function FeelPostcardPage() {
                         plate.dedication?.language ?? locale
                       )
                     }
-                    className="mt-3 min-h-[44px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="mt-3 min-h-[48px] max-w-full break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.playDedication}
                   </button>
@@ -378,19 +439,19 @@ export function FeelPostcardPage() {
               )}
 
               {/* Primary + Secondary Action Controls */}
-              <div className="space-y-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
+              <div className="min-w-0 space-y-3 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-4">
                 {exploring && (
                   <div
                     role="radiogroup"
                     aria-label={copy.modeLabel}
-                    className="grid grid-cols-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)]"
+                    className="flex min-w-0 flex-wrap border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)]"
                   >
                     <button
                       type="button"
                       role="radio"
                       aria-checked={viewMode === 'trace'}
                       onClick={() => handleSelectViewMode('trace')}
-                      className={`min-h-[44px] px-2 text-[12px] transition-colors duration-150 ${
+                      className={`min-h-[48px] min-w-0 max-w-full flex-1 basis-auto break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
                         viewMode === 'trace'
                           ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -404,7 +465,7 @@ export function FeelPostcardPage() {
                       aria-checked={viewMode === 'photo'}
                       disabled={!resolvedPhotoUrl}
                       onClick={() => handleSelectViewMode('photo')}
-                      className={`min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 disabled:text-[var(--ft-muted)] ${
+                      className={`min-h-[48px] min-w-0 max-w-full flex-1 basis-auto break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] ${
                         viewMode === 'photo'
                           ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -417,7 +478,7 @@ export function FeelPostcardPage() {
                       role="radio"
                       aria-checked={viewMode === 'relief'}
                       onClick={() => handleSelectViewMode('relief')}
-                      className={`min-h-[44px] border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[12px] transition-colors duration-150 ${
+                      className={`min-h-[48px] min-w-0 max-w-full flex-1 basis-auto break-words border-b-[length:var(--ft-hairline-width)] border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-center text-[0.8125rem] leading-[1.35] transition-colors duration-150 ${
                         viewMode === 'relief'
                           ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] hover:bg-[var(--ft-deck-tray)]'
@@ -428,11 +489,11 @@ export function FeelPostcardPage() {
                   </div>
                 )}
 
-                <div className={`grid gap-2 ${exploring ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                <div className="flex min-w-0 flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={handlePrintA4}
-                    className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="min-h-[48px] min-w-0 max-w-full flex-1 basis-auto break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.printA4}
                   </button>
@@ -440,18 +501,18 @@ export function FeelPostcardPage() {
                     <button
                       type="button"
                       onClick={handleOpenRelief}
-                      className="min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                      className="min-h-[48px] min-w-0 max-w-full flex-1 basis-auto break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                     >
                       {copy.reliefCta}
                     </button>
                   )}
                 </div>
 
-                <div className="flex flex-col gap-2">
+                <div className="flex min-w-0 flex-col gap-2">
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
-                    className={`min-h-[48px] w-full rounded-none border-[length:var(--ft-hairline-width)] px-4 text-[12px] tracking-[0.24px] ${
+                    className={`min-h-[48px] w-full min-w-0 break-words rounded-none border-[length:var(--ft-hairline-width)] px-4 py-2 text-[0.8125rem] leading-[1.35] tracking-[0.24px] ${
                       exploring
                         ? 'border-[var(--ft-deck-ink)] bg-[var(--ft-accent)] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]'
                         : 'border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]'
@@ -462,24 +523,20 @@ export function FeelPostcardPage() {
 
                   <Link
                     href="/"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
+                    className="inline-flex min-h-[48px] w-full min-w-0 items-center justify-center break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-deck-paper)] px-4 py-2 text-center text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-deck-ink)] transition-colors duration-150 hover:bg-[var(--ft-deck-tray)]"
                   >
                     {copy.createNewCta}
                   </Link>
                 </div>
 
                 {printStatus.length > 0 && (
-                  <p role="status" className="text-[12px] tabular-nums text-[var(--ft-success-text)]">
+                  <p className="f13-tnum break-words text-[0.75rem] leading-[1.35] text-[var(--ft-success-text)]">
                     {printStatus}
                   </p>
                 )}
 
                 {activeRegionLabel && (
-                  <p
-                    role="status"
-                    aria-live="polite"
-                    className="border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[12px] text-[var(--ft-deck-ink)]"
-                  >
+                  <p className="break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] px-3 py-2 text-[0.75rem] leading-[1.35] text-[var(--ft-deck-ink)]">
                     {copy.activeRegionPrefix}: {activeRegionLabel}
                   </p>
                 )}
@@ -489,39 +546,43 @@ export function FeelPostcardPage() {
             {/* Right Column — Register B Borderless Specimen Tray */}
             <section
               aria-label={plateTitle}
-              className="relative bg-[var(--ft-deck-tray)] p-5 sm:p-8"
+              className="relative min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-tray)] p-[12px] sm:p-8"
             >
               {/* 4 Inner Registration Fiducial Dots */}
               <F13FiducialDots variant="inner" />
 
               {/* Top-Right Prompt Bar */}
-              <div className="mb-2.5 flex justify-end">
-                <div className="max-w-full truncate bg-[var(--ft-surface-espresso)] px-3.5 py-1.5 text-[12px] text-[var(--ft-espresso-ink)]">
+              <div className="mb-2.5 flex min-w-0 justify-end">
+                <div className="max-w-full break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-surface-espresso)] px-3.5 py-1.5 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-ink)]">
                   {exploring ? plate.prompt : copy.eyebrow}
                 </div>
               </div>
 
               {/* Nested Paper Artboard */}
-              <div className="bg-[var(--ft-deck-paper)] p-4 sm:p-5">
-                <div className="relative aspect-square w-full overflow-hidden bg-[var(--ft-surface-inset)]">
+              <div className="min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-deck-paper)] p-[12px] sm:p-5">
+                <div
+                  className={`relative w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] bg-[var(--ft-surface-inset)] ${
+                    exploring ? 'aspect-square overflow-hidden' : 'min-h-[300px] sm:aspect-square'
+                  }`}
+                >
                   {loading ? (
-                    <div className="flex h-full items-center justify-center text-[13px] text-[var(--ft-deck-muted)]">
+                    <div className="flex min-h-[300px] h-full items-center justify-center p-4 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-muted)]">
                       {copy.loading}
                     </div>
                   ) : !exploring ? (
                     /* Anti-Spoiler Default Veil: invites eyes-closed tactile exploration first */
-                    <div className="flex h-full flex-col items-center justify-center bg-[var(--ft-surface-espresso)] p-8 text-center text-[var(--ft-espresso-ink)]">
-                      <div className="h-[6px] w-[6px] bg-[var(--ft-accent)]" aria-hidden="true" />
-                      <p className="mt-5 max-w-[30ch] text-[18px] font-normal leading-[1.3]">
+                    <div className="flex min-h-[300px] h-full flex-col items-center justify-center bg-[var(--ft-surface-espresso)] p-[20px] text-center text-[var(--ft-espresso-ink)] sm:p-8">
+                      <div className="h-[6px] w-[6px] shrink-0 bg-[var(--ft-accent)]" aria-hidden="true" />
+                      <p className="mt-5 max-w-[30ch] break-words text-[1.125rem] font-normal leading-[1.3]">
                         {copy.inviteHeading}
                       </p>
-                      <p className="mt-2 max-w-[34ch] text-[13px] leading-[1.45] text-[var(--ft-espresso-meta)]">
+                      <p className="mt-2 max-w-[34ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.45] text-[var(--ft-espresso-meta)]">
                         {copy.inviteBody}
                       </p>
                       <button
                         type="button"
                         onClick={() => void handleFeelPlate()}
-                        className="mt-6 min-h-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-accent)] bg-[var(--ft-accent)] px-6 text-[13px] font-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+                        className="mt-5 min-h-[48px] max-w-full break-words rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-accent)] bg-[var(--ft-accent)] px-5 py-2 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
                       >
                         {copy.feelCta}
                       </button>
@@ -529,7 +590,7 @@ export function FeelPostcardPage() {
                   ) : viewMode === 'relief' ? (
                     <Suspense
                       fallback={
-                        <div className="flex h-full items-center justify-center text-[13px] text-[var(--ft-deck-muted)]">
+                        <div className="flex h-full items-center justify-center p-4 text-center text-[0.8125rem] leading-[1.35] text-[var(--ft-deck-muted)]">
                           {copy.reliefFallback}
                         </div>
                       }
@@ -560,11 +621,11 @@ export function FeelPostcardPage() {
                 </div>
 
                 {/* Editorial Legend Pair below figure plate */}
-                <div className="mt-4 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-3">
-                  <p className="text-[16px] font-normal leading-[1.25] text-[var(--ft-deck-ink)]">
+                <div className="mt-4 min-w-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-deck-rule)] pt-3">
+                  <p className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-deck-ink)]">
                     {exploring ? plateTitle : copy.eyebrow}
                   </p>
-                  <p className="mt-1 text-[12px] leading-[1.4] tabular-nums text-[var(--ft-deck-muted)]">
+                  <p className="f13-tnum mt-1 break-words text-[0.75rem] leading-[1.4] text-[var(--ft-deck-muted)]">
                     {plate.livingAid.regions.length} {copy.regionsLabel} · A4 · 300 DPI · DIN 32976
                     Marburg Medium · F13 Espresso
                   </p>
@@ -572,7 +633,7 @@ export function FeelPostcardPage() {
               </div>
             </section>
           </div>
-        </main>
+        </div>
 
         <ShareFabricateModal
           open={shareOpen}
