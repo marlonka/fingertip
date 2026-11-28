@@ -6,6 +6,10 @@
 
 Built by **Team Ship Happens** for the **Big Berlin Hackathon 2026** (TECH EUROPE) — targeting **F13 Main Track**, **Google DeepMind ("Best Use of Gemini")**, **Aikido Security ("Most Secure Build")**, **Gradium**, and **Tavily**.
 
+- **Live Demo (Google Cloud Run · `europe-west3`):** https://<redacted-cloud-run-url>
+- **Blind-First Eyes-Closed Postcard Demo:** https://<redacted-cloud-run-url>/feel/human-heart
+- **Android APK (Pixel 11 Pro LRA Optimized):** https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk
+
 ---
 
 ## The Problem
