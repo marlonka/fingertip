@@ -88,6 +88,46 @@ interface EspressoCompletionBody {
   };
 }
 
+export const TACTILE_SILHOUETTE_DIRECTIVE =
+  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, ultra-simple raised-line tactile silhouette drawing on pure white background, one bold unbroken thick black outer outline contour, at most 2 to 4 rare thinner black interior structural dividing lines, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
+
+export const TACTILE_LABELED_OUTLINE_DIRECTIVE =
+  'tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically, ultra-simple raised-line tactile outline drawing on pure white background, one bold unbroken thick black outer outline contour, at most 2 to 4 rare thinner black interior structural dividing lines, zero hatching, zero shading textures, zero decorative clutter';
+
+const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
+
+const LABEL_WORD_RE =
+  /\b(?:labelled|labeled|with labels|beschrifteten|beschrifteter|beschriftetes|beschriftetem|beschriftete|beschriftet)\b/gi;
+
+export function applyTactileOutlinePromptStyle(
+  rawPrompt: string,
+  options: { readonly labels?: boolean } = {}
+): string {
+  const trimmed = rawPrompt.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  const wantsLabels = options.labels === true;
+  const cleanedBase = wantsLabels
+    ? trimmed
+    : trimmed
+        .replace(LABEL_WORD_RE, '')
+        .split(',')
+        .map((part) => part.replace(/\s+/g, ' ').trim())
+        .filter((part) => part.length > 0)
+        .join(', ') || trimmed;
+
+  if (ALREADY_TACTILE_STYLE_RE.test(cleanedBase)) {
+    return cleanedBase.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+  }
+
+  const directive = wantsLabels
+    ? TACTILE_LABELED_OUTLINE_DIRECTIVE
+    : TACTILE_SILHOUETTE_DIRECTIVE;
+  const maxBaseLen = Math.max(16, ESPRESSO_LIMITS.MAX_TEXT_CHARS - directive.length - 2);
+  return `${cleanedBase.slice(0, maxBaseLen)}, ${directive}`.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS);
+}
+
 function parseRetryAfterSeconds(headers: Headers): number {
   const raw = headers.get('retry-after')?.trim();
   if (!raw) {
@@ -219,18 +259,26 @@ export class EspressoService {
       );
     }
 
-    const prompt = (input.prompt ?? '').trim();
+    const rawPrompt = (input.prompt ?? '').trim();
     const refImage = input.referenceImage;
 
-    if (!refImage && prompt.length === 0) {
+    if (!refImage && rawPrompt.length === 0) {
       throw badRequestError('A text prompt or reference image is required.', 'invalid_request');
     }
-    if (prompt.length > ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
+    if (rawPrompt.length > ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
       throw badRequestError(
         `Espresso prompt exceeds ${String(ESPRESSO_LIMITS.MAX_TEXT_CHARS)} character limit.`,
         'invalid_request'
       );
     }
+
+    // Blind-first tactile defaults: zero text labels & zero aligned photo unless caller opts in
+    const effectiveLabels = input.labels ?? false;
+    const effectivePhoto = input.photo ?? false;
+    const prompt =
+      rawPrompt.length > 0
+        ? applyTactileOutlinePromptStyle(rawPrompt, { labels: effectiveLabels })
+        : '';
 
     let userContent:
       | string
@@ -270,15 +318,11 @@ export class EspressoService {
     const requestPayload: Record<string, unknown> = {
       model: ESPRESSO_LIMITS.MODEL,
       messages: [{ role: 'user', content: userContent }],
+      labels: effectiveLabels,
+      photo: effectivePhoto,
     };
-    if (input.labels !== undefined) {
-      requestPayload['labels'] = input.labels;
-    }
     if (input.language !== undefined) {
       requestPayload['language'] = input.language;
-    }
-    if (input.photo !== undefined) {
-      requestPayload['photo'] = input.photo;
     }
 
     const bodyJson = JSON.stringify(requestPayload);
@@ -291,9 +335,9 @@ export class EspressoService {
 
     const dedupKey = computeRequestDigest(
       prompt,
-      input.labels,
+      effectiveLabels,
       input.language,
-      input.photo,
+      effectivePhoto,
       refImage?.bytes
     );
 

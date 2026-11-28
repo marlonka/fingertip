@@ -64,28 +64,30 @@
 }
 
 /* ==========================================================================
-   2. F13 CORE TOKENS & 5-THEME SYSTEM (Synced 1:1 to F13_BRAND_SEED)
+   2. F13 SIGNATURE CONTRAST THEME ONLY (Zero Dark Mode)
+   Pure #FFFFFF paper, #111111 crisp ink, #FFCF22 Signal Yellow, 0px radius,
+   0.5px hairlines.
    ========================================================================== */
 :root,
-:root[data-theme="f13-signature"] {
+:root[data-theme] {
   color-scheme: light;
 
   --ft-bg: #ffffff;
-  --ft-fg: #000000;
+  --ft-fg: #111111;
   --ft-muted: #8c8c8c;
   --ft-ink-secondary: #595959;
   --ft-ink-on-stage: #4d4d4d;
-  --ft-ink-slate: #020617;
+  --ft-ink-slate: #111111;
   --ft-hairline: #8c8c8c;
   --ft-border-interactive-tinted: #595959;
   --ft-hairline-width: 0.5px;
   --ft-surface-stage: #f0f0f0;
   --ft-surface-inset: #f5f5f5;
-  --ft-surface-espresso: #222222;
+  --ft-surface-espresso: #111111;
   --ft-espresso-ink: #ffffff;
   --ft-espresso-meta: #bfbfbf;
   --ft-accent: #ffcf22;
-  --ft-accent-ink: #000000;
+  --ft-accent-ink: #111111;
   --ft-accent-hover: #ffdc5e;
   --ft-disabled: #d9d9d9;
   --ft-alert-text: #b30000;
@@ -95,24 +97,24 @@
   --ft-scrim: rgba(0, 0, 0, 0.3);
   --ft-grid-line: rgba(140, 140, 140, 0.16);
   --ft-grid-opacity: 1;
-  --ft-focus-outer: #000000;
+  --ft-focus-outer: #111111;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 400;
   --ft-min-body-size: 0.875rem;
   --ft-stroke-scale: 1;
 
   /* Register B — Lithographic Specimen Trays (/commons, /feel/:id, print) */
-  --ft-deck-canvas: #f8f9f7;
+  --ft-deck-canvas: #ffffff;
   --ft-deck-tray: #eff0ed;
-  --ft-deck-paper: #fbfcfa;
+  --ft-deck-paper: #ffffff;
   --ft-deck-plate: #f4f5f2;
-  --ft-deck-ink: #20231f;
+  --ft-deck-ink: #111111;
   --ft-deck-muted: #434843;
   --ft-deck-rule: #d7dad5;
-  --ft-deck-prompt-bar: #222521;
-  --ft-deck-accent: #f6c537;
-  --ft-deck-handle: #f2c65a;
-  --ft-deck-handle-stroke: #a6844a;
+  --ft-deck-prompt-bar: #111111;
+  --ft-deck-accent: #ffcf22;
+  --ft-deck-handle: #ffcf22;
+  --ft-deck-handle-stroke: #111111;
 
   /* Alias tokens matching f13-website-design.md */
   --background: var(--ft-bg);
@@ -140,149 +142,6 @@
   --dur-ticker: 600ms;
   --dur-accordion: 700ms;
   --dur-draw: 900ms;
-}
-
-:root[data-theme="f13-high-contrast-aaa"] {
-  color-scheme: light;
-  --ft-bg: #ffffff;
-  --ft-fg: #000000;
-  --ft-muted: #000000;
-  --ft-ink-secondary: #000000;
-  --ft-ink-on-stage: #000000;
-  --ft-hairline: #000000;
-  --ft-border-interactive-tinted: var(--ft-hairline);
-  --ft-hairline-width: 2px;
-  --ft-surface-stage: #ffffff;
-  --ft-surface-inset: #ffffff;
-  --ft-surface-espresso: #000000;
-  --ft-espresso-ink: #ffffff;
-  --ft-espresso-meta: #ffffff;
-  --ft-accent: #ffcf22;
-  --ft-accent-ink: #000000;
-  --ft-accent-hover: #ffdc5e;
-  --ft-alert-text: #b30000;
-  --ft-alert-border: #b30000;
-  --ft-success-text: #05661e;
-  --ft-grid-opacity: 0;
-  --ft-focus-outer: #000000;
-  --ft-focus-inner: #ffcf22;
-  --ft-font-weight-default: 500;
-  --ft-min-body-size: 1rem;
-  --ft-stroke-scale: 2;
-  --ft-deck-canvas: #ffffff;
-  --ft-deck-tray: #ffffff;
-  --ft-deck-paper: #ffffff;
-  --ft-deck-ink: #000000;
-  --ft-deck-muted: #000000;
-  --ft-deck-rule: #000000;
-}
-
-:root[data-theme="obsidian-gold-aaa"] {
-  color-scheme: dark;
-  --ft-bg: #000000;
-  --ft-fg: #ffffff;
-  --ft-muted: #ffcf22;
-  --ft-ink-secondary: #ffcf22;
-  --ft-ink-on-stage: #ffffff;
-  --ft-hairline: #ffcf22;
-  --ft-border-interactive-tinted: var(--ft-hairline);
-  --ft-hairline-width: 1.5px;
-  --ft-surface-stage: #000000;
-  --ft-surface-inset: #121212;
-  --ft-surface-espresso: #000000;
-  --ft-espresso-ink: #ffffff;
-  --ft-espresso-meta: #ffcf22;
-  --ft-accent: #ffcf22;
-  --ft-accent-ink: #000000;
-  --ft-accent-hover: #ffdc5e;
-  --ft-disabled: #242424;
-  --ft-alert-text: #ff7a7a;
-  --ft-alert-border: #ff7a7a;
-  --ft-success-text: #2ce65c;
-  --ft-grid-opacity: 0;
-  --ft-focus-outer: #ffffff;
-  --ft-focus-inner: #ffcf22;
-  --ft-font-weight-default: 500;
-  --ft-min-body-size: 1rem;
-  --ft-stroke-scale: 2.5;
-  --ft-deck-canvas: #000000;
-  --ft-deck-tray: #121212;
-  --ft-deck-paper: #000000;
-  --ft-deck-ink: #ffffff;
-  --ft-deck-muted: #ffcf22;
-  --ft-deck-rule: #ffcf22;
-}
-
-:root[data-theme="amber-night"] {
-  color-scheme: dark;
-  --ft-bg: #0a0804;
-  --ft-fg: #ffd670;
-  --ft-muted: #ffb000;
-  --ft-ink-secondary: #ffb000;
-  --ft-ink-on-stage: #ffd670;
-  --ft-hairline: #ffb000;
-  --ft-border-interactive-tinted: var(--ft-hairline);
-  --ft-hairline-width: 1.5px;
-  --ft-surface-stage: #0a0804;
-  --ft-surface-inset: #161108;
-  --ft-surface-espresso: #0a0804;
-  --ft-espresso-ink: #ffd670;
-  --ft-espresso-meta: #ffb000;
-  --ft-accent: #ffb000;
-  --ft-accent-ink: #0a0804;
-  --ft-accent-hover: #ffd670;
-  --ft-disabled: #261d10;
-  --ft-alert-text: #ff9e66;
-  --ft-alert-border: #ff9e66;
-  --ft-success-text: #ffd670;
-  --ft-grid-opacity: 0;
-  --ft-focus-outer: #ffd670;
-  --ft-focus-inner: #ffb000;
-  --ft-font-weight-default: 500;
-  --ft-min-body-size: 1rem;
-  --ft-stroke-scale: 2;
-  --ft-deck-canvas: #0a0804;
-  --ft-deck-tray: #161108;
-  --ft-deck-paper: #0a0804;
-  --ft-deck-ink: #ffd670;
-  --ft-deck-muted: #ffb000;
-  --ft-deck-rule: #ffb000;
-}
-
-:root[data-theme="oled-screen-curtain"] {
-  color-scheme: dark;
-  --ft-bg: #000000;
-  --ft-fg: #000000;
-  --ft-muted: #000000;
-  --ft-ink-secondary: #000000;
-  --ft-ink-on-stage: #000000;
-  --ft-hairline: #000000;
-  --ft-border-interactive-tinted: var(--ft-hairline);
-  --ft-hairline-width: 0px;
-  --ft-surface-stage: #000000;
-  --ft-surface-inset: #000000;
-  --ft-surface-espresso: #000000;
-  --ft-espresso-ink: #000000;
-  --ft-espresso-meta: #000000;
-  --ft-accent: #000000;
-  --ft-accent-ink: #000000;
-  --ft-accent-hover: #000000;
-  --ft-disabled: #000000;
-  --ft-alert-text: #000000;
-  --ft-alert-border: #000000;
-  --ft-success-text: #000000;
-  --ft-grid-opacity: 0;
-  --ft-focus-outer: #000000;
-  --ft-focus-inner: #000000;
-  --ft-font-weight-default: 400;
-  --ft-min-body-size: 0.875rem;
-  --ft-stroke-scale: 1;
-  --ft-deck-canvas: #000000;
-  --ft-deck-tray: #000000;
-  --ft-deck-paper: #000000;
-  --ft-deck-ink: #000000;
-  --ft-deck-muted: #000000;
-  --ft-deck-rule: #000000;
 }
 
 /* ==========================================================================
@@ -368,17 +227,8 @@
   }
 }
 
-/* OLED Screen Curtain: visually 0-nit black while DOM, ARIA & touch stay 100% live */
-:root[data-theme="oled-screen-curtain"] img,
-:root[data-theme="oled-screen-curtain"] canvas,
-:root[data-theme="oled-screen-curtain"] svg,
-:root[data-theme="oled-screen-curtain"] [data-theme-swatch],
-:root[data-theme="oled-screen-curtain"] [data-curtain-hide] {
-  opacity: 0;
-}
-
 /* ==========================================================================
-   5. NATIVE MODAL DIALOG SCROLL CONTAINMENT (modern-web-guidance)
+   5. NATIVE MODAL DIALOG SCROLL CONTAINMENT
    ========================================================================== */
 dialog:modal {
   overscroll-behavior: contain;
@@ -411,7 +261,6 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-/* Progressive Chrome 137+ visual reading order */
 .f13-workbench-grid {
   reading-flow: grid-rows;
 }
@@ -436,17 +285,21 @@ dialog::backdrop {
   overscroll-behavior: none;
 }
 
-/* 36px X / 18px Y bezel dead-zone gutter (prevents OS swipe-back) */
+/* Bezel dead-zone gutter (prevents OS swipe-back on Android/iOS) */
 .f13-bezel-gutter {
-  padding: 18px 36px;
+  padding: 18px 28px;
 }
 
-/* Flush-edge Capacitor 8 Android edge-to-edge bottom dock inset */
+/* Safe-area insets for notches, status bars, and bottom gesture handles */
+.f13-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .f13-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Zero-JS Height Accordion (instant default; 700ms expo-out strictly opt-in below) */
+/* Zero-JS Height Accordion */
 .f13-accordion-body {
   display: grid;
   grid-template-rows: 0fr;
@@ -460,7 +313,7 @@ dialog::backdrop {
   overflow: hidden;
 }
 
-/* Sanitized SVG viewport styling (scales contour strokes for low-vision themes) */
+/* Sanitized SVG viewport styling */
 .f13-svg-host svg {
   display: block;
   width: 100%;
@@ -479,12 +332,12 @@ dialog::backdrop {
   vector-effect: non-scaling-stroke;
 }
 
-/* High-contrast inner fiducial dot override for dark instrument stage (#222222) */
+/* High-contrast inner fiducial dot override for dark instrument stage (#111111) */
 .f13-fiducial-on-dark {
   background-color: var(--ft-espresso-ink);
 }
 
-/* Crisp Outline Text halo on all SVG labels so labels over strokes & photos stay razor-legible */
+/* Crisp Outline Text halo on SVG labels (when present on subpages) */
 .f13-svg-host svg text {
   paint-order: stroke fill;
   stroke: var(--ft-bg);
@@ -496,66 +349,7 @@ dialog::backdrop {
   stroke-width: 3.5px;
 }
 
-/* Dark-theme OLED & Amber Night vector SVG adaptation (eliminates blinding #FFFFFF slabs while keeping gold accents) */
-:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
-  rect[id$="_canvas_bg"],
-  [fill="#FFFFFF" i],
-  [fill="#FFF" i],
-  [fill="white" i],
-  [fill="#F8F9F7" i],
-  [fill="#F5F5F5" i],
-  [fill="#EFF0ED" i],
-  [fill="#FBFCFA" i],
-  [fill="#F4F5F2" i]
-),
-:root[data-theme="amber-night"] .f13-svg-host svg :is(
-  rect[id$="_canvas_bg"],
-  [fill="#FFFFFF" i],
-  [fill="#FFF" i],
-  [fill="white" i],
-  [fill="#F8F9F7" i],
-  [fill="#F5F5F5" i],
-  [fill="#EFF0ED" i],
-  [fill="#FBFCFA" i],
-  [fill="#F4F5F2" i]
-) {
-  fill: var(--ft-bg);
-}
-
-:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
-  [fill="#D3D9D3" i],
-  [fill="#E5E7EB" i]
-),
-:root[data-theme="amber-night"] .f13-svg-host svg :is(
-  [fill="#D3D9D3" i],
-  [fill="#E5E7EB" i]
-) {
-  fill: var(--ft-surface-inset);
-}
-
-:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg :is(
-  [stroke="#000000" i],
-  [stroke="#000" i],
-  [stroke="black" i],
-  [stroke="#20231F" i]
-),
-:root[data-theme="amber-night"] .f13-svg-host svg :is(
-  [stroke="#000000" i],
-  [stroke="#000" i],
-  [stroke="black" i],
-  [stroke="#20231F" i]
-) {
-  stroke: var(--ft-fg);
-}
-
-:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg text,
-:root[data-theme="obsidian-gold-aaa"] .f13-svg-host svg tspan,
-:root[data-theme="amber-night"] .f13-svg-host svg text,
-:root[data-theme="amber-night"] .f13-svg-host svg tspan {
-  fill: var(--ft-fg);
-}
-
-/* 3-Layer Tactile Depth visual scaffolding (Frame / Regions / Flow) */
+/* 3-Layer Tactile Depth visual scaffolding */
 .f13-svg-host[data-tactile-depth="frame"] svg [data-ft-interior="true"] {
   opacity: 0.22;
 }
@@ -568,9 +362,9 @@ dialog::backdrop {
   opacity: 0.18;
 }
 
+/* Preserve bold outer stroke widths while lighting active contours in Signal Yellow */
 .f13-svg-host svg [data-ft-active="true"] {
   stroke: var(--ft-accent) !important;
-  stroke-width: 3px !important;
 }
 
 /* F13 Verbatim Keyframes (opt-in strictly under prefers-reduced-motion: no-preference) */
@@ -621,7 +415,6 @@ dialog::backdrop {
   }
 }
 
-/* Reduced Motion & OS Media Preference Stack */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -637,7 +430,7 @@ dialog::backdrop {
 
 @media (forced-colors: active) {
   :root,
-  :root[data-theme]:not([data-theme="oled-screen-curtain"]) {
+  :root[data-theme] {
     --ft-bg: Canvas;
     --ft-fg: CanvasText;
     --ft-muted: CanvasText;

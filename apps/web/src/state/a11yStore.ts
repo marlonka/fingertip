@@ -3,7 +3,6 @@ import {
   F13_BRAND_SEED,
   SUPPORTED_APP_LOCALES,
   TACTILE_CONSTANTS,
-  THEME_IDS,
   type AppLocale,
   type ThemeId,
 } from '@fingertip/shared';
@@ -43,6 +42,8 @@ export interface A11yState {
   setTactileDepth(depth: TactileDepthLayer): void;
 }
 
+const LOCKED_THEME: ThemeId = 'f13-signature';
+
 const A11Y_STORAGE = {
   theme: 'ft.a11y.theme',
   locale: 'ft.a11y.locale',
@@ -79,10 +80,6 @@ function safeStorageSet(key: string, value: string): void {
   }
 }
 
-function isThemeId(value: string | null): value is ThemeId {
-  return value !== null && (THEME_IDS as readonly string[]).includes(value);
-}
-
 function isAppLocale(value: string | null): value is AppLocale {
   return value !== null && (SUPPORTED_APP_LOCALES as readonly string[]).includes(value);
 }
@@ -107,73 +104,16 @@ function normalizeSpeechRate(rate: number): number {
   return Math.round(clamped * 100) / 100;
 }
 
-function safeMatchMedia(query: string): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia(query).matches;
-}
-
-function isCapacitorNativeRuntime(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  try {
-    return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform();
-  } catch {
-    return false;
-  }
-}
-
-function isMobileOrNativeViewport(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  return (
-    isCapacitorNativeRuntime() ||
-    safeMatchMedia('(pointer: coarse)') ||
-    window.innerWidth < 768
-  );
-}
-
-function hasStoredThemeOverride(): boolean {
-  const stored = safeStorageGet(A11Y_STORAGE.theme);
-  return isThemeId(stored) && stored !== 'oled-screen-curtain';
-}
-
-function resolveOsPreferredTheme(): ThemeId {
-  const prefersMoreContrast = safeMatchMedia('(prefers-contrast: more)');
-  const prefersDark = safeMatchMedia('(prefers-color-scheme: dark)');
-
-  if (prefersMoreContrast && prefersDark) {
-    return 'obsidian-gold-aaa';
-  }
-  if (prefersMoreContrast) {
-    return 'f13-high-contrast-aaa';
-  }
-  if (prefersDark && isMobileOrNativeViewport()) {
-    return 'obsidian-gold-aaa';
-  }
-  return 'f13-signature';
-}
-
-function applyThemeToDocument(theme: ThemeId): void {
+function applyF13SignatureThemeToDocument(): void {
   if (typeof document !== 'undefined' && document.documentElement) {
-    document.documentElement.dataset.theme = theme;
-    const colorScheme = F13_BRAND_SEED.themes[theme].colorScheme;
+    document.documentElement.dataset.theme = LOCKED_THEME;
     document
       .querySelector('meta[name="color-scheme"]')
-      ?.setAttribute('content', colorScheme);
+      ?.setAttribute('content', 'light');
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', '#FFFFFF');
   }
-}
-
-function resolveInitialTheme(): ThemeId {
-  const stored = safeStorageGet(A11Y_STORAGE.theme);
-  if (isThemeId(stored) && stored !== 'oled-screen-curtain') {
-    return stored;
-  }
-  return resolveOsPreferredTheme();
 }
 
 function resolveInitialSpeechRate(): number {
@@ -206,11 +146,7 @@ function resolveInitialLocale(): AppLocale {
   if (isAppLocale(stored)) {
     return stored;
   }
-  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
-    if (navigator.language.toLowerCase().startsWith('de')) {
-      return 'de';
-    }
-  }
+  // English default for international Berlin demo; switchable via ?lang=de, Menu, or voice.
   return 'en';
 }
 
@@ -239,15 +175,15 @@ function resolveInitialReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-const initialTheme = resolveInitialTheme();
 const initialLocale = resolveInitialLocale();
-const initialStrokeScale = F13_BRAND_SEED.themes[initialTheme].strokeScale;
-let lastVisibleTheme: ThemeId = initialTheme === 'oled-screen-curtain' ? 'f13-signature' : initialTheme;
+const initialStrokeScale = F13_BRAND_SEED.themes[LOCKED_THEME].strokeScale;
 
-applyThemeToDocument(initialTheme);
+// Always enforce F13 Signature Contrast light paper regardless of OS dark-mode settings.
+safeStorageSet(A11Y_STORAGE.theme, LOCKED_THEME);
+applyF13SignatureThemeToDocument();
 
-export const useA11yStore = create<A11yState>((set, get) => ({
-  theme: initialTheme,
+export const useA11yStore = create<A11yState>((set) => ({
+  theme: LOCKED_THEME,
   locale: initialLocale,
   strokeScale: initialStrokeScale,
   loupeEnabled: false,
@@ -263,24 +199,18 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   verbosity: resolveInitialVerbosity(),
   tactileDepth: resolveInitialTactileDepth(),
 
-  setTheme(t: ThemeId) {
-    if (t !== 'oled-screen-curtain') {
-      lastVisibleTheme = t;
-      safeStorageSet(A11Y_STORAGE.theme, t);
-    }
-    applyThemeToDocument(t);
-    const palette = F13_BRAND_SEED.themes[t];
+  setTheme(_t: ThemeId) {
+    safeStorageSet(A11Y_STORAGE.theme, LOCKED_THEME);
+    applyF13SignatureThemeToDocument();
     set({
-      theme: t,
-      strokeScale: palette.strokeScale,
+      theme: LOCKED_THEME,
+      strokeScale: initialStrokeScale,
     });
   },
 
   toggleScreenCurtain() {
-    const current = get().theme;
-    const next: ThemeId = current === 'oled-screen-curtain' ? lastVisibleTheme : 'oled-screen-curtain';
-    applyThemeToDocument(next);
-    set({ theme: next });
+    applyF13SignatureThemeToDocument();
+    set({ theme: LOCKED_THEME });
   },
 
   setLocale(l: AppLocale) {
@@ -344,7 +274,7 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   },
 }));
 
-function subscribeOsMediaPreferences(): void {
+function subscribeReducedMotionPreference(): void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return;
   }
@@ -356,32 +286,6 @@ function subscribeOsMediaPreferences(): void {
   if (typeof reducedMotionMql.addEventListener === 'function') {
     reducedMotionMql.addEventListener('change', onReducedMotionChange);
   }
-
-  const onOsThemePreferenceChange = () => {
-    if (hasStoredThemeOverride()) {
-      return;
-    }
-    const nextTheme = resolveOsPreferredTheme();
-    lastVisibleTheme = nextTheme;
-    if (useA11yStore.getState().theme === 'oled-screen-curtain') {
-      return;
-    }
-    applyThemeToDocument(nextTheme);
-    useA11yStore.setState({
-      theme: nextTheme,
-      strokeScale: F13_BRAND_SEED.themes[nextTheme].strokeScale,
-    });
-  };
-
-  const contrastMql = window.matchMedia('(prefers-contrast: more)');
-  if (typeof contrastMql.addEventListener === 'function') {
-    contrastMql.addEventListener('change', onOsThemePreferenceChange);
-  }
-
-  const darkSchemeMql = window.matchMedia('(prefers-color-scheme: dark)');
-  if (typeof darkSchemeMql.addEventListener === 'function') {
-    darkSchemeMql.addEventListener('change', onOsThemePreferenceChange);
-  }
 }
 
-subscribeOsMediaPreferences();
+subscribeReducedMotionPreference();

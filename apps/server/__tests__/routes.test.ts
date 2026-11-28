@@ -668,10 +668,85 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const heart = (await heartRes.json()) as TactilePlate;
     expect(heart.livingAid.mode).toBe('cardiac');
     expect(heart.livingAid.flowPaths).toHaveLength(3);
+    expect(heart.viewBox).toEqual({ x: 0, y: 0, width: 360, height: 580 });
     expect(heart.photoUrl).toBe('/api/artifacts/plate-human-heart/photo');
     // Boot re-sanitization must stay idempotent (never double-prefix ft_human-heart_ft_human-heart_)
-    expect(heart.svg).toMatch(/\bid="ft_human-heart_[A-Za-z0-9_-]+"/);
+    expect(heart.svg).toContain('id="ft_human-heart_outer_silhouette"');
+    expect(heart.svg).toContain('stroke-width="10"');
+    expect(heart.svg).toContain('stroke-width="3.5"');
+    expect(heart.svg).not.toContain('<text');
     expect(heart.svg).not.toContain('ft_human-heart_ft_human-heart_');
+
+    const guitarRes = await runtime.app.request('http://localhost/api/commons/acoustic-guitar', {
+      method: 'GET',
+    });
+    expect(guitarRes.status).toBe(200);
+    const guitar = (await guitarRes.json()) as TactilePlate;
+    expect(guitar.livingAid.mode).toBe('strings');
+    expect(guitar.livingAid.strings).toHaveLength(6);
+    expect(guitar.viewBox).toEqual({ x: 0, y: 0, width: 360, height: 580 });
+    expect(guitar.svg).toContain('id="ft_acoustic-guitar_outer_silhouette"');
+    expect(guitar.svg).toContain('stroke-width="10"');
+    expect(guitar.svg).toContain('stroke-width="3.5"');
+    expect(guitar.svg).not.toContain('<text');
+    expect(guitar.svg).not.toContain('ft_acoustic-guitar_ft_acoustic-guitar_');
+  });
+
+  it('defaults /api/explore/draft to zero-label outer-contour tactile plates for blind voice requests and answers /api/explore/query via pointerNorm', async () => {
+    const recordedCalls: EspressoGenerateInput[] = [];
+    const runtime = createTestRuntime({
+      hydrateSeedPlates: true,
+      espressoHandler: async (input) => {
+        recordedCalls.push(input);
+        return {
+          rawSvg: SAMPLE_SVG,
+          photoBytes: null,
+          model: 'espresso',
+          durationMs: 14,
+          hasReferenceImage: Boolean(input.referenceImage),
+        };
+      },
+    });
+
+    const draftRes = await runtime.app.request('http://localhost/api/explore/draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: 'I want to feel a cat',
+        language: 'en',
+        appLocale: 'en',
+        includeLiveWeb: false,
+      }),
+    });
+    expect(draftRes.status).toBe(200);
+    const draftBody = (await draftRes.json()) as { plate: TactilePlate };
+    expect(draftBody.plate.title).toBe('Cat');
+    expect(draftBody.plate.kind).toBe('drawing');
+    expect(recordedCalls).toHaveLength(1);
+    expect(recordedCalls.at(0)?.labels).toBe(false);
+    expect(recordedCalls.at(0)?.photo).toBe(false);
+    expect(recordedCalls.at(0)?.prompt).toContain('9:16 vertical portrait');
+    expect(recordedCalls.at(0)?.prompt).toContain('thick black outer outline contour');
+    expect(recordedCalls.at(0)?.prompt).toContain('strictly zero text labels');
+
+    // Touch-anchored query resolves the aorta arch on the 360x580 portrait heart plate from pointerNorm alone
+    const queryRes = await runtime.app.request('http://localhost/api/explore/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plateId: 'plate-human-heart',
+        question: 'What am I touching?',
+        language: 'en',
+        pointerNorm: { x: 0.56, y: 0.18 },
+      }),
+    });
+    expect(queryRes.status).toBe(200);
+    const queryBody = (await queryRes.json()) as {
+      answer: string;
+      highlightRegionIds: string[];
+    };
+    expect(queryBody.highlightRegionIds).toContain('aorta_arch');
+    expect(queryBody.answer.toLowerCase()).toContain('aorta arch');
   });
 
   it('clones seeded human-heart on publish without mutating it, blocks unpublishing seeded plates, and serves PNG photo bytes', async () => {

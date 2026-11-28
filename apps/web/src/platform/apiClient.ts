@@ -1,5 +1,6 @@
 import {
   ESPRESSO_LIMITS,
+  type AppLocale,
   type ExploreRequest,
   type ExploreSseEvent,
   type FingerQueryRequest,
@@ -20,6 +21,14 @@ import {
   type VoiceTokenRequest,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
+
+export interface VoiceSpeakRequest {
+  readonly text: string;
+  readonly language: AppLocale;
+  readonly speechRate?: number;
+}
+
+export type VoiceTranscribeContentType = 'audio/wav' | 'audio/ogg' | 'audio/webm' | 'audio/pcm';
 
 export class ApiProblemError extends Error {
   readonly problem: ProblemDetails;
@@ -612,6 +621,11 @@ export async function askFingerQuery(
   );
 }
 
+export function resolveApiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${getApiBaseUrl()}${normalizedPath}`;
+}
+
 export async function fetchVoiceToken(
   req: VoiceTokenRequest,
   signal?: AbortSignal
@@ -625,6 +639,88 @@ export async function fetchVoiceToken(
     12_000,
     signal
   );
+}
+
+export async function fetchVoiceAudio(
+  req: VoiceSpeakRequest,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
+  const url = resolveApiUrl('/api/voice/speak');
+  const deadline = createDeadlineSignal(18_000, signal);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      signal: deadline,
+      headers: {
+        Accept: 'audio/wav, application/octet-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(req),
+    });
+
+    if (!response.ok) {
+      const problem = await parseProblemResponse(response);
+      throw new ApiProblemError(problem);
+    }
+
+    return await response.arrayBuffer();
+  } catch (err) {
+    throw wrapTransportError(err, url);
+  }
+}
+
+export async function transcribeVoiceAudio(
+  audio: Blob | Uint8Array | ArrayBuffer,
+  contentType: VoiceTranscribeContentType,
+  language: AppLocale,
+  signal?: AbortSignal
+): Promise<string> {
+  const url = resolveApiUrl(`/api/voice/transcribe?language=${encodeURIComponent(language)}`);
+  const deadline = createDeadlineSignal(20_000, signal);
+
+  let body: Blob;
+  if (audio instanceof Blob) {
+    body = audio;
+  } else if (audio instanceof Uint8Array) {
+    const copied = new Uint8Array(audio.byteLength);
+    copied.set(audio);
+    body = new Blob([copied.buffer], { type: contentType });
+  } else {
+    body = new Blob([audio], { type: contentType });
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      signal: deadline,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': contentType,
+      },
+      body,
+    });
+
+    if (!response.ok) {
+      const problem = await parseProblemResponse(response);
+      throw new ApiProblemError(problem);
+    }
+
+    const parsed: unknown = await response.json();
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'transcript' in parsed &&
+      typeof (parsed as { transcript?: unknown }).transcript === 'string'
+    ) {
+      return (parsed as { transcript: string }).transcript.trim();
+    }
+    return '';
+  } catch (err) {
+    throw wrapTransportError(err, url);
+  }
 }
 
 export async function fetchCommons(

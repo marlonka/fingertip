@@ -2,15 +2,20 @@ package app.fingertip.mobile
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Rect
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import android.webkit.PermissionRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebChromeClient
 
@@ -51,13 +56,36 @@ class MainActivity : BridgeActivity() {
         registerPlugin(TactileHapticsPlugin::class.java)
         super.onCreate(savedInstanceState)
 
+        // Enforce F13 Signature pure white (#FFFFFF) system-bar canvas and dark status/nav icons
+        // so Pixel 11 Pro / Android 16 edge-to-edge system bars stay legible and never clash.
+        window.decorView.setBackgroundColor(Color.WHITE)
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        insetsController.isAppearanceLightStatusBars = true
+        insetsController.isAppearanceLightNavigationBars = true
+
+        // Pad the root content frame by systemBars + displayCutout (and IME when open) so the
+        // entire WebView starts cleanly below the status bar/camera cutout and above gesture nav.
+        findViewById<View>(android.R.id.content)?.let { contentView ->
+            contentView.setBackgroundColor(Color.WHITE)
+            ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+                WindowInsetsCompat.CONSUMED
+            }
+            ViewCompat.requestApplyInsets(contentView)
+        }
+
         // Route hardware volume keys to media/tactile audio stream and prevent display sleep
-        // during eyes-closed OLED Screen Curtain exploration on Pixel 11 Pro / Android 16+.
+        // during eyes-closed tactile exploration on Pixel 11 Pro / Android 16+.
         volumeControlStream = AudioManager.STREAM_MUSIC
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val currentBridge = bridge ?: return
         val webView = currentBridge.webView ?: return
+        webView.setBackgroundColor(Color.WHITE)
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.isHapticFeedbackEnabled = true
 

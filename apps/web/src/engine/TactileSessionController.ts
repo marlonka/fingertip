@@ -19,7 +19,7 @@ import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { GradiumClient, type WordTiming } from './gradiumClient';
 import { HapticScheduler } from './hapticScheduler';
-import type { TactileHapticsPluginInterface } from './nativeHapticsTypes';
+import type { TactileEdgeTier, TactileHapticsPluginInterface } from './nativeHapticsTypes';
 import {
   computeClockBearing,
   computePxPerMm,
@@ -31,6 +31,8 @@ import {
   localizeClockBearing,
   type FrameEdge,
 } from './orientationAids';
+import { simplifySvgForTactileDisplay } from './svgDomUtils';
+import { TactileEdgeIndex } from './svgPath2dExtractor';
 import {
   SvgSemanticizer,
   clientPointToSvgPoint,
@@ -58,6 +60,7 @@ export interface TactilePointerTelemetry {
   readonly regionId?: string;
   readonly hapticKind: HapticTelemetryKind;
   readonly nearEdge: boolean;
+  readonly edgeTier?: TactileEdgeTier | null;
 }
 
 export interface TactileSessionCallbacks {
@@ -84,6 +87,15 @@ const CHART_MARKER_LOCKOUT_MS = 220;
 const GUIDED_TOUR_MIN_STEP_MS = 2_200;
 const GUIDED_TOUR_MAX_STEP_MS = 4_500;
 const PROGRESS_PULSE_INTERVAL_MS = 4_500;
+
+// 2-tier raised-wire tactile corridor & glide pulse tuning (silent glass + raised contours)
+const OUTER_CORRIDOR_VB_FRACTION = 0.03; // 3.0% of SVG min dimension (within crisp 2.6%–3.5% spec)
+const INNER_CORRIDOR_VB_FRACTION = 0.022; // 2.2% of SVG min dimension for rare structural inner lines
+const OUTER_RIDGE_AUDIO_SPACING_MM = 5.0;
+const OUTER_RIDGE_MIN_SPACING_PX = 14;
+const OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS = 67; // <= 15 Hz matching haptic cap
+const REGION_ANNOUNCE_COOLDOWN_MS = 320;
+const SAME_REGION_REANNOUNCE_COOLDOWN_MS = 1_800;
 
 const MATERIAL_SPEECH_LABELS: Record<AppLocale, Record<SurfaceMaterial, string>> = {
   en: {
@@ -131,6 +143,7 @@ function ensureSentenceEnding(text: string): string {
 export class TactileSessionController {
   private readonly callbacks: TactileSessionCallbacks;
   private readonly semanticizer = new SvgSemanticizer();
+  private readonly edgeIndex = new TactileEdgeIndex();
   private readonly audio = new TactileAudioEngine();
   private readonly haptics: HapticScheduler;
   private readonly gradium: GradiumClient;
@@ -163,7 +176,11 @@ export class TactileSessionController {
   private lastSvgPoint: SvgPoint | null = null;
   private smoothVelocityPxPerSec = 0;
   private currentRegion: SemanticRegion | null = null;
-  private wasOnEdge = false;
+  private activeEdgeTier: TactileEdgeTier | null = null;
+  private activeEdgeContourId: string | null = null;
+  private lastOuterAudioX = Number.NaN;
+  private lastOuterAudioY = Number.NaN;
+  private lastOuterAudioMs = 0;
   private lastBezelEdge: FrameEdge | null = null;
   private lastHapticKind: HapticTelemetryKind = 'none';
   private lastChartProgress: number | null = null;
@@ -178,6 +195,8 @@ export class TactileSessionController {
   private motionIdleTimer: number | null = null;
   private lastSpokenLabelRegionId: string | null = null;
   private lastSpokenDetailRegionId: string | null = null;
+  private lastRegionAnnounceMs = Number.NEGATIVE_INFINITY;
+  private lastAnnouncedRegionId: string | null = null;
   private lastHazardAudioMs = Number.NEGATIVE_INFINITY;
   private lastTapMs = 0;
   private lastTapX = 0;
@@ -303,6 +322,57 @@ export class TactileSessionController {
     this.bpm = plate.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM;
     this.cardiacPulseExplicitlyActive = false;
     this.semanticizer.build(svgEl, plate);
+    const extractedEdges = this.edgeIndex.build(svgEl, plate.viewBox, plate.livingAid.regions);
+    const outerElements = new Set<Element>();
+    let contourMinX = Number.POSITIVE_INFINITY;
+    let contourMinY = Number.POSITIVE_INFINITY;
+    let contourMaxX = Number.NEGATIVE_INFINITY;
+    let contourMaxY = Number.NEGATIVE_INFINITY;
+    for (const contour of extractedEdges.outerContours) {
+      if (contour.element) {
+        outerElements.add(contour.element);
+      }
+      if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
+      if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
+      if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
+      if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
+    }
+    const innerElements = new Set<Element>();
+    for (const contour of extractedEdges.innerContours) {
+      if (contour.element) {
+        innerElements.add(contour.element);
+      }
+      if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
+      if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
+      if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
+      if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
+    }
+    const discardedElements = new Set<Element>(extractedEdges.discardedElements);
+    const preserveStructuredVisuals = plate.kind === 'map' || plate.kind === 'chart';
+    const fallbackContourBBox =
+      Number.isFinite(contourMinX) &&
+      Number.isFinite(contourMinY) &&
+      Number.isFinite(contourMaxX) &&
+      Number.isFinite(contourMaxY) &&
+      contourMaxX > contourMinX &&
+      contourMaxY > contourMinY
+        ? {
+            minX: contourMinX,
+            minY: contourMinY,
+            maxX: contourMaxX,
+            maxY: contourMaxY,
+          }
+        : null;
+    simplifySvgForTactileDisplay(svgEl, {
+      outerElements,
+      innerElements,
+      discardedElements,
+      preserveFills: preserveStructuredVisuals,
+      preserveText: preserveStructuredVisuals,
+      autoFrameViewBox: !plate.photoUrl,
+      frameMarginRatio: 0.05,
+      fallbackContourBBox,
+    });
     this.cachedSvgRect = svgEl.getBoundingClientRect();
     this.svgRectDirty = false;
     this.recalibratePxPerMm(this.cachedSvgRect.width > 0 ? this.cachedSvgRect.width : undefined);
@@ -389,16 +459,23 @@ export class TactileSessionController {
     this.cardiacPulseExplicitlyActive = false;
     this.lastSpokenLabelRegionId = null;
     this.lastSpokenDetailRegionId = null;
+    this.lastRegionAnnounceMs = Number.NEGATIVE_INFINITY;
+    this.lastAnnouncedRegionId = null;
     this.lastHazardAudioMs = Number.NEGATIVE_INFINITY;
     this.lastChartProgress = null;
     this.lastChartRulerIndex = null;
     this.lastChartRulerTickMs = Number.NEGATIVE_INFINITY;
     this.lastChartMarkerId = null;
     this.lastChartMarkerMs = Number.NEGATIVE_INFINITY;
-    this.wasOnEdge = false;
+    this.activeEdgeTier = null;
+    this.activeEdgeContourId = null;
+    this.lastOuterAudioX = Number.NaN;
+    this.lastOuterAudioY = Number.NaN;
+    this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.cachedSvgRectWidth = 0;
     this.semanticizer.clear();
+    this.edgeIndex.clear();
   }
 
   setBpm(bpm: number): void {
@@ -949,6 +1026,9 @@ export class TactileSessionController {
       return;
     }
     this.stopGuidedTour();
+    // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
+    this.cancelDwellTimers();
+    this.gradium.stopSpeech();
     const seq = ++this.holdToAskSeq;
     await this.unlockAudio();
     if (this.disposed || this.holdToAskSeq !== seq) {
@@ -1211,7 +1291,10 @@ export class TactileSessionController {
     this.clearMotionIdleTimer();
     this.stopCardiacPacemaker();
     this.activePointerId = null;
-    this.wasOnEdge = false;
+    this.activeEdgeTier = null;
+    this.activeEdgeContourId = null;
+    this.lastOuterAudioX = Number.NaN;
+    this.lastOuterAudioY = Number.NaN;
     this.lastBezelEdge = null;
     this.lastChartProgress = null;
     this.lastChartRulerIndex = null;
@@ -1249,6 +1332,9 @@ export class TactileSessionController {
         return;
       }
       this.smoothVelocityPxPerSec = 0;
+      this.haptics.resetOuterRidgeTracking();
+      this.lastOuterAudioX = Number.NaN;
+      this.lastOuterAudioY = Number.NaN;
       if (!this.hapticsOnly && !this.muted) {
         if (this.plate?.livingAid.mode === 'chart') {
           this.audio.silenceSurfaceContinuous();
@@ -1338,7 +1424,11 @@ export class TactileSessionController {
     this.lastClientY = event.clientY;
     this.lastSampleMs = now;
     this.smoothVelocityPxPerSec = 0;
-    this.wasOnEdge = false;
+    this.activeEdgeTier = null;
+    this.activeEdgeContourId = null;
+    this.lastOuterAudioX = Number.NaN;
+    this.lastOuterAudioY = Number.NaN;
+    this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.lastSvgPoint = null;
     this.lastChartProgress = null;
@@ -1387,7 +1477,10 @@ export class TactileSessionController {
     this.clearMotionIdleTimer();
     this.audio.silenceContinuous();
     this.haptics.stop();
-    this.wasOnEdge = false;
+    this.activeEdgeTier = null;
+    this.activeEdgeContourId = null;
+    this.lastOuterAudioX = Number.NaN;
+    this.lastOuterAudioY = Number.NaN;
     this.lastBezelEdge = null;
     this.lastChartProgress = null;
     this.lastChartRulerIndex = null;
@@ -1405,6 +1498,7 @@ export class TactileSessionController {
         regionId: this.currentRegion?.id,
         hapticKind: 'none',
         nearEdge: false,
+        edgeTier: null,
       });
     }
 
@@ -1462,15 +1556,34 @@ export class TactileSessionController {
       this.cachedPxPerMm *
       (Math.max(1, vb.width) / effectiveRectW);
 
-    const hit = this.semanticizer.hitTest(svgPt, edgeRailSvg, this.lastSvgPoint);
+    // Crisp 2-tier tactile corridors: ~3.0% of SVG min dimension for OUTER silhouette,
+    // ~2.2% for rare key INNER structural lines (zoom-compensated through active viewBox).
+    const minVbDim = Math.max(1, Math.min(vb.width, vb.height));
+    const outerCorridorSvg = Math.max(edgeRailSvg, minVbDim * OUTER_CORRIDOR_VB_FRACTION);
+    const innerCorridorSvg = Math.max(edgeRailSvg * 0.85, minVbDim * INNER_CORRIDOR_VB_FRACTION);
+
+    const prevSvgPt = this.lastSvgPoint;
+    const edgeHit = this.edgeIndex.hitTest(svgPt, outerCorridorSvg, innerCorridorSvg, prevSvgPt);
+    const hit = this.semanticizer.hitTest(svgPt, outerCorridorSvg, prevSvgPt);
     this.lastSvgPoint = svgPt;
     this.lastHapticKind = 'none';
 
     const velocity = this.smoothVelocityPxPerSec;
     const velNorm = Math.min(1, velocity / 360);
+    const isMoving =
+      velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC && distPx >= 0.75;
     const isFrameDepth = this.tactileDepth === 'frame';
     const isFlowDepth = this.tactileDepth === 'flow';
     const isChartMode = this.plate.livingAid.mode === 'chart';
+
+    // Use 2-tier spatial index when contours exist; fall back cleanly to semanticizer outer frame only if empty.
+    const hasIndexedContours = this.edgeIndex.hasContours();
+    const onOuterEdge = hasIndexedContours ? edgeHit.onOuterEdge : hit.onOuterEdge;
+    const crossedOuter = hasIndexedContours ? edgeHit.crossedOuter : false;
+    const onInnerEdge = !isFrameDepth && hasIndexedContours ? edgeHit.onInnerEdge : false;
+    const crossedInner = !isFrameDepth && hasIndexedContours ? edgeHit.crossedInner : false;
+    const activeTierResult: TactileEdgeTier | null =
+      onOuterEdge || crossedOuter ? 'outer' : onInnerEdge || crossedInner ? 'inner' : null;
 
     // 1. Chart Ruler Ticks (0%, 25%, 50%, 75%, 100%) across all depth layers on chart plates
     if (isChartMode) {
@@ -1480,17 +1593,82 @@ export class TactileSessionController {
       }
     }
 
-    // 2. Layer 1 ('frame'): outer silhouette edge ticks, bezel knocks & chart ruler ticks ONLY
-    if (isFrameDepth) {
-      if (hit.onOuterEdge && !this.wasOnEdge) {
-        if (!this.hapticsOnly && !this.muted) {
-          this.audio.playEdgeTick(0.75 + velNorm * 0.25, pan);
-        }
-        this.haptics.fireEdgeTick(0.85, 0.88, 15, nowMs);
-      }
-      this.wasOnEdge = hit.onOuterEdge;
-      this.audio.silenceContinuous();
+    // 2. SILENT OPEN SPACE + SHARP 2-TIER RAISED-WIRE LINE-CROSSING HAPTICS & SOUND
+    // Continuous fill friction & region-texture vibration are deliberately disabled so open space
+    // stays dead-silent glass and every outer/inner line crossing pops unmistakably.
+    this.audio.silenceSurfaceContinuous();
 
+    if (onOuterEdge || crossedOuter) {
+      if (this.activeEdgeTier !== 'outer') {
+        // Crossing INTO primary OUTER silhouette: HEAVY unmistakable haptic thump + warm cello/wood knock
+        if (!this.hapticsOnly && !this.muted) {
+          this.audio.playOuterEdgeContact(1.0, pan);
+        }
+        this.haptics.fireOuterEdgeHit(nowMs);
+        this.haptics.resetOuterRidgeTracking(clientX, clientY);
+        this.lastOuterAudioX = clientX;
+        this.lastOuterAudioY = clientY;
+        this.lastOuterAudioMs = nowMs;
+      } else if (onOuterEdge && isMoving) {
+        // Gliding continuously ALONG outer contour: rhythmic ~5mm ridge micro-pulses (<=15Hz),
+        // falling completely silent the instant finger stops moving or leaves the line.
+        const ridgeHapticFired = this.haptics.fireOuterRidgePulse(
+          clientX,
+          clientY,
+          this.cachedPxPerMm,
+          nowMs
+        );
+        const ridgeSpacingPx = Math.max(
+          OUTER_RIDGE_MIN_SPACING_PX,
+          OUTER_RIDGE_AUDIO_SPACING_MM * this.cachedPxPerMm
+        );
+        const audioDist =
+          Number.isFinite(this.lastOuterAudioX) && Number.isFinite(this.lastOuterAudioY)
+            ? Math.hypot(clientX - this.lastOuterAudioX, clientY - this.lastOuterAudioY)
+            : ridgeSpacingPx;
+        if (
+          !this.hapticsOnly &&
+          !this.muted &&
+          (ridgeHapticFired ||
+            (audioDist >= ridgeSpacingPx &&
+              nowMs - this.lastOuterAudioMs >= OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS))
+        ) {
+          this.lastOuterAudioX = clientX;
+          this.lastOuterAudioY = clientY;
+          this.lastOuterAudioMs = nowMs;
+          this.audio.playOuterRidgePulse(velNorm, pan);
+        }
+      }
+      this.activeEdgeTier = onOuterEdge ? 'outer' : null;
+      this.activeEdgeContourId = onOuterEdge ? edgeHit.contourId : null;
+    } else if (onInnerEdge || crossedInner) {
+      // Crossing a RARE KEY INNER structural line: GENTLE, ~3x softer haptic tick + lighter high tap
+      const switchedInnerContour =
+        edgeHit.contourId !== null && edgeHit.contourId !== this.activeEdgeContourId;
+      if (this.activeEdgeTier !== 'inner' || switchedInnerContour) {
+        if (!this.hapticsOnly && !this.muted) {
+          this.audio.playInnerEdgeTap(0.3, pan);
+        }
+        this.haptics.fireInnerEdgeTick(nowMs);
+      }
+      this.haptics.resetOuterRidgeTracking();
+      this.lastOuterAudioX = Number.NaN;
+      this.lastOuterAudioY = Number.NaN;
+      this.activeEdgeTier = onInnerEdge ? 'inner' : null;
+      this.activeEdgeContourId = onInnerEdge ? edgeHit.contourId : null;
+    } else {
+      // OPEN SPACE: dead silence & zero vibration
+      this.activeEdgeTier = null;
+      this.activeEdgeContourId = null;
+      this.haptics.resetOuterRidgeTracking();
+      this.lastOuterAudioX = Number.NaN;
+      this.lastOuterAudioY = Number.NaN;
+    }
+
+    if (isFrameDepth) {
+      if (!isChartMode) {
+        this.audio.silenceContinuous();
+      }
       if (this.currentRegion !== null) {
         this.currentRegion = null;
         this.cancelDwellTimers();
@@ -1498,17 +1676,17 @@ export class TactileSessionController {
         this.callbacks.onRegionChange?.(null);
       }
     } else {
-      // 2a. Acoustic Guitar / Plucked String crossings (always fire immediately even at high rake speed)
+      // 3a. Acoustic Guitar / Plucked String crossings (always fire immediately even at high rake speed)
       if (hit.crossedStrings.length > 0) {
         for (const str of hit.crossedStrings) {
           if (!this.hapticsOnly && !this.muted) {
             this.audio.pluckString(str.noteHz, Math.max(0.4, velNorm), pan);
           }
-          this.haptics.fireEdgeTick(0.88, 0.94, 12, nowMs);
+          this.haptics.fireEdgeTick(0.88, 0.94, 12, nowMs, 'outer');
         }
       }
 
-      // 2b. Line Chart continuous x-pitch sonification via sampleChartLutY
+      // 3b. Line Chart continuous x-pitch sonification via sampleChartLutY
       if (isChartMode && this.plate.livingAid.chartLut.length > 0) {
         const lutY = sampleChartLutY(this.plate.livingAid.chartLut, svgPt.x);
         if (lutY !== null && !this.hapticsOnly && !this.muted) {
@@ -1517,19 +1695,9 @@ export class TactileSessionController {
         } else if (lutY === null) {
           this.audio.updateChartPitch(0, pan, false);
         }
+      } else {
+        this.audio.silenceContinuous();
       }
-
-      // 3. Structural Edge Crossing (AudioWorklet/Woodblock FIRST <10ms, then LRA/CoreHaptics <=15Hz)
-      if (hit.onEdge && !this.wasOnEdge) {
-        if (!this.hapticsOnly && !this.muted) {
-          this.audio.playEdgeTick(0.75 + velNorm * 0.25, pan);
-          if (hit.contourKey && hit.contourPoints) {
-            this.audio.triggerContourAccent(hit.contourKey, hit.contourPoints, pan);
-          }
-        }
-        this.haptics.fireEdgeTick(0.85, 0.88, 15, nowMs);
-      }
-      this.wasOnEdge = hit.onEdge;
 
       // 4. Hazard Pulse (hot mug / spillable object in Lens Lane 2)
       if (hit.nearHazard) {
@@ -1545,28 +1713,7 @@ export class TactileSessionController {
         this.haptics.fireHazardPulse(severity, 0.94, nowMs);
       }
 
-      // 5. Continuous Material Friction + Fourier Contour Timbre + Region Texture Haptics
-      const isMoving = velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC;
-      if (hit.region) {
-        if (!this.hapticsOnly && !this.muted) {
-          this.audio.updateFriction(hit.region.material, isMoving ? velocity : 0, pan, isMoving);
-          if (isMoving && hit.contourKey && hit.contourPoints) {
-            this.audio.updateContourTimbre(hit.contourKey, hit.contourPoints, velNorm, pan);
-          } else {
-            this.audio.silenceContourTimbre();
-          }
-        }
-
-        if (isMoving) {
-          this.haptics.fireRegionTexture(hit.region.material, clientX, clientY, velNorm, nowMs);
-        }
-      } else if (isChartMode) {
-        this.audio.silenceSurfaceContinuous();
-      } else {
-        this.audio.silenceContinuous();
-      }
-
-      // 6. Optional Sonoice Compass Sonar towards requested target region
+      // 5. Optional Sonoice Compass Sonar towards requested target region
       if (this.compassTargetId && !this.hapticsOnly && !this.muted) {
         const targetRegion = this.semanticizer.getRegionById(this.compassTargetId);
         if (targetRegion) {
@@ -1583,7 +1730,7 @@ export class TactileSessionController {
         }
       }
 
-      // 7. Discrete Region Transitions + 3-Tier Velocity-Gated Anti-Chatter Speech
+      // 6. Discrete Region Transitions + Calm Debounced Semantic Landmark Voice Announcements
       const prevRegionId = this.currentRegion?.id ?? null;
       const nextRegionId = hit.region?.id ?? null;
 
@@ -1597,8 +1744,8 @@ export class TactileSessionController {
         usePlateStore.getState().setActiveRegion(nextRegionId);
         this.callbacks.onRegionChange?.(hit.region);
 
-        // Instant barge-in stop if finger sweeps away from previous region
-        if (!this.hapticsOnly && prevRegionId !== null) {
+        // Instant barge-in stop if finger sweeps away from previous landmark to another
+        if (!this.hapticsOnly && prevRegionId !== null && nextRegionId !== null) {
           this.gradium.stopSpeech();
         }
       }
@@ -1607,22 +1754,24 @@ export class TactileSessionController {
         this.cancelDwellTimers();
         this.lastSpokenLabelRegionId = hit.region.id;
         this.lastSpokenDetailRegionId = hit.region.id;
+        this.lastAnnouncedRegionId = hit.region.id;
+        this.lastRegionAnnounceMs = nowMs;
         const locale = this.getCurrentLocale();
         const detail = this.formatRegionDetailSpeech(hit.region, locale);
         this.callbacks.onRegionSpeak?.(hit.region, 'detail');
         void this.gradium.speak(detail, locale, 'barge_in');
       } else if (hit.region && !this.hapticsOnly && !this.muted) {
         if (velocity > TACTILE_CONSTANTS.FAST_SWEEP_SILENCE_PX_PER_SEC) {
-          // Tier 1 Fast Sweep (> 180 px/s): ZERO TTS — haptics + non-speech audio only
+          // Tier 1 Fast Sweep (> 180 px/s): ZERO TTS — sharp outer/inner haptics + sound only
           this.cancelDwellTimers();
         } else if (velocity < TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC) {
-          // Tier 2 Label (150ms dwell) + Tier 3 Deep Explain (850ms dwell)
+          // Calm debounced landmark announcement on slow dwell
           this.scheduleRegionDwellSpeech(hit.region);
         }
       }
     }
 
-    // 8. Imperative WonderLog (throttled ~30Hz, zero React re-renders)
+    // 7. Imperative WonderLog (throttled ~30Hz, zero React re-renders)
     if (this.traceStartMs === 0) {
       this.traceStartMs = nowMs;
     }
@@ -1641,7 +1790,7 @@ export class TactileSessionController {
       this.traceLog.push(point);
     }
 
-    // 9. Imperative telemetry callback (zero React setState on pointermove)
+    // 8. Imperative telemetry callback (zero React setState on pointermove)
     this.callbacks.onPointerFrame?.({
       xNorm,
       yNorm,
@@ -1651,7 +1800,8 @@ export class TactileSessionController {
       active: true,
       regionId: isFrameDepth ? undefined : hit.region?.id,
       hapticKind: this.lastHapticKind,
-      nearEdge: (isFrameDepth ? hit.onOuterEdge : hit.onEdge) || bezelEdge !== null,
+      nearEdge: activeTierResult !== null || bezelEdge !== null,
+      edgeTier: activeTierResult,
     });
   }
 
@@ -1761,9 +1911,17 @@ export class TactileSessionController {
 
   private scheduleRegionDwellSpeech(region: SemanticRegion): void {
     const regionId = region.id;
+    // Skip generic auto-indexed fallback regions so voice announcements stay calm and meaningful.
+    const isExplicitLandmark =
+      this.plate?.livingAid.regions.some((r) => r.id === regionId) ?? false;
+    if (!isExplicitLandmark && regionId.startsWith('geom-')) {
+      return;
+    }
+
     if (this.tier2Timer === null && this.lastSpokenLabelRegionId !== regionId) {
       this.tier2Timer = window.setTimeout(() => {
         this.tier2Timer = null;
+        const nowMs = performance.now();
         if (
           this.disposed ||
           this.hapticsOnly ||
@@ -1771,11 +1929,16 @@ export class TactileSessionController {
           this.tactileDepth === 'frame' ||
           this.activePointerId === null ||
           this.currentRegion?.id !== regionId ||
-          this.smoothVelocityPxPerSec >= TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC
+          this.smoothVelocityPxPerSec >= TACTILE_CONSTANTS.SLOW_SPEAK_MAX_PX_PER_SEC ||
+          nowMs - this.lastRegionAnnounceMs < REGION_ANNOUNCE_COOLDOWN_MS ||
+          (this.lastAnnouncedRegionId === regionId &&
+            nowMs - this.lastRegionAnnounceMs < SAME_REGION_REANNOUNCE_COOLDOWN_MS)
         ) {
           return;
         }
         this.lastSpokenLabelRegionId = regionId;
+        this.lastAnnouncedRegionId = regionId;
+        this.lastRegionAnnounceMs = nowMs;
         const locale = this.getCurrentLocale();
         const label = this.getRegionLabel(region, locale);
         this.callbacks.onRegionSpeak?.(region, 'label');
@@ -1799,6 +1962,8 @@ export class TactileSessionController {
         }
         this.lastSpokenLabelRegionId = regionId;
         this.lastSpokenDetailRegionId = regionId;
+        this.lastAnnouncedRegionId = regionId;
+        this.lastRegionAnnounceMs = performance.now();
         const locale = this.getCurrentLocale();
         const detail = this.formatRegionDetailSpeech(region, locale);
         this.callbacks.onRegionSpeak?.(region, 'detail');

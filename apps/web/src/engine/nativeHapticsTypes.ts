@@ -12,6 +12,8 @@ export const HAPTIC_MATERIALS: readonly SurfaceMaterial[] = [
   'string',
 ] as const;
 
+export type TactileEdgeTier = 'outer' | 'inner';
+
 export interface EdgeTickOptions {
   /** Normalized intensity clamped to [0, 1]. */
   intensity: number;
@@ -19,6 +21,8 @@ export interface EdgeTickOptions {
   sharpness?: number;
   /** Optional pulse duration clamped to [1, 250] ms. */
   durationMs?: number;
+  /** Optional 2-tier contour classification ('outer' primary silhouette vs rare 'inner' line). */
+  tier?: TactileEdgeTier;
 }
 
 export interface SurfaceTextureOptions {
