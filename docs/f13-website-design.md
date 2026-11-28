@@ -675,75 +675,70 @@ To reproduce `f13.com`'s iconic living drafting background at 1:1 fidelity (pure
 
 When extending F13 from a marketing site into a **full interactive application** — specifically **Fingertip** (*"Feel diagrams, images, and maps with your fingertips"* powered by F13 Espresso + Gradium Voice + Gemini + Tavily) — apply F13's drafting workbench grammar directly to every app surface.
 
-### 8.1 Co-Branding Lockup & Verbal Adaptation
-- **Header Lockup:** `[Fingertip Monochrome Mark] Fingertip` \| `Espresso · F13` separated by a `0.5px solid #8C8C8C` vertical divider. Never mutate or tint F13's dual-bar mark.
+### 8.1 Brand Mark (`H5`), Co-Branding Lockup & Verbal Adaptation
+- **Shipped Fingertip H5 Brand Mark:** Rendered across `FingertipMark` (`apps/web/src/components/F13Icons.tsx`), `apps/web/public/favicon.svg`, and Android adaptive launcher icons (`ic_launcher_foreground.xml` / `ic_launcher*.xml`) — an Espresso hand rotated `-18deg` touching a `#FFCF22` Signal Yellow contact orb (`r="5.6"`) and tactile sonar arc (`#111111` / `currentColor` ink on `#FFFFFF`). Never mutate or tint F13's dual-bar mark; separate partner marks with a `0.5px solid #8C8C8C` vertical divider where co-branded.
 - **Hero Statement (F13 Voice):** `Feel any diagram.` / `Tactile vector graphics, contour haptics, and fingertip-synced voice powered by F13 Espresso.`
 - **Feature Taxonomy (Zero Emojis):** `01 - Capture` · `02 - Trace` · `03 - Listen` · `04 - Print`.
 
-### 8.2 Desktop Application Shell (3-Zone Precision Drafting Workbench)
+### 8.2 Desktop & Reference Workbench Pattern (Secondary Routes & Full-Chrome Views)
+> [!NOTE]
+> **Shipped Primary `/` Shell vs. Reference Workbench:** Starting in `c50c8f2`, Fingertip's primary `/` Explore route intentionally ships the ultra-minimal **Voice-First Full-Viewport Shell (§8.3)** (`44px` slim header + `Menu` drawer + `>80%` full-height tactile canvas + bottom `Tap or hold to speak` Voice Agent bar — zero 4-tab bottom dock, zero inline prompt bar, zero `#222222` narration strip, zero control chrome clutter). The 3-zone workbench diagram below remains the reference layout for full-chrome secondary routes (`/feel/:id` Register B specimen tray + Region list, `/lens`, `/maps`, `/commons`, and `/stage` localized dark projector).
+
 ```text
 +------------------------------------------------------------------------------+
-| [ Mark | Explore (01) | Library (02) | Print A4 (03) | Contrast | Visualize ]|  <- Floating 40px 0.5px bar; rightmost cell #FFCF22
+| [ H5 Mark | Fingertip                                               | Menu ] |  <- Slim 44px 0.5px bar (primary `/` shell)
 +-----------------------------------------------------+------------------------+
 |  ● (-24,-18)                           ● (+24,-18)  | ESPRESSO ENGINE [#222] |
 |  +-----------------------------------------------+  | model: espresso        |
-|  |         [ How does blood move...? ] (#222)    |  | paths: 14 · regions: 8 |
-|  |                                               |  | haptic: 140Hz contour  |
-|  |       SANITIZED F13 ESPRESSO SVG CANVAS       |  | voice: 214 ms gradium  |
+|  |         [ How does blood move...? ] (#222)    |  | paths: 14 · regions: 7 |
+|  |                                               |  | haptic: 2-tier + ink   |
+|  |       SANITIZED F13 ESPRESSO SVG CANVAS       |  | voice: gradium ws/rest |
 |  |         Vector  |■ #FFCF22|  Aligned Photo    |  | [ 1px live waveform ]  |
 |  |                                               |  +------------------------+
-|  |  The human heart in frontal section           |  | REGIONS      (01) / 08 |
+|  |  The human heart in frontal section           |  | REGIONS      (01) / 07 |
 |  |  Blood low in oxygen comes in on the right... |  | ---------------------- |
 |  +-----------------------------------------------+  | 01 - Aorta         (-) |
 |  ● (-24,-17)                           ● (+24,-17)  | Carries oxygen-rich    |
 |                                                     | blood from the left    |
-|  +-----------------------------------+----+----+----------+  ventricle.      |
-|  | Describe a diagram, chart, or map |Mic |Cam |Visualize |  --------------- |
-|  +-----------------------------------+----+----+----------+  02 - Ventricle(+)
-|  Show the human heart with chambers labeled.                 03 - Septum   (+)
-|  Map of Berlin landmarks · Bohr model of sodium              04 - Atrium   (+)
+|  [          Tap or hold to speak (>=80px)        ]  | ventricle.             |
 +-----------------------------------------------------+------------------------+
 ```
 
-- **Top Segmented Bar (`40px`, `0.5px #8C8C8C`):** Mirrors `SiteHeader` 1:1 with `4px` `(01)`/`(02)`/`(03)` micro-indices, `High Contrast` toggle cell, and `#FFCF22` primary action cell.
-- **Primary Specimen Canvas (~68% width):** `#F0F0F0` tray or `#FFFFFF` hairline box framed by 4 `#000000` corner registration dots (`9px`), displaying the sanitized Espresso SVG + optional `#FFCF22`-handled Vector/Photo split slider (`photo: true`).
+- **Primary Specimen Canvas (Secondary Views & `/feel/:id`):** `#F0F0F0` tray or `#FFFFFF` hairline box framed by 4 `#000000` corner registration dots (`9px`, or Register B `#EFF0ED` tray + 4 inner `#20231F` dots on `/feel/:id`), displaying the sanitized Espresso SVG + optional `#FFCF22`-handled Vector/Photo split slider (`photo: true`).
   - **Active Touched Region Highlight:** Replace soft blurs with crisp `3px` **`#FFCF22`** active contour stroke + `0.5px` `#000000` outline + **exposed square Bézier anchor nodes** (`6×6px` `#F5F5F5`, `0.5px #595959`) + a hairline coordinate crosshair (`x 412 · y 208`).
-- **Right Utility Rail (~32% width, `0.5px #8C8C8C` left divider):**
-  1. **Top — Dark `#222222` Espresso / Gradium / Haptic Telemetry Panel:** White `#FFFFFF` + `#8C8C8C` metadata + **`#FFCF22` (`11.0:1` AAA)** active region indicator, `1px` crisp haptic waveform trace, Gradium TTS latency (`214 ms`), and generation stopwatch (`2.03 s done`).
-  2. **Bottom — Semantic Regions Accordion (`#FFFFFF`):** 1:1 clone of F13's Capabilities Accordion (`01 - Aorta (-)` .. `08 - Septum (+)`, `700ms expo-out`). Touching a region on canvas highlights and expands its row; tapping a row pulses the vector path and fires Gradium voice narration.
+- **Right Utility Rail (Secondary Views / Postcards):** Optional dark `#222222` telemetry panel (localized on `/stage` or supporting cards) and Semantic Regions Accordion / Accessible Region List (`#FFFFFF`, `700ms expo-out`).
 
-### 8.3 Mobile Tactile-First Shell (Optimized for Blindfolded Exploration)
-Blind and visually impaired users orient by **physical screen edges** — F13's flush `0px`-radius rectangular dock turns brand consistency into superior tactile ergonomics:
+### 8.3 Shipped Primary `/` Voice-First Tactile Shell (`c50c8f2` — Mobile & Desktop)
+Blind and visually impaired users orient by **physical screen edges** and need zero visual clutter competing with fingertip geometry — F13's flush `0px`-radius minimalism delivers maximum touch real estate:
 
-1. **Top Compact Bar (`44px`, `border-b-[0.5px] border-hairline`):** `[Mark]` \| `Human heart` \| `(01) / 08` \| `[Contrast]` \| `[Print]`.
-2. **Full-Bleed Tactile SVG Stage (`~72%` viewport height, `touch-action: none`):** `#F0F0F0` mat with 4 corner dots + centered `#FFFFFF` SVG artboard; continuous finger glide fires path boundary haptics, per-region vibration textures, and Gradium voice cues.
-3. **Live Dark Narration Strip (`#222222`, `48px` tall, `0px` radius):** Immediately below canvas — active region in **`#FFCF22`** + spoken Gradium caption in **`#FFFFFF`** (`Aorta — carries oxygen-rich blood to the body.`) so sighted observers/judges see live state in real time.
-4. **Edge-Anchored Bottom Dock (`56px` tall, flush to bottom, `0.5px` dividers):**
-   - `[ Camera (48×56) ]` \| `[ Voice (48×56) ]` \| `[ Prompt Input ]` \| **`[ Visualize (#FFCF22) ]`**
-   - Active Voice STT cell flips to **`#222222`** with `#FFCF22` `1px` level ticks (`listening...`). Camera viewfinder frames live feed with 4 `#000000`/`#FFCF22` corner registration dots and a sharp `#FFCF22` `Capture` cell.
+1. **Slim Top Bar (`44px`, `border-b-[0.5px] border-hairline`, pure `#FFFFFF`):** Left `[H5 Mark + Fingertip]` home link (`1 <svg>`), right `[Menu]` button (`>= 48×44px`). Opening `Menu` presents a native `<dialog>` drawer consolidating `Type what to feel`, 7 workspace links (`Explore`, `Lens`, `Maps`, `Commons`, `Stage`, `Tactile postcard`, `Download APK`), Language (`EN` / `DE`), `Voice settings` (`AccessibilityDrawer`: Language, Speech Verbosity `concise`/`detailed`, Speech Rate `0.8×–2.5×` — zero theme radios, zero screen curtain toggle), `Mute voice`, `Export DIN 32976 / STL`, and `Unlock live generation`.
+2. **Full-Viewport Tactile SVG Stage (`> 80%` viewport height, `fillHeight`, `showControls={false}`, `touch-action: none`):** Pure `#FFFFFF` paper canvas (`[data-ft-plate-stage="true"]`) running `simplifySvgForTactileDisplay` + `autoFrameSvgViewBox` so rendered SVGs on `/` have bold outer contours, subtle interior dividers, and **`textCount === 0`** (no `<text>`/`<tspan>` clutter, zero depth radiogroup, zero photo slider, zero inline Region list).
+3. **Bottom Voice Agent Bar (`>= 80px` tall, flush to bottom, `data-voice-agent-bar="true"`, exact resting label `Tap or hold to speak`):** Single oversized blind-friendly voice trigger powering session voice onboarding, Gradium STT/TTS (`WS -> REST WAV -> HTML5 Audio -> Web Speech` cascade), and conversational Gemini 4 `VOICE_AGENT_TOOLS` routing (`extractDrawableSubject` / `isExplicitTactileFeelIntent`). Zero 4-tab bottom dock and zero visible `#222222` narration strip on `/`.
+4. **Pixel 11 Pro / Android 16 System Bars (`MainActivity.kt`):** Pure white (`#FFFFFF`) status & navigation bars with dark system icons (`isAppearanceLightStatusBars = true`, `isAppearanceLightNavigationBars = true`) and `systemBars | displayCutout | ime` window insets so the WebView never clips beneath the camera cutout or gesture bar.
 
 ### 8.4 Honest Async UX for Non-Streaming Espresso Generation
 Because Espresso is stateless and **non-streaming** (`stream: true` returns HTTP `400`, drawings can take `3–45+ s`, timeout budget `300 s`, rate limit `2 req/s`), **never** render generic spinners or fake progress bars:
 - **Drafting Canvas State:** Display `#F5F5F5` mat with animating `0.5px` `.cap-draw` construction axes, sparse `+` markers, and a live 60fps tabular stopwatch bottom-left: **`0.00 s` → `3.84 s` → `4.12 s done`** (`#0ABC39`).
 - **4-Stage Hairline Pipeline Strip:** `01 - Analyze` *(Gemini)* → `02 - Ground` *(Tavily)* → `03 - Espresso` *(SVG)* → `04 - Sanitize` *(allowlist + regions)*. Active stage shows a crisp `4×4px` `#FFCF22` indicator square; completed stages show `(+)`; pending stages stay `#8C8C8C`.
-- **Optional Espresso Parameter Strip (`28px` tall, `0.5px` cells below prompt bar):** `Labels: on` \| `Language: en (55)` \| `Aligned photo: on` \| `Ref image: none / attached (<= 5 MB · Drawing)`.
+- **Blind-First Espresso Defaults (`applyTactileOutlinePromptStyle`):** Tactile prompts default to `labels: false` (`TACTILE_SILHOUETTE_DIRECTIVE`: tall 9:16 vertical raised-line silhouette on pure white with bold unbroken outer outline, 2–4 thin interior dividers, and zero text clutter); callers can opt into `labels: true`, `language` (55 languages), `photo: true`, or a single base64 `image_url` reference image (`<= 5 MB`, Drawing mode).
 - **F13-Voice Error Boxes (`border-[0.5px] border-alert text-alert px-[10px] py-[8px] text-[12px]`):**
   - `400`: `Invalid request or reference image. Use a PNG, JPEG, or WebP file up to 5 MB.`
   - `413`: `Request exceeds 8 MB limit. Capture or upload a smaller image.`
   - `422`: `Cannot draw this request. Name a concrete object, diagram, chart, or map.`
   - `429`: `Rate limit reached. Retrying in 2 s.`
   - `502`/`504`: `Generation did not complete. Retry.` + sharp `#FFCF22` `Retry` cell.
-- **Swell-Paper A4 Thermal Export View:** Exact A4 / US Letter aspect frame mounted in the 4-dot `#F0F0F0` tray showing pure `#000000` carbon strokes + geometric hatches on `#FFFFFF`, corner crop marks, bottom-left Swiss spec block (`The human heart · A4 · 300 DPI · BANA tactile · F13 Espresso`), and `[ A4 ] [ Letter ] | [ Download SVG ] [ Print Swell-Paper (#FFCF22) ]`.
+- **Swell-Paper A4 Thermal Export View:** Exact A4 / US Letter aspect frame mounted in the 4-dot `#F0F0F0` tray showing pure `#000000` carbon strokes + geometric hatches on `#FFFFFF`, corner crop marks, bottom-left Swiss spec block (`The human heart · A4 · 300 DPI · DIN 32976 Marburg Medium · F13 Espresso`), and `[ A4 ] [ Letter ] | [ Download SVG ] [ Print Swell-Paper (#FFCF22) ]`.
 
 ---
 
-## 9. Accessibility, High-Contrast Tactile Mode & Pre-F13 Migration
+## 9. Accessibility, Pure Light-Paper Lock & Pre-F13 Migration
 
-### 9.1 Bridging `f13.com` Minimalism to WCAG AAA Accessibility
-`f13.com`'s `#8C8C8C` on `#FFFFFF` has a `3.37 : 1` contrast ratio (passes non-text UI hairlines, fails AA `4.5 : 1` body text). Apply these three surgical calibrations inside the app so it looks **100% F13** while meeting **WCAG AAA**:
-1. **Readable Secondary Text Token (`--ink-secondary-aaa: #595959`):** Already native to F13's own codebase (`FooterLogo` & Espresso panels), delivering **`7.0 : 1` AAA** on `#FFFFFF`. Keep `#8C8C8C` strictly for decorative `0.5px` hairlines and grid `+` marks (`aria-hidden="true"`).
-2. **Low-Vision Focus Ring (App Override):** Upgrade `:focus-visible` inside interactive app controls to a sharp `0px`-radius **`2px solid #000000`** outer outline with a **`2px` `#FFCF22` inner ring** — unmistakable and 100% faithful to F13 geometry.
-3. **One-Click High-Contrast Tactile Mode (`data-contrast="high"`):**
+### 9.1 Bridging `f13.com` Minimalism to WCAG AAA Accessibility (Shipped `f13-signature` Lock)
+`f13.com`'s `#8C8C8C` on `#FFFFFF` has a `3.37 : 1` contrast ratio (passes non-text UI hairlines, fails AA `4.5 : 1` body text). Apply these calibrations inside the app so it looks **100% F13** while meeting **WCAG AAA**:
+1. **Pure `f13-signature` Light-Paper Lock (`c50c8f2` Shipped State):** All Fingertip app routes lock strictly to `f13-signature` (`#FFFFFF` canvas, `color-scheme: light`, `rgb(255, 255, 255)` even under OS dark mode) in `a11yStore.ts`, `AccessibilityDrawer.tsx`, and `f13.css`. Multi-theme dark switchers (`obsidian-gold-aaa`, `amber-night`) and in-app OLED Screen Curtain toggles were intentionally removed from the shipped UI so visual contrast, Android system bars, and tactile contours stay 100% crisp F13 paper (eyes-closed privacy uses OS-native TalkBack/VoiceOver Screen Curtain; `/stage` retains localized `#222222` projector dark mode).
+2. **Readable Secondary Text Token (`--ink-secondary-aaa: #595959`):** Already native to F13's own codebase (`FooterLogo` & Espresso panels), delivering **`7.0 : 1` AAA** on `#FFFFFF`. Keep `#8C8C8C` strictly for decorative `0.5px` hairlines and grid `+` marks (`aria-hidden="true"`).
+3. **Low-Vision Focus Ring (App Override):** Upgrade `:focus-visible` inside interactive app controls to a sharp `0px`-radius **`2px solid #000000`** outer outline with a **`2px` `#FFCF22` inner ring** — unmistakable and 100% faithful to F13 geometry.
+4. **Reference / Post-Hackathon High-Contrast CSS Pattern (`data-contrast="high"` — not exposed as a live toggle in `c50c8f2`):**
    ```css
    [data-contrast="high"] {
      --muted: #000000;
@@ -778,9 +773,9 @@ Run this sign-off check before shipping any marketing page or application screen
 - [ ] **Zero Drop Shadows & Zero Glassmorphism:** No `box-shadow`, no `drop-shadow`, no `backdrop-blur`, no colorful background gradients.
 - [ ] **Exact Hairline Discipline:** All structural dividers are `0.5px solid #8C8C8C` (`#000000` on focused inputs), with collapsed shared seams (`border-r-0` / `-ml-[0.5px]`).
 - [ ] **Strict Signal-Yellow Budget:** `#FFCF22` (hover `#FFDC5E`) covers `<= 5%` of UI chrome, paired exclusively with `#000000` ink (`14.5:1`) — never white text on yellow.
-- [ ] **Localized Dark Contrast Only:** `color-scheme: light` globally; `#222222` used strictly for Espresso/telemetry panels, prompt bars, and `Reject All` / active mic states.
+- [ ] **Localized Dark Contrast Only:** `color-scheme: light` locked to `f13-signature` (`#FFFFFF` paper) globally across app routes; `#222222` used strictly for localized `/stage` projector reveal, Espresso/telemetry panels, prompt bars, and `Reject All` / active mic states.
 - [ ] **Two-Weight, Sentence-Case Typography:** `Saans` (or calibrated fallback) at `400` (and rare `500`), `descent-override: 11.5%` optical centering, zero `text-transform: uppercase`, `tabular-nums` on indices & timers.
 - [ ] **Exact Punctuation & Micro-Indices:** Terminal periods on web hero/section declaratives (`Feel any diagram.`); zero exclamation marks; zero emojis; `01 - Label` + `(+)`/`(-)` accordions; `4px` `(01)`/`(02)` nav counters; `2.03 s done` telemetry format.
 - [ ] **Monotonic Plotter Motion:** Zero spring overshoot/bounce; `0ms` CTA snap; `150ms` neutral hover; `700ms cubic-bezier(0.16, 1, 0.3, 1)` accordions; `prefers-reduced-motion` pauses all autonomous loops while preserving direct touch/pointer manipulation.
-- [ ] **4-Dot Specimen Framing:** Every generated SVG viewport sits inside a `0.5px` white box with 4 outer black registration dots (or a `#EFF0ED` deck tray with 4 inner dots).
-- [ ] **AAA Accessibility Compliance (App):** Readable secondary copy uses `#595959` (`7.0:1`), decorative grid marks carry `aria-hidden="true"`, keyboard focus uses sharp `0px` double-contrast outlines, and High-Contrast Tactile Mode collapses cleanly to `#000` / `#FFF` / `#FFCF22`.
+- [ ] **4-Dot Specimen Framing & Minimal `/` Canvas:** Secondary specimen views sit inside a `0.5px` white box with 4 outer black registration dots (or a `#EFF0ED` deck tray with 4 inner dots on `/feel/:id`); primary `/` opens directly into a `>80%` simplified pure-white tactile canvas (`textCount === 0`) + bottom `Tap or hold to speak` Voice Agent bar + slim `44px` header (`H5` mark + `Menu` drawer).
+- [ ] **AAA Accessibility Compliance (App):** Readable secondary copy uses `#595959` (`7.0:1`), decorative grid marks carry `aria-hidden="true"`, keyboard focus uses sharp `0px` double-contrast outlines, and `Voice settings` stays uncluttered (Language, Verbosity, Speech Rate — zero removed theme radios or screen curtain toggles).

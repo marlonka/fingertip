@@ -7,7 +7,7 @@ Fingertip is built with security-by-design practices and audited with **Aikido S
 1. **Zero Exposed Secrets**
    - All API keys and runtime tokens (`ESPRESSO_API_KEY`, `GRADIUM_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`, `AIKIDO_TOKEN`, etc.) are loaded strictly from server-side environment variables and never prefixed with client-exposed prefixes (`NEXT_PUBLIC_*`, `VITE_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `PUBLIC_*`).
    - Local `.env` files must use `0600` (owner-only) permissions (`install -m 600 .env.example .env`) and are excluded via `.gitignore`.
-   - Client applications communicate only with our backend proxy endpoints (or short-lived single-use server-minted tokens, e.g., Gradium WebSocket tokens behind rate limiting) — never directly with third-party model APIs using embedded credentials.
+   - Client applications communicate only with our backend proxy endpoints (including rate-limited, judge-gated Gradium short-lived single-use WS token minting `POST /api/voice/token`, Gradium REST WAV TTS `POST /api/voice/speak` [8 KB cap], and Gradium REST STT `POST /api/voice/transcribe` [5 MB cap for `audio/wav|ogg|webm|pcm`]) — never directly with third-party model APIs using embedded credentials.
    - Defense-in-depth gates:
      - **Workstation supply-chain firewall:** [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) protects local `npm`/`pnpm`/`pip`/`uv` installs against malicious and <48h unvetted packages.
      - **Local Git gates:** `.githooks/pre-commit`, `.githooks/pre-push`, `.gitleaks.toml`, and `scripts/check-env.sh --strict` (activate with `git config core.hooksPath .githooks`).
@@ -15,7 +15,7 @@ Fingertip is built with security-by-design practices and audited with **Aikido S
      - **Runtime protection (planned on backend scaffold):** [Zen by Aikido](https://github.com/AikidoSec/firewall-node) embedded in-app firewall (`@aikidosec/firewall` / `aikido-zen`) to block SSRF, injection, and traversal attacks at runtime.
 
 2. **Strict SVG Sanitization (XSS & XXE Prevention)**
-   - Because Fingertip renders dynamically generated vector graphics (`<svg>`), every SVG returned by external services must be parsed and sanitized **both server-side and client-side** with a dedicated DOM/XML allowlist sanitizer (`DOMPurify` / `nh3` / `defusedxml` — never regex stripping) and max byte/node bounds before DOM injection, paired with a strict Content Security Policy (CSP).
+   - Because Fingertip renders dynamically generated vector graphics (`<svg>`), every SVG returned by external services is parsed and re-serialized **server-side** through our 6-layer `saxes` XML allowlist sanitizer (`apps/server/src/security/svgSanitizer.ts`, enforcing strict byte/node/depth/attr/path caps and `ft_<id>_` ID prefixing — never regex stripping) and mounted **client-side** via our `DOMParser('image/svg+xml')` allowlist cloner (`apps/web/src/engine/svgDomUtils.ts`, zero `dangerouslySetInnerHTML`), paired with a strict Content Security Policy (CSP).
    - `<script>`, `<foreignObject>`, `<style>`, inline `style="..."` attributes / CSS `url()`, `<a>`, `<feImage>`, SMIL `<animate>`/`<animateTransform>`/`<animateMotion>`/`<set>`, `<use>`, `<image>`, `<object>`, `<embed>`, `<iframe>`, XML `<!DOCTYPE>`/`<!ENTITY>`, inline event handlers (`on*`), and `javascript:` / `data:` / `vbscript:` / remote `href`/`xlink:href` URIs are stripped and rejected.
 
 3. **Input Validation, LLM Prompt Boundaries & Rate Limiting**

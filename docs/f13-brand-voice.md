@@ -203,7 +203,7 @@ A blind user immediately hears when an accessibility app was written by sighted 
 | `"Generating your image..."` | **`"Drafting vectors. 04.2 s"`** | Honest, mechanical, matches Espresso's real construction. |
 | `"Shown on the left side"` | **`"At 9 o'clock."`** / **`"Left edge."`** | Clock-face bearings and physical screen edges match blind mental mapping. |
 | `"AI Vision Mode"` / `"See With AI"` | **`"Lens"`** / **`"Static scene"`** | Never promises sight; names the exact tool honestly. |
-| `"Blind Mode"` / `"Handicap Mode"` | **`"Screen curtain"`** / **`"High contrast"`** / **`"Tactile focus"`** | Describes the *capability* cleanly (Apple/Curb-Cut standard), never labels the user as broken. |
+| `"Blind Mode"` / `"Handicap Mode"` | **`"Voice settings"`** / **`"Mute voice"`** / **`"Region list"`** | Describes the *capability* cleanly (Apple/Curb-Cut standard), never labels the user as broken. |
 | `"Photo overlay"` *(vague)* | **`"Aligned photograph"`** / **`"Vector ↔ Photo"`** | Matches Espresso's `photo: true` registration precision; honest for low-vision & sighted co-explorers. |
 
 > **Nuance Rule (Never Be Weird About Real Visual Words):** Do **not** awkwardly censor natural English/German words like *"photograph"*, *"diagram"*, *"print"*, or *"high contrast"* when naming actual objects or low-vision features. Blind people say *"see you tomorrow"* and *"take a photo"* every day. The rule is simply: **never instruct a user to "look at" something they are meant to explore by touch, and never claim to "give sight."**
@@ -227,8 +227,8 @@ Grounded in disability-studies and Blind-HCI literature (*Liz Jackson*, *Stella 
    - On stage and in storytelling, open with **Lina** (a Berlin biology student preparing for her Abitur) — not a cold slide quoting "2.2 billion visually impaired people." Keep macro statistics strictly for technical/market footnotes and Q&A.
 5. **Radical Safety Honesty Is a Form of Respect:**
    - Blind adults make informed risk decisions when given exact system boundaries. State clearly that `Maps` is a **pre-walk cognitive map** (never street-crossing navigation) and `Lens` reads **static scenes** (never moving obstacles). Calm, direct, zero patronizing disclaimers.
-6. **Curb-Cut Universality (One Instrument, Three Equal Modes):**
-   - Never silo "the blind version" into a second-class UI. Screen Curtain (`0-nit` OLED), Low-Vision Vector Studio (`AAA` bold contours + aligned photo slider), and Sighted 3D Relief share **one drafting workbench**.
+6. **Curb-Cut Universality (One Instrument, Pure Paper Clarity):**
+   - Never silo "the blind version" into a second-class UI. Pure `#FFFFFF` F13 light paper (`f13-signature`, working seamlessly with OS-native TalkBack/VoiceOver Screen Curtain), bold simplified raised-ink contours, Accessible Region List Mode on `/feel/:id`, and Sighted 3D Relief share **one unified tactile instrument**.
 
 ---
 
@@ -246,15 +246,16 @@ Every string below is ready to drop directly into `apps/web` i18n dictionaries, 
 | **4-Step Feature Taxonomy** | `01 - Capture` · `02 - Trace` · `03 - Listen` · `04 - Print` | Zero emojis; strict F13 zero-padded `01 - Label` grammar. |
 | **4 Capabilities Accordions** | `01 - Tactile` — `Real vector edges under your finger.`<br>`02 - Immediate` — `Voice names every region in milliseconds.`<br>`03 - Grounded` — `Faithful to real data and live maps.`<br>`04 - Printable` — `Exports straight to raised swell paper and 3D.` | Exact structural mirror of F13's `01 - Fast` .. `04 - Editable`. |
 
-### B. Primary App Shell (Bottom Dock, Controls & Prompts)
+### B. Primary App Shell (Voice-First `/` Shell, `Menu` Drawer & Secondary Controls)
 | Component | Copy (`EN`) | Max Length / Rule |
 | :--- | :--- | :--- |
-| **Primary Tabs (`4`)** | `Explore` · `Lens` · `Maps` · `Commons` | 1 word each, sentence case, screen-edge muscle memory. |
-| **Primary Yellow CTA** | `Visualize` *(Explore)* · `Capture` *(Lens)* · `Map` *(Maps)* · `Export` *(Print)* | `<= 1–2 words`, imperative, max one `#FFCF22` cell per view. |
-| **Prompt Input Placeholder** | `Describe a diagram, chart, object or map` | No trailing ellipsis hype; concrete F13 modality list. |
+| **Slim `44px` Header (`AppShell`)** | `[H5 Mark] Fingertip` · `Menu` | Clean single-row header on pure `#FFFFFF` paper; zero 4-tab bottom dock or visible `#222222` narration strip on `/`. |
+| **Primary Voice Agent Bar (`/`)** | Rest: `Tap or hold to speak` · Active: `Listening` · Processing: `Grounding` | Exact full-width bottom voice bar (`>= 80px`, `data-voice-agent-bar="true"`); session voice onboarding greets once per launch and yields immediately if the user taps the Voice Bar first. |
+| **`Menu` Drawer Sections** | `Type what to feel` · Workspaces (`Explore`, `Lens`, `Maps`, `Commons`, `Stage`, `Tactile postcard`, `Download APK`) · Language (`EN` / `DE`) · `Voice settings` · `Mute voice` · `Export DIN 32976 / STL` · `Unlock live generation` | Consolidates all navigation, typed fallback, export, and judge-unlock actions off the primary tactile canvas. |
+| **Primary Yellow CTA (Secondary Views / Drawer)** | `Visualize` *(Typed prompt)* · `Capture` *(Lens)* · `Map` *(Maps)* · `Export` *(Print)* | `<= 1–2 words`, imperative, max one `#FFCF22` cell per view. |
+| **Typed Prompt Placeholder (`Menu` Drawer)** | `Describe a diagram, chart, object or map` | No trailing ellipsis hype; concrete F13 modality list. |
 | **Hero Prompt Conveyor (`5` Real Subjects)** | 1. `Show the human heart in frontal section with chambers labeled.`<br>2. `Plot Germany's 2026 renewable electricity share as a line chart.`<br>3. `Map Brandenburg Gate and Pariser Platz before a walk.`<br>4. `Draw a cross-section of a stratovolcano with the magma chamber labeled.`<br>5. `Illustrate an acoustic guitar with sound hole, bridge and six strings.` | Exact F13 8-verb prompt discipline: real subjects, zero dummy placeholders. |
-| **Hold-to-Ask Button** | Rest: `Hold to ask` · Active: `Listening` · Processing: `Grounding` | Immediate tactile clarity; never `"Talk to AI!"`. |
-| **Accessibility Controls** | `Screen curtain` · `High contrast` · `Region list` · `Vector ↔ Photo` | Capability-first labels; crisp toggle states (`on` / `off`). |
+| **Voice Settings (`AccessibilityDrawer`)** | `Language` (`EN` / `DE`) · `Speech detail` (`Concise` / `Detailed`) · `Speech rate` (`0.8×–2.5×`) | Capability-first voice controls only — pure `f13-signature` `#FFFFFF` light paper is locked globally (zero theme radios, zero screen curtain toggle). |
 | **Empty Canvas State** | Headline: `Canvas ready.`<br>Body: `Speak a subject, type a prompt, or open Lens to capture a page.` | 14 words total. Zero cute illustrations, zero filler. |
 
 ### C. Viral Postcards (`/feel/:id`), Commons (`/commons`) & Fabrication Export
@@ -279,10 +280,11 @@ Every string below is ready to drop directly into `apps/web` i18n dictionaries, 
    - Because Fingertip fires `<5 ms` Gradium `<flush>` barge-in the instant a finger crosses a boundary, the **most important word MUST come first**.
    - ❌ *"You are currently resting your finger inside the left ventricle, which..."* *(User moves away before hearing "left ventricle"!)*
    - ✅ **`"Left ventricle. Pumps oxygen-rich blood into the aorta."`**
-2. **Respect the 3-Tier Velocity Gate Strictly:**
-   - **Fast sweep (`> 180 px/s`):** **Silence** (haptics + friction audio only — never create a speech-interruption wall).
-   - **Brief dwell (`150–180 ms` at `< 120 px/s`):** **1–3 word label only** (`"Aorta."`, `"Magma chamber."`, `"2026: 62 percent."`).
-   - **Deep dwell (`850 ms`) or Double-Tap:** **One crisp functional sentence (`<= 14 words`)** explaining role + spatial neighbor (`"Aorta. Carries oxygen-rich blood upward from the left ventricle."`).
+2. **Respect Silent Open Space & Velocity-Gated Prompt Naming Strictly:**
+   - **Open paper background:** **100% silent** (zero fuzzy friction noise or speech chatter; only real drawn contours and figure interiors speak).
+   - **Fast sweep (`> 360 px/s`):** **Physics only** (2-tier outer/inner contour haptics + raised-wire Y-pitch trace — never create a speech-interruption wall).
+   - **Moderate glide (`<= 300 px/s`, `55 ms` debounce, harmonized with `320 ms` / `1,800 ms` landmark cooldowns and `geom-*` skip):** **1–3 word label only** (`"Aorta."`, `"Sound hole."`, `"2026: 62 percent."`).
+   - **Steady dwell (`< 120 px/s` for `800 ms`) or Double-Tap:** **One crisp functional sentence (`<= 14 words`)** explaining role + spatial neighbor (`"Aorta. Carries oxygen-rich blood upward from the left ventricle."`).
 3. **Anchor Space With Clock-Face & Body-Relative Bearings:**
    - Use **`12 o'clock` / `3 o'clock` / `6 o'clock` / `9 o'clock`**, **`above`**, **`below`**, **`left edge`**, **`center`** — never abstract coordinate numbers (`x=412`) in speech unless explicitly asked.
 4. **Zero Conversational AI Preamble (Kill "ChatGPT Voice"):**
@@ -378,8 +380,8 @@ Fingertip launches in **Berlin** with live German and English voices (**Gradium 
 | **Manifesto Line** | `Pixels are flat glass. Vectors have edges.` | `Pixel sind flaches Glas. Vektoren haben Kanten.` |
 | **Value Subhead** | `Native vector graphics you can trace by touch, hear in sync and print on swell paper.` | `Native Vektorgrafiken zum Ertasten, synchronen Hören und Drucken auf Schwellpapier.` |
 | **Taxonomy** | `01 - Capture` · `02 - Trace` · `03 - Listen` · `04 - Print` | `01 - Aufnehmen` · `02 - Ertasten` · `03 - Hören` · `04 - Drucken` |
-| **Primary Tabs** | `Explore` · `Lens` · `Maps` · `Commons` | `Erkunden` · `Kamera` · `Karten` · `Bibliothek` |
-| **Primary CTAs** | `Visualize` · `Capture` · `Hold to ask` · `Export` | `Zeichnen` · `Aufnehmen` · `Halten zum Fragen` · `Exportieren` |
+| **Workspace Links (`Menu`)** | `Explore` · `Lens` · `Maps` · `Commons` · `Stage` · `Tactile postcard` · `Download APK` | `Erkunden` · `Kamera` · `Karten` · `Bibliothek` · `Bühne` · `Tast-Postkarte` · `Android-APK` |
+| **Primary Voice Bar & CTAs** | `Tap or hold to speak` · `Visualize` · `Capture` · `Export` | `Tippen oder halten zum Sprechen` · `Zeichnen` · `Aufnehmen` · `Exportieren` |
 | **Ready Chime Cue** | `Ready. Rest your finger on the screen.` | `Fertig. Leg deinen Finger auf das Glas.` |
 | **Barge-In Anatomy** | `Left ventricle.` → `Aorta.` | `Linke Herzkammer.` → `Aorta.` |
 | **Spatial Q&A Answer** | `Above your finger is the aortic arch, carrying blood to the head and arms.` | `Direkt über deinem Finger liegt der Aortenbogen — er leitet Blut zu Kopf und Armen.` |

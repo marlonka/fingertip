@@ -10,6 +10,8 @@ metadata:
 
 # Gemini Frontend Design
 
+> **Fingertip Workspace Override (`AGENTS.md` §2):** In this repository, F13 Brand CI (`docs/f13-brand-ci-presentation.md`, `docs/f13-website-design.md`, `docs/f13-brand-voice.md`) overrides generic styling choices: lock all app routes to **`f13-signature` pure `#FFFFFF` light paper (`color-scheme: light`)** (only `/stage` uses localized `#222222` projector dark mode; no dark-theme switcher or OLED Screen Curtain toggle), preserve the **H5** brand mark (`FingertipMark`, `favicon.svg`), keep `0px` corners / `0.5px` hairlines / `Saans`/`Inter` `400`/`500` / zero shadows / zero emojis, and keep `/` as the voice-first `>80%` full-viewport simplified tactile canvas + slim `44px` header (`Menu` drawer) + bottom `Tap or hold to speak` Voice Agent bar.
+
 Strong web design commits to an unmistakable visual point of view, opens with a
 first screen tailored to the page's true purpose, and lets **typography,
 proportion, color, imagery, and motion** carry the entire experience rather than
