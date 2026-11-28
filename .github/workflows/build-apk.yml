@@ -1,0 +1,168 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "packages/shared/**"
+      - "apps/web/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/build-apk.yml"
+  pull_request:
+    paths:
+      - "packages/shared/**"
+      - "apps/web/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-android:
+    name: Build Fingertip Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Setup Temurin JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared and web bundles
+        env:
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://fingertip.fly.dev' }}
+        run: |
+          set -euo pipefail
+          npm run build --workspace=@fingertip/shared
+          npm run build --workspace=@fingertip/web
+          if grep -rnE 'ESPRESSO_API_KEY|GEMINI_API_KEY|GRADIUM_API_KEY|TAVILY_API_KEY|STAGE_HOST_SECRET' apps/web/dist; then
+            echo "::error::Server secret identifier leaked into apps/web/dist"
+            exit 1
+          fi
+
+      - name: Sync Capacitor Android project
+        run: npx --workspace=@fingertip/web cap sync android
+
+      - name: Build Android APK and SHA-256 checksum
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          FINGERTIP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FINGERTIP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FINGERTIP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore_path=""
+          cleanup() {
+            if [[ -n "$keystore_path" && -f "$keystore_path" ]]; then
+              rm -f "$keystore_path"
+            fi
+          }
+          trap cleanup EXIT
+
+          cd apps/web/android
+          chmod +x ./gradlew
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            umask 077
+            keystore_path="${RUNNER_TEMP}/fingertip-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore_path"
+            chmod 600 "$keystore_path"
+            export FINGERTIP_KEYSTORE_PATH="$keystore_path"
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            apk_source="app/build/outputs/apk/release/app-release.apk"
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            apk_source="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+
+          if [[ ! -f "$apk_source" ]]; then
+            echo "::error::Expected APK not found at ${apk_source}"
+            exit 1
+          fi
+
+          out_dir="${RUNNER_TEMP}/apk-out"
+          mkdir -p "$out_dir"
+          cp "$apk_source" "${out_dir}/fingertip.apk"
+          (cd "$out_dir" && sha256sum fingertip.apk > fingertip.apk.sha256)
+          cat "${out_dir}/fingertip.apk.sha256"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fingertip-apk
+          path: |
+            ${{ runner.temp }}/apk-out/fingertip.apk
+            ${{ runner.temp }}/apk-out/fingertip.apk.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Rolling APK Release
+    needs: build-android
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fingertip-apk
+          path: release-assets
+
+      - name: Verify checksum and publish apk-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum -c fingertip.apk.sha256
+
+          if gh release view apk-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload apk-latest fingertip.apk fingertip.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            gh release edit apk-latest \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --notes "Rolling Android APK build from commit ${TARGET_SHA}. Verify integrity with fingertip.apk.sha256."
+          else
+            gh release create apk-latest fingertip.apk fingertip.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "Fingertip Android APK (Latest)" \
+              --notes "Rolling Android APK build from commit ${TARGET_SHA}. Verify integrity with fingertip.apk.sha256."
+          fi
