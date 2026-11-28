@@ -688,16 +688,24 @@ export class TactileAudioEngine {
     });
   }
 
-  silenceContinuous(): void {
+  silenceContourTimbre(): void {
+    this.fourierSynth?.silence();
+  }
+
+  silenceSurfaceContinuous(): void {
     if (this.ctx && this.frictionNode) {
       const now = this.ctx.currentTime;
       this.frictionNode.parameters.get('velocity')?.setTargetAtTime(0, now, 0.015);
       this.frictionNode.parameters.get('gain')?.setTargetAtTime(0, now, 0.015);
     }
+    this.fourierSynth?.silence();
+  }
+
+  silenceContinuous(): void {
+    this.silenceSurfaceContinuous();
     if (this.ctx && this.chartGain) {
       this.chartGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
     }
-    this.fourierSynth?.silence();
   }
 
   dispose(): void {

@@ -751,12 +751,15 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
       return;
     }
 
+    const palette = getVariantPalette(variant);
+
     const clearTexture = (): void => {
       if (runtime.disposables.texture) {
         runtime.disposables.texture.dispose();
         runtime.disposables.texture = null;
       }
       runtime.basePlateMaterial.map = null;
+      runtime.basePlateMaterial.color.set(palette.plate);
       runtime.basePlateMaterial.needsUpdate = true;
     };
 
@@ -779,6 +782,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
         texture.colorSpace = THREE.SRGBColorSpace;
         runtime.disposables.texture = texture;
         runtime.basePlateMaterial.map = texture;
+        runtime.basePlateMaterial.color.set('#FFFFFF');
         runtime.basePlateMaterial.needsUpdate = true;
       },
       undefined,

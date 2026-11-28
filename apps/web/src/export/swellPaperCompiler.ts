@@ -1,9 +1,9 @@
 import {
   compileBrailleCells,
   F13_BRAND_SEED,
-  renderBrailleSvgGroup,
   TACTILE_CONSTANTS,
   type AppLocale,
+  type BrailleLayoutResult,
   type TactilePlate,
 } from '@fingertip/shared';
 
@@ -29,6 +29,7 @@ interface PageDimensionsMm {
 interface ExtractedElement {
   readonly tag: 'path' | 'rect' | 'circle' | 'ellipse' | 'line' | 'polygon' | 'polyline';
   readonly attrs: Map<string, string>;
+  readonly effectiveFill: string | undefined;
 }
 
 interface PreparedShape {
@@ -91,27 +92,98 @@ function sanitizeFilenameSlug(raw: string): string {
   return cleaned.length > 0 ? cleaned : 'fingertip-plate';
 }
 
-function parseAttributes(attrSlice: string): Map<string, string> {
-  const attrs = new Map<string, string>();
-  const attrRegex = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  let match: RegExpExecArray | null = attrRegex.exec(attrSlice);
-  while (match !== null) {
-    const key = match[1]?.toLowerCase();
-    const val = match[2] ?? match[3] ?? '';
-    if (key) {
-      attrs.set(key, val);
-    }
-    match = attrRegex.exec(attrSlice);
-  }
-  return attrs;
-}
-
 function isWhitespaceCode(code: number): boolean {
   return code === 32 || code === 9 || code === 10 || code === 13;
 }
 
 function isDigitCode(code: number): boolean {
   return code >= 48 && code <= 57;
+}
+
+function isAttrNameStart(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // '_'
+    code === 58 // ':'
+  );
+}
+
+function isAttrNameChar(code: number): boolean {
+  return (
+    isAttrNameStart(code) ||
+    isDigitCode(code) ||
+    code === 45 || // '-'
+    code === 46 // '.'
+  );
+}
+
+/**
+ * Linear O(n) char-code attribute scanner advancing `pos` monotonically
+ * to guarantee zero regex backtracking / ReDoS on untrusted or large SVG tags.
+ */
+function parseAttributes(attrSlice: string): Map<string, string> {
+  const attrs = new Map<string, string>();
+  const len = attrSlice.length;
+  let pos = 0;
+
+  while (pos < len) {
+    while (pos < len && isWhitespaceCode(attrSlice.charCodeAt(pos))) {
+      pos += 1;
+    }
+    if (pos >= len) {
+      break;
+    }
+
+    if (!isAttrNameStart(attrSlice.charCodeAt(pos))) {
+      pos += 1;
+      continue;
+    }
+
+    const nameStart = pos;
+    pos += 1;
+    while (pos < len && isAttrNameChar(attrSlice.charCodeAt(pos))) {
+      pos += 1;
+    }
+    const nameEnd = pos;
+
+    while (pos < len && isWhitespaceCode(attrSlice.charCodeAt(pos))) {
+      pos += 1;
+    }
+    if (pos >= len || attrSlice.charCodeAt(pos) !== 61 /* '=' */) {
+      continue;
+    }
+    pos += 1;
+
+    while (pos < len && isWhitespaceCode(attrSlice.charCodeAt(pos))) {
+      pos += 1;
+    }
+    if (pos >= len) {
+      break;
+    }
+
+    const quote = attrSlice.charCodeAt(pos);
+    if (quote !== 34 /* '"' */ && quote !== 39 /* "'" */) {
+      while (pos < len && !isWhitespaceCode(attrSlice.charCodeAt(pos))) {
+        pos += 1;
+      }
+      continue;
+    }
+
+    pos += 1;
+    const valStart = pos;
+    const valEnd = attrSlice.indexOf(quote === 34 ? '"' : "'", valStart);
+    if (valEnd === -1) {
+      break;
+    }
+
+    const key = attrSlice.slice(nameStart, nameEnd).toLowerCase();
+    const val = attrSlice.slice(valStart, valEnd);
+    attrs.set(key, val);
+    pos = valEnd + 1;
+  }
+
+  return attrs;
 }
 
 function isTagNameChar(code: number): boolean {
@@ -128,11 +200,13 @@ function isTagNameChar(code: number): boolean {
 /**
  * Pure-TS linear-time O(n) XML scanner for sanitized SVGs that runs identically
  * in Node (Vitest) and browsers with zero regex backtracking, skipping
- * non-rendered containers and `display="none"` subtrees.
+ * non-rendered containers and `display="none"` subtrees while preserving
+ * inherited container `fill` attributes (e.g. `<g fill="none">`).
  */
 function extractSvgPrimitives(svgMarkup: string): ExtractedElement[] {
   const results: ExtractedElement[] = [];
   const skippedStack: string[] = [];
+  const containerFillStack: Array<{ readonly tag: string; readonly fill: string | undefined }> = [];
   const len = svgMarkup.length;
   let pos = 0;
 
@@ -179,8 +253,17 @@ function extractSvgPrimitives(svgMarkup: string): ExtractedElement[] {
 
     if (inner.startsWith('/')) {
       const closingTag = inner.slice(1).trim().toLowerCase();
-      if (skippedStack.length > 0 && skippedStack[skippedStack.length - 1] === closingTag) {
-        skippedStack.pop();
+      if (skippedStack.length > 0) {
+        if (skippedStack.at(-1) === closingTag) {
+          skippedStack.pop();
+        }
+      } else if (containerFillStack.length > 0) {
+        for (let idx = containerFillStack.length - 1; idx >= 0; idx -= 1) {
+          if (containerFillStack.at(idx)?.tag === closingTag) {
+            containerFillStack.length = idx;
+            break;
+          }
+        }
       }
       continue;
     }
@@ -213,10 +296,23 @@ function extractSvgPrimitives(svgMarkup: string): ExtractedElement[] {
       continue;
     }
 
+    const inheritedFill = containerFillStack.at(-1)?.fill;
+    const ownFillRaw = attrs.get('fill');
+    const ownFillNorm = ownFillRaw?.trim().toLowerCase();
+    const effectiveFill =
+      ownFillRaw !== undefined && ownFillNorm !== '' && ownFillNorm !== 'inherit'
+        ? ownFillRaw
+        : inheritedFill;
+
+    if (!selfClosing) {
+      containerFillStack.push({ tag: openTag, fill: effectiveFill });
+    }
+
     if (SHAPE_TAGS.has(openTag)) {
       results.push({
         tag: openTag as ExtractedElement['tag'],
         attrs,
+        effectiveFill,
       });
     }
   }
@@ -590,7 +686,7 @@ function prepareShapesInMm(
   const shapes: PreparedShape[] = [];
 
   for (const el of elements) {
-    const fillAttr = el.attrs.get('fill');
+    const fillAttr = el.effectiveFill;
 
     if (el.tag === 'rect') {
       const x = mapX(parseNumber(el.attrs.get('x')));
@@ -692,6 +788,21 @@ function injectAttributesIntoSelfClosingTag(tagMarkup: string, extraAttrs: strin
   return tagMarkup.replace(/\s*\/>$/, ` ${extraAttrs} />`);
 }
 
+function renderUnitlessBrailleGroup(
+  layout: BrailleLayoutResult,
+  id: string,
+  ariaLabel: string,
+  inkHex: string
+): string {
+  const circles = layout.dots
+    .map(
+      (dot) =>
+        `<circle cx="${fmt(dot.cxMm)}" cy="${fmt(dot.cyMm)}" r="${fmt(dot.rMm)}" fill="${inkHex}" />`
+    )
+    .join('');
+  return `<g data-role="braille" id="${escapeXml(id)}" aria-label="${escapeXml(ariaLabel)}">${circles}</g>`;
+}
+
 export function compileSwellPaperSvg(
   plate: TactilePlate,
   options: SwellPaperCompileOptions = {}
@@ -727,11 +838,12 @@ export function compileSwellPaperSvg(
     linePitchMm: TACTILE_CONSTANTS.BRAILLE_LINE_PITCH_MM,
   };
   const titleBrailleLayout = compileBrailleCells(title, titleBrailleOptions);
-  const titleBrailleSvg = renderBrailleSvgGroup(title, {
-    ...titleBrailleOptions,
-    id: 'braille-title',
-    ariaLabel: title,
-  });
+  const titleBrailleSvg = renderUnitlessBrailleGroup(
+    titleBrailleLayout,
+    'braille-title',
+    title,
+    inkBlack
+  );
 
   // Build optional Braille region legend at bottom above the F13 drafting spec line.
   const legendEntries = includeBrailleLegend
@@ -775,14 +887,14 @@ export function compileSwellPaperSvg(
   };
   const legendBrailleLayout =
     legendText.length > 0 ? compileBrailleCells(legendText, legendBrailleOptions) : null;
-  const legendBrailleSvg =
-    legendText.length > 0
-      ? renderBrailleSvgGroup(legendText, {
-          ...legendBrailleOptions,
-          id: 'braille-legend',
-          ariaLabel: locale === 'de' ? 'Braille Legende' : 'Braille legend',
-        })
-      : '';
+  const legendBrailleSvg = legendBrailleLayout
+    ? renderUnitlessBrailleGroup(
+        legendBrailleLayout,
+        'braille-legend',
+        locale === 'de' ? 'Braille Legende' : 'Braille legend',
+        inkBlack
+      )
+    : '';
 
   const brailleDotCount =
     titleBrailleLayout.dots.length + (legendBrailleLayout?.dots.length ?? 0);

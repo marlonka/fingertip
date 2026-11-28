@@ -95,6 +95,8 @@ export class TactileSessionController {
   private tier3Timer: number | null = null;
   private motionIdleTimer: number | null = null;
   private lastSpokenLabelRegionId: string | null = null;
+  private lastSpokenDetailRegionId: string | null = null;
+  private lastHazardAudioMs = Number.NEGATIVE_INFINITY;
   private lastTapMs = 0;
   private lastTapX = 0;
   private lastTapY = 0;
@@ -205,6 +207,9 @@ export class TactileSessionController {
     this.activePointerId = null;
     this.lastSvgPoint = null;
     this.currentRegion = null;
+    this.lastSpokenLabelRegionId = null;
+    this.lastSpokenDetailRegionId = null;
+    this.lastHazardAudioMs = Number.NEGATIVE_INFINITY;
     this.wasOnEdge = false;
     this.lastBezelEdge = null;
     this.semanticizer.clear();
@@ -350,10 +355,9 @@ export class TactileSessionController {
       }
       this.smoothVelocityPxPerSec = 0;
       if (!this.hapticsOnly && !this.muted) {
-        if (this.currentRegion) {
-          this.audio.updateFriction(this.currentRegion.material, 0, 0, false);
-        }
-        if (this.plate?.livingAid.mode !== 'chart') {
+        if (this.plate?.livingAid.mode === 'chart') {
+          this.audio.silenceSurfaceContinuous();
+        } else {
           this.audio.silenceContinuous();
         }
         if (this.currentRegion) {
@@ -567,11 +571,14 @@ export class TactileSessionController {
     }
 
     // 2. Line Chart continuous x-pitch sonification via sampleChartLutY
-    if (this.plate.livingAid.mode === 'chart' && this.plate.livingAid.chartLut.length > 0) {
+    const isChartMode = this.plate.livingAid.mode === 'chart';
+    if (isChartMode && this.plate.livingAid.chartLut.length > 0) {
       const lutY = sampleChartLutY(this.plate.livingAid.chartLut, svgPt.x);
       if (lutY !== null && !this.hapticsOnly && !this.muted) {
         const pitchNorm = 1 - Math.min(1, Math.max(0, (lutY - vb.y) / Math.max(1, vb.height)));
         this.audio.updateChartPitch(pitchNorm, pan, true);
+      } else if (lutY === null) {
+        this.audio.updateChartPitch(0, pan, false);
       }
     }
 
@@ -590,30 +597,34 @@ export class TactileSessionController {
     // 4. Hazard Pulse (hot mug / spillable object in Lens Lane 2)
     if (hit.nearHazard) {
       const severity = hit.region?.hazardLevel === 'caution' ? 'caution' : 'hot';
-      if (!this.hapticsOnly && !this.muted) {
+      if (
+        !this.hapticsOnly &&
+        !this.muted &&
+        nowMs - this.lastHazardAudioMs >= TACTILE_CONSTANTS.TEXTURE_REPEAT_COOLDOWN_MS
+      ) {
+        this.lastHazardAudioMs = nowMs;
         this.audio.playHazardCue(severity, pan);
       }
       this.haptics.fireHazardPulse(severity, 0.94, nowMs);
     }
 
     // 5. Continuous Material Friction + Fourier Contour Timbre + Region Texture Haptics
+    const isMoving = velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC;
     if (hit.region) {
       if (!this.hapticsOnly && !this.muted) {
-        this.audio.updateFriction(hit.region.material, velocity, pan, true);
-        if (
-          hit.contourKey &&
-          hit.contourPoints &&
-          velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC
-        ) {
+        this.audio.updateFriction(hit.region.material, isMoving ? velocity : 0, pan, isMoving);
+        if (isMoving && hit.contourKey && hit.contourPoints) {
           this.audio.updateContourTimbre(hit.contourKey, hit.contourPoints, velNorm, pan);
         } else {
-          this.audio.updateFriction(hit.region.material, 0, pan, false);
+          this.audio.silenceContourTimbre();
         }
       }
 
-      if (velocity >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC) {
+      if (isMoving) {
         this.haptics.fireRegionTexture(hit.region.material, clientX, clientY, velNorm, nowMs);
       }
+    } else if (isChartMode) {
+      this.audio.silenceSurfaceContinuous();
     } else {
       this.audio.silenceContinuous();
     }
@@ -643,6 +654,7 @@ export class TactileSessionController {
       this.currentRegion = hit.region;
       this.cancelDwellTimers();
       this.lastSpokenLabelRegionId = null;
+      this.lastSpokenDetailRegionId = null;
 
       // Discrete cold-path update ONLY on region boundary transition
       usePlateStore.getState().setActiveRegion(nextRegionId);
@@ -656,6 +668,8 @@ export class TactileSessionController {
 
     if (triggerDoubleTapDetail && hit.region && !this.hapticsOnly && !this.muted) {
       this.cancelDwellTimers();
+      this.lastSpokenLabelRegionId = hit.region.id;
+      this.lastSpokenDetailRegionId = hit.region.id;
       const locale = this.getCurrentLocale();
       const detail = this.getRegionDescription(hit.region, locale);
       this.callbacks.onRegionSpeak?.(hit.region, 'detail');
@@ -726,7 +740,7 @@ export class TactileSessionController {
       }, TACTILE_CONSTANTS.TIER2_NAME_DWELL_MS);
     }
 
-    if (this.tier3Timer === null) {
+    if (this.tier3Timer === null && this.lastSpokenDetailRegionId !== regionId) {
       this.tier3Timer = window.setTimeout(() => {
         this.tier3Timer = null;
         if (
@@ -739,6 +753,8 @@ export class TactileSessionController {
         ) {
           return;
         }
+        this.lastSpokenLabelRegionId = regionId;
+        this.lastSpokenDetailRegionId = regionId;
         const locale = this.getCurrentLocale();
         const detail = this.getRegionDescription(region, locale);
         this.callbacks.onRegionSpeak?.(region, 'detail');

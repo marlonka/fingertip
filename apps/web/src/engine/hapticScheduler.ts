@@ -1,93 +1,17 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   TACTILE_CONSTANTS,
   type HapticTelemetryKind,
   type SurfaceMaterial,
 } from '@fingertip/shared';
+import { nativeHaptics } from './nativeHaptics';
 import {
   clampBpm,
   clampDurationMs,
   clampUnit,
   sanitizeHapticMaterial,
-  type EdgeTickOptions,
   type HapticCapabilities,
-  type HazardPulseOptions,
-  type HeartbeatOptions,
-  type SurfaceTextureOptions,
   type TactileHapticsPluginInterface,
 } from './nativeHapticsTypes';
-
-function createWebFallbackHaptics(): TactileHapticsPluginInterface {
-  const canVibrate =
-    typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-
-  const vibrateSafe = (pattern: number | number[]): void => {
-    if (!canVibrate) {
-      return;
-    }
-    try {
-      navigator.vibrate(pattern);
-    } catch {
-      // Ignore blocked vibration calls prior to gesture unlock.
-    }
-  };
-
-  return {
-    async edgeTick(options: EdgeTickOptions): Promise<void> {
-      const intensity = clampUnit(options.intensity, 0.8);
-      const ms = clampDurationMs(options.durationMs, Math.round(10 + intensity * 14));
-      vibrateSafe(ms);
-    },
-    async surfaceTexture(options: SurfaceTextureOptions): Promise<void> {
-      const intensity = clampUnit(options.intensity, 0.45);
-      const ms = clampDurationMs(options.durationMs, Math.round(6 + intensity * 10));
-      vibrateSafe(ms);
-    },
-    async heartbeat(options: HeartbeatOptions): Promise<void> {
-      const intensity = clampUnit(options.intensity ?? 0.7, 0.7);
-      const lub = clampDurationMs(Math.round(14 + intensity * 16), 22);
-      const dub = clampDurationMs(Math.round(10 + intensity * 10), 14);
-      const bpm = clampBpm(options.bpm, TACTILE_CONSTANTS.RESTING_BPM);
-      const gap = Math.max(60, Math.min(180, Math.round((60_000 / bpm) * 0.22)));
-      vibrateSafe([lub, gap, dub]);
-    },
-    async hazardPulse(options: HazardPulseOptions): Promise<void> {
-      const intensity = clampUnit(options.intensity, 0.9);
-      const ms = clampDurationMs(Math.round(20 + intensity * 24), 34);
-      vibrateSafe(options.severity === 'hot' ? [ms, 45, ms] : [ms]);
-    },
-    async stop(): Promise<void> {
-      vibrateSafe(0);
-    },
-    async getCapabilities(): Promise<HapticCapabilities> {
-      return {
-        platform: 'web',
-        supported: canVibrate,
-        hasLraComposition: false,
-        hasCoreHaptics: false,
-        hasWebVibrate: canVibrate,
-      };
-    },
-  };
-}
-
-let cachedDefaultPlugin: TactileHapticsPluginInterface | null = null;
-
-function resolveDefaultHapticsPlugin(): TactileHapticsPluginInterface {
-  if (cachedDefaultPlugin) {
-    return cachedDefaultPlugin;
-  }
-  try {
-    if (Capacitor.isNativePlatform()) {
-      cachedDefaultPlugin = registerPlugin<TactileHapticsPluginInterface>('TactileHaptics');
-      return cachedDefaultPlugin;
-    }
-  } catch {
-    // Fall back to web vibration adapter.
-  }
-  cachedDefaultPlugin = createWebFallbackHaptics();
-  return cachedDefaultPlugin;
-}
 
 const MATERIAL_SHARPNESS: Record<SurfaceMaterial, number> = {
   smooth: 0.18,
@@ -122,7 +46,7 @@ export class HapticScheduler {
   private enabled = true;
 
   constructor(plugin?: TactileHapticsPluginInterface, onEvent?: HapticEventListener) {
-    this.plugin = plugin ?? resolveDefaultHapticsPlugin();
+    this.plugin = plugin ?? nativeHaptics;
     this.onEvent = onEvent;
     const hzInterval = Math.ceil(1_000 / TACTILE_CONSTANTS.HAPTIC_MAX_HZ);
     this.minGlobalIntervalMs = Math.max(TACTILE_CONSTANTS.HAPTIC_MIN_LOCKOUT_MS, hzInterval);
