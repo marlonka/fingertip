@@ -26,6 +26,7 @@ import type {
 } from '../src/services/espresso.js';
 import { GeminiTriadService } from '../src/services/gemini.js';
 import { GradiumService } from '../src/services/gradium.js';
+import { sanitizeSvg } from '../src/security/svgSanitizer.js';
 import { TavilyService } from '../src/services/tavily.js';
 import type { UpgradeCapableHttpServer } from '../src/ws/experienceHub.js';
 
@@ -1095,5 +1096,364 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     };
     expect(drawBody.action).toBe('draw');
     expect(drawBody.drawSubject?.toLowerCase()).toContain('butterfly');
+  });
+
+  it('supports Picture-to-Braille via mode="braille", Auto pure-text routing, and /api/lens/upgrade mode="braille" without calling Espresso', async () => {
+    const recordedEspressoCalls: EspressoGenerateInput[] = [];
+    const neonCalls: Array<{
+      model?: string;
+      input?: unknown;
+      system_instruction?: string;
+    }> = [];
+
+    let decisionMode: 'pure_text' | 'hybrid_scene' = 'pure_text';
+    let extractPayload: Record<string, unknown> = {
+      headline: 'Ibuprofen 400 mg Packungsbeilage erkannt.',
+      language: 'de',
+      fullText: 'Ibuprofen 400 mg\nStraße 12',
+      overviewSummary: 'Medicine package text in German with dosage and street address.',
+      overviewSummaryDe: 'Medikamententext auf Deutsch mit Dosierung und Straßenadresse.',
+      blocks: [
+        {
+          id: 'dosage_1',
+          label: 'Dosage',
+          labelDe: 'Dosierung',
+          text: 'Ibuprofen 400 mg',
+          clockBearing: "12 o'clock",
+        },
+        {
+          id: 'addr_2',
+          label: 'Address',
+          labelDe: 'Adresse',
+          text: 'Straße 12',
+          clockBearing: "6 o'clock",
+        },
+      ],
+    };
+
+    const mockGemini = new GeminiTriadService({ apiKey: 'test-configured-key' });
+    const internalGemini = mockGemini as unknown as {
+      v1Client: {
+        interactions: {
+          create: (req: {
+            model?: string;
+            input?: unknown;
+            system_instruction?: string;
+            response_format?: { schema?: { properties?: Record<string, unknown> } };
+          }) => Promise<{ id: string; output_text: string }>;
+        };
+      };
+      betaClient: {
+        decisions: {
+          create: () => Promise<{ answers: Record<string, unknown> }>;
+        };
+      };
+    };
+
+    internalGemini.v1Client = {
+      interactions: {
+        create: async (req) => {
+          neonCalls.push(req);
+          const props = req.response_format?.schema?.properties ?? {};
+          if ('fullText' in props) {
+            return { id: 'int_braille_1', output_text: JSON.stringify(extractPayload) };
+          }
+          // Hybrid polygon segmentation response containing a text region + hot hazard
+          return {
+            id: 'int_poly_1',
+            output_text: JSON.stringify({
+              headline: 'Hot mug beside printed menu.',
+              overviewSummary: 'Tabletop with a hot coffee mug and a printed cafe menu.',
+              overviewSummaryDe: 'Tisch mit heißer Kaffeetasse und gedruckter Speisekarte.',
+              suggestedUpgradeMode: 'none',
+              objectCaption: 'cafe tabletop',
+              regions: [
+                {
+                  id: 'r_hot',
+                  label: 'Hot Mug',
+                  description: 'Steaming coffee mug at 2 o-clock.',
+                  role: 'hazard_hot',
+                  material: 'hazard',
+                  hazardLevel: 'hot',
+                  points: [
+                    { x: 620, y: 180 },
+                    { x: 820, y: 180 },
+                    { x: 820, y: 420 },
+                    { x: 620, y: 420 },
+                  ],
+                },
+                {
+                  id: 'r_menu_text',
+                  label: 'Menu Text',
+                  description: 'Printed cafe menu with prices.',
+                  role: 'text',
+                  material: 'paper',
+                  hazardLevel: 'none',
+                  points: [
+                    { x: 120, y: 480 },
+                    { x: 520, y: 480 },
+                    { x: 520, y: 860 },
+                    { x: 120, y: 860 },
+                  ],
+                },
+              ],
+            }),
+          };
+        },
+      },
+    };
+
+    internalGemini.betaClient = {
+      decisions: {
+        create: async () => {
+          if (decisionMode === 'pure_text') {
+            return {
+              answers: {
+                utility_category: {
+                  type: 'choice',
+                  choice: 'pure_text_or_held_object',
+                  confidence: 0.94,
+                  probabilities: { pure_text_or_held_object: 0.94, spatial_hazard_scene: 0.02, other: 0.04 },
+                },
+                has_spatial_hazard: { type: 'noul', noul: 0.04, confidence: 0.96 },
+                needs_tactile_svg: { type: 'noul', noul: 0.12, confidence: 0.88 },
+                espresso_kind: {
+                  type: 'choice',
+                  choice: 'none',
+                  confidence: 0.95,
+                  probabilities: { none: 0.95, other: 0.05 },
+                },
+                frame_quality: {
+                  type: 'choice',
+                  choice: 'good',
+                  confidence: 0.92,
+                  probabilities: { good: 0.92, other: 0.08 },
+                },
+              },
+            };
+          }
+          return {
+            answers: {
+              utility_category: {
+                type: 'choice',
+                choice: 'spatial_hazard_scene',
+                confidence: 0.93,
+                probabilities: { spatial_hazard_scene: 0.93, other: 0.07 },
+              },
+              has_spatial_hazard: { type: 'noul', noul: 0.91, confidence: 0.91 },
+              needs_tactile_svg: { type: 'noul', noul: 0.95, confidence: 0.95 },
+              espresso_kind: {
+                type: 'choice',
+                choice: 'none',
+                confidence: 0.95,
+                probabilities: { none: 0.95, other: 0.05 },
+              },
+              frame_quality: {
+                type: 'choice',
+                choice: 'good',
+                confidence: 0.9,
+                probabilities: { good: 0.9, other: 0.1 },
+              },
+            },
+          };
+        },
+      },
+    };
+
+    const runtime = createTestRuntime({
+      geminiService: mockGemini,
+      espressoHandler: async (input) => {
+        recordedEspressoCalls.push(input);
+        return {
+          rawSvg: SAMPLE_SVG,
+          photoBytes: null,
+          model: 'espresso',
+          durationMs: 10,
+          hasReferenceImage: Boolean(input.referenceImage),
+        };
+      },
+    });
+
+    // 1. Explicit mode: 'braille' returns a DIN 32976 German Braille plate with sanitized data-role attrs & prefixed pathIds
+    const brailleRes = await runtime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        prompt: 'Read dosage',
+        language: 'de',
+        appLocale: 'de',
+        mode: 'braille',
+      }),
+    });
+    expect(brailleRes.status).toBe(200);
+    const brailleBody = (await brailleRes.json()) as LensAnalyzeResponse;
+    expect(brailleBody.lane).toBe('lane_1_voice');
+    expect(brailleBody.hasReadableText).toBe(true);
+    expect(brailleBody.canUpgradeToEspresso).toBe(false);
+    expect(brailleBody.suggestedUpgradeMode).toBe('none');
+    expect(brailleBody.plate.kind).toBe('braille');
+    expect(brailleBody.plate.category).toBe('lens');
+    expect(brailleBody.plate.livingAid.mode).toBe('braille');
+    expect(brailleBody.brailleDocument?.language).toBe('de');
+    expect(brailleBody.brailleDocument?.fullText).toBe('Ibuprofen 400 mg\nStraße 12');
+    expect(brailleBody.brailleDocument?.blocks).toHaveLength(2);
+    expect(brailleBody.plate.brailleDocument).toEqual(brailleBody.brailleDocument);
+
+    // German DIN 32976 capital sign (dots 4-6) must be compiled for leading uppercase 'I'
+    const firstRegion = brailleBody.plate.livingAid.regions.at(0);
+    expect(firstRegion?.labelDe).toContain('Punkte 4, 6');
+    const expectedPrefix = `ft_${brailleBody.plate.id.slice(0, 16)}_`;
+    expect(firstRegion?.pathIds.length).toBe(2);
+    for (const pid of firstRegion?.pathIds ?? []) {
+      expect(pid.startsWith(expectedPrefix)).toBe(true);
+      expect(brailleBody.plate.svg).toContain(`id="${pid}"`);
+    }
+    expect(brailleBody.plate.svg).toContain('data-role="braille-dot"');
+    expect(brailleBody.plate.svg).toContain('data-role="braille-socket"');
+    expect(brailleBody.plate.svg).toContain('data-role="braille-cell"');
+    expect(brailleBody.plate.svg).not.toContain('<text');
+
+    // 2. Auto mode routes pure-text (lane_1_voice, no hazard) directly to an English Braille plate
+    extractPayload = {
+      headline: 'Receipt total 4.50 EUR.',
+      language: 'en',
+      fullText: 'Total: 4.50 EUR',
+      overviewSummary: 'English cafe receipt showing total price.',
+      overviewSummaryDe: 'Englischer Kassenbon mit Gesamtpreis.',
+      blocks: [
+        {
+          id: 'total_1',
+          label: 'Total',
+          labelDe: 'Summe',
+          text: 'Total: 4.50 EUR',
+        },
+      ],
+    };
+    const autoPureTextRes = await runtime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        language: 'en',
+        appLocale: 'en',
+        mode: 'auto',
+      }),
+    });
+    expect(autoPureTextRes.status).toBe(200);
+    const autoPureText = (await autoPureTextRes.json()) as LensAnalyzeResponse;
+    expect(autoPureText.lane).toBe('lane_1_voice');
+    expect(autoPureText.plate.kind).toBe('braille');
+    expect(autoPureText.plate.livingAid.mode).toBe('braille');
+    expect(autoPureText.hasReadableText).toBe(true);
+    expect(autoPureText.brailleDocument?.language).toBe('en');
+    // English capital sign uses dot 6 only (distinct from German dots 4-6)
+    expect(autoPureText.plate.livingAid.regions.at(0)?.label).toContain('dot 6');
+
+    // 3. Auto mode with hazard + text region preserves 1:1 scene_polygons AND sets hasReadableText=true;
+    //    POST /api/lens/upgrade mode="braille" then compiles Braille from stored opaque captureId
+    decisionMode = 'hybrid_scene';
+    const hybridRes = await runtime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        language: 'en',
+        appLocale: 'en',
+        mode: 'auto',
+      }),
+    });
+    expect(hybridRes.status).toBe(200);
+    const hybridBody = (await hybridRes.json()) as LensAnalyzeResponse;
+    expect(hybridBody.lane).toBe('lane_2_polygons');
+    expect(hybridBody.plate.kind).toBe('scene_polygons');
+    expect(hybridBody.hasReadableText).toBe(true);
+    expect(hybridBody.canUpgradeToEspresso).toBe(false);
+
+    const upgradeBrailleRes = await runtime.app.request('http://localhost/api/lens/upgrade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        captureId: hybridBody.captureId,
+        mode: 'braille',
+        caption: 'Menu prices',
+        language: 'en',
+        appLocale: 'en',
+        labels: false,
+        photo: false,
+      }),
+    });
+    expect(upgradeBrailleRes.status).toBe(200);
+    const upgraded = (await upgradeBrailleRes.json()) as { plate: TactilePlate };
+    expect(upgraded.plate.kind).toBe('braille');
+    expect(upgraded.plate.livingAid.mode).toBe('braille');
+    expect(upgraded.plate.brailleDocument?.fullText).toBe('Total: 4.50 EUR');
+    expect(upgraded.plate.svg).toContain('data-role="braille-dot"');
+
+    // F13 Espresso MUST NEVER be invoked by Braille extraction or upgrade
+    expect(recordedEspressoCalls).toHaveLength(0);
+    expect(neonCalls.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('preserves safe data-role Braille attributes in svgSanitizer while stripping scripts and unsafe data-role values', () => {
+    const rawSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">',
+      '  <script>alert(1)</script>',
+      '  <line id="braille_divider" data-role="braille-divider" x1="500" y1="90" x2="500" y2="910" stroke="#8C8C8C" stroke-width="2" />',
+      '  <g id="braille_cell_0" data-role="braille-cell" onclick="alert(2)">',
+      '    <circle id="braille_c0_d1" data-role="braille-dot" cx="310" cy="210" r="76" fill="#000000" stroke="#000000" stroke-width="6" />',
+      '    <circle id="braille_c0_s2" data-role="braille-socket" cx="310" cy="500" r="55" fill="none" stroke="#C8C8C8" stroke-width="3" stroke-dasharray="10 10" />',
+      '    <circle id="bad_role" data-role="javascript:alert(1)" cx="690" cy="210" r="10" fill="#000000" />',
+      '  </g>',
+      '</svg>',
+    ].join('\n');
+
+    const result = sanitizeSvg(rawSvg, { diagramId: 'brl1' });
+    expect(result.svg).not.toContain('<script');
+    expect(result.svg).not.toContain('onclick');
+    expect(result.svg).not.toContain('javascript:');
+    expect(result.svg).toContain('data-role="braille-dot"');
+    expect(result.svg).toContain('data-role="braille-socket"');
+    expect(result.svg).toContain('data-role="braille-divider"');
+    expect(result.svg).toContain('data-role="braille-cell"');
+    expect(result.svg).toContain('id="ft_brl1_braille_c0_d1"');
+    expect(result.svg).not.toContain('data-role="javascript');
+  });
+
+  it('propagates RFC 9457 502 from /api/lens/analyze mode="braille" when configured Gemini extraction fails', async () => {
+    const failingGemini = new GeminiTriadService({ apiKey: 'test-configured-key' });
+    const internal = failingGemini as unknown as {
+      v1Client: { interactions: { create: () => Promise<never> } };
+      betaClient: { decisions: { create: () => Promise<{ answers: Record<string, never> }> } };
+    };
+    internal.v1Client = {
+      interactions: {
+        create: async () => {
+          throw new Error('upstream neon outage');
+        },
+      },
+    };
+    internal.betaClient = {
+      decisions: {
+        create: async () => ({ answers: {} }),
+      },
+    };
+
+    const runtime = createTestRuntime({ geminiService: failingGemini });
+    const failRes = await runtime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        language: 'en',
+        appLocale: 'en',
+        mode: 'braille',
+      }),
+    });
+    expect(failRes.status).toBe(502);
+    expect(failRes.headers.get('content-type')).toContain('application/problem+json');
+    const problem = (await failRes.json()) as ProblemDetails;
+    expect(problem.status).toBe(502);
+    expect(problem.code).toBe('gemini_braille_extract_failed');
   });
 });
