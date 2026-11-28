@@ -20,17 +20,68 @@ const OUTER_EDGE_HIT_SHARPNESS = 1.0;
 const OUTER_EDGE_HIT_DURATION_MS = 65;
 const OUTER_PREEMPT_INNER_MIN_MS = 28;
 
-const OUTER_RIDGE_SPACING_MM = 3.6;
-const OUTER_RIDGE_MIN_SPACING_PX = 11;
-const OUTER_RIDGE_PULSE_INTENSITY = 0.82;
-const OUTER_RIDGE_PULSE_SHARPNESS = 0.95;
-const OUTER_RIDGE_PULSE_DURATION_MS = 36;
+const DEFAULT_PX_PER_MM = 5.5;
+const RIDGE_HAPTIC_MIN_PROXIMITY = 0.08;
+const RIDGE_HAPTIC_CURVE_EXPONENT = 1.65;
 
-const INNER_EDGE_TICK_INTENSITY = 0.44;
-const INNER_EDGE_TICK_SHARPNESS = 0.62;
-const INNER_EDGE_TICK_DURATION_MS = 26;
+const INNER_EDGE_TICK_MIN_INTENSITY = 0.44;
+const INNER_EDGE_TICK_MAX_INTENSITY = 0.78;
+const INNER_EDGE_TICK_MIN_SHARPNESS = 0.62;
+const INNER_EDGE_TICK_MAX_SHARPNESS = 0.88;
+const INNER_EDGE_TICK_MIN_DURATION_MS = 22;
+const INNER_EDGE_TICK_MAX_DURATION_MS = 30;
 const INNER_EDGE_COOLDOWN_MS = 75;
-const RIDGE_STITCH_DISPLACEMENT_PX = 16;
+
+export interface RidgeHapticProfile {
+  readonly tier: TactileEdgeTier;
+  readonly proximity: number;
+  readonly intensity: number;
+  readonly sharpness: number;
+  readonly durationMs: number;
+  readonly spacingPx: number;
+}
+
+/**
+ * Computes a Weber-Fechner steep power-curve (`proximity^1.65`) haptic profile
+ * across a tactile line ridge:
+ * - Dead center (`1.0`): full-power sustained crest (`0.96 / 48ms` outer, `0.78 / 30ms` inner)
+ *   tuned just below the `>= 0.98 && >= 58ms` double-impact crossing trigger.
+ * - Edge (`~0.55`): clear mid-strength step down (`~0.46 / 24ms` outer, `~0.37 / 16ms` inner).
+ * - Far shoulder (`0.08..0.45`): light, sparser tactile whisper (`0.18..0.21 / 10..11ms` outer).
+ * - Blank paper (`< 0.08` or non-finite): `null` (100% silent).
+ */
+export function computeRidgeHapticProfile(
+  proximity: number,
+  tier: TactileEdgeTier,
+  pxPerMm: number
+): RidgeHapticProfile | null {
+  if (!Number.isFinite(proximity) || proximity < RIDGE_HAPTIC_MIN_PROXIMITY) {
+    return null;
+  }
+  const clamped = Math.min(1, Math.max(0, proximity));
+  const shaped = Math.pow(clamped, RIDGE_HAPTIC_CURVE_EXPONENT);
+  const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : DEFAULT_PX_PER_MM;
+
+  if (tier === 'outer') {
+    return {
+      tier,
+      proximity: clamped,
+      intensity: clampUnit(0.17 + 0.79 * shaped, 0.2),
+      durationMs: Math.round(9 + 39 * shaped),
+      sharpness: clampUnit(0.55 + 0.43 * shaped, 0.7),
+      spacingPx: Math.max(10, (6.8 - 3.8 * shaped) * safePxPerMm),
+    };
+  }
+
+  return {
+    tier,
+    proximity: clamped,
+    intensity: clampUnit(0.12 + 0.66 * shaped, 0.15),
+    durationMs: Math.round(8 + 22 * shaped),
+    sharpness: clampUnit(0.5 + 0.38 * shaped, 0.65),
+    spacingPx: Math.max(11, (7.4 - 3.8 * shaped) * safePxPerMm),
+  };
+}
 
 const MATERIAL_SHARPNESS: Record<SurfaceMaterial, number> = {
   smooth: 0.18,
@@ -170,24 +221,32 @@ export class HapticScheduler {
   }
 
   /**
-   * Rhythmic raised-wire micro-pulse every ~3.6 mm while actively gliding along the outer silhouette.
-   * Strictly capped <= 15 Hz and silent whenever displacement < 3.6 mm or finger stops moving.
+   * Center-weighted raised-wire glide pulse along the outer silhouette.
+   * Scales intensity (`0.18..0.96`), duration (`10..48 ms`), sharpness, and spatial spacing
+   * (`6.8..3.0 mm`) via `computeRidgeHapticProfile(proximity, 'outer', pxPerMm)`.
+   * Strictly capped <= 15 Hz and silent when `proximity < 0.08` or finger stops moving.
    */
   fireOuterRidgePulse(
     clientX: number,
     clientY: number,
     pxPerMm: number,
-    nowMs = performance.now()
+    nowMs = performance.now(),
+    proximity = 1
   ): boolean {
     if (!this.canFireGlobal(nowMs)) {
       return false;
     }
-    const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : 5.5;
-    const spacingPx = Math.max(OUTER_RIDGE_MIN_SPACING_PX, OUTER_RIDGE_SPACING_MM * safePxPerMm);
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
+      return false;
+    }
+    const profile = computeRidgeHapticProfile(proximity, 'outer', pxPerMm);
+    if (!profile) {
+      return false;
+    }
 
     if (Number.isFinite(this.lastOuterRidgeX) && Number.isFinite(this.lastOuterRidgeY)) {
       const displacement = Math.hypot(clientX - this.lastOuterRidgeX, clientY - this.lastOuterRidgeY);
-      if (displacement < spacingPx) {
+      if (displacement < profile.spacingPx) {
         return false;
       }
     }
@@ -199,22 +258,23 @@ export class HapticScheduler {
 
     void this.plugin
       .edgeTick({
-        intensity: OUTER_RIDGE_PULSE_INTENSITY,
-        sharpness: OUTER_RIDGE_PULSE_SHARPNESS,
-        durationMs: OUTER_RIDGE_PULSE_DURATION_MS,
+        intensity: profile.intensity,
+        sharpness: profile.sharpness,
+        durationMs: profile.durationMs,
         tier: 'outer',
       })
       .catch(() => undefined);
 
-    this.onEvent?.('edge', OUTER_RIDGE_PULSE_INTENSITY);
+    this.onEvent?.('edge', profile.intensity);
     return true;
   }
 
   /**
-   * Clear, noticeably lighter haptic tap when crossing a key inner structural line
-   * (intensity 0.44, 26ms / 165-195 amp — ~2.5x lighter than the full-power outer wall).
+   * Crisp inner structural line crossing tap scaled by center proximity
+   * (`intensity: 0.44..0.78`, `durationMs: 22..30`) while remaining clearly
+   * lighter than the full-power `1.0 / 65ms` outer double-impact wall hit.
    */
-  fireInnerEdgeTick(nowMs = performance.now()): boolean {
+  fireInnerEdgeTick(nowMs = performance.now(), proximity = 0.85): boolean {
     if (!this.canFireGlobal(nowMs)) {
       return false;
     }
@@ -222,20 +282,37 @@ export class HapticScheduler {
       return false;
     }
 
+    const safeProximity = clampUnit(proximity, 0.85);
+    const shaped = Math.pow(safeProximity, RIDGE_HAPTIC_CURVE_EXPONENT);
+    const intensity = clampUnit(
+      INNER_EDGE_TICK_MIN_INTENSITY +
+        (INNER_EDGE_TICK_MAX_INTENSITY - INNER_EDGE_TICK_MIN_INTENSITY) * shaped,
+      INNER_EDGE_TICK_MIN_INTENSITY
+    );
+    const sharpness = clampUnit(
+      INNER_EDGE_TICK_MIN_SHARPNESS +
+        (INNER_EDGE_TICK_MAX_SHARPNESS - INNER_EDGE_TICK_MIN_SHARPNESS) * shaped,
+      INNER_EDGE_TICK_MIN_SHARPNESS
+    );
+    const durationMs = Math.round(
+      INNER_EDGE_TICK_MIN_DURATION_MS +
+        (INNER_EDGE_TICK_MAX_DURATION_MS - INNER_EDGE_TICK_MIN_DURATION_MS) * shaped
+    );
+
     this.lastFireMs = nowMs;
     this.lastInnerTickMs = nowMs;
     this.lastFireTier = 'inner';
 
     void this.plugin
       .edgeTick({
-        intensity: INNER_EDGE_TICK_INTENSITY,
-        sharpness: INNER_EDGE_TICK_SHARPNESS,
-        durationMs: INNER_EDGE_TICK_DURATION_MS,
+        intensity,
+        sharpness,
+        durationMs,
         tier: 'inner',
       })
       .catch(() => undefined);
 
-    this.onEvent?.('edge', INNER_EDGE_TICK_INTENSITY);
+    this.onEvent?.('edge', intensity);
     return true;
   }
 
@@ -255,15 +332,17 @@ export class HapticScheduler {
   }
 
   /**
-   * Spatial-displacement paced crisp micro-ticks every 16 px (~2.5-3 mm) while sliding along
-   * a drawn ink ridge (governed by canFireGlobal without the 250 ms surface texture cooldown,
-   * routed through 2-tier 'outer' | 'inner' LRA primitives).
+   * Proximity-modulated spatial-displacement ridge glide & shoulder drop-off pulses
+   * (governed by `canFireGlobal` without the 250 ms surface texture cooldown,
+   * routed through 2-tier `'outer' | 'inner'` LRA primitives via `computeRidgeHapticProfile`).
    */
   fireRidgeStitch(
     clientX: number,
     clientY: number,
     isMajorWall: boolean,
-    nowMs = performance.now()
+    nowMs = performance.now(),
+    proximity = 1,
+    pxPerMm = DEFAULT_PX_PER_MM
   ): boolean {
     if (!this.canFireGlobal(nowMs)) {
       return false;
@@ -272,17 +351,18 @@ export class HapticScheduler {
       return false;
     }
 
+    const tier: TactileEdgeTier = isMajorWall ? 'outer' : 'inner';
+    const profile = computeRidgeHapticProfile(proximity, tier, pxPerMm);
+    if (!profile) {
+      return false;
+    }
+
     if (Number.isFinite(this.lastStitchX) && Number.isFinite(this.lastStitchY)) {
       const displacement = Math.hypot(clientX - this.lastStitchX, clientY - this.lastStitchY);
-      if (displacement < RIDGE_STITCH_DISPLACEMENT_PX) {
+      if (displacement < profile.spacingPx) {
         return false;
       }
     }
-
-    const tier: TactileEdgeTier = isMajorWall ? 'outer' : 'inner';
-    const intensity = isMajorWall ? 0.72 : 0.48;
-    const sharpness = isMajorWall ? 0.85 : 0.92;
-    const durationMs = isMajorWall ? 12 : 9;
 
     this.lastFireMs = nowMs;
     this.lastFireTier = tier;
@@ -291,14 +371,14 @@ export class HapticScheduler {
 
     void this.plugin
       .edgeTick({
-        intensity,
-        sharpness,
-        durationMs,
+        intensity: profile.intensity,
+        sharpness: profile.sharpness,
+        durationMs: profile.durationMs,
         tier,
       })
       .catch(() => undefined);
 
-    this.onEvent?.('edge', intensity);
+    this.onEvent?.('edge', profile.intensity);
     return true;
   }
 
