@@ -911,10 +911,18 @@ class GitWatcherWidget:
         self._did_drag = False
 
         if was_drag:
+            self.root.update_idletasks()
             displays = _get_displays(self.root)
-            cx = self.root.winfo_x() + self.root.winfo_width() // 2
-            cy = self.root.winfo_y() + self.root.winfo_height() // 2
-            self._display_index = _find_display_for_point(displays, cx, cy)
+            w = self.root.winfo_width()
+            h = self.root.winfo_height()
+            cur_x = (self._custom_right - w) if self._custom_right is not None else self.root.winfo_x()
+            cur_y = (self._custom_bottom - h) if self._custom_bottom is not None else self.root.winfo_y()
+            self._display_index = _find_display_for_point(displays, cur_x + w // 2, cur_y + h // 2)
+            # Snap out of dead space between unequal-height monitors (e.g., 982px laptop next to 1440px display)
+            nx, ny = _clamp_to_rect(cur_x, cur_y, w, h, displays[self._display_index], pad_x=4, pad_y=4)
+            self._custom_right = nx + w
+            self._custom_bottom = ny + h
+            self.root.geometry(_format_geometry(w, h, nx, ny))
             self._update_display_switcher(displays)
             self._assert_topmost()
             self._persist_position()
