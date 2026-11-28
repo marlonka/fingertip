@@ -814,13 +814,21 @@ export function TactileSvgCanvas({
                   const fingerCore = fingerCoreRef.current;
                   const fingerRing = fingerRingRef.current;
                   if (fingerGroup && fingerCore && fingerRing) {
+                    const liveVbStr = mountedSvgRef.current?.getAttribute('viewBox');
+                    if (
+                      liveVbStr &&
+                      overlaySvgRef.current &&
+                      overlaySvgRef.current.getAttribute('viewBox') !== liveVbStr
+                    ) {
+                      overlaySvgRef.current.setAttribute('viewBox', liveVbStr);
+                    }
                     if (latest.active && Number.isFinite(latest.svgX) && Number.isFinite(latest.svgY)) {
-                      const vbNow = currentViewBoxRef.current;
+                      const vbNow = parseSvgViewBoxAttr(liveVbStr ?? null, currentViewBoxRef.current);
                       const minVb = Math.max(1, Math.min(vbNow.width, vbNow.height));
                       const isOuter = latest.edgeTier === 'outer';
                       const isInner = latest.edgeTier === 'inner';
-                      const coreRadius = minVb * (isOuter ? 0.032 : isInner ? 0.026 : 0.024);
-                      const ringRadius = minVb * (isOuter ? 0.056 : 0.04);
+                      const coreRadius = minVb * (isOuter ? 0.036 : isInner ? 0.03 : 0.028);
+                      const ringRadius = minVb * (isOuter ? 0.062 : 0.046);
                       const cx = latest.svgX.toFixed(1);
                       const cy = latest.svgY.toFixed(1);
                       fingerCore.setAttribute('cx', cx);
@@ -829,7 +837,7 @@ export function TactileSvgCanvas({
                       fingerRing.setAttribute('cx', cx);
                       fingerRing.setAttribute('cy', cy);
                       fingerRing.setAttribute('r', ringRadius.toFixed(2));
-                      fingerRing.setAttribute('opacity', isOuter ? '0.9' : isInner ? '0.55' : '0');
+                      fingerRing.setAttribute('opacity', isOuter ? '0.92' : isInner ? '0.58' : '0');
                       fingerGroup.setAttribute('opacity', '1');
                     } else {
                       fingerGroup.setAttribute('opacity', '0');
@@ -1724,126 +1732,130 @@ export function TactileSvgCanvas({
               aria-hidden="true"
             />
 
-            {/* Optional SVG overlay for flow paths, markers, anchors & pin */}
-            {!threeReliefOpen && !fillHeight ? (
+            {/* SVG overlay for 120Hz yellow fingertip contact circle (always active) plus subpage markers/pins */}
+            {!threeReliefOpen ? (
               <svg
                 ref={overlaySvgRef}
                 viewBox={formatViewBox(syncedViewBox)}
                 preserveAspectRatio="xMidYMid meet"
                 aria-hidden="true"
-                className="f13-bezel-gutter pointer-events-none absolute inset-0 z-[3] h-full w-full"
+                className={`${stagePaddingClass} pointer-events-none absolute inset-0 z-[3] h-full w-full`}
               >
-                <g ref={flowLayerRef} data-ft-flow="true" />
-                {tactileDepth !== 'frame'
-                  ? plate.livingAid.comparisonMarkers.map((marker) => {
-                      const mx = plate.viewBox.x + marker.xNorm * plate.viewBox.width;
-                      const my = plate.viewBox.y + marker.yNorm * plate.viewBox.height;
-                      return (
-                        <g key={marker.id}>
-                          <line
-                            x1={mx}
-                            y1={plate.viewBox.y}
-                            x2={mx}
-                            y2={plate.viewBox.y + plate.viewBox.height}
-                            stroke="var(--ft-accent)"
-                            strokeWidth="1"
-                            strokeDasharray="3 3"
-                          />
+                {!fillHeight ? (
+                  <>
+                    <g ref={flowLayerRef} data-ft-flow="true" />
+                    {tactileDepth !== 'frame'
+                      ? plate.livingAid.comparisonMarkers.map((marker) => {
+                          const mx = plate.viewBox.x + marker.xNorm * plate.viewBox.width;
+                          const my = plate.viewBox.y + marker.yNorm * plate.viewBox.height;
+                          return (
+                            <g key={marker.id}>
+                              <line
+                                x1={mx}
+                                y1={plate.viewBox.y}
+                                x2={mx}
+                                y2={plate.viewBox.y + plate.viewBox.height}
+                                stroke="var(--ft-accent)"
+                                strokeWidth="1"
+                                strokeDasharray="3 3"
+                              />
+                              <rect
+                                x={mx - 4}
+                                y={my - 4}
+                                width="8"
+                                height="8"
+                                fill="var(--ft-accent)"
+                                stroke="var(--ft-accent-ink)"
+                                strokeWidth="1"
+                              />
+                            </g>
+                          );
+                        })
+                      : null}
+                    {/* Crisp F13 #FFCF22 bounding outline for active/isolated regions without matching DOM IDs */}
+                    {tactileDepth !== 'frame' && fallbackHighlightRegions.length > 0 ? (
+                      <g data-ft-region-overlay="true">
+                        {fallbackHighlightRegions.map((region) => {
+                          const { minX, minY, maxX, maxY } = region.bbox;
+                          const width = maxX - minX;
+                          const height = maxY - minY;
+                          if (
+                            !Number.isFinite(minX) ||
+                            !Number.isFinite(minY) ||
+                            !Number.isFinite(width) ||
+                            !Number.isFinite(height) ||
+                            width <= 0 ||
+                            height <= 0
+                          ) {
+                            return null;
+                          }
+                          const isIsolatedOverlay = isolatedRegionId === region.id;
+                          return (
+                            <rect
+                              key={region.id}
+                              x={minX}
+                              y={minY}
+                              width={width}
+                              height={height}
+                              fill="#FFCF22"
+                              fillOpacity={isIsolatedOverlay ? '0.09' : '0.04'}
+                              stroke="#FFCF22"
+                              strokeWidth={isIsolatedOverlay ? '2' : '1.5'}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          );
+                        })}
+                      </g>
+                    ) : null}
+                    {showBezierAnchors
+                      ? anchors.map((pt, idx) => (
                           <rect
-                            x={mx - 4}
-                            y={my - 4}
-                            width="8"
-                            height="8"
-                            fill="var(--ft-accent)"
-                            stroke="var(--ft-accent-ink)"
-                            strokeWidth="1"
+                            key={`${pt.x.toFixed(1)}-${pt.y.toFixed(1)}-${idx}`}
+                            x={pt.x - 3}
+                            y={pt.y - 3}
+                            width="6"
+                            height="6"
+                            fill="var(--ft-surface-inset)"
+                            stroke="var(--ft-ink-secondary)"
+                            strokeWidth="0.6"
                           />
-                        </g>
-                      );
-                    })
-                  : null}
-                {/* Crisp F13 #FFCF22 bounding outline for active/isolated regions without matching DOM IDs */}
-                {tactileDepth !== 'frame' && fallbackHighlightRegions.length > 0 ? (
-                  <g data-ft-region-overlay="true">
-                    {fallbackHighlightRegions.map((region) => {
-                      const { minX, minY, maxX, maxY } = region.bbox;
-                      const width = maxX - minX;
-                      const height = maxY - minY;
-                      if (
-                        !Number.isFinite(minX) ||
-                        !Number.isFinite(minY) ||
-                        !Number.isFinite(width) ||
-                        !Number.isFinite(height) ||
-                        width <= 0 ||
-                        height <= 0
-                      ) {
-                        return null;
-                      }
-                      const isIsolatedOverlay = isolatedRegionId === region.id;
-                      return (
+                        ))
+                      : null}
+                    {spatialPin ? (
+                      <g data-spatial-pin="true">
+                        <line
+                          x1={syncedViewBox.x}
+                          y1={spatialPin.svgY}
+                          x2={syncedViewBox.x + syncedViewBox.width}
+                          y2={spatialPin.svgY}
+                          stroke="var(--ft-accent)"
+                          strokeWidth="0.5"
+                          vectorEffect="non-scaling-stroke"
+                          opacity="0.9"
+                        />
+                        <line
+                          x1={spatialPin.svgX}
+                          y1={syncedViewBox.y}
+                          x2={spatialPin.svgX}
+                          y2={syncedViewBox.y + syncedViewBox.height}
+                          stroke="var(--ft-accent)"
+                          strokeWidth="0.5"
+                          vectorEffect="non-scaling-stroke"
+                          opacity="0.9"
+                        />
                         <rect
-                          key={region.id}
-                          x={minX}
-                          y={minY}
-                          width={width}
-                          height={height}
-                          fill="#FFCF22"
-                          fillOpacity={isIsolatedOverlay ? '0.09' : '0.04'}
-                          stroke="#FFCF22"
-                          strokeWidth={isIsolatedOverlay ? '2' : '1.5'}
+                          x={spatialPin.svgX - pinHalfSvg}
+                          y={spatialPin.svgY - pinHalfSvg}
+                          width={pinSizeSvg}
+                          height={pinSizeSvg}
+                          fill="var(--ft-accent)"
+                          stroke="var(--ft-accent-ink)"
+                          strokeWidth="0.75"
                           vectorEffect="non-scaling-stroke"
                         />
-                      );
-                    })}
-                  </g>
-                ) : null}
-                {showBezierAnchors
-                  ? anchors.map((pt, idx) => (
-                      <rect
-                        key={`${pt.x.toFixed(1)}-${pt.y.toFixed(1)}-${idx}`}
-                        x={pt.x - 3}
-                        y={pt.y - 3}
-                        width="6"
-                        height="6"
-                        fill="var(--ft-surface-inset)"
-                        stroke="var(--ft-ink-secondary)"
-                        strokeWidth="0.6"
-                      />
-                    ))
-                  : null}
-                {spatialPin ? (
-                  <g data-spatial-pin="true">
-                    <line
-                      x1={syncedViewBox.x}
-                      y1={spatialPin.svgY}
-                      x2={syncedViewBox.x + syncedViewBox.width}
-                      y2={spatialPin.svgY}
-                      stroke="var(--ft-accent)"
-                      strokeWidth="0.5"
-                      vectorEffect="non-scaling-stroke"
-                      opacity="0.9"
-                    />
-                    <line
-                      x1={spatialPin.svgX}
-                      y1={syncedViewBox.y}
-                      x2={spatialPin.svgX}
-                      y2={syncedViewBox.y + syncedViewBox.height}
-                      stroke="var(--ft-accent)"
-                      strokeWidth="0.5"
-                      vectorEffect="non-scaling-stroke"
-                      opacity="0.9"
-                    />
-                    <rect
-                      x={spatialPin.svgX - pinHalfSvg}
-                      y={spatialPin.svgY - pinHalfSvg}
-                      width={pinSizeSvg}
-                      height={pinSizeSvg}
-                      fill="var(--ft-accent)"
-                      stroke="var(--ft-accent-ink)"
-                      strokeWidth="0.75"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
+                      </g>
+                    ) : null}
+                  </>
                 ) : null}
                 {/* 120Hz F13 Signature Yellow fingertip contact circle (visible in screen recordings & demos) */}
                 <g ref={fingerDotGroupRef} data-ft-finger-dot="true" opacity="0">
