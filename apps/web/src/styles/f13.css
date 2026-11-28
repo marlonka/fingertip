@@ -77,6 +77,7 @@
   --ft-ink-on-stage: #4d4d4d;
   --ft-ink-slate: #020617;
   --ft-hairline: #8c8c8c;
+  --ft-border-interactive-tinted: #595959;
   --ft-hairline-width: 0.5px;
   --ft-surface-stage: #f0f0f0;
   --ft-surface-inset: #f5f5f5;
@@ -97,7 +98,7 @@
   --ft-focus-outer: #000000;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 400;
-  --ft-min-body-size: 12px;
+  --ft-min-body-size: 0.875rem;
   --ft-stroke-scale: 1;
 
   /* Register B — Lithographic Specimen Trays (/commons, /feel/:id, print) */
@@ -149,6 +150,7 @@
   --ft-ink-secondary: #000000;
   --ft-ink-on-stage: #000000;
   --ft-hairline: #000000;
+  --ft-border-interactive-tinted: var(--ft-hairline);
   --ft-hairline-width: 2px;
   --ft-surface-stage: #ffffff;
   --ft-surface-inset: #ffffff;
@@ -165,7 +167,7 @@
   --ft-focus-outer: #000000;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 500;
-  --ft-min-body-size: 16px;
+  --ft-min-body-size: 1rem;
   --ft-stroke-scale: 2;
   --ft-deck-canvas: #ffffff;
   --ft-deck-tray: #ffffff;
@@ -183,6 +185,7 @@
   --ft-ink-secondary: #ffcf22;
   --ft-ink-on-stage: #ffffff;
   --ft-hairline: #ffcf22;
+  --ft-border-interactive-tinted: var(--ft-hairline);
   --ft-hairline-width: 1.5px;
   --ft-surface-stage: #000000;
   --ft-surface-inset: #121212;
@@ -199,7 +202,7 @@
   --ft-focus-outer: #ffffff;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 500;
-  --ft-min-body-size: 16px;
+  --ft-min-body-size: 1rem;
   --ft-stroke-scale: 2.5;
   --ft-deck-canvas: #000000;
   --ft-deck-tray: #121212;
@@ -217,6 +220,7 @@
   --ft-ink-secondary: #ffb000;
   --ft-ink-on-stage: #ffd670;
   --ft-hairline: #ffb000;
+  --ft-border-interactive-tinted: var(--ft-hairline);
   --ft-hairline-width: 1.5px;
   --ft-surface-stage: #0a0804;
   --ft-surface-inset: #161108;
@@ -233,7 +237,7 @@
   --ft-focus-outer: #ffd670;
   --ft-focus-inner: #ffb000;
   --ft-font-weight-default: 500;
-  --ft-min-body-size: 16px;
+  --ft-min-body-size: 1rem;
   --ft-stroke-scale: 2;
   --ft-deck-canvas: #0a0804;
   --ft-deck-tray: #161108;
@@ -251,6 +255,7 @@
   --ft-ink-secondary: #000000;
   --ft-ink-on-stage: #000000;
   --ft-hairline: #000000;
+  --ft-border-interactive-tinted: var(--ft-hairline);
   --ft-hairline-width: 0px;
   --ft-surface-stage: #000000;
   --ft-surface-inset: #000000;
@@ -267,7 +272,7 @@
   --ft-focus-outer: #000000;
   --ft-focus-inner: #000000;
   --ft-font-weight-default: 400;
-  --ft-min-body-size: 14px;
+  --ft-min-body-size: 0.875rem;
   --ft-stroke-scale: 1;
   --ft-deck-canvas: #000000;
   --ft-deck-tray: #000000;
@@ -318,7 +323,7 @@
     font-family: var(--font-saans);
     font-weight: var(--ft-font-weight-default);
     font-size: var(--ft-min-body-size);
-    line-height: 1.28;
+    line-height: 1.38;
     letter-spacing: 0.24px;
   }
 
@@ -405,6 +410,26 @@ dialog::backdrop {
   border: var(--ft-hairline-width) solid var(--ft-hairline);
 }
 
+/* WCAG 1.4.11 >= 6.1:1 border for interactive controls on tinted #F0F0F0/#F5F5F5 surfaces */
+.f13-tinted-control-border {
+  border: var(--ft-hairline-width) solid var(--ft-border-interactive-tinted);
+}
+
+/* Progressive Chrome 137+ visual reading order */
+.f13-workbench-grid {
+  reading-flow: grid-rows;
+}
+
+.f13-dock-nav {
+  reading-flow: flex-visual;
+}
+
+/* Silent decorative CSS marker (fallback + Baseline alt-text slash syntax) */
+.f13-decor-plus::after {
+  content: " +";
+  content: " +" / "";
+}
+
 .f13-hairline-b {
   border-bottom: var(--ft-hairline-width) solid var(--ft-hairline);
 }
@@ -453,11 +478,10 @@ dialog::backdrop {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Zero-JS Height Accordion (700ms cubic-bezier(0.16, 1, 0.3, 1)) */
+/* Zero-JS Height Accordion (instant default; 700ms expo-out strictly opt-in below) */
 .f13-accordion-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-accordion) var(--ease-expo-out);
 }
 
 .f13-accordion-body[data-open="true"] {
@@ -487,6 +511,23 @@ dialog::backdrop {
   vector-effect: non-scaling-stroke;
 }
 
+/* Android 16 Outline Text halo for SVG labels over photos & high-contrast themes */
+.f13-svg-host[data-label-halo="true"] svg text {
+  paint-order: stroke fill;
+  stroke: var(--ft-bg);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
+
+/* 3-Layer Tactile Depth visual scaffolding (Frame / Regions / Flow) */
+.f13-svg-host[data-tactile-depth="frame"] svg [data-ft-interior="true"] {
+  opacity: 0.22;
+}
+
+.f13-svg-host[data-tactile-depth="flow"] svg [data-ft-flow="true"] {
+  stroke-width: 3px;
+}
+
 .f13-svg-host svg [data-ft-dimmed="true"] {
   opacity: 0.18;
 }
@@ -496,7 +537,7 @@ dialog::backdrop {
   stroke-width: 3px !important;
 }
 
-/* F13 Verbatim Keyframes */
+/* F13 Verbatim Keyframes (opt-in strictly under prefers-reduced-motion: no-preference) */
 @keyframes cap-pop {
   0% {
     opacity: 0;
@@ -526,31 +567,50 @@ dialog::backdrop {
   }
 }
 
-.cap-pop {
-  animation-name: cap-pop;
+@media (prefers-reduced-motion: no-preference) {
+  .f13-accordion-body {
+    transition: grid-template-rows var(--dur-accordion) var(--ease-expo-out);
+  }
+
+  .cap-pop {
+    animation-name: cap-pop;
+  }
+
+  .cap-draw {
+    animation-name: cap-draw;
+  }
+
+  .cap-fade {
+    animation-name: cap-fade;
+  }
 }
 
-.cap-draw {
-  animation-name: cap-draw;
-}
-
-.cap-fade {
-  animation-name: cap-fade;
-}
-
-/* Reduced Motion Honesty */
+/* Reduced Motion & OS Media Preference Stack */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+}
 
-  .cap-pop,
-  .cap-draw,
-  .cap-fade {
-    animation: none !important;
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme] {
+    --ft-scrim: rgba(0, 0, 0, 0.85);
   }
+}
 
-  .f13-accordion-body {
-    transition-duration: 0.01ms !important;
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme]:not([data-theme="oled-screen-curtain"]) {
+    --ft-bg: Canvas;
+    --ft-fg: CanvasText;
+    --ft-hairline: CanvasText;
+    --ft-border-interactive-tinted: CanvasText;
+    --ft-accent: Highlight;
+    --ft-accent-ink: HighlightText;
+    --ft-ink-secondary: CanvasText;
+    --ft-focus-outer: Highlight;
+    --ft-focus-inner: Canvas;
+    forced-color-adjust: auto;
   }
 }
