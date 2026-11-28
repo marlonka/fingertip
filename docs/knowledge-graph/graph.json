@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "892160c01bbad8bc",
+  "graphDigest": "baebd33a8b81169c",
   "counts": {
     "modules": 90,
     "endpoints": 25,
@@ -1506,8 +1506,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "afce582880bd34b7",
-      "loc": 1909,
+      "sha256": "c9b6560280a53ff4",
+      "loc": 1921,
       "exports": [
         {
           "name": "default",
