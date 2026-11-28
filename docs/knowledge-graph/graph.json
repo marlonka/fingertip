@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "6e120a5de70f5ccc",
+  "graphDigest": "e12350c009adebab",
   "counts": {
-    "modules": 92,
+    "modules": 97,
     "endpoints": 25,
     "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 591,
+    "edges": 634,
     "errors": 13,
     "warnings": 0
   },
@@ -176,8 +176,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "03c02753f5f8255b",
-      "loc": 330,
+      "sha256": "6df996bcfe9f91e0",
+      "loc": 362,
       "exports": [],
       "externalPackages": [
         "@google/genai",
@@ -190,8 +190,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "cb58c8630b83b1d6",
-      "loc": 1008,
+      "sha256": "42116617755928fd",
+      "loc": 1137,
       "exports": [],
       "externalPackages": [
         "node:crypto",
@@ -779,8 +779,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "a9a4686312c53130",
-      "loc": 397,
+      "sha256": "adb8d8d4814e93d2",
+      "loc": 477,
       "exports": [
         {
           "name": "LensRouteDeps",
@@ -901,8 +901,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "5abf4a0e6a5e960e",
-      "loc": 398,
+      "sha256": "eebf847bb0fe63b9",
+      "loc": 420,
       "exports": [
         {
           "name": "applyTactileOutlinePromptStyle",
@@ -941,6 +941,14 @@
           "kind": "const"
         },
         {
+          "name": "TACTILE_REFERENCE_DETAIL_DIRECTIVE",
+          "kind": "const"
+        },
+        {
+          "name": "TACTILE_REFERENCE_LABELED_DIRECTIVE",
+          "kind": "const"
+        },
+        {
           "name": "TACTILE_SILHOUETTE_DIRECTIVE",
           "kind": "const"
         }
@@ -955,8 +963,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "47b2c01eb99d551b",
-      "loc": 3635,
+      "sha256": "5875c0161286c188",
+      "loc": 3660,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1255,6 +1263,19 @@
       "externalPackages": []
     },
     {
+      "id": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "c0a28d03b98c86ad",
+      "loc": 236,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
       "id": "apps/web/src/__tests__/blindOrientation.test.ts",
       "kind": "module",
       "workspace": "web",
@@ -1262,6 +1283,32 @@
       "isEntrypoint": true,
       "sha256": "91c9d6e4b0807ac7",
       "loc": 411,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "9a2cc7f1ee2d3cb1",
+      "loc": 281,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/web/src/__tests__/directHover.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "94e76cba52f2a21f",
+      "loc": 651,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1307,13 +1354,26 @@
       ]
     },
     {
+      "id": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "d4f4690f681cf87c",
+      "loc": 759,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
       "id": "apps/web/src/App.tsx",
       "kind": "module",
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": true,
-      "sha256": "ad94895d494cfad7",
-      "loc": 471,
+      "sha256": "c176776408e861fd",
+      "loc": 474,
       "exports": [
         {
           "name": "App",
@@ -1453,8 +1513,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "f122c20d2d5a4b14",
-      "loc": 312,
+      "sha256": "788e6a6f43fa5d1b",
+      "loc": 353,
       "exports": [
         {
           "name": "default",
@@ -1532,12 +1592,28 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "05d0974a0f04c015",
-      "loc": 2003,
+      "sha256": "a9cb0c2f3d9ce671",
+      "loc": 2741,
       "exports": [
+        {
+          "name": "ComputeTalkBackBoundsInput",
+          "kind": "interface"
+        },
+        {
+          "name": "computeTalkBackCanvasBounds",
+          "kind": "function"
+        },
         {
           "name": "default",
           "kind": "const"
+        },
+        {
+          "name": "INACTIVE_TALKBACK_BOUNDS",
+          "kind": "const"
+        },
+        {
+          "name": "serializeTalkBackBoundsKey",
+          "kind": "function"
         },
         {
           "name": "TactileSvgCanvas",
@@ -1545,6 +1621,10 @@
         },
         {
           "name": "TactileSvgCanvasProps",
+          "kind": "interface"
+        },
+        {
+          "name": "TalkBackBoundsRect",
           "kind": "interface"
         }
       ],
@@ -1854,9 +1934,13 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "ce8775105aa5a081",
-      "loc": 1021,
+      "sha256": "ea2bc10295f3ce53",
+      "loc": 1129,
       "exports": [
+        {
+          "name": "applyZoomLodToSvg",
+          "kind": "function"
+        },
         {
           "name": "autoFrameSvgViewBox",
           "kind": "function"
@@ -1928,6 +2012,14 @@
         {
           "name": "SVG_NS",
           "kind": "const"
+        },
+        {
+          "name": "ZOOM_DETAIL_REVEAL_THRESHOLD",
+          "kind": "const"
+        },
+        {
+          "name": "ZoomLodResult",
+          "kind": "interface"
         }
       ],
       "externalPackages": []
@@ -1938,8 +2030,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "f4b00b9c177751da",
-      "loc": 1915,
+      "sha256": "ad84bf7ffa6b7bd4",
+      "loc": 2194,
       "exports": [
         {
           "name": "ExtractedTactileEdges",
@@ -1967,6 +2059,10 @@
         },
         {
           "name": "TactileEdgeHit",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileEdgeHitTestOptions",
           "kind": "interface"
         },
         {
@@ -2074,9 +2170,13 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "1043c3265823f439",
-      "loc": 2340,
+      "sha256": "57b488cc380d629d",
+      "loc": 2783,
       "exports": [
+        {
+          "name": "computeZoomAdaptiveCorridors",
+          "kind": "function"
+        },
         {
           "name": "TactilePointerTelemetry",
           "kind": "interface"
@@ -2095,6 +2195,10 @@
         },
         {
           "name": "TactileSpatialPin",
+          "kind": "interface"
+        },
+        {
+          "name": "ZoomAdaptiveCorridors",
           "kind": "interface"
         }
       ],
@@ -2357,8 +2461,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "3e0a1f08d303f43b",
-      "loc": 1056,
+      "sha256": "4d7d52ba138d2fbc",
+      "loc": 1062,
       "exports": [
         {
           "name": "buildPlateArrivalNarration",
@@ -2442,8 +2546,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "a06adf7aa9da2e4f",
-      "loc": 663,
+      "sha256": "362c540b74dd32d6",
+      "loc": 898,
       "exports": [
         {
           "name": "default",
@@ -2486,9 +2590,13 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "1832a99b719ac8ac",
-      "loc": 143,
+      "sha256": "1bdd767e6039adac",
+      "loc": 178,
       "exports": [
+        {
+          "name": "A11yAnnouncementChannel",
+          "kind": "type"
+        },
         {
           "name": "A11yAnnouncementPriority",
           "kind": "type"
@@ -2499,6 +2607,10 @@
         },
         {
           "name": "announceToAT",
+          "kind": "function"
+        },
+        {
+          "name": "cancelPendingATAnnouncements",
           "kind": "function"
         },
         {
@@ -2630,12 +2742,20 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "3fad704e5b084635",
-      "loc": 270,
+      "sha256": "8e62be80fa88e3ac",
+      "loc": 350,
       "exports": [
+        {
+          "name": "CameraFacingMode",
+          "kind": "type"
+        },
         {
           "name": "CapturedPhoto",
           "kind": "interface"
+        },
+        {
+          "name": "captureFrameFromVideo",
+          "kind": "function"
         },
         {
           "name": "captureFromCameraOrFile",
@@ -2646,7 +2766,15 @@
           "kind": "function"
         },
         {
+          "name": "openLiveCameraStream",
+          "kind": "function"
+        },
+        {
           "name": "resizeImageFileToDataUrl",
+          "kind": "function"
+        },
+        {
+          "name": "stopMediaStream",
           "kind": "function"
         }
       ],
@@ -2682,6 +2810,48 @@
         }
       ],
       "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/platform/talkBackBridge.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "333962ac4c4fcf03",
+      "loc": 315,
+      "exports": [
+        {
+          "name": "CanvasRegionBounds",
+          "kind": "interface"
+        },
+        {
+          "name": "DirectHoverEvent",
+          "kind": "interface"
+        },
+        {
+          "name": "getTalkBackState",
+          "kind": "function"
+        },
+        {
+          "name": "setTalkBackCanvasRegion",
+          "kind": "function"
+        },
+        {
+          "name": "subscribeTalkBackDirectHover",
+          "kind": "function"
+        },
+        {
+          "name": "subscribeTalkBackStateChange",
+          "kind": "function"
+        },
+        {
+          "name": "TalkBackState",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "@capacitor/core"
+      ]
     },
     {
       "id": "apps/web/src/platform/useDialogSync.ts",
@@ -4074,128 +4244,128 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "model:espresso",
-      "line": 90
+      "line": 91
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "api.gradium.ai",
-      "line": 209
+      "line": 210
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 808
+      "line": 812
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/artifacts/:param/photo",
       "kind": "CALLS_ROUTE",
-      "line": 818
+      "line": 822
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 174
+      "line": 175
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons/acoustic-guitar",
       "kind": "CALLS_ROUTE",
-      "line": 680
+      "line": 684
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons/human-heart",
       "kind": "CALLS_ROUTE",
-      "line": 664
+      "line": 668
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /feel/secret-sub-card",
       "kind": "CALLS_ROUTE",
-      "line": 484
+      "line": 488
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 762
+      "line": 766
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 273
+      "line": 274
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/explore",
       "kind": "CALLS_ROUTE",
-      "line": 328
+      "line": 329
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/explore/draft",
       "kind": "CALLS_ROUTE",
-      "line": 711
+      "line": 715
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/explore/query",
       "kind": "CALLS_ROUTE",
-      "line": 733
+      "line": 737
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 377
+      "line": 378
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 410
+      "line": 411
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/maps/prewalk",
       "kind": "CALLS_ROUTE",
-      "line": 862
+      "line": 866
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/voice/converse",
       "kind": "CALLS_ROUTE",
-      "line": 1062
+      "line": 1066
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/voice/token",
       "kind": "CALLS_ROUTE",
-      "line": 221
+      "line": 222
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 30
+      "line": 31
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 521
+      "line": 525
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:wss://api.gradium.ai",
       "kind": "HANDLES_WS",
-      "line": 209
+      "line": 210
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4245,12 +4415,22 @@
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EspressoService",
+        "applyTactileOutlinePromptStyle"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/server/__tests__/routes.test.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS",
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 27
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4259,7 +4439,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 28
+      "line": 29
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4268,7 +4448,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 29
+      "line": 30
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4285,8 +4465,7 @@
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "EspressoGenerateInput",
-        "EspressoGenerateOutput",
-        "EspressoService"
+        "EspressoGenerateOutput"
       ],
       "line": 22
     },
@@ -4297,7 +4476,7 @@
       "symbols": [
         "UpgradeCapableHttpServer"
       ],
-      "line": 30
+      "line": 31
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -5531,7 +5710,7 @@
       "symbols": [
         "problemResponse"
       ],
-      "line": 16
+      "line": 17
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -5542,7 +5721,7 @@
         "isEspressoUnsupportedRequestError",
         "toSafeProblemDetails"
       ],
-      "line": 18
+      "line": 23
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -5551,7 +5730,7 @@
       "symbols": [
         "inferPlateCategory"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -5577,22 +5756,24 @@
         "RouteLogger",
         "SanitizedSvgSummary"
       ],
-      "line": 18
+      "line": 23
     },
     {
       "from": "apps/server/src/routes/lens.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "CompiledEspressoPrompt",
         "GeminiTriadService"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/server/src/routes/lens.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "AppLocale",
         "DetectedImageMime",
         "LensAnalyzeResponse",
         "TactilePlate"
@@ -5603,13 +5784,13 @@
       "from": "apps/server/src/routes/lens.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "REGISTERS_ROUTE",
-      "line": 85
+      "line": 154
     },
     {
       "from": "apps/server/src/routes/lens.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "REGISTERS_ROUTE",
-      "line": 258
+      "line": 386
     },
     {
       "from": "apps/server/src/routes/maps.ts",
@@ -6094,6 +6275,45 @@
       "line": 5
     },
     {
+      "from": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT",
+        "cancelPendingATAnnouncements"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "A11yAnnounceOptions",
+        "A11yAnnouncementPriority"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/a11yAnnouncer.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "TESTS"
+    },
+    {
       "from": "apps/web/src/__tests__/blindOrientation.test.ts",
       "to": "apps/web/src/engine/orientationAids.ts",
       "kind": "IMPORTS",
@@ -6149,6 +6369,186 @@
     },
     {
       "from": "apps/web/src/__tests__/blindOrientation.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "INACTIVE_TALKBACK_BOUNDS",
+        "computeTalkBackCanvasBounds",
+        "serializeTalkBackBoundsKey"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSessionController"
+      ],
+      "line": 23
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "cancelPendingATAnnouncements"
+      ],
+      "line": 24
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 26
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "ComputeTalkBackBoundsInput"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SemanticRegion",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSessionController"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 30
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePointerTelemetry"
+      ],
+      "line": 21
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "HapticTelemetryKind",
+        "SemanticRegion",
+        "SvgViewBox",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/directHover.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
@@ -6356,6 +6756,83 @@
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ZOOM_DETAIL_REVEAL_THRESHOLD",
+        "applyZoomLodToSvg",
+        "simplifySvgForTactileDisplay"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileEdgeIndex",
+        "extractTactileEdgeContours"
+      ],
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSessionController",
+        "computeZoomAdaptiveCorridors"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EdgeTickOptions",
+        "HapticCapabilities",
+        "TactileHapticsPluginInterface"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SvgViewBox",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/nativeHapticsTypes.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/svgDomUtils.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/zoomLodTactile.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
@@ -6759,7 +7236,7 @@
       "symbols": [
         "*"
       ],
-      "line": 808
+      "line": 1299
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6768,7 +7245,7 @@
       "symbols": [
         "*"
       ],
-      "line": 52
+      "line": 58
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6777,7 +7254,7 @@
       "symbols": [
         "F13FiducialDots"
       ],
-      "line": 50
+      "line": 56
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6848,12 +7325,22 @@
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/platform/talkBackBridge.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "setTalkBackCanvasRegion",
+        "subscribeTalkBackDirectHover"
+      ],
+      "line": 47
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS",
       "symbols": [
         "useA11yStore"
       ],
-      "line": 47
+      "line": 53
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6862,7 +7349,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 48
+      "line": 54
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6871,7 +7358,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 49
+      "line": 55
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6914,12 +7401,22 @@
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/platform/talkBackBridge.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CanvasRegionBounds",
+        "DirectHoverEvent"
+      ],
+      "line": 47
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "TactileDepthLayer"
       ],
-      "line": 47
+      "line": 53
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7416,6 +7913,8 @@
       "to": "apps/web/src/engine/svgDomUtils.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "ZOOM_DETAIL_REVEAL_THRESHOLD",
+        "applyZoomLodToSvg",
         "simplifySvgForTactileDisplay"
       ],
       "line": 34
@@ -7427,7 +7926,7 @@
       "symbols": [
         "TactileEdgeIndex"
       ],
-      "line": 35
+      "line": 39
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7439,7 +7938,7 @@
         "getActiveSvgViewBox",
         "sortRegionsPerceptually"
       ],
-      "line": 36
+      "line": 40
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7448,7 +7947,7 @@
       "symbols": [
         "TactileAudioEngine"
       ],
-      "line": 43
+      "line": 47
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7457,7 +7956,7 @@
       "symbols": [
         "VoiceCuePlayer"
       ],
-      "line": 44
+      "line": 48
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7540,7 +8039,7 @@
       "symbols": [
         "SpatialHitResult"
       ],
-      "line": 36
+      "line": 40
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7549,7 +8048,7 @@
       "symbols": [
         "VoiceChimeKind"
       ],
-      "line": 43
+      "line": 47
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7558,7 +8057,7 @@
       "symbols": [
         "VoiceCueId"
       ],
-      "line": 44
+      "line": 48
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -8390,12 +8889,21 @@
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
+      "to": "apps/web/src/components/F13Icons.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "F13FiducialDots"
+      ],
+      "line": 13
+    },
+    {
+      "from": "apps/web/src/pages/LensPage.tsx",
       "to": "apps/web/src/components/TactileSvgCanvas.tsx",
       "kind": "IMPORTS",
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 13
+      "line": 14
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8404,7 +8912,7 @@
       "symbols": [
         "localizeClockBearing"
       ],
-      "line": 14
+      "line": 15
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8413,7 +8921,7 @@
       "symbols": [
         "TactileSessionController"
       ],
-      "line": 15
+      "line": 16
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8422,7 +8930,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 16
+      "line": 17
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8433,17 +8941,20 @@
         "analyzeLens",
         "upgradeLens"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
       "to": "apps/web/src/platform/cameraBridge.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "captureFrameFromVideo",
         "captureFromCameraOrFile",
-        "resizeImageFileToDataUrl"
+        "openLiveCameraStream",
+        "resizeImageFileToDataUrl",
+        "stopMediaStream"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8452,7 +8963,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 27
+      "line": 32
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8461,7 +8972,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 28
+      "line": 33
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8470,7 +8981,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 29
+      "line": 34
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8479,7 +8990,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 30
+      "line": 35
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8488,16 +8999,17 @@
       "symbols": [
         "CorePageProps"
       ],
-      "line": 31
+      "line": 36
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
       "to": "apps/web/src/platform/cameraBridge.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "CameraFacingMode",
         "CapturedPhoto"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
