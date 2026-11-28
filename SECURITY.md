@@ -19,7 +19,7 @@ Fingertip is built with security-by-design practices and audited with **Aikido S
    - `<script>`, `<foreignObject>`, `<style>`, inline `style="..."` attributes / CSS `url()`, `<a>`, `<feImage>`, SMIL `<animate>`/`<animateTransform>`/`<animateMotion>`/`<set>`, `<use>`, `<image>`, `<object>`, `<embed>`, `<iframe>`, XML `<!DOCTYPE>`/`<!ENTITY>`, inline event handlers (`on*`), and `javascript:` / `data:` / `vbscript:` / remote `href`/`xlink:href` URIs are stripped and rejected.
 
 3. **Input Validation, LLM Prompt Boundaries & Rate Limiting**
-   - All user prompts, uploaded images (validated by magic bytes, rejecting SVG uploads), and API payloads are validated for type, size, and schema before processing.
+   - All user prompts, uploaded images (validated by magic bytes for `PNG`/`JPEG`/`WebP` `<= 5 MB`, rejecting SVG uploads and remote `http(s)://` URLs so Espresso reference images are forwarded strictly as bounded base64 data URLs within the `8 MB` body cap), and API payloads are validated for type, size, and schema before processing.
    - Untrusted user inputs, camera descriptions, and live Tavily web snippets are strictly isolated in user/data message roles and never concatenated into system instructions; model outputs and tool arguments are validated server-side before execution or rendering.
    - Outbound calls to partner APIs enforce explicit timeouts and bounded retries (with zero automatic retries on slow Espresso renders), and proxy/token-minting routes enforce rate limiting and concurrency caps.
 

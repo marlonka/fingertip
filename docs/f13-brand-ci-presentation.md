@@ -56,10 +56,11 @@ F13 (**F13 GmbH**, Brunnenstr. 43, Berlin-Mitte — housed in a former art galle
 ```mermaid
 flowchart LR
     P["Natural-Language Brief\n(No type dropdowns)"] --> E["F13 Espresso\nNative Vector Model"]
-    E --> K1["01 Freeform Drawing\nAny subject · 55-lang labels"]
-    E --> K2["02 Technical Illustration\nEvery part named"]
-    E --> K3["03 Data Visualisation\nFlows to distributions"]
-    E --> K4["04 Geospatial\nReal coordinates"]
+    R["Reference Image (<= 5 MB)\nPNG/JPEG/WebP base64 -> Drawing"] --> E
+    E --> K1["01 Freeform Drawing\nWords or ref photo · 55-lang labels"]
+    E --> K2["02 Technical Illustration\nEvery part named (text)"]
+    E --> K3["03 Data Visualisation\nFlows to distributions (text)"]
+    E --> K4["04 Geospatial\nReal coordinates (text)"]
     E --> M["Dual Modality (photo: true)\nPixel-aligned 1024×1024 PNG"]
 ```
 

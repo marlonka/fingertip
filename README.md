@@ -16,7 +16,7 @@ Blind and visually impaired students often wait **weeks** for specialists to han
 
 With **Fingertip**, a blind or visually impaired person simply **points their phone camera at any figure** or **asks aloud for any topic** (e.g., *"Show me the human heart"* or *"Map of Berlin landmarks"*):
 
-1. **Instant Semantic Vectorization (F13)** — F13's native vector model redraws the subject as a clean, simplified, labeled SVG with distinct geometric regions.
+1. **Instant Semantic Vectorization (F13)** — F13's native vector model (Espresso) redraws spoken prompts or uploaded camera reference photos (`PNG`/`JPEG`/`WebP` `<= 5 MB`) as clean, simplified, labeled SVGs with distinct geometric regions.
 2. **Explore by Touch (Haptics)** — As the user drags a fingertip across the screen, the phone vibrates crisply on region boundaries, renders distinct haptic textures per region, and guides spatial orientation.
 3. **Real-Time Voice Narration (Gradium)** — A responsive voice immediately names and explains what lies right under the finger (*"Left ventricle — pumps oxygenated blood to the body"*), while listening for follow-up voice questions.
 4. **Swell-Paper Tactile Export** — The exact same clean vectors export directly to high-contrast, swell-paper-ready (microcapsule tactile) sheets for physical printing in schools and universities.
@@ -52,7 +52,7 @@ Built to satisfy the Big Berlin Hackathon multi-partner stack and track goals:
 
 | Partner | Role in Fingertip |
 | --- | --- |
-| **F13 (Espresso)** | Core native SVG generator producing clean, labeled diagrams, drawings, charts, and maps with distinct vector regions. |
+| **F13 (Espresso)** | Core native SVG generator producing clean, labeled drawings (from words or base64 reference images `<= 5 MB`), textbook diagrams, charts, and maps with 55-language labels and optional pixel-aligned `photo: true` PNG overlays ([API spec](./docs/f13-espresso-api.md)). |
 | **Gradium** | Real-time speech-to-text (hands-free commands) and ultra-low-latency text-to-speech narration anchored to the user's fingertip. |
 | **Google DeepMind Gemini** | Multimodal understanding in the live core path: interprets camera photos of textbook figures, drafts tactile-optimized prompts, and generates concise region-by-region explanations. |
 | **Tavily** | Real-time web search and factual grounding for up-to-date diagrams, geographic maps, and accurate educational annotations. |
