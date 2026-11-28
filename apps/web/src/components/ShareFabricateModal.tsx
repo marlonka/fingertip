@@ -18,6 +18,7 @@ import {
 } from '../export/swellPaperCompiler';
 import { downloadPlateStl } from '../export/stlExporter';
 import { downloadWonderReel, exportWonderReel } from '../export/replayExporter';
+import { parseAndCloneAllowlistedSvg } from '../engine/svgDomUtils';
 
 export interface ShareFabricateModalProps {
   open: boolean;
@@ -30,113 +31,6 @@ export interface JudgeUnlockModalProps {
   open: boolean;
   onClose: () => void;
   onUnlocked?: () => void;
-}
-
-const ALLOWED_SVG_PREVIEW_TAGS = new Set([
-  'svg',
-  'g',
-  'defs',
-  'pattern',
-  'path',
-  'line',
-  'rect',
-  'circle',
-  'ellipse',
-  'polygon',
-  'polyline',
-  'text',
-  'tspan',
-  'title',
-  'desc',
-]);
-
-const ALLOWED_SVG_PREVIEW_ATTRS = new Set([
-  'id',
-  'viewbox',
-  'width',
-  'height',
-  'xmlns',
-  'd',
-  'x',
-  'y',
-  'x1',
-  'y1',
-  'x2',
-  'y2',
-  'cx',
-  'cy',
-  'r',
-  'rx',
-  'ry',
-  'points',
-  'fill',
-  'fill-opacity',
-  'fill-rule',
-  'stroke',
-  'stroke-width',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'stroke-dasharray',
-  'stroke-opacity',
-  'opacity',
-  'transform',
-  'patternunits',
-  'font-family',
-  'font-size',
-  'font-weight',
-  'text-anchor',
-  'letter-spacing',
-  'preserveaspectratio',
-  'aria-label',
-  'role',
-]);
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function cloneSafeSvgNode(node: Node, targetDoc: Document): Node | null {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return targetDoc.createTextNode(node.textContent ?? '');
-  }
-  if (node.nodeType !== Node.ELEMENT_NODE) {
-    return null;
-  }
-  const el = node as Element;
-  const tag = el.localName.toLowerCase();
-  if (!ALLOWED_SVG_PREVIEW_TAGS.has(tag)) {
-    return null;
-  }
-  const copy = targetDoc.createElementNS(SVG_NS, tag);
-  for (let i = 0; i < el.attributes.length; i += 1) {
-    const attr = el.attributes.item(i);
-    if (!attr) {
-      continue;
-    }
-    const lowerName = attr.name.toLowerCase();
-    if (!ALLOWED_SVG_PREVIEW_ATTRS.has(lowerName)) {
-      continue;
-    }
-    const val = attr.value.trim();
-    if (/^(javascript|vbscript|data):/i.test(val)) {
-      continue;
-    }
-    if (lowerName === 'fill' || lowerName === 'stroke') {
-      if (/url\s*\(\s*['"]?\s*(?!#)/i.test(val)) {
-        continue;
-      }
-    }
-    copy.setAttribute(attr.name, attr.value);
-  }
-  for (let i = 0; i < el.childNodes.length; i += 1) {
-    const child = el.childNodes.item(i);
-    if (!child) {
-      continue;
-    }
-    const clonedChild = cloneSafeSvgNode(child, targetDoc);
-    if (clonedChild) {
-      copy.appendChild(clonedChild);
-    }
-  }
-  return copy;
 }
 
 function SharpQrCode({
@@ -299,7 +193,7 @@ function getModalCopy(locale: AppLocale) {
       stlError: 'STL-Export nicht abgeschlossen. Erneut versuchen.',
       reelError: 'Video-Export nicht abgeschlossen. Erneut versuchen.',
       reelReadyVideo: '9:16 Wonder Reel geladen.',
-      reelReadyImage: 'PNG-Tastkarte als Rückfall geladen.',
+      reelReadyImage: 'PNG-Tastkarte geladen.',
     };
   }
   return {
@@ -396,18 +290,10 @@ export function ShareFabricateModal({
     if (!swellPreview) {
       return;
     }
-    try {
-      const parsed = new DOMParser().parseFromString(swellPreview.svg, 'image/svg+xml');
-      const root = parsed.documentElement;
-      if (root && root.localName.toLowerCase() === 'svg') {
-        const safeNode = cloneSafeSvgNode(root, document);
-        if (safeNode instanceof SVGSVGElement) {
-          safeNode.setAttribute('class', 'block h-auto w-full bg-white');
-          container.appendChild(safeNode);
-        }
-      }
-    } catch {
-      // Leave preview empty if parser rejects
+    const safeNode = parseAndCloneAllowlistedSvg(swellPreview.svg, { targetDocument: document });
+    if (safeNode) {
+      safeNode.setAttribute('class', 'block h-auto w-full bg-white');
+      container.appendChild(safeNode);
     }
   }, [swellPreview]);
 
@@ -782,7 +668,7 @@ export function ShareFabricateModal({
                     value={dedicationText}
                     onChange={(e) => setDedicationText(e.target.value)}
                     placeholder={copy.dedicationPlaceholder}
-                    className="mt-1 w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[12px] leading-[1.35] text-[var(--ft-fg)] placeholder:text-[var(--ft-muted)] focus:border-[var(--ft-fg)]"
+                    className="mt-1 w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-[12px] leading-[1.35] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
                   />
                 </div>
 
@@ -801,7 +687,7 @@ export function ShareFabricateModal({
                       value={senderName}
                       onChange={(e) => setSenderName(e.target.value)}
                       placeholder={copy.senderPlaceholder}
-                      className="mt-1 h-[48px] w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px] text-[var(--ft-fg)] placeholder:text-[var(--ft-muted)] focus:border-[var(--ft-fg)]"
+                      className="mt-1 h-[48px] w-full rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
                     />
                   </div>
                   <button
@@ -988,7 +874,7 @@ export function JudgeUnlockModal({
               placeholder={copy.placeholder}
               aria-invalid={errorText ? 'true' : undefined}
               aria-describedby={errorText ? errorId : undefined}
-              className="min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] placeholder:text-[var(--ft-muted)] focus:border-[var(--ft-fg)]"
+              className="min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] text-[var(--ft-fg)] focus:border-[var(--ft-fg)]"
             />
             <button
               type="submit"

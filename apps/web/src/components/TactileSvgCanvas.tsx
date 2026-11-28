@@ -29,6 +29,11 @@ import {
   type RaycastSegment,
 } from '../engine/raycastShadow';
 import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
+import {
+  SVG_NS,
+  createEmptyFallbackSvg,
+  parseAndCloneAllowlistedSvg,
+} from '../engine/svgDomUtils';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { resolveAssetUrl } from '../platform/apiClient';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
@@ -54,196 +59,8 @@ export interface TactileSvgCanvasProps {
   className?: string;
 }
 
-/** Strict 21-element SVG allowlist mirroring the server saxes sanitizer. */
-const ALLOWED_SVG_TAGS = new Set<string>([
-  'svg',
-  'g',
-  'path',
-  'circle',
-  'ellipse',
-  'rect',
-  'line',
-  'polyline',
-  'polygon',
-  'text',
-  'tspan',
-  'defs',
-  'lineargradient',
-  'radialgradient',
-  'stop',
-  'clippath',
-  'mask',
-  'title',
-  'desc',
-  'marker',
-  'pattern',
-]);
-
-const TEXT_BEARING_TAGS = new Set<string>(['text', 'tspan', 'title', 'desc']);
-
-const ALLOWED_SVG_ATTRS = new Set<string>([
-  'id',
-  'class',
-  'viewbox',
-  'width',
-  'height',
-  'x',
-  'y',
-  'x1',
-  'y1',
-  'x2',
-  'y2',
-  'cx',
-  'cy',
-  'r',
-  'rx',
-  'ry',
-  'd',
-  'points',
-  'fill',
-  'fill-opacity',
-  'fill-rule',
-  'stroke',
-  'stroke-width',
-  'stroke-opacity',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'stroke-dasharray',
-  'stroke-dashoffset',
-  'stroke-miterlimit',
-  'opacity',
-  'transform',
-  'text-anchor',
-  'dominant-baseline',
-  'font-size',
-  'font-weight',
-  'letter-spacing',
-  'dx',
-  'dy',
-  'offset',
-  'stop-color',
-  'stop-opacity',
-  'gradientunits',
-  'gradienttransform',
-  'patternunits',
-  'preserveaspectratio',
-  'clip-path',
-  'clip-rule',
-  'mask',
-  'marker-start',
-  'marker-mid',
-  'marker-end',
-  'markerwidth',
-  'markerheight',
-  'refx',
-  'refy',
-  'orient',
-  'display',
-  'visibility',
-  'role',
-  'aria-label',
-  'aria-hidden',
-  'data-region-id',
-  'data-role',
-  'data-material',
-  'data-non-rendered',
-]);
-
-const INTERNAL_URL_REF_REGEX = /^url\(#([A-Za-z_][A-Za-z0-9_:-]*)\)$/;
 const OUTER_SILHOUETTE_ID_REGEX = /(?:silhouette|outer|frame|border|outline|axis|axes|grid)/i;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const DEPTH_ORDER: readonly TactileDepthLayer[] = ['frame', 'regions', 'flow'];
-
-function isSafeSvgAttribute(nameLower: string, value: string): boolean {
-  if (nameLower === 'style' || nameLower.startsWith('on')) {
-    return false;
-  }
-  if (!ALLOWED_SVG_ATTRS.has(nameLower)) {
-    return false;
-  }
-  const trimmed = value.trim();
-  const lowered = trimmed.toLowerCase();
-  if (
-    lowered.includes('javascript:') ||
-    lowered.includes('vbscript:') ||
-    lowered.includes('data:') ||
-    lowered.includes('expression(')
-  ) {
-    return false;
-  }
-  if (lowered.includes('url(')) {
-    return INTERNAL_URL_REF_REGEX.test(trimmed);
-  }
-  return true;
-}
-
-function cloneAllowlistedSvgNode(source: Element, depth = 0): Element | null {
-  if (depth > 32) {
-    return null;
-  }
-  const localLower = source.localName.toLowerCase();
-  if (!ALLOWED_SVG_TAGS.has(localLower)) {
-    return null;
-  }
-
-  const target = document.createElementNS(SVG_NS, source.localName);
-  for (const attr of Array.from(source.attributes)) {
-    const attrLower = attr.name.toLowerCase();
-    if (isSafeSvgAttribute(attrLower, attr.value)) {
-      target.setAttribute(attr.name, attr.value);
-    }
-  }
-
-  for (const child of Array.from(source.childNodes)) {
-    if (child.nodeType === Node.ELEMENT_NODE) {
-      const cloned = cloneAllowlistedSvgNode(child as Element, depth + 1);
-      if (cloned) {
-        target.appendChild(cloned);
-      }
-    } else if (child.nodeType === Node.TEXT_NODE && TEXT_BEARING_TAGS.has(localLower)) {
-      const text = child.textContent ?? '';
-      if (text.length > 0) {
-        target.appendChild(document.createTextNode(text));
-      }
-    }
-  }
-
-  return target;
-}
-
-/**
- * Mounts sanitized SVG markup exclusively via DOMParser('image/svg+xml')
- * and an explicit element/attribute allowlist node-cloner (zero innerHTML).
- */
-function parseAndCloneSvg(svgMarkup: string, fallbackViewBox: SvgViewBox): SVGSVGElement {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(svgMarkup, 'image/svg+xml');
-  const root = doc.documentElement;
-  const parseError = doc.querySelector('parsererror');
-
-  if (!parseError && root && root.localName.toLowerCase() === 'svg') {
-    const cloned = cloneAllowlistedSvgNode(root);
-    if (cloned && cloned instanceof SVGSVGElement) {
-      if (!cloned.getAttribute('viewBox')) {
-        cloned.setAttribute(
-          'viewBox',
-          `${fallbackViewBox.x} ${fallbackViewBox.y} ${fallbackViewBox.width} ${fallbackViewBox.height}`
-        );
-      }
-      cloned.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      cloned.setAttribute('aria-hidden', 'true');
-      return cloned;
-    }
-  }
-
-  const fallback = document.createElementNS(SVG_NS, 'svg');
-  fallback.setAttribute(
-    'viewBox',
-    `${fallbackViewBox.x} ${fallbackViewBox.y} ${fallbackViewBox.width} ${fallbackViewBox.height}`
-  );
-  fallback.setAttribute('aria-hidden', 'true');
-  return fallback;
-}
 
 /**
  * Tags interior shapes (`data-ft-interior="true"`) and flow structures (`data-ft-flow="true"`)
@@ -329,7 +146,6 @@ function tagSvgDepthLayers(svgEl: SVGSVGElement, plate: TactilePlate): void {
     }
   }
 }
-
 interface AnchorNode {
   x: number;
   y: number;
@@ -461,6 +277,12 @@ export function TactileSvgCanvas({
   const targetViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const flowLayerRef = useRef<SVGGElement | null>(null);
   const latestPointerNormRef = useRef<SvgPoint | null>(null);
+  const cachedContainerRectRef = useRef<DOMRect | null>(null);
+  const cachedSvgRectRef = useRef<DOMRect | null>(null);
+  const cachedRaycastRectRef = useRef<DOMRect | null>(null);
+  const layoutRectsDirtyRef = useRef<boolean>(true);
+  const pendingPointerTelemetryRef = useRef<TactilePointerTelemetry | null>(null);
+  const pointerVisualRafRef = useRef<number | null>(null);
 
   const [zoomFactor, setZoomFactor] = useState<number>(1);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
@@ -525,8 +347,19 @@ export function TactileSvgCanvas({
   plateRef.current = plate;
   const hapticsOnlyRef = useRef(hapticsOnly);
   hapticsOnlyRef.current = hapticsOnly;
-  const showBezierAnchorsRef = useRef(showBezierAnchors);
-  showBezierAnchorsRef.current = showBezierAnchors;
+
+  const syncCachedLayoutRects = useCallback(() => {
+    const containerEl = containerRef.current;
+    cachedContainerRectRef.current = containerEl ? containerEl.getBoundingClientRect() : null;
+    const svgEl = mountedSvgRef.current ?? containerEl;
+    cachedSvgRectRef.current = svgEl ? svgEl.getBoundingClientRect() : null;
+    const raycastEl = raycastCanvasRef.current;
+    cachedRaycastRectRef.current = raycastEl ? raycastEl.getBoundingClientRect() : null;
+    layoutRectsDirtyRef.current = false;
+  }, []);
+
+  const syncCachedLayoutRectsRef = useRef(syncCachedLayoutRects);
+  syncCachedLayoutRectsRef.current = syncCachedLayoutRects;
 
   const selectDepthLayer = useCallback(
     (nextDepth: TactileDepthLayer) => {
@@ -580,7 +413,13 @@ export function TactileSvgCanvas({
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         return;
       }
-      const rect = canvas.getBoundingClientRect();
+      if (layoutRectsDirtyRef.current || !cachedRaycastRectRef.current) {
+        syncCachedLayoutRectsRef.current();
+      }
+      const rect = cachedRaycastRectRef.current;
+      if (!rect || rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.max(1, Math.round(rect.width * dpr));
       const targetH = Math.max(1, Math.round(rect.height * dpr));
@@ -607,6 +446,50 @@ export function TactileSvgCanvas({
   const drawRaycastFrameRef = useRef(drawRaycastFrame);
   drawRaycastFrameRef.current = drawRaycastFrame;
 
+  // Keep cached container/SVG/canvas DOMRects synced via ResizeObserver + scroll/zoom invalidation
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    if (!containerEl) {
+      return;
+    }
+
+    const invalidate = () => {
+      layoutRectsDirtyRef.current = true;
+      controllerRef.current?.invalidateLayoutRect();
+    };
+    const handleResize = () => {
+      syncCachedLayoutRects();
+      controllerRef.current?.invalidateLayoutRect();
+      if (latestPointerNormRef.current) {
+        drawRaycastFrameRef.current(latestPointerNormRef.current);
+      }
+    };
+
+    syncCachedLayoutRects();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(containerEl);
+      if (raycastCanvasRef.current) {
+        resizeObserver.observe(raycastCanvasRef.current);
+      }
+    }
+
+    window.addEventListener('resize', invalidate, { passive: true });
+    window.addEventListener('scroll', invalidate, { passive: true, capture: true });
+    window.visualViewport?.addEventListener('resize', invalidate, { passive: true });
+    window.visualViewport?.addEventListener('scroll', invalidate, { passive: true });
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', invalidate);
+      window.removeEventListener('scroll', invalidate, true);
+      window.visualViewport?.removeEventListener('resize', invalidate);
+      window.visualViewport?.removeEventListener('scroll', invalidate);
+    };
+  }, [syncCachedLayoutRects, showRaycast, threeReliefOpen, plate]);
+
   // Repaint or clear raycast overlay when visual flags change without recreating controller or SVG
   useEffect(() => {
     drawRaycastFrame(latestPointerNormRef.current);
@@ -617,107 +500,129 @@ export function TactileSvgCanvas({
   useEffect(() => {
     let disposed = false;
 
-    void import('../engine/TactileSessionController').then(({ TactileSessionController }) => {
-      if (disposed) {
-        return;
-      }
+    void import('../engine/TactileSessionController')
+      .then(({ TactileSessionController }) => {
+        if (disposed) {
+          return;
+        }
 
-      const controller = new TactileSessionController({
-        hapticsOnly: hapticsOnlyRef.current,
-        callbacks: {
-          onPointerFrame: (telemetry) => {
-            latestPointerNormRef.current = telemetry.active
-              ? { x: telemetry.xNorm, y: telemetry.yNorm }
-              : null;
-            drawRaycastFrameRef.current(latestPointerNormRef.current);
+        const controller = new TactileSessionController({
+          hapticsOnly: hapticsOnlyRef.current,
+          callbacks: {
+            onPointerFrame: (telemetry) => {
+              latestPointerNormRef.current = telemetry.active
+                ? { x: telemetry.xNorm, y: telemetry.yNorm }
+                : null;
+              pendingPointerTelemetryRef.current = telemetry;
 
-            const loupeEl = loupeRef.current;
-            const containerEl = containerRef.current;
-            if (loupeEl && containerEl) {
-              if (telemetry.active && useA11yStore.getState().loupeEnabled) {
-                const containerRect = containerEl.getBoundingClientRect();
-                const svgRect = (mountedSvgRef.current ?? containerEl).getBoundingClientRect();
-                const px = svgRect.left - containerRect.left + telemetry.xNorm * svgRect.width;
-                const py = Math.max(
-                  12,
-                  svgRect.top - containerRect.top + telemetry.yNorm * svgRect.height - 48
-                );
-                loupeEl.style.transform = `translate3d(${Math.round(px)}px, ${Math.round(py)}px, 0) translate(-50%, -100%)`;
-                loupeEl.style.opacity = '1';
-                if (loupeCoordRef.current) {
-                  loupeCoordRef.current.textContent = `x ${Math.round(telemetry.svgX)} · y ${Math.round(telemetry.svgY)}`;
-                }
-              } else {
-                loupeEl.style.opacity = '0';
+              // Coalesce raycast draw and loupe style writes into one rAF per vblank (zero getBoundingClientRect on pointermove)
+              if (pointerVisualRafRef.current === null) {
+                pointerVisualRafRef.current = requestAnimationFrame(() => {
+                  pointerVisualRafRef.current = null;
+                  const latest = pendingPointerTelemetryRef.current;
+                  if (!latest) {
+                    return;
+                  }
+                  if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
+                    syncCachedLayoutRectsRef.current();
+                  }
+
+                  drawRaycastFrameRef.current(
+                    latest.active ? { x: latest.xNorm, y: latest.yNorm } : null
+                  );
+
+                  const loupeEl = loupeRef.current;
+                  const containerRect = cachedContainerRectRef.current;
+                  const svgRect = cachedSvgRectRef.current ?? containerRect;
+                  if (loupeEl && containerRect && svgRect) {
+                    if (latest.active && useA11yStore.getState().loupeEnabled) {
+                      const px = svgRect.left - containerRect.left + latest.xNorm * svgRect.width;
+                      const py = Math.max(
+                        12,
+                        svgRect.top - containerRect.top + latest.yNorm * svgRect.height - 48
+                      );
+                      loupeEl.style.transform = `translate3d(${Math.round(px)}px, ${Math.round(py)}px, 0) translate(-50%, -100%)`;
+                      loupeEl.style.opacity = '1';
+                      if (loupeCoordRef.current) {
+                        loupeCoordRef.current.textContent = `x ${Math.round(latest.svgX)} · y ${Math.round(latest.svgY)}`;
+                      }
+                    } else {
+                      loupeEl.style.opacity = '0';
+                    }
+                  }
+                });
               }
-            }
 
-            onPointerTelemetryRef.current?.(telemetry);
-          },
-          onRegionChange: (region) => {
-            usePlateStore.getState().setActiveRegion(region ? region.id : null);
-            const loc = useA11yStore.getState().locale;
-            const label = region
-              ? loc === 'de' && region.labelDe
-                ? region.labelDe
-                : region.label
-              : '';
-            if (loupeRegionRef.current) {
-              loupeRegionRef.current.textContent = label;
-            }
-            if (label && hapticsOnlyRef.current) {
-              announceToAT(
-                region?.clockBearing ? `${label}, ${region.clockBearing}.` : `${label}.`,
-                'normal',
-                containerRef.current
-              );
-            }
-            if (mountedSvgRef.current && showBezierAnchorsRef.current) {
-              setAnchors(extractBezierAnchorsFromRegion(mountedSvgRef.current, region));
-            }
-            if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
-              setPointerNormFor3D({ ...latestPointerNormRef.current });
-            }
-          },
-          onRegionSpeak: (region, tier) => {
-            const loc = useA11yStore.getState().locale;
-            const text =
-              tier === 'detail'
-                ? loc === 'de' && region.descriptionDe
-                  ? region.descriptionDe
-                  : region.description
-                : loc === 'de' && region.labelDe
+              onPointerTelemetryRef.current?.(telemetry);
+            },
+            onRegionChange: (region) => {
+              usePlateStore.getState().setActiveRegion(region ? region.id : null);
+              const loc = useA11yStore.getState().locale;
+              const label = region
+                ? loc === 'de' && region.labelDe
                   ? region.labelDe
-                  : region.label;
-            // Respect anti-double-speak gate inside a11yAnnouncer when Gradium is silent
-            announceToAT(text, 'normal', containerRef.current);
+                  : region.label
+                : '';
+              if (loupeRegionRef.current) {
+                loupeRegionRef.current.textContent = label;
+              }
+              if (label && hapticsOnlyRef.current) {
+                announceToAT(
+                  region?.clockBearing ? `${label}, ${region.clockBearing}.` : `${label}.`,
+                  'normal',
+                  containerRef.current
+                );
+              }
+              if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
+                setPointerNormFor3D({ ...latestPointerNormRef.current });
+              }
+            },
+            onRegionSpeak: (region, tier) => {
+              const loc = useA11yStore.getState().locale;
+              const text =
+                tier === 'detail'
+                  ? loc === 'de' && region.descriptionDe
+                    ? region.descriptionDe
+                    : region.description
+                  : loc === 'de' && region.labelDe
+                    ? region.labelDe
+                    : region.label;
+              // Respect anti-double-speak gate inside a11yAnnouncer when Gradium is silent
+              announceToAT(text, 'normal', containerRef.current);
+            },
+            onFrameBump: (edge) => {
+              const copy = CANVAS_COPY[useA11yStore.getState().locale];
+              announceToAT(`${copy.frameEdgeBump}: ${edge}.`, 'high', containerRef.current);
+            },
           },
-          onFrameBump: (edge) => {
-            const copy = CANVAS_COPY[useA11yStore.getState().locale];
-            announceToAT(`${copy.frameEdgeBump}: ${edge}.`, 'high', containerRef.current);
-          },
-        },
+        });
+
+        const initialA11y = useA11yStore.getState();
+        controller.setMuted(useVoiceStore.getState().muted);
+        controller.setDeviceShortEdgeMm(initialA11y.deviceShortEdgeMm);
+        controller.setTactileDepth(initialA11y.tactileDepth);
+        controller.setSpeechRate(initialA11y.speechRate);
+        controller.setVerbosity(initialA11y.verbosity);
+
+        controllerRef.current = controller;
+
+        if (mountedSvgRef.current) {
+          controller.attach(mountedSvgRef.current, plateRef.current);
+        }
+        controller.setBpm(usePlateStore.getState().activeBpm);
+
+        onControllerReadyRef.current?.(controller);
+      })
+      .catch(() => {
+        // Degrade gracefully to static SVG and accessible region list if dynamic chunk load fails.
       });
-
-      const initialA11y = useA11yStore.getState();
-      controller.setMuted(useVoiceStore.getState().muted);
-      controller.setDeviceShortEdgeMm(initialA11y.deviceShortEdgeMm);
-      controller.setTactileDepth(initialA11y.tactileDepth);
-      controller.setSpeechRate(initialA11y.speechRate);
-      controller.setVerbosity(initialA11y.verbosity);
-
-      controllerRef.current = controller;
-
-      if (mountedSvgRef.current) {
-        controller.attach(mountedSvgRef.current, plateRef.current);
-      }
-      controller.setBpm(usePlateStore.getState().activeBpm);
-
-      onControllerReadyRef.current?.(controller);
-    });
-
     return () => {
       disposed = true;
+      if (pointerVisualRafRef.current !== null) {
+        cancelAnimationFrame(pointerVisualRafRef.current);
+        pointerVisualRafRef.current = null;
+      }
+      pendingPointerTelemetryRef.current = null;
       const controller = controllerRef.current;
       if (controller) {
         controller.dispose();
@@ -783,10 +688,16 @@ export function TactileSvgCanvas({
       host.removeChild(host.firstChild);
     }
 
-    const svgEl = parseAndCloneSvg(plate.svg, plate.viewBox);
+    const svgEl =
+      parseAndCloneAllowlistedSvg(plate.svg, {
+        fallbackViewBox: plate.viewBox,
+        preserveAspectRatio: 'xMidYMid meet',
+        ariaHidden: true,
+      }) ?? createEmptyFallbackSvg(plate.viewBox);
     host.appendChild(svgEl);
     tagSvgDepthLayers(svgEl, plate);
     mountedSvgRef.current = svgEl;
+    syncCachedLayoutRectsRef.current();
 
     currentViewBoxRef.current = { ...plate.viewBox };
     targetViewBoxRef.current = { ...plate.viewBox };
@@ -913,6 +824,8 @@ export function TactileSvgCanvas({
       const vbStr = formatViewBox(vb);
       svgEl.setAttribute('viewBox', vbStr);
       overlaySvgRef.current?.setAttribute('viewBox', vbStr);
+      layoutRectsDirtyRef.current = true;
+      controllerRef.current?.invalidateLayoutRect();
       if (latestPointerNormRef.current) {
         drawRaycastFrameRef.current(latestPointerNormRef.current);
       }
@@ -1061,6 +974,9 @@ export function TactileSvgCanvas({
 
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
+        syncCachedLayoutRects();
+      }
       activePointersRef.current.add(e.pointerId);
 
       // 3-finger triple-tap gesture toggles OLED Screen Curtain
@@ -1089,7 +1005,7 @@ export function TactileSvgCanvas({
         void handleUnlockAudio();
       }
     },
-    [audioUnlocked, hapticsOnly, handleUnlockAudio, toggleScreenCurtain]
+    [audioUnlocked, hapticsOnly, handleUnlockAudio, toggleScreenCurtain, syncCachedLayoutRects]
   );
 
   const handlePointerUpOrCancel = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1124,10 +1040,8 @@ export function TactileSvgCanvas({
   const handleSplitPointerMove = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.buttons === 0 && e.pointerType === 'mouse') return;
-      const stage = containerRef.current;
-      if (!stage) return;
-      const rect = stage.getBoundingClientRect();
-      if (rect.width <= 0) return;
+      const rect = cachedContainerRectRef.current;
+      if (!rect || rect.width <= 0) return;
       const pct = ((e.clientX - rect.left) / rect.width) * 100;
       setVectorPhotoBlend(Math.min(100, Math.max(0, Math.round(pct))));
     },
@@ -1241,6 +1155,7 @@ export function TactileSvgCanvas({
                 >
                   <LazyThreeReliefCanvas
                     svgMarkup={plate.svg}
+                    regions={plate.livingAid.regions}
                     photoUrl={resolvedPhotoUrl}
                     activeRegionId={activeRegionId}
                     pointerNorm={pointerNormFor3D}
@@ -1409,6 +1324,7 @@ export function TactileSvgCanvas({
               onPointerMove={handleSplitPointerMove}
               onPointerDown={(e) => {
                 e.stopPropagation();
+                syncCachedLayoutRects();
                 try {
                   e.currentTarget.setPointerCapture(e.pointerId);
                 } catch {

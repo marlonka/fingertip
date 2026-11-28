@@ -30,6 +30,7 @@ const MATERIAL_PRESETS: Record<SurfaceMaterial, MaterialFrictionPreset> = {
 // -14 dB ducking gain while Gradium TTS speaks
 const VOICE_DUCK_GAIN = Math.pow(10, -14 / 20);
 const WORKLET_URL = '/worklets/tactile-friction.js';
+const MAX_PLUCK_BUFFER_CACHE = 32;
 
 interface AudioSessionNavigator extends Navigator {
   audioSession?: {
@@ -79,6 +80,7 @@ export class TactileAudioEngine {
 
   private workletLoaded = false;
   private workletLoadingPromise: Promise<boolean> | null = null;
+  private readonly pluckBufferCache = new Map<string, AudioBuffer>();
   private muted = false;
   private ducked = false;
   private disposed = false;
@@ -320,20 +322,22 @@ export class TactileAudioEngine {
     thumpOsc.stop(now + 0.05);
   }
 
-  /**
-   * Karplus-Strong physical-modeling plucked acoustic string.
-   */
-  pluckString(noteHz: number, velocityNorm = 0.75, pan = 0): void {
-    if (!this.ctx || !this.synthBus || this.muted) {
-      return;
+  private getOrSynthesizePluckBuffer(
+    safeHz: number,
+    sr: number,
+    durationSec: number
+  ): AudioBuffer {
+    const key = `${Math.round(safeHz * 10)}:${sr}`;
+    const cached = this.pluckBufferCache.get(key);
+    if (cached) {
+      this.pluckBufferCache.delete(key);
+      this.pluckBufferCache.set(key, cached);
+      return cached;
     }
-    const safeHz = Number.isFinite(noteHz) ? Math.min(2000, Math.max(55, noteHz)) : 220;
-    const sr = this.ctx.sampleRate;
-    const durationSec = 2.0;
+
     const totalSamples = Math.floor(sr * durationSec);
     const delayLen = Math.max(8, Math.round(sr / safeHz));
-
-    const buffer = this.ctx.createBuffer(1, totalSamples, sr);
+    const buffer = this.ctx!.createBuffer(1, totalSamples, sr);
     const channel = buffer.getChannelData(0);
 
     // Deterministic burst excitation (xorshift) smoothed for warm nylon/steel acoustic attack
@@ -346,19 +350,41 @@ export class TactileAudioEngine {
       seed ^= seed << 5;
       const white = ((seed >>> 0) / 0xffffffff) * 2 - 1;
       prevNoise = 0.65 * prevNoise + 0.35 * white;
-      ring.fill(prevNoise, i, i + 1);
+      ring[i] = prevNoise;
     }
 
     const damping = 0.994 - Math.min(0.012, (safeHz - 80) * 0.000018);
     let idx = 0;
     for (let i = 0; i < totalSamples; i += 1) {
-      const nextIdx = (idx + 1) % delayLen;
-      const sample = ring.at(idx) ?? 0;
-      const nextSample = ring.at(nextIdx) ?? 0;
-      channel.fill(sample, i, i + 1);
-      ring.fill(0.5 * (sample + nextSample) * damping, idx, idx + 1);
+      const nextIdx = idx + 1 < delayLen ? idx + 1 : 0;
+      const sample = ring[idx] ?? 0;
+      const nextSample = ring[nextIdx] ?? 0;
+      channel[i] = sample;
+      ring[idx] = 0.5 * (sample + nextSample) * damping;
       idx = nextIdx;
     }
+
+    if (this.pluckBufferCache.size >= MAX_PLUCK_BUFFER_CACHE) {
+      const oldestKey = this.pluckBufferCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.pluckBufferCache.delete(oldestKey);
+      }
+    }
+    this.pluckBufferCache.set(key, buffer);
+    return buffer;
+  }
+
+  /**
+   * Karplus-Strong physical-modeling plucked acoustic string.
+   */
+  pluckString(noteHz: number, velocityNorm = 0.75, pan = 0): void {
+    if (!this.ctx || !this.synthBus || this.muted) {
+      return;
+    }
+    const safeHz = Number.isFinite(noteHz) ? Math.min(2000, Math.max(55, noteHz)) : 220;
+    const sr = this.ctx.sampleRate;
+    const durationSec = 2.0;
+    const buffer = this.getOrSynthesizePluckBuffer(safeHz, sr, durationSec);
 
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
@@ -989,6 +1015,7 @@ export class TactileAudioEngine {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
     }
+    this.pluckBufferCache.clear();
     this.workletLoaded = false;
   }
 }
