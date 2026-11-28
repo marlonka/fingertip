@@ -1,12 +1,14 @@
-import { useEffect, useId, useRef, type JSX } from 'react';
+import { useId, useRef, type JSX, type MutableRefObject } from 'react';
 import { F13_BRAND_SEED, THEME_IDS, type ThemeId } from '@fingertip/shared';
 import { announceToAT } from '../platform/a11yAnnouncer';
+import { useDialogSync } from '../platform/useDialogSync';
 import { useA11yStore, type SpeechVerbosity } from '../state/a11yStore';
 
 export interface AccessibilityDrawerProps {
   open: boolean;
   onClose: () => void;
   onOpenGesturesHelp?: () => void;
+  previousFocusRef?: MutableRefObject<HTMLElement | null>;
 }
 
 const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
@@ -59,7 +61,7 @@ const COPY = {
     curtainOn: 'Bildschirmvorhang aktivieren',
     curtainOff: 'Bildschirmvorhang deaktivieren',
     curtainNote: '0-Nit-Display. Dreifachtipp mit drei Fingern zum Umschalten.',
-    gesturesGuideBtn: 'Gesten- & Tastaturhilfe (?)',
+    gesturesGuideBtn: 'Tast- und Tastaturhilfe (?)',
     announceThemePrefix: 'Thema',
     announceCurtainOn: 'Bildschirmvorhang an.',
     announceCurtainOff: 'Bildschirmvorhang aus.',
@@ -97,10 +99,14 @@ export function AccessibilityDrawer({
   open,
   onClose,
   onOpenGesturesHelp,
+  previousFocusRef,
 }: AccessibilityDrawerProps): JSX.Element {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const localPreviousFocusRef = useRef<HTMLElement | null>(null);
+  const effectivePreviousFocusRef = previousFocusRef ?? localPreviousFocusRef;
+
   const titleId = useId();
   const localeEnId = useId();
   const localeDeId = useId();
@@ -139,66 +145,22 @@ export function AccessibilityDrawer({
 
   const t = COPY[locale];
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-      closeBtnRef.current?.focus();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // Light-dismiss pointerdown/pointerup outside sheet (progressive enhancement alongside closedby="any")
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = '';
-      if (open) {
-        onClose();
-      }
-    };
-
-    let pressedOutside = false;
-    const isOutsideSheet = (e: PointerEvent): boolean => {
-      const sheet = sheetRef.current;
-      if (!sheet) return false;
-      const r = sheet.getBoundingClientRect();
-      return (
-        e.clientX < r.left ||
-        e.clientX > r.right ||
-        e.clientY < r.top ||
-        e.clientY > r.bottom
-      );
-    };
-
-    const handlePointerDown = (e: PointerEvent) => {
-      pressedOutside = isOutsideSheet(e);
-    };
-
-    const handlePointerUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutsideSheet(e) && dialog.open) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener('close', handleClose);
-    dialog.addEventListener('pointerdown', handlePointerDown);
-    dialog.addEventListener('pointerup', handlePointerUp);
-
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      dialog.removeEventListener('pointerdown', handlePointerDown);
-      dialog.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [open, onClose]);
+  useDialogSync(dialogRef, open, onClose, {
+    initialFocusRef: closeBtnRef,
+    hitTargetRef: panelRef,
+    restoreFocus: true,
+    previousFocusRef: effectivePreviousFocusRef,
+  });
 
   const isCurtain = theme === 'oled-screen-curtain';
+
+  const handleCloseDrawer = () => {
+    if (dialogRef.current?.open) {
+      dialogRef.current.close();
+      return;
+    }
+    onClose();
+  };
 
   const handleSelectTheme = (themeId: ThemeId) => {
     setTheme(themeId);
@@ -241,6 +203,11 @@ export function AccessibilityDrawer({
   };
 
   const handleOpenGesturesGuide = () => {
+    // Preserve shared previousFocusRef for chained GesturesHelpModal focus handoff
+    // (or skip restoring focus when operating with a local ref so the chained modal keeps focus).
+    if (!previousFocusRef) {
+      localPreviousFocusRef.current = null;
+    }
     onClose();
     if (onOpenGesturesHelp) {
       onOpenGesturesHelp();
@@ -261,7 +228,7 @@ export function AccessibilityDrawer({
     >
       <div className="flex h-full w-full justify-end">
         <div
-          ref={sheetRef}
+          ref={panelRef}
           className="flex h-full w-[min(380px,92vw)] flex-col overflow-y-auto border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
         >
           <div className="flex min-h-[48px] items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-1">
@@ -271,7 +238,7 @@ export function AccessibilityDrawer({
             <button
               ref={closeBtnRef}
               type="button"
-              onClick={onClose}
+              onClick={handleCloseDrawer}
               className="flex min-h-[48px] min-w-[48px] items-center justify-end text-[0.875rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] hover:text-[var(--ft-ink-secondary)]"
             >
               {t.close}
@@ -287,9 +254,9 @@ export function AccessibilityDrawer({
               <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 <label
                   htmlFor={localeEnId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center rounded-none border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline-[2px] focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-inner)] ${
                     locale === 'en'
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                   }`}
                 >
@@ -305,15 +272,15 @@ export function AccessibilityDrawer({
                         allowDuringGradiumSpeech: true,
                       });
                     }}
-                    className="visually-hidden"
+                    className="sr-only"
                   />
                   English
                 </label>
                 <label
                   htmlFor={localeDeId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center rounded-none px-2 text-[0.875rem] leading-[1.35] focus-within:outline-[2px] focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-inner)] ${
                     locale === 'de'
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                   }`}
                 >
@@ -329,7 +296,7 @@ export function AccessibilityDrawer({
                         allowDuringGradiumSpeech: true,
                       });
                     }}
-                    className="visually-hidden"
+                    className="sr-only"
                   />
                   Deutsch
                 </label>
@@ -354,16 +321,12 @@ export function AccessibilityDrawer({
                       key={themeId}
                       className={`flex min-h-[48px] items-center justify-between px-3 text-[0.875rem] leading-[1.3] ${
                         idx > 0
-                          ? `border-t-[length:var(--ft-hairline-width)] ${
-                              selected
-                                ? 'border-[var(--ft-border-interactive-tinted)]'
-                                : 'border-[var(--ft-hairline)]'
-                            }`
+                          ? 'border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]'
                           : ''
                       } ${
                         selected
-                          ? 'bg-[var(--ft-surface-stage)] font-medium'
-                          : 'bg-[var(--ft-bg)] hover:bg-[var(--ft-surface-inset)]'
+                          ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
+                          : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                       }`}
                     >
                       <div className="flex flex-1 items-center gap-2">
@@ -374,13 +337,20 @@ export function AccessibilityDrawer({
                           value={themeId}
                           checked={selected}
                           onChange={() => handleSelectTheme(themeId)}
-                          className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
+                          className={`size-[16px] shrink-0 ${
+                            selected ? 'accent-[var(--ft-accent)]' : 'accent-[var(--ft-fg)]'
+                          }`}
                         />
                         <label
                           htmlFor={radioId}
                           className="flex flex-1 cursor-pointer items-center gap-2 py-1.5"
                         >
-                          <span aria-hidden="true" className="f13-tnum text-[var(--ft-ink-secondary)]">
+                          <span
+                            aria-hidden="true"
+                            className={`f13-tnum ${
+                              selected ? 'text-[var(--ft-bg)] opacity-80' : 'text-[var(--ft-ink-secondary)]'
+                            }`}
+                          >
                             {indexStr}
                           </span>
                           <span>{labelText}</span>
@@ -388,6 +358,7 @@ export function AccessibilityDrawer({
                       </div>
                       <span
                         aria-hidden="true"
+                        data-theme-swatch="true"
                         className={`inline-flex size-[18px] shrink-0 items-center justify-center ${swatch.outer}`}
                       >
                         <span className={`block ${swatch.inner}`} />
@@ -406,9 +377,9 @@ export function AccessibilityDrawer({
               <div className="grid grid-cols-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]">
                 <label
                   htmlFor={verbosityConciseId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center rounded-none border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2 text-[0.875rem] leading-[1.35] focus-within:outline-[2px] focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-inner)] ${
                     verbosity === 'concise'
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                   }`}
                 >
@@ -419,15 +390,15 @@ export function AccessibilityDrawer({
                     value="concise"
                     checked={verbosity === 'concise'}
                     onChange={() => handleSelectVerbosity('concise')}
-                    className="visually-hidden"
+                    className="sr-only"
                   />
                   {t.verbosityConcise}
                 </label>
                 <label
                   htmlFor={verbosityDetailedId}
-                  className={`flex min-h-[48px] cursor-pointer items-center justify-center px-2 text-[0.875rem] leading-[1.35] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-outer)] ${
+                  className={`flex min-h-[48px] cursor-pointer items-center justify-center rounded-none px-2 text-[0.875rem] leading-[1.35] focus-within:outline-[2px] focus-within:outline-offset-[-2px] focus-within:outline-[var(--ft-focus-inner)] ${
                     verbosity === 'detailed'
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                   }`}
                 >
@@ -438,7 +409,7 @@ export function AccessibilityDrawer({
                     value="detailed"
                     checked={verbosity === 'detailed'}
                     onChange={() => handleSelectVerbosity('detailed')}
-                    className="visually-hidden"
+                    className="sr-only"
                   />
                   {t.verbosityDetailed}
                 </label>

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { encode as encodeQr } from 'uqr';
 import {
   type AppLocale,
   type PublishArtifactResponse,
@@ -8,9 +7,11 @@ import {
 import {
   ApiProblemError,
   publishArtifact,
+  resolveSafeShareUrl,
   unlockJudge,
 } from '../platform/apiClient';
 import { announceToAT } from '../platform/a11yAnnouncer';
+import { useDialogSync } from '../platform/useDialogSync';
 import { useA11yStore } from '../state/a11yStore';
 import type { WonderTracePoint } from '../state/plateStore';
 import {
@@ -20,6 +21,7 @@ import {
 import { downloadPlateStl } from '../export/stlExporter';
 import { downloadWonderReel, exportWonderReel } from '../export/replayExporter';
 import { parseAndCloneAllowlistedSvg } from '../engine/svgDomUtils';
+import { SharpQrCode } from './SharpQrCode';
 
 export interface ShareFabricateModalProps {
   open: boolean;
@@ -32,134 +34,6 @@ export interface JudgeUnlockModalProps {
   open: boolean;
   onClose: () => void;
   onUnlocked?: () => void;
-}
-
-function SharpQrCode({
-  value,
-  label,
-  sizePx = 152,
-}: {
-  value: string;
-  label: string;
-  sizePx?: number;
-}) {
-  const qr = useMemo(() => encodeQr(value, { ecc: 'M', border: 2 }), [value]);
-
-  const darkCells = useMemo(() => {
-    const cells: Array<{ x: number; y: number }> = [];
-    for (let y = 0; y < qr.data.length; y += 1) {
-      const row = qr.data[y];
-      if (!row) {
-        continue;
-      }
-      for (let x = 0; x < row.length; x += 1) {
-        if (row[x]) {
-          cells.push({ x, y });
-        }
-      }
-    }
-    return cells;
-  }, [qr]);
-
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={sizePx}
-      height={sizePx}
-      viewBox={`0 0 ${qr.size} ${qr.size}`}
-      shapeRendering="crispEdges"
-      className="block bg-[#FBFCFA]"
-    >
-      <rect x={0} y={0} width={qr.size} height={qr.size} fill="#FBFCFA" />
-      {darkCells.map((cell) => (
-        <rect
-          key={`${cell.x}-${cell.y}`}
-          x={cell.x}
-          y={cell.y}
-          width={1}
-          height={1}
-          fill="#20231F"
-        />
-      ))}
-    </svg>
-  );
-}
-
-function useDialogSync(
-  dialogRef: React.RefObject<HTMLDialogElement | null>,
-  open: boolean,
-  onClose: () => void,
-  initialFocusRef?: React.RefObject<HTMLElement | null>
-): void {
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open) {
-      if (!dialog.open) {
-        dialog.showModal();
-        initialFocusRef?.current?.focus();
-      }
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [dialogRef, open, initialFocusRef]);
-
-  // Mandatory light-dismiss fallback for browsers without HTMLDialogElement.prototype.closedBy (Safari)
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || typeof HTMLDialogElement === 'undefined') {
-      return;
-    }
-    if ('closedBy' in HTMLDialogElement.prototype) {
-      return;
-    }
-
-    const isOutside = (event: PointerEvent): boolean => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    let pressedOutside = false;
-    const handlePointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-    const handlePointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event) && dialog.open) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener('pointerdown', handlePointerDown);
-    dialog.addEventListener('pointerup', handlePointerUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', handlePointerDown);
-      dialog.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, [dialogRef]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose();
-    };
-    dialog.addEventListener('close', handleClose);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-    };
-  }, [dialogRef, onClose]);
 }
 
 function getModalCopy(locale: AppLocale) {
@@ -187,6 +61,7 @@ function getModalCopy(locale: AppLocale) {
       publishCta: 'Tastkarte erstellen',
       publishing: 'Veröffentliche',
       publishReadyPrefix: 'Tastkarte veröffentlicht',
+      qrLabelPrefix: 'QR-Code für',
       copyLink: 'Link kopieren',
       copied: 'Kopiert',
       copiedAnnouncement: 'Tastkarten-Link kopiert.',
@@ -199,6 +74,9 @@ function getModalCopy(locale: AppLocale) {
       reelError: 'Video-Export nicht abgeschlossen. Erneut versuchen.',
       reelReadyVideo: '9:16 Wonder Reel geladen.',
       reelReadyImage: 'PNG-Tastkarte geladen.',
+      unitBrailleDots: 'Braille-Punkte',
+      unitLayers: 'Ebenen',
+      unitTriangles: 'Dreiecke',
     };
   }
   return {
@@ -224,6 +102,7 @@ function getModalCopy(locale: AppLocale) {
     publishCta: 'Publish postcard',
     publishing: 'Publishing',
     publishReadyPrefix: 'Tactile postcard published',
+    qrLabelPrefix: 'QR code for',
     copyLink: 'Copy link',
     copied: 'Copied',
     copiedAnnouncement: 'Postcard link copied.',
@@ -236,6 +115,9 @@ function getModalCopy(locale: AppLocale) {
     reelError: 'Wonder Reel export did not complete. Retry once.',
     reelReadyVideo: '9:16 Wonder Reel downloaded.',
     reelReadyImage: 'PNG specimen fallback card downloaded.',
+    unitBrailleDots: 'Braille dots',
+    unitLayers: 'layers',
+    unitTriangles: 'triangles',
   };
 }
 
@@ -251,6 +133,7 @@ export function ShareFabricateModal({
   const dedicationId = useId();
   const senderId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -266,7 +149,10 @@ export function ShareFabricateModal({
   const [copyStatus, setCopyStatus] = useState<string>('');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
-  useDialogSync(dialogRef, open, onClose);
+  useDialogSync(dialogRef, open, onClose, {
+    initialFocusRef: closeBtnRef,
+    restoreFocus: true,
+  });
 
   // Reset transient feedback when switching plate
   useEffect(() => {
@@ -326,7 +212,7 @@ export function ShareFabricateModal({
       paperFormat,
       includeBrailleLegend: true,
     });
-    const summary = `${compiled.filename} · ${compiled.brailleDotCount} Braille dots · ${compiled.layerCount} layers`;
+    const summary = `${compiled.filename} · ${compiled.brailleDotCount} ${copy.unitBrailleDots} · ${compiled.layerCount} ${copy.unitLayers}`;
     setSwellPreview(compiled);
     setStatusMessage(summary);
     announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
@@ -337,7 +223,7 @@ export function ShareFabricateModal({
         // Print dialog unavailable in headless/embedded context; preview remains visible
       }
     });
-  }, [plate, locale, paperFormat]);
+  }, [plate, locale, paperFormat, copy.unitBrailleDots, copy.unitLayers]);
 
   const handleDownloadBrailleSvg = useCallback(() => {
     if (!plate) {
@@ -349,11 +235,11 @@ export function ShareFabricateModal({
       paperFormat,
       includeBrailleLegend: true,
     });
-    const summary = `${result.filename} · ${result.brailleDotCount} Braille dots · ${result.specLine}`;
+    const summary = `${result.filename} · ${result.brailleDotCount} ${copy.unitBrailleDots} · ${result.specLine}`;
     setSwellPreview(result);
     setStatusMessage(summary);
     announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
-  }, [plate, locale, paperFormat]);
+  }, [plate, locale, paperFormat, copy.unitBrailleDots]);
 
   const handleExportStl = useCallback(async () => {
     if (!plate || busyAction !== null) {
@@ -368,7 +254,7 @@ export function ShareFabricateModal({
         reliefHeightMm: 1.4,
       });
       const sizeKb = (result.byteLength / 1024).toFixed(1);
-      const summary = `${result.filename} · ${result.triangleCount} triangles · ${sizeKb} KB`;
+      const summary = `${result.filename} · ${result.triangleCount} ${copy.unitTriangles} · ${sizeKb} KB`;
       setStatusMessage(summary);
       announceToAT(summary, 'normal', dialogRef.current, { allowDuringGradiumSpeech: true });
     } catch {
@@ -377,7 +263,7 @@ export function ShareFabricateModal({
     } finally {
       setBusyAction(null);
     }
-  }, [plate, busyAction, copy.stlError]);
+  }, [plate, busyAction, copy.stlError, copy.unitTriangles]);
 
   const handleExportWonderReel = useCallback(async () => {
     if (!plate || busyAction !== null) {
@@ -386,9 +272,10 @@ export function ShareFabricateModal({
     setErrorMessage(null);
     setBusyAction('reel');
     try {
-      const shareUrl = published
-        ? `${window.location.origin}/feel/${published.slug}`
-        : `${window.location.origin}/feel/${plate.slug}`;
+      const shareUrl = resolveSafeShareUrl(
+        published?.shareUrl,
+        `/feel/${encodeURIComponent(published ? published.slug : plate.slug)}`
+      );
       const result = await exportWonderReel(plate, traceLog ?? [], {
         locale,
         shareUrl,
@@ -444,15 +331,14 @@ export function ShareFabricateModal({
   );
 
   const publishedAbsoluteUrl = useMemo(() => {
-    if (!published) {
+    if (!published || !plate) {
       return '';
     }
-    if (published.shareUrl.startsWith('https://') || published.shareUrl.startsWith('http://')) {
-      return published.shareUrl;
-    }
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fingertip.app';
-    return `${origin}/feel/${published.slug}`;
-  }, [published]);
+    return resolveSafeShareUrl(
+      published.shareUrl,
+      `/feel/${encodeURIComponent(published.slug || plate.slug)}`
+    );
+  }, [published, plate]);
 
   const handleCopyPublishedUrl = useCallback(async () => {
     if (!publishedAbsoluteUrl) {
@@ -522,6 +408,7 @@ export function ShareFabricateModal({
             )}
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label={copy.close}
@@ -664,6 +551,7 @@ export function ShareFabricateModal({
                   </div>
                   <div
                     ref={previewContainerRef}
+                    data-curtain-hide="true"
                     className="max-h-[220px] overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-2 text-[#000000]"
                   />
                   <p className="f13-tnum mt-2 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-on-stage)]">
@@ -729,11 +617,14 @@ export function ShareFabricateModal({
               {published && (
                 <div className="mt-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-4">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                    <div className="shrink-0 self-start border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-2">
+                    <div
+                      data-curtain-hide="true"
+                      className="shrink-0 self-start border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-2"
+                    >
                       <SharpQrCode
                         value={publishedAbsoluteUrl}
-                        label={`QR code for ${publishedAbsoluteUrl}`}
-                        sizePx={128}
+                        label={`${copy.qrLabelPrefix} ${publishedAbsoluteUrl}`}
+                        sizePx={152}
                       />
                     </div>
                     <div className="min-w-0 flex-1 space-y-2">
@@ -751,7 +642,7 @@ export function ShareFabricateModal({
                           {copy.copyLink}
                         </button>
                         <a
-                          href={`/feel/${published.slug}`}
+                          href={`/feel/${encodeURIComponent(published.slug)}`}
                           className="inline-flex min-h-[48px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-stage)]"
                         >
                           {copy.openPostcard}
@@ -793,7 +684,10 @@ export function JudgeUnlockModal({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
-  useDialogSync(dialogRef, open, onClose, inputRef);
+  useDialogSync(dialogRef, open, onClose, {
+    initialFocusRef: inputRef,
+    restoreFocus: true,
+  });
 
   const copy = useMemo(() => {
     if (locale === 'de') {
