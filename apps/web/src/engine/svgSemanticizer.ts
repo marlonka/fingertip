@@ -1,5 +1,6 @@
 import RBush from 'rbush';
 import type {
+  AppLocale,
   SemanticRegion,
   StringInstrumentSpec,
   SvgBBox,
@@ -8,6 +9,7 @@ import type {
   TactilePlate,
 } from '@fingertip/shared';
 import { sampleElementContourPoints } from './fourierTimbre';
+import { computeClockBearing } from './orientationAids';
 
 const NON_RENDERED_TAGS = new Set([
   'defs',
@@ -55,11 +57,263 @@ interface IndexedStringSegment {
 export interface SpatialHitResult {
   readonly region: SemanticRegion | null;
   readonly onEdge: boolean;
+  readonly onOuterEdge: boolean;
   readonly edgeDistanceSvg: number;
   readonly contourKey: string | null;
   readonly contourPoints: readonly SvgPoint[] | null;
   readonly crossedStrings: readonly StringInstrumentSpec[];
   readonly nearHazard: boolean;
+}
+
+const CARDIAC_FLOW_RULES: ReadonlyArray<readonly [number, readonly string[]]> = [
+  [0, ['vena cava', 'hohlvene']],
+  [1, ['right atrium', 'rechter vorhof']],
+  [2, ['right ventricle', 'rechte herzkammer', 'rechte kammer']],
+  [3, ['pulmonary', 'lungenarterie', 'lungen']],
+  [4, ['left atrium', 'linker vorhof']],
+  [5, ['left ventricle', 'linke herzkammer', 'linke kammer']],
+  [6, ['aortic valve', 'aortenklappe', 'valve', 'klappe']],
+  [7, ['aorta']],
+  [8, ['septum', 'herzscheidewand', 'scheidewand']],
+];
+
+function isFinitePoint(pt: SvgPoint | undefined | null): pt is SvgPoint {
+  return Boolean(pt && Number.isFinite(pt.x) && Number.isFinite(pt.y));
+}
+
+function isHazardRegion(region: SemanticRegion): boolean {
+  return (
+    region.role === 'hazard_hot' ||
+    region.role === 'hazard_spill' ||
+    region.hazardLevel === 'hot' ||
+    region.hazardLevel === 'caution'
+  );
+}
+
+function getCardiacFlowRank(region: SemanticRegion): number {
+  const haystack = `${region.id} ${region.label} ${region.labelDe ?? ''}`.toLowerCase();
+  for (const [rank, needles] of CARDIAC_FLOW_RULES) {
+    for (const needle of needles) {
+      if (haystack.includes(needle)) {
+        return rank;
+      }
+    }
+  }
+  return 99;
+}
+
+function clockwiseAngleFrom12(point: SvgPoint, center: SvgPoint): number {
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  // SVG Y grows downward: 12 o'clock (dx=0, dy<0) maps to 0 deg, increasing clockwise.
+  return ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+}
+
+function compareReadingSweep(a: SemanticRegion, b: SemanticRegion, viewBox: SvgViewBox): number {
+  const rowBand = Math.max(16, viewBox.height / 6);
+  const rowA = Math.floor((a.centroid.y - viewBox.y) / rowBand);
+  const rowB = Math.floor((b.centroid.y - viewBox.y) / rowBand);
+  if (rowA !== rowB) {
+    return rowA - rowB;
+  }
+  if (a.centroid.x !== b.centroid.x) {
+    return a.centroid.x - b.centroid.x;
+  }
+  if (a.centroid.y !== b.centroid.y) {
+    return a.centroid.y - b.centroid.y;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function compareClockwiseFrom12(a: SemanticRegion, b: SemanticRegion, center: SvgPoint): number {
+  const aValid = isFinitePoint(a.centroid);
+  const bValid = isFinitePoint(b.centroid);
+  if (!aValid && !bValid) {
+    return a.id.localeCompare(b.id);
+  }
+  if (!aValid) {
+    return 1;
+  }
+  if (!bValid) {
+    return -1;
+  }
+  const angleA = clockwiseAngleFrom12(a.centroid, center);
+  const angleB = clockwiseAngleFrom12(b.centroid, center);
+  if (Math.abs(angleA - angleB) > 0.5) {
+    return angleA - angleB;
+  }
+  const distA = Math.hypot(a.centroid.x - center.x, a.centroid.y - center.y);
+  const distB = Math.hypot(b.centroid.x - center.x, b.centroid.y - center.y);
+  if (Math.abs(distA - distB) > 0.5) {
+    return distA - distB;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Perceptually congruent semantic tree ordering (Benthic, ACM ASSETS '25).
+ * Orders regions by domain/perceptual structure rather than raw SVG paint order
+ * and enriches missing neighborHint / clockBearing cues from valid centroids.
+ */
+export function sortRegionsPerceptually(
+  plate: TactilePlate,
+  regions?: readonly SemanticRegion[],
+  locale?: AppLocale
+): SemanticRegion[] {
+  const input = (regions ?? plate.livingAid.regions).filter((r) => r.role !== 'non_rendered');
+  if (input.length === 0) {
+    return [];
+  }
+
+  const vb = plate.viewBox;
+  const viewBoxCenter: SvgPoint = {
+    x: vb.x + vb.width / 2,
+    y: vb.y + vb.height / 2,
+  };
+
+  const validCentroids = input.map((r) => r.centroid).filter(isFinitePoint);
+  const plateCentroid: SvgPoint =
+    validCentroids.length > 0
+      ? {
+          x: validCentroids.reduce((sum, pt) => sum + pt.x, 0) / validCentroids.length,
+          y: validCentroids.reduce((sum, pt) => sum + pt.y, 0) / validCentroids.length,
+        }
+      : viewBoxCenter;
+
+  let isLinearVertical = false;
+  if (validCentroids.length >= 2) {
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const pt of validCentroids) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    isLinearVertical =
+      spanX < Math.max(24, vb.width * 0.16) && spanY >= Math.max(24, vb.height * 0.2);
+  }
+
+  const mode = plate.livingAid.mode;
+  const sorted = [...input].sort((a, b) => {
+    switch (mode) {
+      case 'cardiac': {
+        const rankA = getCardiacFlowRank(a);
+        const rankB = getCardiacFlowRank(b);
+        if (rankA !== rankB) {
+          return rankA - rankB;
+        }
+        return compareReadingSweep(a, b, vb);
+      }
+      case 'chart': {
+        if (a.centroid.x !== b.centroid.x) {
+          return a.centroid.x - b.centroid.x;
+        }
+        if (a.centroid.y !== b.centroid.y) {
+          return a.centroid.y - b.centroid.y;
+        }
+        return a.id.localeCompare(b.id);
+      }
+      case 'strings': {
+        if (a.centroid.y !== b.centroid.y) {
+          return a.centroid.y - b.centroid.y;
+        }
+        if (a.centroid.x !== b.centroid.x) {
+          return a.centroid.x - b.centroid.x;
+        }
+        return a.id.localeCompare(b.id);
+      }
+      case 'hazard_scene': {
+        const hazA = isHazardRegion(a) ? 0 : 1;
+        const hazB = isHazardRegion(b) ? 0 : 1;
+        if (hazA !== hazB) {
+          return hazA - hazB;
+        }
+        return compareClockwiseFrom12(a, b, viewBoxCenter);
+      }
+      case 'map':
+      case 'static':
+      default: {
+        if (isLinearVertical) {
+          if (a.centroid.y !== b.centroid.y) {
+            return a.centroid.y - b.centroid.y;
+          }
+          if (a.centroid.x !== b.centroid.x) {
+            return a.centroid.x - b.centroid.x;
+          }
+          return a.id.localeCompare(b.id);
+        }
+        return compareClockwiseFrom12(a, b, plateCentroid);
+      }
+    }
+  });
+
+  const isGerman = (locale ?? (plate.language === 'de' ? 'de' : 'en')) === 'de';
+
+  return sorted.map((region) => {
+    if (!isFinitePoint(region.centroid)) {
+      return region;
+    }
+
+    const existingHint = region.neighborHint?.trim() ?? '';
+    const existingBearing = region.clockBearing?.trim() ?? '';
+    let nextHint = existingHint;
+    let nextBearing = existingBearing;
+
+    if (nextBearing.length === 0) {
+      const centerBearing = computeClockBearing(viewBoxCenter, region.centroid, vb);
+      nextBearing =
+        centerBearing.distanceNorm < 0.06
+          ? isGerman
+            ? 'Mitte'
+            : 'center'
+          : isGerman
+            ? centerBearing.labelDe
+            : centerBearing.labelEn;
+    }
+
+    if (nextHint.length === 0 && sorted.length >= 2) {
+      let nearestAnchor: SemanticRegion | null = null;
+      let nearestDist = Number.POSITIVE_INFINITY;
+      for (const candidate of sorted) {
+        if (candidate.id === region.id || !isFinitePoint(candidate.centroid)) {
+          continue;
+        }
+        const dist = Math.hypot(
+          region.centroid.x - candidate.centroid.x,
+          region.centroid.y - candidate.centroid.y
+        );
+        if (dist > 1 && dist < nearestDist) {
+          nearestDist = dist;
+          nearestAnchor = candidate;
+        }
+      }
+
+      if (nearestAnchor) {
+        const anchorLabel = isGerman
+          ? (nearestAnchor.labelDe ?? nearestAnchor.label)
+          : nearestAnchor.label;
+        const rel = computeClockBearing(nearestAnchor.centroid, region.centroid, vb);
+        nextHint = isGerman
+          ? `${rel.labelDe} von ${anchorLabel}`
+          : `${rel.labelEn} of ${anchorLabel}`;
+      }
+    }
+
+    if (nextHint === existingHint && nextBearing === existingBearing) {
+      return region;
+    }
+
+    return {
+      ...region,
+      ...(nextHint.length > 0 ? { neighborHint: nextHint } : {}),
+      ...(nextBearing.length > 0 ? { clockBearing: nextBearing } : {}),
+    };
+  });
 }
 
 function isNonRenderedElement(el: Element): boolean {
@@ -229,6 +483,7 @@ export class SvgSemanticizer {
   private readonly regionById = new Map<string, SemanticRegion>();
   private readonly strings: IndexedStringSegment[] = [];
   private readonly keywords: string[] = [];
+  private outerFramePoints: SvgPoint[] = [];
   private viewBox: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
   build(svgEl: SVGSVGElement, plate: TactilePlate): void {
@@ -260,9 +515,10 @@ export class SvgSemanticizer {
 
     const items: IndexedRegionItem[] = [];
     const coveredDomIds = new Set<string>();
+    const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions);
 
-    // 1. Index semantic regions from LivingAidSpec
-    for (const region of plate.livingAid.regions) {
+    // 1. Index perceptually ordered and enriched semantic regions from LivingAidSpec
+    for (const region of sortedRegions) {
       if (region.role === 'non_rendered') {
         continue;
       }
@@ -376,6 +632,9 @@ export class SvgSemanticizer {
 
     this.tree.load(items);
 
+    // 2b. Resolve outer silhouette contour for Layer 1 ('frame') global mental map
+    this.outerFramePoints = this.resolveOuterFramePoints(domById, items);
+
     // 3. Index playable strings for exact line-crossing detection
     for (const strSpec of plate.livingAid.strings) {
       const seg = parseLineSegmentFromD(strSpec.d);
@@ -388,6 +647,63 @@ export class SvgSemanticizer {
     }
 
     this.keywords.push(...Array.from(keywordSet).slice(0, 32));
+  }
+
+  private resolveOuterFramePoints(
+    domById: Map<string, Element>,
+    items: readonly IndexedRegionItem[]
+  ): SvgPoint[] {
+    // Prefer an explicit outer silhouette element when present (e.g. ft_heart_outer, ft_guitar_body_outline)
+    for (const [id, el] of domById) {
+      const lower = id.toLowerCase();
+      if (
+        (lower.includes('outer') || lower.includes('silhouette') || lower.includes('body_outline')) &&
+        isGeometryElement(el)
+      ) {
+        const sampled = sampleElementContourPoints(el, 64);
+        if (sampled.length >= 4) {
+          return sampled;
+        }
+      }
+    }
+
+    // Fallback to the largest single region contour if it covers >= 45% of the union footprint
+    if (items.length > 0) {
+      let unionMinX = Number.POSITIVE_INFINITY;
+      let unionMinY = Number.POSITIVE_INFINITY;
+      let unionMaxX = Number.NEGATIVE_INFINITY;
+      let unionMaxY = Number.NEGATIVE_INFINITY;
+      let largestItem: IndexedRegionItem | null = null;
+
+      for (const item of items) {
+        if (item.minX < unionMinX) unionMinX = item.minX;
+        if (item.minY < unionMinY) unionMinY = item.minY;
+        if (item.maxX > unionMaxX) unionMaxX = item.maxX;
+        if (item.maxY > unionMaxY) unionMaxY = item.maxY;
+        if (!largestItem || item.area > largestItem.area) {
+          largestItem = item;
+        }
+      }
+
+      const unionArea = Math.max(1, (unionMaxX - unionMinX) * (unionMaxY - unionMinY));
+      if (largestItem && largestItem.area / unionArea >= 0.45 && largestItem.contourPoints.length >= 4) {
+        return largestItem.contourPoints;
+      }
+
+      return bboxToPoints({
+        minX: unionMinX,
+        minY: unionMinY,
+        maxX: unionMaxX,
+        maxY: unionMaxY,
+      });
+    }
+
+    return bboxToPoints({
+      minX: this.viewBox.x,
+      minY: this.viewBox.y,
+      maxX: this.viewBox.x + this.viewBox.width,
+      maxY: this.viewBox.y + this.viewBox.height,
+    });
   }
 
   getViewBox(): SvgViewBox {
@@ -455,8 +771,13 @@ export class SvgSemanticizer {
       }
     }
 
-    const onEdge = minEdgeDist <= edgeRailHalfWidthSvg;
-    const chosen = bestContaining ?? (onEdge ? bestEdgeItem : null);
+    const outerDist =
+      this.outerFramePoints.length > 0
+        ? distanceToPolyline(point, this.outerFramePoints)
+        : Number.POSITIVE_INFINITY;
+    const onOuterEdge = outerDist <= edgeRailHalfWidthSvg;
+    const onEdge = minEdgeDist <= edgeRailHalfWidthSvg || onOuterEdge;
+    const chosen = bestContaining ?? (minEdgeDist <= edgeRailHalfWidthSvg ? bestEdgeItem : null);
 
     // Check acoustic string crossings between previous and current fingertip sample
     const crossedStrings: StringInstrumentSpec[] = [];
@@ -485,9 +806,10 @@ export class SvgSemanticizer {
     return {
       region: chosen ? chosen.region : null,
       onEdge,
-      edgeDistanceSvg: minEdgeDist,
+      onOuterEdge,
+      edgeDistanceSvg: Math.min(minEdgeDist, outerDist),
       contourKey: chosen ? chosen.contourKey : null,
-      contourPoints: chosen ? chosen.contourPoints : null,
+      contourPoints: chosen ? chosen.contourPoints : onOuterEdge ? this.outerFramePoints : null,
       crossedStrings,
       nearHazard,
     };
@@ -498,5 +820,6 @@ export class SvgSemanticizer {
     this.regionById.clear();
     this.strings.length = 0;
     this.keywords.length = 0;
+    this.outerFramePoints = [];
   }
 }
