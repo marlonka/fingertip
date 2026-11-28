@@ -71,6 +71,7 @@ interface InheritedSvgStyle {
   readonly tag: string;
   readonly nonRendered: boolean;
   readonly candidateRegionIndices: readonly number[];
+  readonly edgeTier: 'outer' | 'inner' | null;
   readonly fill: string | null;
   readonly stroke: string | null;
   readonly strokeWidth: number | null;
@@ -1068,6 +1069,12 @@ function computeNextStyle(
     }
   }
 
+  const ownEdgeTierRaw = getAttr('data-ft-edge-tier')?.trim().toLowerCase();
+  const edgeTier: 'outer' | 'inner' | null =
+    ownEdgeTierRaw === 'outer' || ownEdgeTierRaw === 'inner'
+      ? ownEdgeTierRaw
+      : parent.edgeTier;
+
   const ownFill = getAttr('fill');
   const ownStroke = getAttr('stroke');
   const ownStrokeWidth = parsePositiveNumber(getAttr('stroke-width'));
@@ -1083,6 +1090,7 @@ function computeNextStyle(
     tag,
     nonRendered,
     candidateRegionIndices,
+    edgeTier,
     fill: ownFill !== null ? ownFill : parent.fill,
     stroke: ownStroke !== null ? ownStroke : parent.stroke,
     strokeWidth: ownStrokeWidth !== null ? ownStrokeWidth : parent.strokeWidth,
@@ -1142,9 +1150,11 @@ function tryCreatePrimitive(
     style.candidateRegionIndices.length === 1 ? (style.candidateRegionIndices.at(0) ?? -1) : -1;
 
   const strokeWidth = hasStroke ? (style.strokeWidth ?? 1) : 0;
-  const edgeTierAttr = getAttr('data-ft-edge-tier')?.trim().toLowerCase();
-  const explicitOuter = edgeTierAttr === 'outer' || isExplicitOuterId(elementId);
-  const explicitInner = !explicitOuter && (edgeTierAttr === 'inner' || isExplicitInnerId(elementId));
+  const edgeTierAttr = getAttr('data-ft-edge-tier')?.trim().toLowerCase() ?? style.edgeTier ?? null;
+  const explicitOuter =
+    edgeTierAttr === 'outer' || (edgeTierAttr !== 'inner' && isExplicitOuterId(elementId));
+  const explicitInner =
+    edgeTierAttr === 'inner' || (!explicitOuter && isExplicitInnerId(elementId));
 
   const regionMetric =
     exclusiveRegionIndex >= 0 ? (regionMetrics.at(exclusiveRegionIndex) ?? null) : null;
@@ -1185,6 +1195,7 @@ function extractPrimitivesFromDom(
     tag: 'svg',
     nonRendered: false,
     candidateRegionIndices: [],
+    edgeTier: null,
     fill: svgEl.getAttribute('fill'),
     stroke: svgEl.getAttribute('stroke'),
     strokeWidth: parsePositiveNumber(svgEl.getAttribute('stroke-width')),
@@ -1312,6 +1323,7 @@ function extractPrimitivesFromMarkup(
       tag: 'root',
       nonRendered: false,
       candidateRegionIndices: [],
+      edgeTier: null,
       fill: null,
       stroke: null,
       strokeWidth: null,
@@ -2109,11 +2121,26 @@ export class TactileField {
         }
       }
 
-      // 2. Stroke edges (and outline boundary when shape has fill without stroke)
-      const strokeRadiusCells =
-        prim.hasStroke && prim.strokeWidth >= minCellSvg * 2.6
-          ? Math.min(4, Math.floor((prim.strokeWidth * 0.5) / minCellSvg))
-          : 0;
+      // 2. Stroke edges (and outline boundary when shape has fill without stroke):
+      // Explicit outer contours and heavy major walls rasterize physically wider (>= 2 cells,
+      // scaled cleanly from strokeWidth up to 4 cells) while moderate contours and thin inner
+      // lines stay crisp (1 cell) so narrow architectural gaps remain silent.
+      const safeMinCell = Math.max(0.5, minCellSvg);
+      let strokeRadiusCells = 0;
+      if (
+        prim.explicitOuter ||
+        (prim.isMajorWall && prim.hasStroke && prim.strokeWidth >= safeMinCell * 2.4)
+      ) {
+        const halfCells = prim.hasStroke
+          ? Math.round((prim.strokeWidth * 0.5) / safeMinCell)
+          : 2;
+        strokeRadiusCells = Math.min(4, Math.max(2, halfCells));
+      } else if (prim.isMajorWall) {
+        strokeRadiusCells = 1;
+      } else if (prim.hasStroke) {
+        const halfCells = Math.floor((prim.strokeWidth * 0.5) / safeMinCell);
+        strokeRadiusCells = Math.min(2, Math.max(1, halfCells));
+      }
 
       const paintEdgePixel = (idx: number): void => {
         edgeView.setUint8(idx, 1);

@@ -174,11 +174,19 @@ public final class TactileHapticsPlugin: CAPPlugin, CAPBridgedPlugin {
         let sharpness = clampUnit(call.getDouble("sharpness"), fallback: 0.85)
         let durationMs = clampDurationMs(call.getInt("durationMs"), fallbackMs: 16)
         let tier = (call.getString("tier") ?? call.getString("kind"))?.lowercased()
+        let isDock = tier == "dock"
         let isExplicitOuter = tier == "outer" || tier == "edgehit"
         let isExplicitInner = tier == "inner" || tier == "boundarytick"
 
         let events: [CHHapticEvent]
-        if (isExplicitOuter && intensity >= 0.98 && durationMs >= 58) ||
+        if isDock {
+            // Distinct triple-transient dock boundary seam matching Android LRA + Web pattern.
+            events = [
+                transientEvent(intensity: 0.85, sharpness: 0.72, relativeTime: 0),
+                transientEvent(intensity: 0.95, sharpness: 0.88, relativeTime: 0.042),
+                transientEvent(intensity: 1.0, sharpness: 0.96, relativeTime: 0.084),
+            ]
+        } else if (isExplicitOuter && intensity >= 0.98 && durationMs >= 58) ||
             (!isExplicitInner && !isExplicitOuter && intensity >= 0.95 && durationMs >= 58) {
             // Initial heavy outer-silhouette crossing double-impact matching Android [0, 62, 16, 48] @ 255.
             events = [
