@@ -11,6 +11,7 @@ import type {
 import { sampleElementContourPoints } from './fourierTimbre';
 import { computeClockBearing } from './orientationAids';
 import { isSvgElementNonRendered } from './svgDomUtils';
+import { buildTactileField, type TactileField } from './tactileField';
 import { useA11yStore } from '../state/a11yStore';
 
 const GEOMETRY_TAGS = new Set([
@@ -51,6 +52,11 @@ export interface SpatialHitResult {
   readonly contourPoints: readonly SvgPoint[] | null;
   readonly crossedStrings: readonly StringInstrumentSpec[];
   readonly nearHazard: boolean;
+  readonly insideDrawing: boolean;
+  readonly inkDistanceSvg: number;
+  readonly ridgeProximity: number;
+  readonly ridgeZone: 'ridge' | 'shoulder' | 'none';
+  readonly isMajorWall: boolean;
 }
 
 const CARDIAC_FLOW_RULES: ReadonlyArray<readonly [number, readonly string[]]> = [
@@ -471,24 +477,58 @@ export function getActiveSvgViewBox(svgEl: SVGSVGElement, fallback: SvgViewBox):
   return fallback;
 }
 
+function computeRidgeMetrics(
+  inkDistanceSvg: number,
+  edgeRailHalfWidthSvg: number,
+  shoulderHalfWidthSvg: number
+): { ridgeZone: 'ridge' | 'shoulder' | 'none'; ridgeProximity: number } {
+  if (!Number.isFinite(inkDistanceSvg) || inkDistanceSvg > shoulderHalfWidthSvg) {
+    return { ridgeZone: 'none', ridgeProximity: 0 };
+  }
+  if (inkDistanceSvg <= 0) {
+    return { ridgeZone: 'ridge', ridgeProximity: 1 };
+  }
+  if (inkDistanceSvg <= edgeRailHalfWidthSvg) {
+    const t = inkDistanceSvg / edgeRailHalfWidthSvg;
+    return {
+      ridgeZone: 'ridge',
+      ridgeProximity: Math.max(0.55, Math.min(1, 1 - 0.45 * t)),
+    };
+  }
+  const span = Math.max(1e-6, shoulderHalfWidthSvg - edgeRailHalfWidthSvg);
+  const t = (inkDistanceSvg - edgeRailHalfWidthSvg) / span;
+  return {
+    ridgeZone: 'shoulder',
+    ridgeProximity: Math.max(0, Math.min(0.55, 0.55 * (1 - t))),
+  };
+}
+
 /**
- * Spatial index over an attached sanitized SVG + TactilePlate using RBush.
- * Sub-8ms bulk indexing and <0.15ms hit-testing while skipping non-rendered SVG defs.
+ * Spatial index over an attached sanitized SVG + TactilePlate using RBush + True-Ink TactileField.
+ * Sub-8ms bulk indexing and O(1) distance-field hit-testing while skipping non-rendered SVG defs.
  */
 export class SvgSemanticizer {
   private readonly tree = new RBush<IndexedRegionItem>();
   private readonly regionById = new Map<string, SemanticRegion>();
+  private readonly itemByRegionId = new Map<string, IndexedRegionItem>();
+  private readonly indexedItems: IndexedRegionItem[] = [];
   private readonly strings: IndexedStringSegment[] = [];
   private readonly keywords: string[] = [];
   private outerFramePoints: SvgPoint[] = [];
+  private hasExplicitOuterSilhouette = false;
+  private field: TactileField | null = null;
+  private isolatedRegionId: string | null = null;
   private viewBox: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
-  build(svgEl: SVGSVGElement, plate: TactilePlate, locale?: AppLocale): void {
+  build(svgEl: SVGSVGElement | null, plate: TactilePlate, locale?: AppLocale): void {
     this.clear();
-    this.viewBox = getActiveSvgViewBox(svgEl, plate.viewBox);
+    this.viewBox = svgEl ? getActiveSvgViewBox(svgEl, plate.viewBox) : plate.viewBox;
 
     const domById = new Map<string, Element>();
-    const allElements = svgEl.querySelectorAll('*');
+    const allElements: Element[] =
+      svgEl && typeof svgEl.querySelectorAll === 'function'
+        ? Array.from(svgEl.querySelectorAll('*'))
+        : [];
     const keywordSet = new Set<string>();
 
     for (const el of allElements) {
@@ -515,6 +555,17 @@ export class SvgSemanticizer {
     const effectiveLocale = locale ?? useA11yStore.getState().locale;
     const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions, effectiveLocale);
 
+    // Count pathId sharing across regions so shared silhouettes do not expand sub-region bboxes
+    const pathIdUsageCount = new Map<string, number>();
+    for (const region of sortedRegions) {
+      if (region.role === 'non_rendered') {
+        continue;
+      }
+      for (const pathId of region.pathIds) {
+        pathIdUsageCount.set(pathId, (pathIdUsageCount.get(pathId) ?? 0) + 1);
+      }
+    }
+
     // 1. Index perceptually ordered and enriched semantic regions from LivingAidSpec
     for (const region of sortedRegions) {
       if (region.role === 'non_rendered') {
@@ -530,6 +581,7 @@ export class SvgSemanticizer {
       }
 
       let contourPoints: SvgPoint[] = [];
+      let bestContourArea = -1;
       let minX = region.bbox.minX;
       let minY = region.bbox.minY;
       let maxX = region.bbox.maxX;
@@ -537,21 +589,30 @@ export class SvgSemanticizer {
 
       for (const pathId of region.pathIds) {
         coveredDomIds.add(pathId);
+        const isSharedPath = (pathIdUsageCount.get(pathId) ?? 0) > 1;
         const targetEl = domById.get(pathId);
         if (targetEl && !isSvgElementNonRendered(targetEl) && isGeometryElement(targetEl)) {
-          if (contourPoints.length === 0) {
-            contourPoints = sampleElementContourPoints(targetEl, 48);
-          }
+          let elArea = 0;
           try {
             const box = targetEl.getBBox();
             if (box.width > 0 || box.height > 0) {
-              minX = Math.min(minX, box.x);
-              minY = Math.min(minY, box.y);
-              maxX = Math.max(maxX, box.x + box.width);
-              maxY = Math.max(maxY, box.y + box.height);
+              elArea = box.width * box.height;
+              if (!isSharedPath) {
+                minX = Math.min(minX, box.x);
+                minY = Math.min(minY, box.y);
+                maxX = Math.max(maxX, box.x + box.width);
+                maxY = Math.max(maxY, box.y + box.height);
+              }
             }
           } catch {
             // Keep precomputed bbox if getBBox fails on detached/hidden element.
+          }
+          if (!isSharedPath && (contourPoints.length === 0 || elArea > bestContourArea)) {
+            const sampled = sampleElementContourPoints(targetEl, 48);
+            if (sampled.length > 0) {
+              contourPoints = sampled;
+              bestContourArea = elArea;
+            }
           }
         }
       }
@@ -561,7 +622,7 @@ export class SvgSemanticizer {
       }
 
       const area = Math.max(1, (maxX - minX) * (maxY - minY));
-      items.push({
+      const indexedItem: IndexedRegionItem = {
         minX,
         minY,
         maxX,
@@ -570,7 +631,9 @@ export class SvgSemanticizer {
         region,
         contourKey: `${plate.id}:${region.id}`,
         contourPoints,
-      });
+      };
+      items.push(indexedItem);
+      this.itemByRegionId.set(region.id, indexedItem);
     }
 
     // 2. Fallback geometry indexing for raw Espresso SVGs with sparse or unmapped regions
@@ -615,7 +678,7 @@ export class SvgSemanticizer {
           pathIds: [domId],
         };
         this.regionById.set(region.id, region);
-        items.push({
+        const indexedItem: IndexedRegionItem = {
           minX: bbox.minX,
           minY: bbox.minY,
           maxX: bbox.maxX,
@@ -624,14 +687,27 @@ export class SvgSemanticizer {
           region,
           contourKey: `${plate.id}:${region.id}`,
           contourPoints: contourPoints.length > 0 ? contourPoints : bboxToPoints(bbox),
-        });
+        };
+        items.push(indexedItem);
+        this.itemByRegionId.set(region.id, indexedItem);
       }
     }
 
+    this.indexedItems.push(...items);
     this.tree.load(items);
 
+    // 2a. Build true-ink 256x256 TactileField directly from real SVG geometry
+    this.field = buildTactileField({
+      svgEl,
+      svgMarkup: plate.svg,
+      viewBox: this.viewBox,
+      regions: items.map((item) => item.region),
+    });
+
     // 2b. Resolve outer silhouette contour for Layer 1 ('frame') global mental map
-    this.outerFramePoints = this.resolveOuterFramePoints(domById, items);
+    const resolvedOuter = this.resolveOuterFramePoints(domById, items);
+    this.outerFramePoints = resolvedOuter.points;
+    this.hasExplicitOuterSilhouette = resolvedOuter.isExplicit;
 
     // 3. Index playable strings for exact line-crossing detection
     for (const strSpec of plate.livingAid.strings) {
@@ -650,7 +726,7 @@ export class SvgSemanticizer {
   private resolveOuterFramePoints(
     domById: Map<string, Element>,
     items: readonly IndexedRegionItem[]
-  ): SvgPoint[] {
+  ): { points: SvgPoint[]; isExplicit: boolean } {
     // Prefer an explicit outer silhouette element when present (e.g. ft_heart_outer, ft_guitar_body_outline)
     for (const [id, el] of domById) {
       const lower = id.toLowerCase();
@@ -660,7 +736,7 @@ export class SvgSemanticizer {
       ) {
         const sampled = sampleElementContourPoints(el, 64);
         if (sampled.length >= 4) {
-          return sampled;
+          return { points: sampled, isExplicit: true };
         }
       }
     }
@@ -685,23 +761,35 @@ export class SvgSemanticizer {
 
       const unionArea = Math.max(1, (unionMaxX - unionMinX) * (unionMaxY - unionMinY));
       if (largestItem && largestItem.area / unionArea >= 0.45 && largestItem.contourPoints.length >= 4) {
-        return largestItem.contourPoints;
+        return { points: largestItem.contourPoints, isExplicit: false };
       }
 
-      return bboxToPoints({
-        minX: unionMinX,
-        minY: unionMinY,
-        maxX: unionMaxX,
-        maxY: unionMaxY,
-      });
+      return {
+        points: bboxToPoints({
+          minX: unionMinX,
+          minY: unionMinY,
+          maxX: unionMaxX,
+          maxY: unionMaxY,
+        }),
+        isExplicit: false,
+      };
     }
 
-    return bboxToPoints({
-      minX: this.viewBox.x,
-      minY: this.viewBox.y,
-      maxX: this.viewBox.x + this.viewBox.width,
-      maxY: this.viewBox.y + this.viewBox.height,
-    });
+    return {
+      points: bboxToPoints({
+        minX: this.viewBox.x,
+        minY: this.viewBox.y,
+        maxX: this.viewBox.x + this.viewBox.width,
+        maxY: this.viewBox.y + this.viewBox.height,
+      }),
+      isExplicit: false,
+    };
+  }
+
+  setIsolatedRegion(regionId: string | null): void {
+    const normalized = regionId && regionId.trim().length > 0 ? regionId.trim() : null;
+    this.isolatedRegionId = normalized;
+    this.field?.setIsolatedRegion(normalized);
   }
 
   getRegionById(regionId: string): SemanticRegion | null {
@@ -715,9 +803,163 @@ export class SvgSemanticizer {
   hitTest(
     point: SvgPoint,
     edgeRailHalfWidthSvg: number,
-    previousPoint?: SvgPoint | null
+    previousPoint?: SvgPoint | null,
+    shoulderHalfWidthSvg?: number
   ): SpatialHitResult {
-    const pad = Math.max(2, edgeRailHalfWidthSvg * 1.6);
+    const safeRail =
+      Number.isFinite(edgeRailHalfWidthSvg) && edgeRailHalfWidthSvg > 0
+        ? edgeRailHalfWidthSvg
+        : 8;
+    const safeShoulder =
+      shoulderHalfWidthSvg !== undefined && Number.isFinite(shoulderHalfWidthSvg)
+        ? Math.max(safeRail + 1e-3, shoulderHalfWidthSvg)
+        : safeRail * 2.4;
+
+    // Check acoustic string crossings between previous and current fingertip sample
+    const crossedStrings: StringInstrumentSpec[] = [];
+    if (this.strings.length > 0 && previousPoint) {
+      const moveDist = Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y);
+      if (moveDist > 0.5) {
+        for (const seg of this.strings) {
+          if (
+            segmentsIntersect(
+              previousPoint.x,
+              previousPoint.y,
+              point.x,
+              point.y,
+              seg.x1,
+              seg.y1,
+              seg.x2,
+              seg.y2
+            )
+          ) {
+            crossedStrings.push(seg.spec);
+          }
+        }
+      }
+    }
+
+    // Primary path: O(1) true-ink TactileField query
+    if (this.field && (this.field.hasInk || this.isolatedRegionId !== null)) {
+      const sample = this.field.query(point);
+      const { ridgeZone, ridgeProximity } = computeRidgeMetrics(
+        sample.inkDistanceSvg,
+        safeRail,
+        safeShoulder
+      );
+
+      if (this.isolatedRegionId !== null) {
+        const isolatedItem = this.itemByRegionId.get(this.isolatedRegionId) ?? null;
+        const touchingIsolated = Boolean(
+          isolatedItem && (sample.insideDrawing || ridgeZone !== 'none')
+        );
+        if (!touchingIsolated) {
+          return {
+            region: null,
+            onEdge: false,
+            onOuterEdge: false,
+            edgeDistanceSvg: sample.inkDistanceSvg,
+            contourKey: null,
+            contourPoints: null,
+            crossedStrings,
+            nearHazard: false,
+            insideDrawing: false,
+            inkDistanceSvg: sample.inkDistanceSvg,
+            ridgeProximity: 0,
+            ridgeZone: 'none',
+            isMajorWall: false,
+          };
+        }
+
+        const cellStep = Math.max(this.field.cellWidthSvg, this.field.cellHeightSvg);
+        const majorThreshold = ridgeZone === 'ridge' ? safeRail : safeShoulder;
+        const isMajorWall =
+          ridgeZone !== 'none' &&
+          sample.majorEdgeDistSvg <= majorThreshold &&
+          sample.majorEdgeDistSvg <= sample.inkDistanceSvg + cellStep * 1.5;
+        const onOuterEdge = ridgeZone === 'ridge';
+        const onEdge = ridgeZone === 'ridge' || onOuterEdge;
+
+        return {
+          region: isolatedItem!.region,
+          onEdge,
+          onOuterEdge,
+          edgeDistanceSvg: sample.inkDistanceSvg,
+          contourKey: isolatedItem!.contourKey,
+          contourPoints: isolatedItem!.contourPoints,
+          crossedStrings,
+          nearHazard: isHazardRegion(isolatedItem!.region),
+          insideDrawing: sample.insideDrawing,
+          inkDistanceSvg: sample.inkDistanceSvg,
+          ridgeProximity,
+          ridgeZone,
+          isMajorWall,
+        };
+      }
+
+      const cellStep = Math.max(this.field.cellWidthSvg, this.field.cellHeightSvg);
+      const majorThreshold = ridgeZone === 'ridge' ? safeRail : safeShoulder;
+      const isMajorWall =
+        ridgeZone !== 'none' &&
+        sample.majorEdgeDistSvg <= majorThreshold &&
+        sample.majorEdgeDistSvg <= sample.inkDistanceSvg + cellStep * 1.5;
+
+      const explicitOuterDist =
+        this.hasExplicitOuterSilhouette && this.outerFramePoints.length > 0
+          ? distanceToPolyline(point, this.outerFramePoints)
+          : Number.POSITIVE_INFINITY;
+      const onOuterEdge = sample.majorEdgeDistSvg <= safeRail || explicitOuterDist <= safeRail;
+      const onEdge = ridgeZone === 'ridge' || onOuterEdge;
+
+      let chosen: IndexedRegionItem | null = null;
+      if (sample.regionIndex >= 0) {
+        chosen = this.indexedItems.at(sample.regionIndex) ?? null;
+      } else if (ridgeZone === 'ridge' && sample.nearestInkRegionIndex >= 0) {
+        chosen = this.indexedItems.at(sample.nearestInkRegionIndex) ?? null;
+      }
+
+      let nearHazard = chosen ? isHazardRegion(chosen.region) : false;
+      if (!nearHazard && (sample.insideDrawing || ridgeZone !== 'none')) {
+        const pad = Math.max(2, safeRail * 1.6);
+        const hazardCandidates = this.tree.search({
+          minX: point.x - pad,
+          minY: point.y - pad,
+          maxX: point.x + pad,
+          maxY: point.y + pad,
+        });
+        for (const candidate of hazardCandidates) {
+          if (
+            isHazardRegion(candidate.region) &&
+            point.x >= candidate.minX &&
+            point.x <= candidate.maxX &&
+            point.y >= candidate.minY &&
+            point.y <= candidate.maxY
+          ) {
+            nearHazard = true;
+            break;
+          }
+        }
+      }
+
+      return {
+        region: chosen ? chosen.region : null,
+        onEdge,
+        onOuterEdge,
+        edgeDistanceSvg: sample.inkDistanceSvg,
+        contourKey: chosen ? chosen.contourKey : null,
+        contourPoints: chosen ? chosen.contourPoints : onOuterEdge ? this.outerFramePoints : null,
+        crossedStrings,
+        nearHazard,
+        insideDrawing: sample.insideDrawing,
+        inkDistanceSvg: sample.inkDistanceSvg,
+        ridgeProximity,
+        ridgeZone,
+        isMajorWall,
+      };
+    }
+
+    // Fallback for empty-SVG fixtures with no rendered geometry primitives
+    const pad = Math.max(2, safeRail * 1.6);
     const candidates = this.tree.search({
       minX: point.x - pad,
       minY: point.y - pad,
@@ -744,15 +986,9 @@ export class SvgSemanticizer {
         point.y <= item.maxY;
 
       if (inside) {
-        if (
-          item.region.role === 'hazard_hot' ||
-          item.region.role === 'hazard_spill' ||
-          item.region.hazardLevel === 'hot' ||
-          item.region.hazardLevel === 'caution'
-        ) {
+        if (isHazardRegion(item.region)) {
           nearHazard = true;
         }
-        // Smallest enclosing region wins (so valves/POIs beat full background silhouettes)
         const priorityBoost = item.region.role === 'poi' || item.region.role === 'touch_button' ? 0.25 : 1;
         const bestBoost =
           bestContaining &&
@@ -769,51 +1005,43 @@ export class SvgSemanticizer {
       this.outerFramePoints.length > 0
         ? distanceToPolyline(point, this.outerFramePoints)
         : Number.POSITIVE_INFINITY;
-    const onOuterEdge = outerDist <= edgeRailHalfWidthSvg;
-    const onEdge = minEdgeDist <= edgeRailHalfWidthSvg || onOuterEdge;
-    const chosen = bestContaining ?? (minEdgeDist <= edgeRailHalfWidthSvg ? bestEdgeItem : null);
-
-    // Check acoustic string crossings between previous and current fingertip sample
-    const crossedStrings: StringInstrumentSpec[] = [];
-    if (this.strings.length > 0 && previousPoint) {
-      const moveDist = Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y);
-      if (moveDist > 0.5) {
-        for (const seg of this.strings) {
-          if (
-            segmentsIntersect(
-              previousPoint.x,
-              previousPoint.y,
-              point.x,
-              point.y,
-              seg.x1,
-              seg.y1,
-              seg.x2,
-              seg.y2
-            )
-          ) {
-            crossedStrings.push(seg.spec);
-          }
-        }
-      }
-    }
+    const inkDistanceSvg = Math.min(minEdgeDist, outerDist);
+    const { ridgeZone, ridgeProximity } = computeRidgeMetrics(
+      inkDistanceSvg,
+      safeRail,
+      safeShoulder
+    );
+    const onOuterEdge = outerDist <= safeRail;
+    const onEdge = ridgeZone === 'ridge' || onOuterEdge;
+    const chosen = bestContaining ?? (minEdgeDist <= safeRail ? bestEdgeItem : null);
 
     return {
       region: chosen ? chosen.region : null,
       onEdge,
       onOuterEdge,
-      edgeDistanceSvg: Math.min(minEdgeDist, outerDist),
+      edgeDistanceSvg: inkDistanceSvg,
       contourKey: chosen ? chosen.contourKey : null,
       contourPoints: chosen ? chosen.contourPoints : onOuterEdge ? this.outerFramePoints : null,
       crossedStrings,
       nearHazard,
+      insideDrawing: Boolean(bestContaining || ridgeZone === 'ridge'),
+      inkDistanceSvg,
+      ridgeProximity,
+      ridgeZone,
+      isMajorWall: onOuterEdge,
     };
   }
 
   clear(): void {
     this.tree.clear();
     this.regionById.clear();
+    this.itemByRegionId.clear();
+    this.indexedItems.length = 0;
     this.strings.length = 0;
     this.keywords.length = 0;
     this.outerFramePoints = [];
+    this.hasExplicitOuterSilhouette = false;
+    this.field = null;
+    this.isolatedRegionId = null;
   }
 }
