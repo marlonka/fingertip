@@ -928,17 +928,17 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
   return (
     <div
       ref={containerRef}
-      className={`relative h-full w-full overflow-hidden rounded-none border-[0.5px] select-none ${containerSurface} ${className}`.trim()}
+      className={`relative h-full w-full overflow-hidden border-[length:var(--ft-hairline-width)] select-none ${containerSurface} ${className}`.trim()}
     >
       {webglUnavailable ? (
         <div
           role="status"
-          className="flex h-full w-full flex-col items-start justify-between p-6 font-normal"
+          className="flex h-full w-full flex-col items-start justify-between gap-3 p-6 font-normal"
         >
-          <span className="text-[10px] tracking-[0.02em] opacity-75">
+          <span className="text-[0.75rem] leading-[1.35] tracking-[0.02em] opacity-75">
             3D sculptural relief · WebGL unavailable
           </span>
-          <p className="max-w-sm text-[12px] leading-[1.35]">
+          <p className="max-w-sm break-words text-[length:var(--ft-min-body-size)] leading-[1.35]">
             Hardware 3D preview is unavailable in this browser context. Export the tactile STL
             plaque or DIN 32976 swell paper file to fabricate this plate.
           </p>

@@ -823,3 +823,207 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     await expect(triggerBtn).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+test.describe('Viral Routes & Keynote Stage Parity', () => {
+  test('WCAG 1.4.4 / 1.4.10: 200% text zoom reflow across /commons, /feel/human-heart, /experience, /download and Export modal rem scaling', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    for (const route of ['/commons', '/feel/human-heart', '/experience', '/download'] as const) {
+      await gotoAndSettle(page, route);
+      const zoomAudit = await page.evaluate(() => {
+        document.documentElement.style.fontSize = '32px';
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        };
+      });
+      expect(
+        zoomAudit.scrollWidth,
+        `200% zoom overflow on ${route} (${String(zoomAudit.scrollWidth)} > ${String(zoomAudit.innerWidth + 1)})`
+      ).toBeLessThanOrEqual(zoomAudit.innerWidth + 1);
+    }
+
+    await gotoAndSettle(page, '/');
+    await page.locator('header').getByRole('button', { name: 'Export' }).click();
+    const exportDialog = page.locator('dialog[open]');
+    await expect(exportDialog).toBeVisible({ timeout: 10_000 });
+
+    const modalDocAudit = await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px';
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    });
+    expect(modalDocAudit.scrollWidth).toBeLessThanOrEqual(modalDocAudit.innerWidth + 1);
+
+    const a4Radio = exportDialog.getByRole('radio', { name: 'A4' });
+    const swellBtn = exportDialog.getByRole('button', { name: /Print swell paper/i });
+    await expect(a4Radio).toBeVisible();
+    await expect(swellBtn).toBeVisible();
+
+    const a4FontPx = await a4Radio.evaluate((el) =>
+      Number.parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    const swellFontPx = await swellBtn.evaluate((el) =>
+      Number.parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    expect(a4FontPx, 'Export modal A4 radio fontSize must scale >= 24px at 200% zoom').toBeGreaterThanOrEqual(24);
+    expect(
+      swellFontPx,
+      'Export modal Print swell paper fontSize must scale >= 24px at 200% zoom'
+    ).toBeGreaterThanOrEqual(24);
+
+    const modalOverflow = await exportDialog.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(
+      modalOverflow.scrollWidth,
+      `Export modal horizontal overflow at 200% zoom (${String(modalOverflow.scrollWidth)} > ${String(modalOverflow.clientWidth + 1)})`
+    ).toBeLessThanOrEqual(modalOverflow.clientWidth + 1);
+
+    const violations = await analyzeWcag(page);
+    expect(
+      violations,
+      `WCAG 2.2 critical/serious violations in Export modal at 200% zoom: ${JSON.stringify(violations, null, 2)}`
+    ).toEqual([]);
+  });
+
+  test('/stage Keynote Director & Vector X-Ray toggles cleanly with 0 runtime errors and 0 critical/serious axe violations', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    await gotoAndSettle(page, '/stage');
+
+    const constellationCanvas = page.locator('main canvas').first();
+    const scopeCanvas = page.locator('section[aria-label="Haptic oscilloscope"] canvas');
+    await expect(constellationCanvas).toBeVisible();
+    await expect(scopeCanvas).toBeVisible();
+
+    const constellationBox = await constellationCanvas.boundingBox();
+    const scopeBox = await scopeCanvas.boundingBox();
+    expect(constellationBox?.width ?? 0).toBeGreaterThan(100);
+    expect(constellationBox?.height ?? 0).toBeGreaterThan(0);
+    expect(scopeBox?.width ?? 0).toBeGreaterThan(100);
+    expect(scopeBox?.height ?? 0).toBeGreaterThan(40);
+
+    const canvasBuffers = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLCanvasElement>('main canvas');
+      const scope = document.querySelector<HTMLCanvasElement>(
+        'section[aria-label="Haptic oscilloscope"] canvas'
+      );
+      return {
+        stageW: stage?.width ?? 0,
+        stageH: stage?.height ?? 0,
+        scopeW: scope?.width ?? 0,
+        scopeH: scope?.height ?? 0,
+      };
+    });
+    expect(canvasBuffers.stageW).toBeGreaterThanOrEqual(320);
+    expect(canvasBuffers.stageH).toBeGreaterThanOrEqual(240);
+    expect(canvasBuffers.scopeW).toBeGreaterThanOrEqual(300);
+    expect(canvasBuffers.scopeH).toBeGreaterThanOrEqual(64);
+
+    // Locked cross-slice Vector X-Ray contract (button + keyboard X -> aria-pressed)
+    const xrayBtn = page.getByRole('button', { name: /Vector X-Ray/i });
+    await expect(xrayBtn).toBeVisible();
+    const initialPressed = await xrayBtn.getAttribute('aria-pressed');
+    expect(initialPressed === 'true' || initialPressed === 'false').toBe(true);
+    const toggledPressed = initialPressed === 'true' ? 'false' : 'true';
+    await xrayBtn.click();
+    await expect(xrayBtn).toHaveAttribute('aria-pressed', toggledPressed);
+    await page.keyboard.press('x');
+    await expect(xrayBtn).toHaveAttribute('aria-pressed', initialPressed ?? 'false');
+
+    // Phase switch: Dark explore -> Reveal
+    const darkExploreRadio = page.getByRole('radio', { name: /Dark explore/i });
+    const revealRadio = page.getByRole('radio', { name: /Reveal/i });
+    await darkExploreRadio.click();
+    await expect(darkExploreRadio).toBeChecked();
+    await revealRadio.click();
+    await expect(revealRadio).toBeChecked();
+
+    // Heartbeat BPM toggle: 150 BPM
+    const bpm150Radio = page.getByRole('radio', { name: /150 BPM/i });
+    await bpm150Radio.click();
+    await expect(bpm150Radio).toBeChecked();
+
+    // Giant QR overlay toggle: Show QR -> Hide QR (scoped to footer to avoid overlay duplicate)
+    const stageFooter = page.locator('footer');
+    const showQrBtn = stageFooter.getByRole('button', { name: /Show QR/i });
+    await expect(showQrBtn).toBeVisible();
+    await showQrBtn.click();
+    await expect(page.getByRole('img', { name: /Audience join QR code/i })).toBeVisible();
+
+    const hideQrBtn = stageFooter.getByRole('button', { name: /Hide QR/i });
+    await expect(hideQrBtn).toBeVisible();
+    await hideQrBtn.click();
+    await expect(page.getByRole('img', { name: /Audience join QR code/i })).toBeHidden();
+    await expect(stageFooter.getByRole('button', { name: /Show QR/i })).toBeVisible();
+
+    expect(pageErrors, 'pageerror on /stage director controls').toEqual([]);
+    expect(
+      consoleErrors,
+      `console.error on /stage director controls (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
+    ).toEqual([]);
+
+    const violations = await analyzeWcag(page);
+    expect(
+      violations,
+      `WCAG 2.2 critical/serious violations on /stage: ${JSON.stringify(violations, null, 2)}`
+    ).toEqual([]);
+  });
+
+  test('/experience Audience Phone Dark Explore mounts OLED #000000 tactile SVG stage cleanly', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    await gotoAndSettle(page, '/experience');
+
+    const practiceBtn = page.getByRole('button', { name: /Practice|Test tactile surface/i });
+    await expect(practiceBtn).toBeVisible();
+    await practiceBtn.click();
+
+    const darkMain = page.locator('main').first();
+    await expect(darkMain).toBeVisible();
+    const darkBg = await darkMain.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    expect(darkBg).toBe('rgb(0, 0, 0)');
+
+    const tactileSvg = page.locator('.f13-svg-host svg').first();
+    await expect(tactileSvg).toBeVisible({ timeout: 10_000 });
+
+    const svgStage = await page.evaluate(() => {
+      const svg = document.querySelector<SVGSVGElement>('.f13-svg-host svg');
+      const touchSurface = document.querySelector<HTMLElement>('[role="application"]');
+      const rect = svg?.getBoundingClientRect() ?? null;
+      const surfaceRect = touchSurface?.getBoundingClientRect() ?? null;
+      const shapeCount = svg
+        ? svg.querySelectorAll('path, circle, ellipse, rect, line, polyline, polygon').length
+        : 0;
+      return {
+        svgConnected: Boolean(svg && svg.isConnected),
+        svgWidth: rect?.width ?? 0,
+        svgHeight: rect?.height ?? 0,
+        surfaceWidth: surfaceRect?.width ?? 0,
+        surfaceHeight: surfaceRect?.height ?? 0,
+        shapeCount,
+      };
+    });
+
+    expect(svgStage.svgConnected).toBe(true);
+    expect(svgStage.svgWidth).toBeGreaterThan(100);
+    expect(svgStage.svgHeight).toBeGreaterThan(100);
+    expect(svgStage.surfaceWidth).toBeGreaterThan(100);
+    expect(svgStage.surfaceHeight).toBeGreaterThan(100);
+    expect(svgStage.shapeCount).toBeGreaterThan(0);
+
+    expect(pageErrors, 'pageerror on /experience dark explore').toEqual([]);
+    expect(
+      consoleErrors,
+      `console.error on /experience dark explore (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
+    ).toEqual([]);
+  });
+});

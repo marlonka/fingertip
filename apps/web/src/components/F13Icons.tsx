@@ -86,7 +86,7 @@ export function F13Crosshair({ className = '' }: F13CrosshairProps): JSX.Element
   return (
     <span
       aria-hidden="true"
-      className={`pointer-events-none select-none text-[12px] leading-none text-[var(--ft-muted)] ${className}`}
+      className={`pointer-events-none select-none text-[0.75rem] leading-none text-[var(--ft-muted)] ${className}`}
     >
       +
     </span>
