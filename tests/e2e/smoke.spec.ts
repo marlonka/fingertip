@@ -439,10 +439,11 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     await aortaRegionBtn.click();
     await expect(aortaRegionBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // TactileSvgCanvas polite ARIA live region and AppShell narration strip both reflect the selected region
-    const liveTexts = await page.locator('[aria-live="polite"]').allTextContents();
-    const combinedLive = liveTexts.join(' ');
-    expect(combinedLive).toContain('Aorta');
+    // AppShell narration strip reflects the selected region without word-by-word aria-live flooding
+    const narrationStrip = page.locator('[data-ft-narration-strip="true"]');
+    await expect(narrationStrip).toBeVisible();
+    await expect(narrationStrip).toContainText('Aorta');
+    await expect(narrationStrip).not.toHaveAttribute('aria-live');
 
     // 3. Export modal smoke: open Export and generate DIN 32976 Braille SVG preview
     await page.locator('header').getByRole('button', { name: 'Export' }).click();
@@ -608,6 +609,23 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
       `200% zoom overflow on / f13-signature (${String(sigZoomAudit.scrollWidth)} > ${String(sigZoomAudit.innerWidth + 1)})`
     ).toBeLessThanOrEqual(sigZoomAudit.innerWidth + 1);
 
+    const promptInput = page.getByLabel('Diagram prompt');
+    const sigPromptFontPx = await promptInput.evaluate((el) =>
+      Number.parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    expect(sigPromptFontPx).toBeGreaterThanOrEqual(24);
+
+    const commonsDockLink = page.locator('nav[aria-label="Workspace tabs"] a', {
+      hasText: 'Commons',
+    });
+    const sigCommonsBox = await commonsDockLink.boundingBox();
+    expect(sigCommonsBox).not.toBeNull();
+    expect(sigCommonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect(
+      (sigCommonsBox?.x ?? 0) + (sigCommonsBox?.width ?? 0),
+      'Commons dock link clipped off-viewport at 200% zoom (f13-signature)'
+    ).toBeLessThanOrEqual(391);
+
     // 2. Switch to f13-high-contrast-aaa -> body font-size floor >= 16px (1rem) and zero overflow at 200% zoom
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '';
@@ -639,6 +657,19 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
       aaaZoomAudit.scrollWidth,
       `200% zoom overflow on / f13-high-contrast-aaa (${String(aaaZoomAudit.scrollWidth)} > ${String(aaaZoomAudit.innerWidth + 1)})`
     ).toBeLessThanOrEqual(aaaZoomAudit.innerWidth + 1);
+
+    const aaaPromptFontPx = await promptInput.evaluate((el) =>
+      Number.parseFloat(window.getComputedStyle(el).fontSize)
+    );
+    expect(aaaPromptFontPx).toBeGreaterThanOrEqual(24);
+
+    const aaaCommonsBox = await commonsDockLink.boundingBox();
+    expect(aaaCommonsBox).not.toBeNull();
+    expect(aaaCommonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect(
+      (aaaCommonsBox?.x ?? 0) + (aaaCommonsBox?.width ?? 0),
+      'Commons dock link clipped off-viewport at 200% zoom (f13-high-contrast-aaa)'
+    ).toBeLessThanOrEqual(391);
   });
 
   test('OS dark preference auto-inits obsidian-gold-aaa on mobile and forced-colors + reduced-motion pass WCAG 2.2', async ({

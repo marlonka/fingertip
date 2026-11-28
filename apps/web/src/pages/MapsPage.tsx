@@ -212,7 +212,12 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     if (announcedPlateKeyRef.current === key) return;
     announcedPlateKeyRef.current = key;
     const summary = formatMapAnnouncement(data.landmarks.length, data.transitAlerts, locale);
-    announceToAT(summary.message, summary.hasOutage ? 'high' : 'normal');
+    announceToAT(
+      summary.message,
+      summary.hasOutage ? 'high' : 'normal',
+      undefined,
+      summary.hasOutage ? { allowDuringGradiumSpeech: true } : undefined
+    );
   }, [data.plate.id, data.landmarks.length, data.transitAlerts, locale]);
 
   useEffect(() => {
@@ -226,7 +231,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       const cleaned = destText.trim();
       if (!cleaned) {
         setDestError(t.errDestRequired);
-        announceToAT(t.errDestRequired, 'high');
+        announceToAT(t.errDestRequired, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
 
@@ -256,15 +261,22 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         setPlate(res.plate);
         const summary = formatMapAnnouncement(res.landmarks.length, res.transitAlerts, locale);
         announcedPlateKeyRef.current = `${res.plate.id}:${String(res.landmarks.length)}:${String(res.transitAlerts.length)}:${locale}`;
-        announceToAT(summary.message, summary.hasOutage ? 'high' : 'normal');
         const spokenCue = `${res.safetyNotice || t.safetyBanner} ${summary.message}`;
         setLastSpokenText(spokenCue);
+        if (useVoiceStore.getState().muted || !controllerRef.current) {
+          announceToAT(
+            summary.message,
+            summary.hasOutage ? 'high' : 'normal',
+            undefined,
+            summary.hasOutage ? { allowDuringGradiumSpeech: true } : undefined
+          );
+        }
         void controllerRef.current?.speakText(spokenCue, locale, 'barge_in');
       } catch (err: unknown) {
         if (ac.signal.aborted || abortRef.current !== ac) return;
         if (err instanceof ApiProblemError && err.problem.status === 401) {
           setNotice(t.errJudgeLocked);
-          announceToAT(t.errJudgeLocked, 'high');
+          announceToAT(t.errJudgeLocked, 'high', undefined, { allowDuringGradiumSpeech: true });
           onOpenJudgeUnlock?.();
         } else if (
           err instanceof ApiProblemError &&
@@ -272,7 +284,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         ) {
           const detail = err.problem.detail || t.errDestRequired;
           setDestError(detail);
-          announceToAT(detail, 'high');
+          announceToAT(detail, 'high', undefined, { allowDuringGradiumSpeech: true });
         } else if (
           !(err instanceof ApiProblemError) ||
           err.problem.status === 0 ||
@@ -280,11 +292,11 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         ) {
           setLiveData(null);
           setNotice(t.offlineNotice);
-          announceToAT(t.offlineNotice, 'normal');
+          announceToAT(t.offlineNotice, 'normal', undefined, { allowDuringGradiumSpeech: true });
         } else {
           const detail = err.problem.detail || t.errGeneral;
           setNotice(detail);
-          announceToAT(detail, 'high');
+          announceToAT(detail, 'high', undefined, { allowDuringGradiumSpeech: true });
         }
       } finally {
         if (abortRef.current === ac) {
@@ -316,24 +328,24 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     <AppShell activeTab="maps" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Mandatory Pre-Walk Cognitive Map Safety Banner */}
-        <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-[12px] py-2.5 text-[12px] text-[var(--ft-espresso-ink)] sm:px-5">
+        <div className="break-words border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-[12px] py-2 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)] sm:px-5">
           <span className="mr-2 inline-block size-[6px] bg-[var(--ft-accent)]" aria-hidden="true" />
           <span>{data.safetyNotice || t.safetyBanner}</span>
         </div>
 
         {/* Route Form Band */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-4 sm:px-5">
-          <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] sm:text-[24px]">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-2.5 sm:px-5 sm:py-3">
+          <h1 className="break-words text-[1.25rem] font-normal leading-[1.15] tracking-[0.24px] sm:text-[1.5rem]">
             {t.title}
           </h1>
 
           <form
             noValidate
             onSubmit={handleSubmit}
-            className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-[1fr_240px_auto]"
+            className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-[1fr_240px_auto]"
           >
             <div className="min-w-0">
-              <label htmlFor={destInputId} className="mb-1 block text-[11px] text-[var(--ft-ink-secondary)]">
+              <label htmlFor={destInputId} className="mb-1 block text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                 {t.destinationLabel}
               </label>
               <input
@@ -356,17 +368,17 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   }
                 }}
                 placeholder={t.destinationPlaceholder}
-                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] text-[12px]"
+                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35]"
               />
               {destError ? (
-                <p id={destErrorId} role="alert" className="mt-1 text-[11px] text-[var(--ft-alert-text)]">
+                <p id={destErrorId} role="alert" className="mt-1 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-alert-text)]">
                   {destError}
                 </p>
               ) : null}
             </div>
 
             <div className="min-w-0">
-              <label htmlFor={originInputId} className="mb-1 block text-[11px] text-[var(--ft-ink-secondary)]">
+              <label htmlFor={originInputId} className="mb-1 block text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                 {t.originLabel}
               </label>
               <input
@@ -380,10 +392,10 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                   if (originError) setOriginError(null);
                 }}
                 placeholder={t.originPlaceholder}
-                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] text-[12px]"
+                className="min-h-[48px] w-full min-w-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] leading-[1.35]"
               />
               {originError ? (
-                <p id={originErrorId} role="alert" className="mt-1 text-[11px] text-[var(--ft-alert-text)]">
+                <p id={originErrorId} role="alert" className="mt-1 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-alert-text)]">
                   {originError}
                 </p>
               ) : null}
@@ -393,7 +405,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               <button
                 type="submit"
                 disabled={loading || destination.trim().length === 0}
-                className="min-h-[48px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[12px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] md:w-auto"
+                className="min-h-[48px] w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-5 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] md:w-auto"
               >
                 {loading ? (
                   <>
@@ -407,7 +419,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             </div>
           </form>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-[0.75rem] leading-[1.35]">
             <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
@@ -418,7 +430,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               <span>{t.liveAlertsOpt}</span>
             </label>
 
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto md:w-auto md:flex-wrap md:overflow-visible">
               {BERLIN_PRESETS.map((place, idx) => (
                 <button
                   key={place}
@@ -428,7 +440,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                     setDestError(null);
                     void runPrewalk(place);
                   }}
-                  className="min-h-[48px] max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-left text-[11px] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
+                  className="min-h-[48px] shrink-0 whitespace-nowrap border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 py-2 text-left text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)] md:whitespace-normal"
                 >
                   <span className="f13-tnum mr-1">0{idx + 1}</span>
                   <span>{place.split(',')[0]}</span>
@@ -440,7 +452,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           {notice ? (
             <p
               role="status"
-              className="mt-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[12px] text-[var(--ft-ink-secondary)]"
+              className="mt-2 break-words border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]"
             >
               {notice}
             </p>
@@ -449,7 +461,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
         {/* Map Canvas + Right Transit/Landmark Rail */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="f13-drafting-grid flex min-w-0 flex-col items-center p-4 sm:p-6">
+          <div className="f13-drafting-grid flex min-w-0 flex-col items-center p-3 sm:p-5">
             <div className="w-full max-w-[640px]">
               <TactileSvgCanvas
                 plate={data.plate}
@@ -467,23 +479,23 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {/* Live BVG / Elevator Alerts */}
             <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
-              <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.alertsTitle}</h2>
+              <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.alertsTitle}</h2>
               {data.transitAlerts.length === 0 ? (
-                <p className="mt-2 text-[12px] text-[var(--ft-ink-secondary)]">{t.noAlerts}</p>
+                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">{t.noAlerts}</p>
               ) : (
                 <ul className="mt-2 m-0 flex list-none flex-col gap-2 p-0">
                   {data.transitAlerts.map((alert, idx) => (
                     <li
                       key={`${alert.station}-${idx}`}
-                      className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-2.5 text-[12px]"
+                      className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-2.5 text-[length:var(--ft-min-body-size)] leading-[1.35]"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 break-words font-medium">
                           {alert.station}
                           {alert.line ? ` (${alert.line})` : ''}
                         </span>
                         <span
-                          className={`text-[11px] ${
+                          className={`shrink-0 text-[0.75rem] leading-[1.35] ${
                             alert.status === 'outage'
                               ? 'text-[var(--ft-alert-text)]'
                               : alert.status === 'operational'
@@ -494,7 +506,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                           {statusText(alert.status)}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] text-[var(--ft-ink-secondary)]">
+                      <p className="mt-1 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                         {alert.summary}
                       </p>
                       {isSafeHttpsUrl(alert.sourceUrl) ? (
@@ -502,7 +514,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                           href={alert.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mt-1 inline-flex min-h-[48px] items-center text-[11px] underline underline-offset-2"
+                          className="mt-1 inline-flex min-h-[48px] items-center text-[0.75rem] leading-[1.35] underline underline-offset-2"
                         >
                           {t.bvgSource}
                         </a>
@@ -515,8 +527,8 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
             {/* Clock-Face Landmarks */}
             <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
-              <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.landmarksTitle}</h2>
-              <ul className="mt-2 m-0 list-none divide-y-[0.5px] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
+              <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.landmarksTitle}</h2>
+              <ul className="mt-2 m-0 list-none divide-y-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-0">
                 {data.landmarks.map((lm, idx) => (
                   <li key={`${lm.name}-${idx}`}>
                     <button
@@ -524,18 +536,20 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                       onClick={() => {
                         const spoken = `${lm.name}. ${lm.clockBearing}. ${lm.distanceHint}. ${lm.note}`;
                         setLastSpokenText(spoken);
-                        announceToAT(spoken, 'normal');
+                        if (useVoiceStore.getState().muted || !controllerRef.current) {
+                          announceToAT(spoken, 'normal');
+                        }
                         void controllerRef.current?.speakText(spoken, locale, 'barge_in');
                       }}
                       className="flex min-h-[48px] w-full flex-col items-start justify-center px-3 py-2 text-left hover:bg-[var(--ft-surface-inset)]"
                     >
-                      <span className="flex w-full items-center justify-between gap-2 text-[12px]">
-                        <span className="font-medium">{lm.name}</span>
-                        <span className="f13-tnum shrink-0 text-[11px] text-[var(--ft-ink-secondary)]">
+                      <span className="flex w-full flex-wrap items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35]">
+                        <span className="min-w-0 break-words font-medium">{lm.name}</span>
+                        <span className="f13-tnum shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                           {lm.clockBearing}
                         </span>
                       </span>
-                      <span className="mt-0.5 text-[11px] text-[var(--ft-ink-secondary)]">
+                      <span className="mt-0.5 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)]">
                         {lm.distanceHint} · {lm.note}
                       </span>
                     </button>
@@ -547,18 +561,18 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             {/* Google Maps Grounding Citations (Mandatory translate="no") */}
             {data.mapsGroundingChunks.length > 0 ? (
               <div className="p-4">
-                <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.sourcesTitle}</h2>
-                <ul className="mt-2 m-0 flex list-none flex-col gap-1 p-0 text-[11px]">
+                <h2 className="text-[0.875rem] font-medium leading-[1.35] tracking-[0.24px]">{t.sourcesTitle}</h2>
+                <ul className="mt-2 m-0 flex list-none flex-col gap-1 p-0 text-[0.75rem] leading-[1.35]">
                   {data.mapsGroundingChunks
                     .filter((chunk) => isSafeHttpsUrl(chunk.uri))
                     .map((chunk) => (
-                      <li key={chunk.uri}>
+                      <li key={chunk.uri} className="min-w-0">
                         <a
                           href={chunk.uri}
                           target="_blank"
                           rel="noopener noreferrer"
                           translate="no"
-                          className="inline-flex min-h-[48px] items-center underline underline-offset-2 hover:text-[var(--ft-ink-secondary)]"
+                          className="inline-flex min-h-[48px] max-w-full items-center break-words underline underline-offset-2 hover:text-[var(--ft-ink-secondary)]"
                         >
                           {chunk.title}
                         </a>
