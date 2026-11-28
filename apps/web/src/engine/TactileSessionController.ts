@@ -202,6 +202,7 @@ export class TactileSessionController {
   private currentRegion: SemanticRegion | null = null;
   private activeEdgeTier: TactileEdgeTier | null = null;
   private activeEdgeContourId: string | null = null;
+  private pendingOuterEdgeHit = false;
   private wasInsideDrawing = false;
   private lastOuterAudioX = Number.NaN;
   private lastOuterAudioY = Number.NaN;
@@ -509,6 +510,7 @@ export class TactileSessionController {
     this.lastChartMarkerMs = Number.NEGATIVE_INFINITY;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
     this.isolatedRegionId = null;
     this.wasInsideDrawing = false;
     this.lastOuterAudioX = Number.NaN;
@@ -538,6 +540,7 @@ export class TactileSessionController {
     this.lastSpokenDetailRegionId = null;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
@@ -1477,6 +1480,7 @@ export class TactileSessionController {
     this.activePointerId = null;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
@@ -1612,6 +1616,7 @@ export class TactileSessionController {
     this.smoothVelocityPxPerSec = 0;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
@@ -1666,6 +1671,7 @@ export class TactileSessionController {
     this.haptics.stop();
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
     this.wasInsideDrawing = false;
     this.lastOuterAudioX = Number.NaN;
     this.lastOuterAudioY = Number.NaN;
@@ -1855,12 +1861,20 @@ export class TactileSessionController {
         if (!this.hapticsOnly && !this.muted) {
           this.audio.playOuterEdgeContact(1.0, pan);
         }
-        this.haptics.fireOuterEdgeHit(nowMs);
+        const outerHitFired = this.haptics.fireOuterEdgeHit(nowMs);
+        this.pendingOuterEdgeHit = onOuterEdge && !outerHitFired;
         this.haptics.resetOuterRidgeTracking(clientX, clientY);
         this.haptics.resetRidgeStitch(clientX, clientY);
         this.lastOuterAudioX = clientX;
         this.lastOuterAudioY = clientY;
         this.lastOuterAudioMs = nowMs;
+      } else if (onOuterEdge && this.pendingOuterEdgeHit) {
+        // Retry deferred outer wall hit once the 28ms shoulder-preemption window opens
+        if (this.haptics.fireOuterEdgeHit(nowMs)) {
+          this.pendingOuterEdgeHit = false;
+          this.haptics.resetOuterRidgeTracking(clientX, clientY);
+          this.haptics.resetRidgeStitch(clientX, clientY);
+        }
       } else if (onOuterEdge && isMoving) {
         // Gliding continuously ALONG outer contour: center-weighted crest-to-edge pulse gradient (<=15Hz)
         const ridgeHapticFired = this.haptics.fireOuterRidgePulse(
@@ -1900,10 +1914,14 @@ export class TactileSessionController {
           : 0.9;
         this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, true, true);
       }
+      if (!onOuterEdge) {
+        this.pendingOuterEdgeHit = false;
+      }
       this.activeEdgeTier = onOuterEdge ? 'outer' : null;
       this.activeEdgeContourId = onOuterEdge ? activeContourId : null;
     } else if (onInnerEdge || crossedInner) {
       // Crossing an INNER structural line: center-weighted lighter haptic tick + lighter high tap + stitched glide
+      this.pendingOuterEdgeHit = false;
       const switchedInnerContour =
         activeContourId !== null && activeContourId !== this.activeEdgeContourId;
       if (this.activeEdgeTier !== 'inner' || switchedInnerContour) {
@@ -1940,6 +1958,7 @@ export class TactileSessionController {
     ) {
       // Ridge SHOULDER drop-off: tapering gentle whispers while moving (silent when stationary or < 0.08);
       // activeEdgeTier stays null so stepping from shoulder onto the crest still triggers the punchy crest lock-in.
+      this.pendingOuterEdgeHit = false;
       this.activeEdgeTier = null;
       this.activeEdgeContourId = null;
       this.haptics.resetOuterRidgeTracking();
@@ -1969,6 +1988,7 @@ export class TactileSessionController {
       }
     } else {
       // OPEN SPACE / QUIET INTERIOR: dead silence & zero vibration
+      this.pendingOuterEdgeHit = false;
       this.activeEdgeTier = null;
       this.activeEdgeContourId = null;
       this.haptics.resetOuterRidgeTracking();

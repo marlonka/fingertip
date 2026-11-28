@@ -19,6 +19,7 @@ const OUTER_EDGE_HIT_INTENSITY = 1.0;
 const OUTER_EDGE_HIT_SHARPNESS = 1.0;
 const OUTER_EDGE_HIT_DURATION_MS = 65;
 const OUTER_PREEMPT_INNER_MIN_MS = 28;
+const OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD = 0.85;
 
 const DEFAULT_PX_PER_MM = 5.5;
 const RIDGE_HAPTIC_MIN_PROXIMITY = 0.08;
@@ -130,6 +131,7 @@ export class HapticScheduler {
   private readonly minGlobalIntervalMs: number;
   private lastFireMs = 0;
   private lastFireTier: TactileEdgeTier | null = null;
+  private lastFireIntensity = 0;
   private lastInnerTickMs = 0;
   private lastOuterRidgeX = Number.NaN;
   private lastOuterRidgeY = Number.NaN;
@@ -168,11 +170,12 @@ export class HapticScheduler {
     if (!this.canFireGlobal(nowMs)) {
       return false;
     }
-    this.lastFireMs = nowMs;
-    this.lastFireTier = tier ?? null;
     const safeIntensity = clampUnit(intensity, 0.85);
     const safeSharpness = clampUnit(sharpness, 0.85);
     const safeDuration = clampDurationMs(durationMs, 16);
+    this.lastFireMs = nowMs;
+    this.lastFireTier = tier ?? null;
+    this.lastFireIntensity = safeIntensity;
 
     void this.plugin
       .edgeTick({
@@ -189,7 +192,8 @@ export class HapticScheduler {
 
   /**
    * Heavy, unmistakable primary outer-silhouette crossing thump (intensity 1.0, 65ms / double-impact).
-   * Preempts a recent gentle inner tick so outer boundaries are never missed during fast sweeps.
+   * Preempts a recent gentle inner tick or low-intensity shoulder whisper (`< 0.85`) after 28ms
+   * so sweeping from blank space across the shoulder into an outer wall never drops the crossing hit.
    */
   fireOuterEdgeHit(nowMs = performance.now()): boolean {
     if (isWebVibrateBlockedByActivation()) {
@@ -197,7 +201,8 @@ export class HapticScheduler {
     }
     const elapsed = nowMs - this.lastFireMs;
     const minInterval =
-      this.lastFireTier === 'inner'
+      this.lastFireTier === 'inner' ||
+      this.lastFireIntensity < OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD
         ? Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS)
         : this.minGlobalIntervalMs;
     if (elapsed < minInterval) {
@@ -206,6 +211,7 @@ export class HapticScheduler {
 
     this.lastFireMs = nowMs;
     this.lastFireTier = 'outer';
+    this.lastFireIntensity = OUTER_EDGE_HIT_INTENSITY;
 
     void this.plugin
       .edgeTick({
@@ -253,6 +259,7 @@ export class HapticScheduler {
 
     this.lastFireMs = nowMs;
     this.lastFireTier = 'outer';
+    this.lastFireIntensity = profile.intensity;
     this.lastOuterRidgeX = clientX;
     this.lastOuterRidgeY = clientY;
 
@@ -302,6 +309,7 @@ export class HapticScheduler {
     this.lastFireMs = nowMs;
     this.lastInnerTickMs = nowMs;
     this.lastFireTier = 'inner';
+    this.lastFireIntensity = intensity;
 
     void this.plugin
       .edgeTick({
@@ -366,6 +374,7 @@ export class HapticScheduler {
 
     this.lastFireMs = nowMs;
     this.lastFireTier = tier;
+    this.lastFireIntensity = profile.intensity;
     this.lastStitchX = clientX;
     this.lastStitchY = clientY;
 
@@ -424,6 +433,8 @@ export class HapticScheduler {
     const sharpness = MATERIAL_SHARPNESS[safeMaterial];
 
     this.lastFireMs = nowMs;
+    this.lastFireTier = null;
+    this.lastFireIntensity = intensity;
     this.lastTextureMs = nowMs;
     this.lastTextureX = clientX;
     this.lastTextureY = clientY;
@@ -446,9 +457,11 @@ export class HapticScheduler {
     if (!this.canFireGlobal(nowMs)) {
       return false;
     }
-    this.lastFireMs = nowMs;
     const safeBpm = clampBpm(bpm, TACTILE_CONSTANTS.RESTING_BPM);
     const safeIntensity = clampUnit(intensity, 0.72);
+    this.lastFireMs = nowMs;
+    this.lastFireTier = null;
+    this.lastFireIntensity = safeIntensity;
 
     void this.plugin
       .heartbeat({
@@ -472,9 +485,11 @@ export class HapticScheduler {
     if (nowMs - this.lastHazardMs < TACTILE_CONSTANTS.TEXTURE_REPEAT_COOLDOWN_MS) {
       return false;
     }
-    this.lastFireMs = nowMs;
-    this.lastHazardMs = nowMs;
     const safeIntensity = clampUnit(intensity, 0.92);
+    this.lastFireMs = nowMs;
+    this.lastFireTier = null;
+    this.lastFireIntensity = safeIntensity;
+    this.lastHazardMs = nowMs;
 
     void this.plugin
       .hazardPulse({
@@ -489,6 +504,7 @@ export class HapticScheduler {
 
   resetPointerTracking(): void {
     this.lastFireTier = null;
+    this.lastFireIntensity = 0;
     this.lastOuterRidgeX = Number.NaN;
     this.lastOuterRidgeY = Number.NaN;
     this.lastStitchX = Number.NaN;
