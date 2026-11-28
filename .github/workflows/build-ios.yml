@@ -1,0 +1,56 @@
+name: Build iOS Simulator Verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios-simulator:
+    name: Build Unsigned iOS Simulator App
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared and web bundles
+        env:
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://fingertip.fly.dev' }}
+        run: |
+          set -euo pipefail
+          npm run build --workspace=@fingertip/shared
+          npm run build --workspace=@fingertip/web
+
+      - name: Sync Capacitor iOS project
+        run: npx --workspace=@fingertip/web cap sync ios
+
+      - name: Compile unsigned iOS simulator verification build
+        run: |
+          set -euo pipefail
+          cd apps/web/ios/App
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
