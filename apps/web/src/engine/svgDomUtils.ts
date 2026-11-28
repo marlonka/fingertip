@@ -577,11 +577,24 @@ export interface AutoFrameSvgViewBoxOptions {
   } | null;
 }
 
+export const ZOOM_DETAIL_REVEAL_THRESHOLD = 1.6;
+const ZOOM_LOD_MIN = 1;
+const ZOOM_LOD_MAX = 8;
+const ZOOM_STROKE_EXPONENT = 0.72;
+const ZOOM_MIN_SCALED_STROKE_WIDTH = 0.3;
+
+export interface ZoomLodResult {
+  readonly detailVisible: boolean;
+  readonly revealedCount: number;
+}
+
 export interface SimplifySvgForTactileOptions {
   /** Pre-classified primary outer silhouette elements to render bold & clear. */
   readonly outerElements?: ReadonlySet<Element>;
   /** Pre-classified rare key inner structural line elements to render crisply thinner. */
   readonly innerElements?: ReadonlySet<Element>;
+  /** Pre-classified progressive-zoom detail contour elements hidden at 1x and revealed at >= 1.6x. */
+  readonly detailElements?: ReadonlySet<Element>;
   /** Cluttered leader lines, callout dots, legend boxes, and micro-noise elements to hide. */
   readonly discardedElements?: ReadonlySet<Element>;
   /** Keep shape fills (e.g., for pre-walk cognitive maps or data charts). Defaults to false. */
@@ -882,6 +895,11 @@ function hideTactileClutterElement(el: Element): void {
   el.setAttribute('data-ft-tactile-hidden', 'true');
 }
 
+function hideLodDetailElement(el: Element): void {
+  el.setAttribute('display', 'none');
+  el.setAttribute('data-ft-lod-hidden', 'true');
+}
+
 function setStrokeWidthSafely(el: Element, widthPx: number): void {
   const formatted = Number(widthPx.toFixed(2)).toString();
   el.setAttribute('stroke-width', formatted);
@@ -966,6 +984,8 @@ function resolveFramedContourMinDim(
  *   uncluttered tactile raised-wire plate.
  * - Renders primary `'outer'` silhouette contours bold & unmistakable (#111111) and rare `'inner'`
  *   structural lines crisply thinner (~3.5x contrast) so the 2-tier visual & tactile hierarchy is 1:1 aligned.
+ * - Styles progressive `'detail'` vector contours crisply thinner (`stroke-opacity="0.62"`) and
+ *   hides them at 1x via `data-ft-lod-hidden="true"` until zoomed `>= 1.6x`.
  */
 export function simplifySvgForTactileDisplay(
   svgEl: SVGSVGElement,
@@ -985,11 +1005,12 @@ export function simplifySvgForTactileDisplay(
 
   const outerSet = options.outerElements;
   const innerSet = options.innerElements;
+  const detailSet = options.detailElements;
   const discardedSet = options.discardedElements;
 
   if (discardedSet) {
     for (const el of discardedSet) {
-      if (!outerSet?.has(el) && !innerSet?.has(el)) {
+      if (!outerSet?.has(el) && !innerSet?.has(el) && !detailSet?.has(el)) {
         hideTactileClutterElement(el);
       }
     }
@@ -1038,11 +1059,14 @@ export function simplifySvgForTactileDisplay(
   const enforcedOuterSw = Math.max(minOuterSw, targetOuterSw);
   const targetInnerSw = Math.max(1.2, framedMinDim * 0.0095);
   const maxInnerSw = Math.max(1.6, targetOuterSw * 0.30);
+  const targetDetailSw = Math.max(0.9, framedMinDim * 0.006);
+  const maxDetailSw = Math.max(1.2, targetInnerSw * 0.85);
 
   if (outerSet) {
     for (const el of outerSet) {
       el.removeAttribute('display');
       el.removeAttribute('data-ft-tactile-hidden');
+      el.removeAttribute('data-ft-lod-hidden');
       el.setAttribute('data-ft-edge-tier', 'outer');
 
       const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
@@ -1071,6 +1095,7 @@ export function simplifySvgForTactileDisplay(
       }
       el.removeAttribute('display');
       el.removeAttribute('data-ft-tactile-hidden');
+      el.removeAttribute('data-ft-lod-hidden');
       el.setAttribute('data-ft-edge-tier', 'inner');
 
       const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
@@ -1094,6 +1119,40 @@ export function simplifySvgForTactileDisplay(
     }
   }
 
+  if (detailSet) {
+    for (const el of detailSet) {
+      if (outerSet?.has(el) || innerSet?.has(el)) {
+        continue;
+      }
+      el.removeAttribute('data-ft-tactile-hidden');
+      el.setAttribute('data-ft-edge-tier', 'detail');
+
+      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
+      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
+
+      el.setAttribute('stroke', '#111111');
+      if (
+        !hasDarkStroke ||
+        !Number.isFinite(existingSw) ||
+        existingSw <= 0 ||
+        existingSw > maxDetailSw
+      ) {
+        setStrokeWidthSafely(el, targetDetailSw);
+      }
+
+      el.setAttribute('stroke-opacity', '0.62');
+      el.setAttribute('stroke-linecap', 'round');
+      el.setAttribute('stroke-linejoin', 'round');
+
+      if (!preserveFills) {
+        el.setAttribute('fill', 'none');
+      }
+
+      hideLodDetailElement(el);
+    }
+  }
+
   if (shouldAutoFrame) {
     return autoFrameSvgViewBox(svgEl, {
       outerElements: outerSet,
@@ -1104,4 +1163,68 @@ export function simplifySvgForTactileDisplay(
     });
   }
   return null;
+}
+
+/**
+ * Applies zoom-adaptive level-of-detail (LOD) to an already simplified tactile `<svg>`:
+ * - Reveals `[data-ft-edge-tier="detail"]` contours when `zoomFactor >= 1.6`, hides them `< 1.6`,
+ *   and NEVER unhides permanent clutter (`[data-ft-tactile-hidden="true"]`).
+ * - Scales contour stroke-widths smoothly inverse to zoom (`baseSw / zoomFactor^0.72`) using a
+ *   dedicated `data-ft-lod-base-sw` attribute so it stays cleanly composable with `data-ft-base-sw`.
+ */
+export function applyZoomLodToSvg(svgEl: SVGSVGElement, zoomFactor: number): ZoomLodResult {
+  const safeZoom = Number.isFinite(zoomFactor)
+    ? Math.min(ZOOM_LOD_MAX, Math.max(ZOOM_LOD_MIN, zoomFactor))
+    : ZOOM_LOD_MIN;
+  const detailVisible = safeZoom >= ZOOM_DETAIL_REVEAL_THRESHOLD;
+  const strokeDivisor = safeZoom > 1.001 ? Math.pow(safeZoom, ZOOM_STROKE_EXPONENT) : 1;
+
+  let revealedCount = 0;
+  const tieredNodes = svgEl.querySelectorAll('[data-ft-edge-tier]');
+
+  for (let i = 0; i < tieredNodes.length; i += 1) {
+    const el = tieredNodes.item(i);
+    if (!el || el.getAttribute('data-ft-tactile-hidden') === 'true') {
+      continue;
+    }
+
+    const tier = el.getAttribute('data-ft-edge-tier');
+    if (tier === 'detail') {
+      if (detailVisible) {
+        el.removeAttribute('display');
+        el.removeAttribute('data-ft-lod-hidden');
+        revealedCount += 1;
+      } else {
+        hideLodDetailElement(el);
+      }
+    }
+
+    if (safeZoom <= 1.001) {
+      const savedBase = el.getAttribute('data-ft-lod-base-sw');
+      if (savedBase !== null && el.getAttribute('stroke-width') !== savedBase) {
+        el.setAttribute('stroke-width', savedBase);
+      }
+    } else {
+      let baseAttr = el.getAttribute('data-ft-lod-base-sw');
+      if (!baseAttr) {
+        const rawSw =
+          el.getAttribute('stroke-width') ?? getInheritedSvgAttr(el, 'stroke-width', svgEl);
+        const parsedCurrent = Number.parseFloat(rawSw ?? '');
+        if (Number.isFinite(parsedCurrent) && parsedCurrent > 0) {
+          baseAttr = Number(parsedCurrent.toFixed(2)).toString();
+          el.setAttribute('data-ft-lod-base-sw', baseAttr);
+        }
+      }
+      const baseSw = Number.parseFloat(baseAttr ?? '');
+      if (Number.isFinite(baseSw) && baseSw > 0) {
+        const scaled = Math.max(ZOOM_MIN_SCALED_STROKE_WIDTH, baseSw / strokeDivisor);
+        const formatted = Number(scaled.toFixed(2)).toString();
+        if (el.getAttribute('stroke-width') !== formatted) {
+          el.setAttribute('stroke-width', formatted);
+        }
+      }
+    }
+  }
+
+  return { detailVisible, revealedCount };
 }

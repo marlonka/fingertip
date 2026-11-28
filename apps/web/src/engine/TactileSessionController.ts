@@ -31,7 +31,11 @@ import {
   localizeClockBearing,
   type FrameEdge,
 } from './orientationAids';
-import { simplifySvgForTactileDisplay } from './svgDomUtils';
+import {
+  ZOOM_DETAIL_REVEAL_THRESHOLD,
+  applyZoomLodToSvg,
+  simplifySvgForTactileDisplay,
+} from './svgDomUtils';
 import { TactileEdgeIndex } from './svgPath2dExtractor';
 import {
   SvgSemanticizer,
@@ -109,6 +113,16 @@ const PROGRESS_PULSE_INTERVAL_MS = 4_500;
 // 2-tier raised-wire tactile corridor & glide pulse tuning (silent glass + raised contours)
 const OUTER_CORRIDOR_VB_FRACTION = 0.036; // 3.6% of SVG min dimension for thick important outer lines
 const INNER_CORRIDOR_VB_FRACTION = 0.019; // 1.9% of SVG min dimension for crisp thin inner structural lines
+const DETAIL_CORRIDOR_VB_FRACTION = 0.015; // Tighter 1.5% corridor for revealed fine vector details
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 8;
+const ZOOM_VECTOR_PRECISION_THRESHOLD = 2.0;
+const ZOOM_MAX_OUTER_CORRIDOR_MM = 1.9;
+const ZOOM_MAX_INNER_CORRIDOR_MM = 1.35;
+const ZOOM_MAX_DETAIL_CORRIDOR_MM = 1.1;
+const ZOOM_CUE_THROTTLE_MS = 240;
+const ZOOM_CUE_SAME_KEY_COOLDOWN_MS = 450;
+const ZOOM_CUE_RESET_THROTTLE_MS = 140;
 const OUTER_RIDGE_AUDIO_SPACING_MM = 5.0;
 const OUTER_RIDGE_MIN_SPACING_PX = 14;
 const OUTER_RIDGE_AUDIO_MIN_INTERVAL_MS = 67; // <= 15 Hz matching haptic cap
@@ -121,6 +135,74 @@ const PROMPT_LABEL_DWELL_MS = 55;
 const DETAIL_DWELL_MS = 650;
 const DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC = 175;
 const DOCK_EXIT_HYSTERESIS_PX = 8;
+
+export interface ZoomAdaptiveCorridors {
+  readonly edgeRailSvg: number;
+  readonly outerCorridorSvg: number;
+  readonly innerCorridorSvg: number;
+  readonly detailCorridorSvg: number;
+  readonly includeDetailContours: boolean;
+  readonly useVectorPrecision: boolean;
+}
+
+/**
+ * Computes zoom-compensated tactile ridge corridors in SVG units so outer, inner, and detail
+ * contours preserve constant physical millimeter sharpness across 1x–8x pinch zoom without
+ * turning into wide vibration blobs on large screens or deep zoom levels.
+ */
+export function computeZoomAdaptiveCorridors(
+  vb: SvgViewBox,
+  rectWidthPx: number,
+  rectHeightPx: number,
+  pxPerMm: number,
+  zoomFactor: number
+): ZoomAdaptiveCorridors {
+  const safeZoom = Number.isFinite(zoomFactor)
+    ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
+    : ZOOM_MIN;
+  const safeVbW = Math.max(1, Number.isFinite(vb.width) ? vb.width : 1);
+  const safeVbH = Math.max(1, Number.isFinite(vb.height) ? vb.height : 1);
+  const safeRectW = Math.max(1, Number.isFinite(rectWidthPx) && rectWidthPx > 0 ? rectWidthPx : 1);
+  const safeRectH =
+    Number.isFinite(rectHeightPx) && rectHeightPx > 0
+      ? rectHeightPx
+      : Math.max(1, safeRectW * (safeVbH / safeVbW));
+  const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : 5.5;
+
+  // Under preserveAspectRatio="xMidYMid meet", SVG units per CSS pixel follow the constraining axis.
+  const svgUnitsPerPx = Math.max(safeVbW / safeRectW, safeVbH / safeRectH);
+  const mmToSvg = safePxPerMm * svgUnitsPerPx;
+  const edgeRailSvg = TACTILE_CONSTANTS.EDGE_RAIL_HALF_WIDTH_MM * mmToSvg;
+  const minVbDim = Math.max(1, Math.min(safeVbW, safeVbH));
+
+  let outerCorridorSvg = Math.max(edgeRailSvg, minVbDim * OUTER_CORRIDOR_VB_FRACTION);
+  let innerCorridorSvg = Math.max(edgeRailSvg * 0.85, minVbDim * INNER_CORRIDOR_VB_FRACTION);
+  let detailCorridorSvg = Math.max(edgeRailSvg * 0.65, minVbDim * DETAIL_CORRIDOR_VB_FRACTION);
+
+  if (safeZoom > 1.05) {
+    outerCorridorSvg = Math.min(
+      Math.max(edgeRailSvg * 1.1, minVbDim * OUTER_CORRIDOR_VB_FRACTION),
+      ZOOM_MAX_OUTER_CORRIDOR_MM * mmToSvg
+    );
+    innerCorridorSvg = Math.min(
+      Math.max(edgeRailSvg * 0.8, minVbDim * INNER_CORRIDOR_VB_FRACTION),
+      ZOOM_MAX_INNER_CORRIDOR_MM * mmToSvg
+    );
+    detailCorridorSvg = Math.min(
+      Math.max(edgeRailSvg * 0.65, minVbDim * DETAIL_CORRIDOR_VB_FRACTION),
+      ZOOM_MAX_DETAIL_CORRIDOR_MM * mmToSvg
+    );
+  }
+
+  return {
+    edgeRailSvg,
+    outerCorridorSvg,
+    innerCorridorSvg,
+    detailCorridorSvg,
+    includeDetailContours: safeZoom >= ZOOM_DETAIL_REVEAL_THRESHOLD,
+    useVectorPrecision: safeZoom >= ZOOM_VECTOR_PRECISION_THRESHOLD,
+  };
+}
 
 const MATERIAL_SPEECH_LABELS: Record<AppLocale, Record<SurfaceMaterial, string>> = {
   en: {
@@ -198,6 +280,14 @@ export class TactileSessionController {
   private cachedDockRect: DOMRect | null = null;
   private dockRectDirty = true;
   private overBottomDock = false;
+
+  // Imperative 120Hz pinch-to-zoom & LOD state (zero React state updates on pinch/move)
+  private zoomFactor = ZOOM_MIN;
+  private activeZoomViewBox: SvgViewBox | null = null;
+  private lastAppliedLodZoom = ZOOM_MIN;
+  private lastDetailVisible = false;
+  private lastZoomCueMs = Number.NEGATIVE_INFINITY;
+  private lastZoomCueKey: string | null = null;
 
   // Imperative 120Hz pointer state (never triggers React state updates)
   private activePointerId: number | null = null;
@@ -465,6 +555,12 @@ export class TactileSessionController {
       if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
       if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
     }
+    const detailElements = new Set<Element>();
+    for (const contour of extractedEdges.detailContours) {
+      if (contour.element) {
+        detailElements.add(contour.element);
+      }
+    }
     const discardedElements = new Set<Element>(extractedEdges.discardedElements);
     const preserveStructuredVisuals = plate.kind === 'map' || plate.kind === 'chart';
     const fallbackContourBBox =
@@ -484,6 +580,7 @@ export class TactileSessionController {
     simplifySvgForTactileDisplay(svgEl, {
       outerElements,
       innerElements,
+      detailElements,
       discardedElements,
       preserveFills: preserveStructuredVisuals,
       preserveText: preserveStructuredVisuals,
@@ -609,8 +706,171 @@ export class TactileSessionController {
     this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.cachedSvgRectWidth = 0;
+    this.zoomFactor = ZOOM_MIN;
+    this.activeZoomViewBox = null;
+    this.lastAppliedLodZoom = ZOOM_MIN;
+    this.lastDetailVisible = false;
+    this.lastZoomCueMs = Number.NEGATIVE_INFINITY;
+    this.lastZoomCueKey = null;
     this.semanticizer.clear();
     this.edgeIndex.clear();
+  }
+
+  /**
+   * Imperatively updates 120Hz pinch-to-zoom state and SVG progressive LOD (zero React state updates).
+   * Clamps zoom to [1, 8], invalidates cached layout rect, and reveals fine detail contours >= 1.6x.
+   */
+  setZoomState(zoomFactor: number, activeViewBox?: SvgViewBox): void {
+    const clamped = Number.isFinite(zoomFactor)
+      ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
+      : ZOOM_MIN;
+    const nextDetailVisible = clamped >= ZOOM_DETAIL_REVEAL_THRESHOLD;
+    const zoomDelta = Math.abs(clamped - this.zoomFactor);
+    const lodBandChanged = nextDetailVisible !== this.lastDetailVisible;
+    const strokeScaleNeedsUpdate =
+      Math.abs(clamped - this.lastAppliedLodZoom) >= 0.04 ||
+      (clamped <= 1.001 && this.lastAppliedLodZoom > 1.001);
+
+    this.zoomFactor = clamped;
+    if (
+      activeViewBox &&
+      Number.isFinite(activeViewBox.x) &&
+      Number.isFinite(activeViewBox.y) &&
+      Number.isFinite(activeViewBox.width) &&
+      Number.isFinite(activeViewBox.height) &&
+      activeViewBox.width > 0 &&
+      activeViewBox.height > 0
+    ) {
+      this.activeZoomViewBox = { ...activeViewBox };
+    } else {
+      this.activeZoomViewBox = null;
+    }
+
+    if (zoomDelta > 1e-4 || activeViewBox !== undefined) {
+      this.invalidateLayoutRect();
+    }
+
+    if (this.svgEl && (lodBandChanged || strokeScaleNeedsUpdate)) {
+      const lod = applyZoomLodToSvg(this.svgEl, clamped);
+      this.lastDetailVisible = lod.detailVisible;
+      this.lastAppliedLodZoom = clamped;
+    }
+  }
+
+  getZoomFactor(): number {
+    return this.zoomFactor;
+  }
+
+  /**
+   * Immediately cancels any active single-finger drag when a 2nd finger lands so pinch-to-zoom
+   * and two-finger pan never trigger phantom ridges, residual haptics, or stray region speech.
+   */
+  pauseSingleFingerForMultiTouch(): void {
+    const prevPointerId = this.activePointerId;
+    const prevSvgPt = this.lastSvgPoint;
+    this.activePointerId = null;
+
+    if (prevPointerId !== null && this.svgEl) {
+      try {
+        if (this.svgEl.hasPointerCapture(prevPointerId)) {
+          this.svgEl.releasePointerCapture(prevPointerId);
+        }
+      } catch {
+        // Ignore synthetic or unsupported pointer capture release error.
+      }
+    }
+
+    this.cancelDwellTimers();
+    this.clearMotionIdleTimer();
+    this.audio.silenceContinuous();
+    this.haptics.stop();
+    this.activeEdgeTier = null;
+    this.activeEdgeContourId = null;
+    this.pendingOuterEdgeHit = false;
+    this.wasInsideDrawing = false;
+    this.resetBottomDockHover();
+    this.lastSvgPoint = null;
+    this.lastOuterAudioX = Number.NaN;
+    this.lastOuterAudioY = Number.NaN;
+    this.lastBezelEdge = null;
+    this.lastChartProgress = null;
+    this.lastChartRulerIndex = null;
+    this.lastChartMarkerId = null;
+    this.smoothVelocityPxPerSec = 0;
+
+    if (prevPointerId !== null && prevSvgPt && this.svgEl && this.plate) {
+      const vb = this.resolveActiveViewBox();
+      this.callbacks.onPointerFrame?.({
+        xNorm: Math.min(1, Math.max(0, (prevSvgPt.x - vb.x) / Math.max(1, vb.width))),
+        yNorm: Math.min(1, Math.max(0, (prevSvgPt.y - vb.y) / Math.max(1, vb.height))),
+        svgX: prevSvgPt.x,
+        svgY: prevSvgPt.y,
+        velocityPxPerSec: 0,
+        active: false,
+        regionId: this.currentRegion?.id,
+        hapticKind: 'none',
+        nearEdge: false,
+        edgeTier: null,
+      });
+    }
+  }
+
+  /**
+   * Fires a crisp haptic detent and brief throttled voice/audio confirmation at zoom milestones
+   * (`"2x"`, `"4x"`, etc.) or 1x reset (`"Full plate"` / `"Ganzes Tastblatt"`).
+   */
+  announceZoomCue(zoomFactor: number, kind: 'zoom' | 'reset'): void {
+    if (this.disposed) {
+      return;
+    }
+    const clamped = Number.isFinite(zoomFactor)
+      ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
+      : ZOOM_MIN;
+    const nowMs = performance.now();
+    const locale = this.getCurrentLocale();
+    const formattedZoom =
+      Math.abs(clamped - Math.round(clamped)) < 0.08
+        ? `${String(Math.round(clamped))}x`
+        : `${locale === 'de' ? clamped.toFixed(1).replace('.', ',') : clamped.toFixed(1)}x`;
+    const spoken =
+      kind === 'reset'
+        ? locale === 'de'
+          ? 'Ganzes Tastblatt'
+          : 'Full plate'
+        : formattedZoom;
+    const cueKey = `${kind}:${spoken}`;
+
+    const minThrottle = kind === 'reset' ? ZOOM_CUE_RESET_THROTTLE_MS : ZOOM_CUE_THROTTLE_MS;
+    if (nowMs - this.lastZoomCueMs < minThrottle) {
+      return;
+    }
+    if (
+      cueKey === this.lastZoomCueKey &&
+      nowMs - this.lastZoomCueMs < ZOOM_CUE_SAME_KEY_COOLDOWN_MS
+    ) {
+      return;
+    }
+    this.lastZoomCueMs = nowMs;
+    this.lastZoomCueKey = cueKey;
+
+    this.haptics.fireEdgeTick(
+      kind === 'reset' ? 0.62 : 0.48,
+      kind === 'reset' ? 0.78 : 0.76,
+      kind === 'reset' ? 16 : 12,
+      nowMs,
+      'inner'
+    );
+
+    if (this.isSpeechSuppressed()) {
+      announceToAT(spoken, 'normal', undefined, { allowDuringGradiumSpeech: true });
+      return;
+    }
+
+    const pitchYNorm = kind === 'reset' ? 0.85 : Math.max(0.1, 1 - (clamped - 1) / 7);
+    if (this.audio.getContext()?.state === 'running') {
+      this.audio.playSpatialBeaconPing(0, pitchYNorm, kind === 'reset');
+    }
+    void this.speakText(spoken, locale, 'barge_in');
   }
 
   /**
@@ -1356,6 +1616,16 @@ export class TactileSessionController {
     return this.hapticsOnly || this.muted || useVoiceStore.getState().muted;
   }
 
+  private resolveActiveViewBox(): SvgViewBox {
+    if (this.activeZoomViewBox) {
+      return this.activeZoomViewBox;
+    }
+    if (this.svgEl && this.plate) {
+      return getActiveSvgViewBox(this.svgEl, this.plate.viewBox);
+    }
+    return this.plate?.viewBox ?? { x: 0, y: 0, width: 800, height: 800 };
+  }
+
   private resolveActiveRegion(): SemanticRegion | null {
     if (this.currentRegion) {
       return this.currentRegion;
@@ -1591,24 +1861,33 @@ export class TactileSessionController {
 
   private cancelDwellTimers(): void {
     if (this.tier2Timer !== null) {
-      window.clearTimeout(this.tier2Timer);
+      if (typeof window !== 'undefined') {
+        window.clearTimeout(this.tier2Timer);
+      }
       this.tier2Timer = null;
     }
     if (this.tier3Timer !== null) {
-      window.clearTimeout(this.tier3Timer);
+      if (typeof window !== 'undefined') {
+        window.clearTimeout(this.tier3Timer);
+      }
       this.tier3Timer = null;
     }
   }
 
   private clearMotionIdleTimer(): void {
     if (this.motionIdleTimer !== null) {
-      window.clearTimeout(this.motionIdleTimer);
+      if (typeof window !== 'undefined') {
+        window.clearTimeout(this.motionIdleTimer);
+      }
       this.motionIdleTimer = null;
     }
   }
 
   private armMotionIdleTimer(): void {
     this.clearMotionIdleTimer();
+    if (typeof window === 'undefined') {
+      return;
+    }
     this.motionIdleTimer = window.setTimeout(() => {
       this.motionIdleTimer = null;
       if (this.disposed || this.activePointerId === null) {
@@ -1785,7 +2064,7 @@ export class TactileSessionController {
     this.lastChartMarkerId = null;
 
     if (this.lastSvgPoint && this.svgEl && this.plate) {
-      const vb = getActiveSvgViewBox(this.svgEl, this.plate.viewBox);
+      const vb = this.resolveActiveViewBox();
       this.callbacks.onPointerFrame?.({
         xNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.x - vb.x) / Math.max(1, vb.width))),
         yNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.y - vb.y) / Math.max(1, vb.height))),
@@ -1861,7 +2140,7 @@ export class TactileSessionController {
           }
 
           if (this.lastSvgPoint) {
-            const vbNow = getActiveSvgViewBox(this.svgEl, this.plate.viewBox);
+            const vbNow = this.resolveActiveViewBox();
             this.callbacks.onPointerFrame?.({
               xNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.x - vbNow.x) / Math.max(1, vbNow.width))),
               yNorm: Math.min(1, Math.max(0, (this.lastSvgPoint.y - vbNow.y) / Math.max(1, vbNow.height))),
@@ -1944,27 +2223,44 @@ export class TactileSessionController {
       return;
     }
 
-    const vb = getActiveSvgViewBox(this.svgEl, this.plate.viewBox);
+    const vb = this.resolveActiveViewBox();
     const xNorm = Math.min(1, Math.max(0, (svgPt.x - vb.x) / Math.max(1, vb.width)));
     const yNorm = Math.min(1, Math.max(0, (svgPt.y - vb.y) / Math.max(1, vb.height)));
     const pan = (xNorm - 0.5) * 1.7;
     const effectiveRectW = Math.max(1, rect.width || this.cachedSvgRectWidth);
-    const edgeRailSvg =
-      TACTILE_CONSTANTS.EDGE_RAIL_HALF_WIDTH_MM *
-      this.cachedPxPerMm *
-      (Math.max(1, vb.width) / effectiveRectW);
+    const effectiveRectH =
+      rect.height > 0 ? rect.height : Math.max(1, effectiveRectW * (vb.height / Math.max(1, vb.width)));
 
-    // Crisp 2-tier tactile corridors: ~3.0% of SVG min dimension for OUTER silhouette,
-    // ~2.2% for rare key INNER structural lines (zoom-compensated through active viewBox).
-    const minVbDim = Math.max(1, Math.min(vb.width, vb.height));
-    const outerCorridorSvg = Math.max(edgeRailSvg, minVbDim * OUTER_CORRIDOR_VB_FRACTION);
-    const innerCorridorSvg = Math.max(edgeRailSvg * 0.85, minVbDim * INNER_CORRIDOR_VB_FRACTION);
+    // Crisp zoom-compensated tactile corridors keeping constant physical millimeter sharpness (1x–8x).
+    const corridors = computeZoomAdaptiveCorridors(
+      vb,
+      effectiveRectW,
+      effectiveRectH,
+      this.cachedPxPerMm,
+      this.zoomFactor
+    );
+    const {
+      edgeRailSvg,
+      outerCorridorSvg,
+      innerCorridorSvg,
+      detailCorridorSvg,
+      includeDetailContours,
+      useVectorPrecision,
+    } = corridors;
 
     const prevSvgPt = this.lastSvgPoint;
     const isIsolated = this.isolatedRegionId !== null;
     const edgeHit = isIsolated
       ? null
-      : this.edgeIndex.hitTest(svgPt, outerCorridorSvg, innerCorridorSvg, prevSvgPt);
+      : this.edgeIndex.hitTest(
+          svgPt,
+          outerCorridorSvg,
+          innerCorridorSvg,
+          prevSvgPt,
+          includeDetailContours
+            ? { includeDetailContours: true, detailCorridorSvg }
+            : undefined
+        );
     const hit: RaisedInkHit = this.semanticizer.hitTest(svgPt, edgeRailSvg, prevSvgPt);
     this.lastSvgPoint = svgPt;
     this.lastHapticKind = 'none';
@@ -1988,12 +2284,17 @@ export class TactileSessionController {
     const isFlowDepth = this.tactileDepth === 'flow';
     const isChartMode = this.plate.livingAid.mode === 'chart';
 
-    // Blend Marlon's 2-tier TactileEdgeIndex with true-ink TactileField coverage:
+    // Blend 2-tier TactileEdgeIndex with true-ink TactileField coverage:
     // - During Single-Part Stencil isolation, rely strictly on isolated TactileField so siblings stay 100% silent.
-    // - On full plate, combine TactileEdgeIndex (with anti-tunneling) + TactileField ridges beyond the 5-line cap.
+    // - When zoomed >= 2.0x on indexed vector plates, rely strictly on exact infinite-resolution vector edgeHit
+    //   distances instead of the fixed 256x256 overview raster so closely spaced details keep crisp silent gaps.
+    // - At 1x–<2x full plate, combine TactileEdgeIndex (with anti-tunneling) + TactileField ridges.
     const hasIndexedContours = !isIsolated && edgeHit !== null && this.edgeIndex.hasContours();
-    const fieldOuterRidge = !isFrameDepth && fieldRidgeZone === 'ridge' && fieldIsMajorWall;
-    const fieldInnerRidge = !isFrameDepth && fieldRidgeZone === 'ridge' && !fieldIsMajorWall;
+    const useVectorPrecisionZoom = hasIndexedContours && useVectorPrecision;
+    const fieldOuterRidge =
+      !useVectorPrecisionZoom && !isFrameDepth && fieldRidgeZone === 'ridge' && fieldIsMajorWall;
+    const fieldInnerRidge =
+      !useVectorPrecisionZoom && !isFrameDepth && fieldRidgeZone === 'ridge' && !fieldIsMajorWall;
 
     const onOuterEdge = isIsolated
       ? isFrameDepth
@@ -2012,8 +2313,7 @@ export class TactileSessionController {
     const activeContourId = hasIndexedContours ? edgeHit.contourId : null;
 
     // Sub-millimeter center proximity in [0, 1] combining exact TactileEdgeIndex segment distance
-    // with TactileField's true-ink distance field so dead center hits 1.0 and smoothly tapers off
-    // across edge -> shoulder -> silent blank paper with zero corridor-boundary stair-stepping.
+    // with TactileField's true-ink distance field (or pure exact vector distance when zoomed >= 2.0x).
     const computeIndexedProximity = (distanceSvg: number, corridorSvg: number): number => {
       if (!Number.isFinite(distanceSvg) || corridorSvg <= 1e-4) {
         return 0;
@@ -2021,32 +2321,39 @@ export class TactileSessionController {
       return Math.max(0, Math.min(1, 1 - distanceSvg / corridorSvg));
     };
 
-    let centerProximity = fieldRidgeProximity;
+    const activeInnerCorridorSvg = edgeHit?.isDetailContour ? detailCorridorSvg : innerCorridorSvg;
+    let centerProximity = useVectorPrecisionZoom ? 0 : fieldRidgeProximity;
     if (onOuterEdge) {
       if (hasIndexedContours && edgeHit.onOuterEdge) {
         const indexedOuterProx = computeIndexedProximity(edgeHit.outerDistanceSvg, outerCorridorSvg);
-        centerProximity = hasFieldData
-          ? Math.max(indexedOuterProx, fieldRidgeProximity)
-          : indexedOuterProx;
+        centerProximity =
+          !useVectorPrecisionZoom && hasFieldData
+            ? Math.max(indexedOuterProx, fieldRidgeProximity)
+            : indexedOuterProx;
       } else if (!hasFieldData) {
         centerProximity = 1;
       }
     } else if (onInnerEdge) {
       if (hasIndexedContours && edgeHit.onInnerEdge) {
-        const indexedInnerProx = computeIndexedProximity(edgeHit.innerDistanceSvg, innerCorridorSvg);
-        centerProximity = hasFieldData
-          ? Math.max(indexedInnerProx, fieldRidgeProximity)
-          : indexedInnerProx;
+        const indexedInnerProx = computeIndexedProximity(
+          edgeHit.innerDistanceSvg,
+          activeInnerCorridorSvg
+        );
+        centerProximity =
+          !useVectorPrecisionZoom && hasFieldData
+            ? Math.max(indexedInnerProx, fieldRidgeProximity)
+            : indexedInnerProx;
       } else if (!hasFieldData) {
         centerProximity = 0.85;
       }
     } else if (crossedInner) {
       const crossedInnerProx = hasIndexedContours
-        ? computeIndexedProximity(edgeHit.innerDistanceSvg, innerCorridorSvg)
+        ? computeIndexedProximity(edgeHit.innerDistanceSvg, activeInnerCorridorSvg)
         : 0;
-      centerProximity = hasFieldData
-        ? Math.max(crossedInnerProx, fieldRidgeProximity)
-        : crossedInnerProx;
+      centerProximity =
+        !useVectorPrecisionZoom && hasFieldData
+          ? Math.max(crossedInnerProx, fieldRidgeProximity)
+          : crossedInnerProx;
     }
 
     // 1. Chart Ruler Ticks (0%, 25%, 50%, 75%, 100%) across all depth layers on chart plates
@@ -2113,9 +2420,11 @@ export class TactileSessionController {
         }
       }
       if (!this.hapticsOnly && !this.muted) {
-        const traceProx = hasFieldData
-          ? Math.max(0.65, fieldRidgeProximity)
-          : 0.9;
+        const traceProx = useVectorPrecisionZoom
+          ? Math.max(0.35, centerProximity)
+          : hasFieldData
+            ? Math.max(0.65, fieldRidgeProximity)
+            : 0.9;
         this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, true, true);
       }
       if (!onOuterEdge) {
@@ -2124,7 +2433,7 @@ export class TactileSessionController {
       this.activeEdgeTier = onOuterEdge ? 'outer' : null;
       this.activeEdgeContourId = onOuterEdge ? activeContourId : null;
     } else if (onInnerEdge || crossedInner) {
-      // Crossing an INNER structural line: center-weighted lighter haptic tick + lighter high tap + stitched glide
+      // Crossing an INNER structural or revealed detail line: center-weighted lighter haptic tick + stitched glide
       this.pendingOuterEdgeHit = false;
       const switchedInnerContour =
         activeContourId !== null && activeContourId !== this.activeEdgeContourId;
@@ -2145,9 +2454,11 @@ export class TactileSessionController {
         );
       }
       if (!this.hapticsOnly && !this.muted) {
-        const traceProx = hasFieldData
-          ? Math.max(0.55, fieldRidgeProximity)
-          : 0.8;
+        const traceProx = useVectorPrecisionZoom
+          ? Math.max(0.3, centerProximity)
+          : hasFieldData
+            ? Math.max(0.55, fieldRidgeProximity)
+            : 0.8;
         this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, false, true);
       }
       this.haptics.resetOuterRidgeTracking();
@@ -2156,6 +2467,7 @@ export class TactileSessionController {
       this.activeEdgeTier = onInnerEdge ? 'inner' : null;
       this.activeEdgeContourId = onInnerEdge ? activeContourId : null;
     } else if (
+      !useVectorPrecisionZoom &&
       hasFieldData &&
       fieldRidgeZone === 'shoulder' &&
       (!isFrameDepth || fieldIsMajorWall)
