@@ -17,7 +17,7 @@ import {
   type TransitAlert,
   type VerifiedCitation,
 } from '@fingertip/shared';
-import { badRequestError } from '../lib/errors.js';
+import { badRequestError, forbiddenError } from '../lib/errors.js';
 import type { SqliteStore } from './sqlite.js';
 
 export interface ListPublicPlatesFilter {
@@ -76,6 +76,22 @@ interface PlateRow {
   created_at: string;
 }
 
+interface PlateSummaryRow {
+  id: string;
+  slug: string;
+  title: string;
+  title_de: string | null;
+  prompt: string;
+  kind: string;
+  category: string;
+  language: string;
+  photo_url: string | null;
+  photo_sha256: string | null;
+  living_aid_json: string;
+  is_seeded: number;
+  created_at: string;
+}
+
 interface CaptureRow {
   id: string;
   mime_type: string;
@@ -91,6 +107,17 @@ const DEFAULT_CAPTURE_TTL_MS = 15 * 60 * 1000;
 
 function escapeLikePattern(term: string): string {
   return term.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+function buildUniqueCloneSlug(titleOrSlug: string, hexSuffix: string): string {
+  const base = titleOrSlug
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  const shortSuffix = hexSuffix.slice(0, 8);
+  const combined = `${base || 'plate'}-${shortSuffix}`.slice(0, 64).replace(/-+$/g, '');
+  return plateSlugSchema.safeParse(combined).success ? combined : `plate-${shortSuffix}`;
 }
 
 function rowToPlate(row: PlateRow): TactilePlate {
@@ -129,7 +156,7 @@ function rowToPlate(row: PlateRow): TactilePlate {
   };
 }
 
-function rowToSummary(row: PlateRow): PlateSummary {
+function rowToSummary(row: PlateSummaryRow): PlateSummary {
   const livingAid = JSON.parse(row.living_aid_json) as LivingAidSpec;
   return {
     id: row.id,
@@ -153,11 +180,9 @@ function rowToSummary(row: PlateRow): PlateSummary {
 
 export class ArtifactStore {
   private readonly store: SqliteStore;
-  readonly photosDir: string;
 
-  constructor(sqliteStore: SqliteStore, photosDir: string) {
+  constructor(sqliteStore: SqliteStore) {
     this.store = sqliteStore;
-    this.photosDir = photosDir;
   }
 
   savePlate(plate: TactilePlate, options: { photoSha256?: string | null } = {}): TactilePlate {
@@ -255,12 +280,29 @@ export class ArtifactStore {
     return row ? rowToPlate(row) : null;
   }
 
-  getPlateByIdOrSlug(idOrSlug: string): TactilePlate | null {
-    const byId = this.getPlateById(idOrSlug);
-    if (byId) {
-      return byId;
+  private getPlateRowByIdOrSlug(idOrSlug: string): PlateRow | null {
+    const idParsed = plateIdSchema.safeParse(idOrSlug);
+    if (idParsed.success) {
+      const stmt = this.store.db.prepare('SELECT * FROM plates WHERE id = ? LIMIT 1');
+      const byId = stmt.get(idParsed.data) as PlateRow | undefined;
+      if (byId) {
+        return byId;
+      }
     }
-    return this.getPlateBySlug(idOrSlug);
+    const slugParsed = plateSlugSchema.safeParse(idOrSlug);
+    if (slugParsed.success) {
+      const stmt = this.store.db.prepare('SELECT * FROM plates WHERE slug = ? LIMIT 1');
+      const bySlug = stmt.get(slugParsed.data) as PlateRow | undefined;
+      if (bySlug) {
+        return bySlug;
+      }
+    }
+    return null;
+  }
+
+  getPlateByIdOrSlug(idOrSlug: string): TactilePlate | null {
+    const row = this.getPlateRowByIdOrSlug(idOrSlug);
+    return row ? rowToPlate(row) : null;
   }
 
   listPublicPlates(filter: ListPublicPlatesFilter = {}): PlateSummary[] {
@@ -286,31 +328,70 @@ export class ArtifactStore {
     params.push(limit, offset);
 
     const sql = `
-      SELECT * FROM plates
+      SELECT
+        id, slug, title, title_de, prompt, kind, category, language,
+        photo_url, photo_sha256, living_aid_json, is_seeded, created_at
+      FROM plates
       WHERE ${clauses.join(' AND ')}
       ORDER BY is_seeded DESC, created_at DESC
       LIMIT ? OFFSET ?
     `;
 
     const stmt = this.store.db.prepare(sql);
-    const rows = stmt.all(...params) as unknown as PlateRow[];
+    const rows = stmt.all(...params) as unknown as PlateSummaryRow[];
     return rows.map((row) => rowToSummary(row));
   }
 
   publishPlate(input: PublishPlateInput): TactilePlate | null {
-    const existing = this.getPlateByIdOrSlug(input.plateId);
-    if (!existing) {
+    const row = this.getPlateRowByIdOrSlug(input.plateId);
+    if (!row) {
       return null;
     }
 
-    const nextTitle = input.title && input.title.trim().length > 0 ? input.title.trim() : existing.title;
+    const existing = rowToPlate(row);
     const nextIsPublic = input.isPublic ?? true;
+
+    if (existing.isSeeded && !nextIsPublic) {
+      throw forbiddenError(
+        'Seeded Commons plates cannot be unpublished.',
+        'seeded_plate_immutable'
+      );
+    }
+
+    const nextTitle =
+      input.title && input.title.trim().length > 0 ? input.title.trim() : existing.title;
     const nextDedication = input.dedication ?? existing.dedication;
+    const shouldClone =
+      existing.isSeeded || (existing.isPublic && existing.dedication !== undefined);
+
+    if (shouldClone) {
+      const hexSuffix = randomBytes(8).toString('hex');
+      const newId = `pl_${hexSuffix}`;
+      const existingPhotoSha256 =
+        row.photo_sha256 && SHA256_HEX_RE.test(row.photo_sha256) ? row.photo_sha256 : null;
+      const nextPhotoUrl = existingPhotoSha256
+        ? `/api/artifacts/${newId}/photo`
+        : existing.photoUrl;
+
+      const cloned: TactilePlate = {
+        ...existing,
+        id: newId,
+        slug: buildUniqueCloneSlug(nextTitle || existing.slug, hexSuffix),
+        title: nextTitle,
+        photoUrl: nextPhotoUrl,
+        ...(nextDedication ? { dedication: nextDedication } : {}),
+        isPublic: nextIsPublic,
+        isSeeded: false,
+        createdAt: new Date().toISOString(),
+      };
+
+      return this.savePlate(cloned, { photoSha256: existingPhotoSha256 });
+    }
 
     const stmt = this.store.db.prepare(`
       UPDATE plates
       SET title = ?, dedication_json = ?, is_public = ?
-      WHERE id = ?
+      WHERE id = ? AND is_seeded = 0
     `);
     stmt.run(
       nextTitle,

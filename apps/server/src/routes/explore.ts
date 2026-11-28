@@ -16,6 +16,7 @@ import {
   type VerifiedCitation,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import { AppError, clampErrorStatus } from '../lib/errors.js';
 import {
   inferPlateCategory,
   type ClusterHint,
@@ -106,36 +107,45 @@ export function buildSafeSlug(title: string, idSuffix: string): string {
 }
 
 export function toSafeProblemDetails(err: unknown, instance: string): ProblemDetails {
-  const status =
-    typeof err === 'object' &&
-    err !== null &&
-    'status' in err &&
-    typeof (err as { status?: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : 502;
-  const code =
+  const rawStatus =
+    typeof err === 'object' && err !== null && 'status' in err
+      ? (err as { status?: unknown }).status
+      : undefined;
+  const status = clampErrorStatus(rawStatus, 502);
+
+  let code = 'generation_error';
+  if (
     typeof err === 'object' &&
     err !== null &&
     'code' in err &&
-    typeof (err as { code?: unknown }).code === 'string'
-      ? (err as { code: string }).code
-      : 'generation_error';
+    typeof (err as { code?: unknown }).code === 'string' &&
+    /^[a-z0-9_-]{2,64}$/i.test((err as { code: string }).code)
+  ) {
+    code = (err as { code: string }).code;
+  }
+
+  const rawRetryAfter =
+    typeof err === 'object' && err !== null && 'retryAfterSeconds' in err
+      ? (err as { retryAfterSeconds?: unknown }).retryAfterSeconds
+      : undefined;
   const retryAfterSeconds =
-    typeof err === 'object' &&
-    err !== null &&
-    'retryAfterSeconds' in err &&
-    typeof (err as { retryAfterSeconds?: unknown }).retryAfterSeconds === 'number'
-      ? (err as { retryAfterSeconds: number }).retryAfterSeconds
+    typeof rawRetryAfter === 'number' && Number.isFinite(rawRetryAfter) && rawRetryAfter > 0
+      ? Math.max(1, Math.ceil(rawRetryAfter))
       : undefined;
 
-  const detail =
-    status === 429
-      ? 'The vector generator is currently busy. Please retry shortly.'
-      : status === 422
-        ? 'The request could not be converted into a drawable vector picture. Try naming a specific object, diagram, chart, or map.'
-        : status === 503
-          ? 'An upstream service is temporarily unavailable.'
-          : 'Could not complete tactile plate generation.';
+  let detail: string;
+  if (status === 429) {
+    detail = 'The vector generator is currently busy. Please retry shortly.';
+  } else if (status === 422) {
+    detail =
+      'The request could not be converted into a drawable vector picture. Try naming a specific object, diagram, chart, or map.';
+  } else if (status === 503) {
+    detail = 'An upstream service is temporarily unavailable.';
+  } else if (err instanceof AppError && err.exposeDetail) {
+    detail = err.message;
+  } else {
+    detail = 'Could not complete tactile plate generation.';
+  }
 
   return {
     type: `https://fingertip.app/problems/${code}`,

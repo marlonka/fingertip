@@ -1,24 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
   type ExploreSseEvent,
   type LensAnalyzeResponse,
+  type MapsPrewalkResponse,
   type PlateSummary,
   type ProblemDetails,
+  type PublishArtifactResponse,
   type StageServerMessage,
   type TactilePlate,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
 import { loadConfig } from '../src/config.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
-import { unprocessableEntityError } from '../src/lib/errors.js';
+import { AppError, unprocessableEntityError } from '../src/lib/errors.js';
+import { SafeHttpClient } from '../src/lib/httpClient.js';
+import { resolveClientIp } from '../src/middleware/rateLimit.js';
 import type {
   EspressoGenerateInput,
   EspressoGenerateOutput,
@@ -42,13 +42,6 @@ const SAMPLE_SVG = [
 ].join('\n');
 
 const activeRuntimes: BackendCoreRuntime[] = [];
-const tempDirs: string[] = [];
-
-function createTempPhotosDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'ft-routes-test-'));
-  tempDirs.push(dir);
-  return dir;
-}
 
 function createStubEspressoService(
   handler: (input: EspressoGenerateInput) => Promise<EspressoGenerateOutput>
@@ -71,15 +64,16 @@ function createStubGradiumService(): GradiumService {
 }
 
 function createTestRuntime(overrides: {
+  nodeEnv?: 'development' | 'production' | 'test';
   judgePasscode?: string;
   stageCredential?: string;
+  hydrateSeedPlates?: boolean;
+  geminiService?: GeminiTriadService;
   espressoHandler?: (input: EspressoGenerateInput) => Promise<EspressoGenerateOutput>;
 } = {}): BackendCoreRuntime {
-  const photosDir = createTempPhotosDir();
   const envInput: NodeJS.ProcessEnv = {
-    NODE_ENV: 'test',
+    NODE_ENV: overrides.nodeEnv ?? 'test',
     DB_PATH: ':memory:',
-    PHOTOS_DIR: photosDir,
     APP_ORIGIN: 'https://fingertip.app',
   };
   envInput['STAGE_HOST_SECRET'] = overrides.stageCredential ?? randomUUID();
@@ -101,9 +95,9 @@ function createTestRuntime(overrides: {
 
   const runtime = createBackendCoreRuntime({
     config,
-    seedPlatesDir: null,
+    hydrateSeedPlates: overrides.hydrateSeedPlates ?? false,
     espressoService,
-    geminiService: new GeminiTriadService({ apiKey: '' }),
+    geminiService: overrides.geminiService ?? new GeminiTriadService({ apiKey: '' }),
     tavilyService: new TavilyService({ apiKey: '' }),
     gradiumService: createStubGradiumService(),
   });
@@ -171,12 +165,6 @@ afterEach(async () => {
       rt.closeResources();
     }
   }
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
 });
 
 describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () => {
@@ -207,6 +195,21 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const evilAcao = evilRes.headers.get('access-control-allow-origin');
     expect(evilAcao).not.toBe('https://evil.example');
     expect(evilAcao).not.toBe('*');
+
+    // Production CSP must derive explicit wss: origins and forbid bare ws:/wss: wildcards
+    const prodRuntime = createTestRuntime({ nodeEnv: 'production' });
+    const prodRes = await prodRuntime.app.request('http://localhost/api/commons', { method: 'GET' });
+    const prodCsp = prodRes.headers.get('content-security-policy') ?? '';
+    const connectDirective =
+      prodCsp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('connect-src ')) ?? '';
+    const connectTokens = connectDirective.split(/\s+/);
+    expect(connectTokens).toContain('wss://api.gradium.ai');
+    expect(connectTokens).toContain('wss://fingertip.app');
+    expect(connectTokens).not.toContain('ws:');
+    expect(connectTokens).not.toContain('wss:');
   });
 
   it('enforces Venue-NAT per-IP rate limiting with 429, Retry-After, and RFC 9457 problem+json without blocking other IPs', async () => {
@@ -651,30 +654,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
   });
 
   it('hydrates all 12 pre-baked offline Commons plates from disk with idempotent SVG IDs', async () => {
-    const platesDir = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      '..',
-      '..',
-      'web',
-      'public',
-      'plates'
-    );
-    const photosDir = createTempPhotosDir();
-    const config = loadConfig({
-      NODE_ENV: 'test',
-      DB_PATH: ':memory:',
-      PHOTOS_DIR: photosDir,
-      APP_ORIGIN: 'https://fingertip.app',
-    });
-
-    const runtime = createBackendCoreRuntime({
-      config,
-      seedPlatesDir: platesDir,
-      geminiService: new GeminiTriadService({ apiKey: '' }),
-      tavilyService: new TavilyService({ apiKey: '' }),
-      gradiumService: createStubGradiumService(),
-    });
-    activeRuntimes.push(runtime);
+    const runtime = createTestRuntime({ hydrateSeedPlates: true });
 
     const listRes = await runtime.app.request('http://localhost/api/commons', { method: 'GET' });
     expect(listRes.status).toBe(200);
@@ -691,5 +671,311 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     // Boot re-sanitization must stay idempotent (never double-prefix ft_human-heart_ft_human-heart_)
     expect(heart.svg).toContain('id="ft_human-heart_aorta_arch"');
     expect(heart.svg).not.toContain('ft_human-heart_ft_human-heart_');
+  });
+
+  it('clones seeded human-heart on publish without mutating it, blocks unpublishing seeded plates, and serves PNG photo bytes', async () => {
+    const runtime = createTestRuntime({ hydrateSeedPlates: true });
+    const seededBefore = runtime.artifactStore.getPlateBySlug('human-heart');
+    expect(seededBefore).not.toBeNull();
+    expect(seededBefore!.isSeeded).toBe(true);
+
+    // Attach verified PNG bytes to the seeded plate so cloned postcards inherit photo_sha256
+    runtime.artifactStore.savePhotoBytes(VALID_PNG_BYTES, seededBefore!.id);
+
+    // Unpublishing a seeded Commons plate must be rejected with RFC 9457 403
+    const unpublishRes = await runtime.app.request('http://localhost/api/artifacts/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plateId: 'human-heart',
+        language: 'en',
+        isPublic: false,
+      }),
+    });
+    expect(unpublishRes.status).toBe(403);
+    expect(unpublishRes.headers.get('content-type')).toContain('application/problem+json');
+    const unpublishProblem = (await unpublishRes.json()) as ProblemDetails;
+    expect(unpublishProblem.code).toBe('seeded_plate_immutable');
+
+    // Publishing from a seeded plate must clone into a new pl_<16hex> postcard row
+    const publishRes = await runtime.app.request('http://localhost/api/artifacts/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plateId: 'human-heart',
+        title: 'Heart for Ada',
+        dedicationText: 'Trace the aortic arch first.',
+        senderName: 'Marlon',
+        language: 'en',
+        isPublic: true,
+      }),
+    });
+    expect(publishRes.status).toBe(200);
+    const published = (await publishRes.json()) as PublishArtifactResponse;
+    expect(published.id).toMatch(/^pl_[a-f0-9]{16}$/);
+    expect(published.id).not.toBe(seededBefore!.id);
+    expect(published.slug).not.toBe('human-heart');
+
+    // Seeded Commons plate must remain untouched
+    const seededAfterRes = await runtime.app.request('http://localhost/api/commons/human-heart', {
+      method: 'GET',
+    });
+    expect(seededAfterRes.status).toBe(200);
+    const seededAfter = (await seededAfterRes.json()) as TactilePlate;
+    expect(seededAfter.id).toBe(seededBefore!.id);
+    expect(seededAfter.isSeeded).toBe(true);
+    expect(seededAfter.isPublic).toBe(true);
+    expect(seededAfter.title).toBe(seededBefore!.title);
+    expect(seededAfter.dedication).toBeUndefined();
+
+    // Cloned postcard must carry dedication, non-seeded flag, and working PNG photo route
+    const clonedRes = await runtime.app.request(`http://localhost/api/artifacts/${published.id}`, {
+      method: 'GET',
+    });
+    expect(clonedRes.status).toBe(200);
+    const cloned = (await clonedRes.json()) as TactilePlate;
+    expect(cloned.isSeeded).toBe(false);
+    expect(cloned.title).toBe('Heart for Ada');
+    expect(cloned.dedication?.text).toBe('Trace the aortic arch first.');
+    expect(cloned.photoUrl).toBe(`/api/artifacts/${published.id}/photo`);
+
+    const photoRes = await runtime.app.request(
+      `http://localhost/api/artifacts/${published.id}/photo`,
+      { method: 'GET' }
+    );
+    expect(photoRes.status).toBe(200);
+    expect(photoRes.headers.get('content-type')).toBe('image/png');
+    expect(photoRes.headers.get('x-content-type-options')).toBe('nosniff');
+    const photoBytes = new Uint8Array(await photoRes.arrayBuffer());
+    expect(Array.from(photoBytes)).toEqual(Array.from(VALID_PNG_BYTES));
+
+    // Re-publishing an already-dedicated public postcard must also clone rather than overwrite it
+    const secondPublishRes = await runtime.app.request('http://localhost/api/artifacts/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plateId: published.id,
+        dedicationText: 'Second recipient note.',
+        language: 'en',
+        isPublic: true,
+      }),
+    });
+    expect(secondPublishRes.status).toBe(200);
+    const secondPublished = (await secondPublishRes.json()) as PublishArtifactResponse;
+    expect(secondPublished.id).not.toBe(published.id);
+    const firstCardAfter = runtime.artifactStore.getPlateById(published.id);
+    expect(firstCardAfter?.dedication?.text).toBe('Trace the aortic arch first.');
+  });
+
+  it('gates /api/maps/prewalk behind Judge Unlock, enforces text-only Espresso, and keeps <= 18-word Google Maps safety notice', async () => {
+    const recordedCalls: EspressoGenerateInput[] = [];
+    const { app } = createTestRuntime({
+      judgePasscode: 'berlin-judge-2026',
+      espressoHandler: async (input) => {
+        recordedCalls.push(input);
+        return {
+          rawSvg: SAMPLE_SVG,
+          photoBytes: null,
+          model: 'espresso',
+          durationMs: 14,
+          hasReferenceImage: Boolean(input.referenceImage),
+        };
+      },
+    });
+
+    const unauthRes = await app.request('http://localhost/api/maps/prewalk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        destination: 'Brandenburg Gate',
+        language: 'en',
+        appLocale: 'en',
+        includeLiveAlerts: false,
+      }),
+    });
+    expect(unauthRes.status).toBe(401);
+    expect(recordedCalls).toHaveLength(0);
+
+    const unlockRes = await app.request('http://localhost/api/auth/judge-unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: 'berlin-judge-2026' }),
+    });
+    expect(unlockRes.status).toBe(200);
+    const cookiePair = (unlockRes.headers.get('set-cookie') ?? '').split(';').at(0) ?? '';
+
+    for (const locale of ['en', 'de'] as const) {
+      const res = await app.request('http://localhost/api/maps/prewalk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookiePair,
+        },
+        body: JSON.stringify({
+          destination: 'Alexanderplatz',
+          language: locale,
+          appLocale: locale,
+          includeLiveAlerts: false,
+        }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as MapsPrewalkResponse;
+      const wordCount = body.safetyNotice.trim().split(/\s+/).length;
+      expect(wordCount).toBeLessThanOrEqual(18);
+      expect(body.safetyNotice).toContain('Google Maps');
+    }
+
+    expect(recordedCalls).toHaveLength(2);
+    for (const call of recordedCalls) {
+      expect(call.referenceImage).toBeUndefined();
+      expect(call.photo).toBe(false);
+    }
+  });
+
+  it('blocks disallowed hosts, private metadata IPs, and HTTP redirects in SafeHttpClient (SSRF guard)', async () => {
+    let observedRedirectMode: RequestRedirect | undefined;
+    let fetchCount = 0;
+    const redirectStub: typeof fetch = async (_url, init) => {
+      fetchCount += 1;
+      observedRedirectMode = init?.redirect;
+      return new Response(null, {
+        status: 302,
+        headers: { Location: 'https://169.254.169.254/latest/meta-data/' },
+      });
+    };
+
+    const client = new SafeHttpClient({
+      allowedHosts: ['api.gradium.ai'],
+      fetchImpl: redirectStub,
+    });
+
+    await expect(client.fetchRaw('https://evil.example/exfil')).rejects.toMatchObject({
+      code: 'ssrf_host_blocked',
+    });
+    await expect(client.fetchRaw('http://api.gradium.ai/insecure')).rejects.toMatchObject({
+      code: 'ssrf_protocol_blocked',
+    });
+    expect(fetchCount).toBe(0);
+
+    const metadataClient = new SafeHttpClient({
+      allowedHosts: ['169.254.169.254'],
+      fetchImpl: redirectStub,
+    });
+    await expect(
+      metadataClient.fetchRaw('https://169.254.169.254/latest/meta-data/')
+    ).rejects.toMatchObject({
+      code: 'ssrf_private_ip_blocked',
+    });
+    expect(fetchCount).toBe(0);
+
+    let redirectErr: unknown;
+    try {
+      await client.fetchRaw('https://api.gradium.ai/api/redirect');
+    } catch (err) {
+      redirectErr = err;
+    }
+    expect(observedRedirectMode).toBe('error');
+    expect(redirectErr).toBeInstanceOf(AppError);
+    expect((redirectErr as AppError).status).toBe(502);
+    expect((redirectErr as AppError).code).toBe('upstream_redirect_blocked');
+  });
+
+  it('rejects spoofed Fly-Client-IP from untrusted sockets while trusting Fly.io IPv6 6PN (fdaa::/16 via fc00::/7)', () => {
+    const spoofedReq = new Request('http://localhost/api/voice/token', {
+      headers: {
+        'Fly-Client-IP': '203.0.113.55',
+        'X-Forwarded-For': '203.0.113.55',
+      },
+    });
+
+    expect(resolveClientIp(spoofedReq, undefined, '198.51.100.7')).toBe('198.51.100.7');
+    expect(resolveClientIp(spoofedReq, undefined, '2001:db8::99')).toBe('2001:db8::99');
+    expect(resolveClientIp(spoofedReq, undefined, 'fdaa:0:1234:a7b:89::2')).toBe('203.0.113.55');
+  });
+
+  it('prefixes /api/lens/analyze region pathIds to match SVG IDs and propagates 502 errors when configured Gemini fails', async () => {
+    const offlineRuntime = createTestRuntime();
+    const okRes = await offlineRuntime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        prompt: 'hot mug on desk',
+        language: 'en',
+        appLocale: 'en',
+      }),
+    });
+    expect(okRes.status).toBe(200);
+    const analyzed = (await okRes.json()) as LensAnalyzeResponse;
+    const expectedPrefix = `ft_${analyzed.plate.id.slice(0, 16)}_`;
+    expect(analyzed.plate.livingAid.regions.length).toBeGreaterThan(0);
+    for (const region of analyzed.plate.livingAid.regions) {
+      expect(region.pathIds.length).toBeGreaterThan(0);
+      for (const pathId of region.pathIds) {
+        expect(pathId.startsWith(expectedPrefix)).toBe(true);
+        expect(pathId.startsWith(`${expectedPrefix}${expectedPrefix}`)).toBe(false);
+        expect(analyzed.plate.svg).toContain(`id="${pathId}"`);
+      }
+    }
+
+    // Configured Gemini whose v1 interactions call fails MUST propagate 502 (never silent fake hasHazard: false)
+    const failingGemini = new GeminiTriadService({ apiKey: 'test-configured-key' });
+    const internalGemini = failingGemini as unknown as {
+      v1Client: { interactions: { create: () => Promise<never> } };
+      betaClient: { decisions: { create: () => Promise<{ answers: Record<string, never> }> } };
+    };
+    internalGemini.v1Client = {
+      interactions: {
+        create: async () => {
+          throw new Error('upstream gemini outage');
+        },
+      },
+    };
+    internalGemini.betaClient = {
+      decisions: {
+        create: async () => ({ answers: {} }),
+      },
+    };
+
+    const failingRuntime = createTestRuntime({ geminiService: failingGemini });
+    const lensFailRes = await failingRuntime.app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        prompt: 'stove burner check',
+        language: 'en',
+        appLocale: 'en',
+      }),
+    });
+    expect(lensFailRes.status).toBe(502);
+    expect(lensFailRes.headers.get('content-type')).toContain('application/problem+json');
+    const lensProblem = (await lensFailRes.json()) as ProblemDetails;
+    expect(lensProblem.status).toBe(502);
+    expect(lensProblem.code).toBe('gemini_segmentation_failed');
+
+    // Configured Gemini failing in Lane 1 voice direct MUST emit SSE error event with 502 (never silent fallback)
+    const voiceFailRes = await failingRuntime.app.request('http://localhost/api/explore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt: 'read this receipt aloud',
+        language: 'en',
+        appLocale: 'en',
+        labels: false,
+        photo: false,
+        includeLiveWeb: false,
+      }),
+    });
+    expect(voiceFailRes.status).toBe(200);
+    const sseEvents = parseSseEvents(await voiceFailRes.text());
+    const errEvent = sseEvents.find((e) => e.type === 'error');
+    expect(errEvent).toBeDefined();
+    if (errEvent && errEvent.type === 'error') {
+      expect(errEvent.problem.status).toBe(502);
+      expect(errEvent.problem.code).toBe('gemini_voice_failed');
+    }
+    expect(sseEvents.some((e) => e.type === 'voice_answer')).toBe(false);
+    expect(sseEvents.some((e) => e.type === 'done')).toBe(true);
   });
 });

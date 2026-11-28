@@ -39,9 +39,9 @@ export interface MapsRouteDeps {
 
 function buildPrewalkSafetyNotice(locale: AppLocale): string {
   if (locale === 'de') {
-    return 'Vorab-Orientierungskarte für die mentale Planung vor dem Losgehen. Nicht für Echtzeit-Straßenüberquerungen oder bewegliche Hindernisse verwenden. Ortsdaten unterstützt durch Google Maps.';
+    return 'Vorab-Orientierungskarte — niemals für laufende Straßenüberquerungen. Ortsdaten von Google Maps.';
   }
-  return 'Pre-walk cognitive orientation map for planning before you walk. Never use for real-time street crossing or moving-obstacle avoidance. Place grounding powered by Google Maps.';
+  return 'Pre-walk cognitive map only — never for live street crossing. Grounded by Google Maps.';
 }
 
 export function registerMapsRoutes(app: Hono, deps: MapsRouteDeps): void {

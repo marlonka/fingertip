@@ -135,86 +135,104 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
         prompt: payload.prompt,
       });
 
-      const [decision, segmented] = await Promise.all([
-        deps.gemini.evaluateDecisionGate({
-          prompt: payload.prompt,
-          image: { base64: cleanBase64, mimeType: verifiedMime },
-          fallbackLocale: payload.appLocale,
-        }),
-        deps.gemini.segmentScenePolygons({
-          base64: cleanBase64,
-          mimeType: verifiedMime,
-          prompt: payload.prompt,
-          appLocale: payload.appLocale,
-        }),
-      ]);
+      try {
+        const [decision, segmented] = await Promise.all([
+          deps.gemini.evaluateDecisionGate({
+            prompt: payload.prompt,
+            image: { base64: cleanBase64, mimeType: verifiedMime },
+            fallbackLocale: payload.appLocale,
+          }),
+          deps.gemini.segmentScenePolygons({
+            base64: cleanBase64,
+            mimeType: verifiedMime,
+            prompt: payload.prompt,
+            appLocale: payload.appLocale,
+          }),
+        ]);
 
-      const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-      const sanitized = deps.sanitizeSvg(segmented.rawSvg, { diagramId: plateId });
+        const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+        const sanitized = deps.sanitizeSvg(segmented.rawSvg, { diagramId: plateId });
+        const svgIdPrefix = `ft_${plateId.slice(0, 16)}_`;
+        const prefixedRegions = segmented.regions.map((region) => ({
+          ...region,
+          pathIds: region.pathIds.map((rawPathId) =>
+            rawPathId.startsWith(svgIdPrefix) ? rawPathId : `${svgIdPrefix}${rawPathId}`
+          ),
+        }));
 
-      const plateTitle =
-        segmented.objectCaption?.trim().slice(0, 120) ||
-        payload.prompt?.trim().slice(0, 120) ||
-        (payload.appLocale === 'de' ? 'Kameraszene 1:1' : 'Live Scene Geometry');
+        const plateTitle =
+          segmented.objectCaption?.trim().slice(0, 120) ||
+          payload.prompt?.trim().slice(0, 120) ||
+          (payload.appLocale === 'de' ? 'Kameraszene 1:1' : 'Live Scene Geometry');
 
-      const plate: TactilePlate = {
-        id: plateId,
-        slug: buildSafeSlug(plateTitle, plateId),
-        title: plateTitle,
-        prompt: payload.prompt ?? 'Static camera scene geometry',
-        kind: 'scene_polygons',
-        category: 'lens',
-        language: payload.language,
-        svg: sanitized.svg,
-        viewBox: sanitized.viewBox,
-        photoUrl: null,
-        livingAid: {
-          mode: 'hazard_scene',
-          flowPaths: [],
-          strings: [],
-          chartLut: [],
-          comparisonMarkers: [],
-          regions: segmented.regions,
-          overviewSummary: segmented.overviewSummary,
-          overviewSummaryDe: segmented.overviewSummaryDe,
-        },
-        citations: [],
-        isPublic: false,
-        isSeeded: false,
-        generationMs: Date.now() - startedAtMs,
-        createdAt: new Date().toISOString(),
-      };
+        const plate: TactilePlate = {
+          id: plateId,
+          slug: buildSafeSlug(plateTitle, plateId),
+          title: plateTitle,
+          prompt: payload.prompt ?? 'Static camera scene geometry',
+          kind: 'scene_polygons',
+          category: 'lens',
+          language: payload.language,
+          svg: sanitized.svg,
+          viewBox: sanitized.viewBox,
+          photoUrl: null,
+          livingAid: {
+            mode: 'hazard_scene',
+            flowPaths: [],
+            strings: [],
+            chartLut: [],
+            comparisonMarkers: [],
+            regions: prefixedRegions,
+            overviewSummary: segmented.overviewSummary,
+            overviewSummaryDe: segmented.overviewSummaryDe,
+          },
+          citations: [],
+          isPublic: false,
+          isSeeded: false,
+          generationMs: Date.now() - startedAtMs,
+          createdAt: new Date().toISOString(),
+        };
 
-      await deps.savePlate(plate);
+        await deps.savePlate(plate);
 
-      // Geometry Truth Rule: personal tabletop/stove hazards remain 1:1 polygons
-      let suggestedUpgradeMode: LensAnalyzeResponse['suggestedUpgradeMode'] = 'none';
-      if (payload.mode === 'polygons' || segmented.hasHazard || decision.lane === 'lane_2_polygons') {
-        suggestedUpgradeMode = 'none';
-      } else if (payload.mode === 'espresso_ref') {
-        suggestedUpgradeMode = 'espresso_ref';
-      } else if (payload.mode === 'espresso_diagram') {
-        suggestedUpgradeMode = 'espresso_diagram';
-      } else if (decision.lane === 'lane_3a_ref_drawing') {
-        suggestedUpgradeMode = 'espresso_ref';
-      } else if (decision.lane === 'lane_3b_text_espresso') {
-        suggestedUpgradeMode = 'espresso_diagram';
-      } else {
-        suggestedUpgradeMode = segmented.suggestedUpgradeMode;
+        // Geometry Truth Rule: personal tabletop/stove hazards remain 1:1 polygons
+        let suggestedUpgradeMode: LensAnalyzeResponse['suggestedUpgradeMode'] = 'none';
+        if (payload.mode === 'polygons' || segmented.hasHazard || decision.lane === 'lane_2_polygons') {
+          suggestedUpgradeMode = 'none';
+        } else if (payload.mode === 'espresso_ref') {
+          suggestedUpgradeMode = 'espresso_ref';
+        } else if (payload.mode === 'espresso_diagram') {
+          suggestedUpgradeMode = 'espresso_diagram';
+        } else if (decision.lane === 'lane_3a_ref_drawing') {
+          suggestedUpgradeMode = 'espresso_ref';
+        } else if (decision.lane === 'lane_3b_text_espresso') {
+          suggestedUpgradeMode = 'espresso_diagram';
+        } else {
+          suggestedUpgradeMode = segmented.suggestedUpgradeMode;
+        }
+
+        const response: LensAnalyzeResponse = {
+          captureId,
+          lane: segmented.hasHazard ? 'lane_2_polygons' : decision.lane,
+          frameQuality: decision.frameQuality ?? 'good',
+          ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+          headline: segmented.headline,
+          plate,
+          canUpgradeToEspresso: suggestedUpgradeMode !== 'none',
+          suggestedUpgradeMode,
+        };
+
+        return c.json(response, 200);
+      } catch (err) {
+        deps.logger?.error?.(
+          {
+            path: '/api/lens/analyze',
+            reason: err instanceof Error ? err.message : 'lens_analyze_failed',
+          },
+          'Lens scene analysis failed'
+        );
+        return problemResponse(c, toSafeProblemDetails(err, c.req.path));
       }
-
-      const response: LensAnalyzeResponse = {
-        captureId,
-        lane: segmented.hasHazard ? 'lane_2_polygons' : decision.lane,
-        frameQuality: decision.frameQuality ?? 'good',
-        ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
-        headline: segmented.headline,
-        plate,
-        canUpgradeToEspresso: suggestedUpgradeMode !== 'none',
-        suggestedUpgradeMode,
-      };
-
-      return c.json(response, 200);
     }
   );
 
