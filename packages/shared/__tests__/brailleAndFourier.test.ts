@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBraillePlateRegions,
   buildSortedChartLut,
   compileBrailleCells,
   computeFrequencyDomainEnergy,
@@ -7,9 +8,12 @@ import {
   computeTimeDomainEnergy,
   extractContourHarmonics,
   fftRadix2,
+  maskToDotNumbers,
   maskToUnicodeBraille,
   renderBrailleSvgGroup,
+  renderMacroBraillePlateSvg,
   sampleChartLutY,
+  semanticRegionSchema,
   type SvgPoint,
 } from '../src/index.js';
 
@@ -115,6 +119,146 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
     expect(circleMatches.every((tag) => tag.includes('r="0.6mm"') && tag.includes('fill="#000000"'))).toBe(
       true
     );
+  });
+
+  it('applies German DIN 32976 Basisschrift capital/punctuation rules, normalizes curly typography, and tags cell metadata', () => {
+    const en = compileBrailleCells('A.?', { includeCapitalSign: true, locale: 'en' });
+    const de = compileBrailleCells('A.?', { includeCapitalSign: true, locale: 'de' });
+
+    // EN: dot-6 cap (0b100000), a, '.' = 2-5-6 (0b110010), '?' = 2-3-6 (0b100110)
+    expect(en.cells.map((c) => c.mask)).toEqual([0b100000, 0b000001, 0b110010, 0b100110]);
+    // DE: dots 4-6 cap (0b101000), a, '.' = dot 3 (0b000100), '?' = 2-6 (0b100010)
+    expect(de.cells.map((c) => c.mask)).toEqual([0b101000, 0b000001, 0b000100, 0b100010]);
+    expect(de.cells.map((c) => ({ kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
+      { kind: 'capital_sign', sourceChar: undefined },
+      { kind: 'char', sourceChar: 'A' },
+      { kind: 'char', sourceChar: '.' },
+      { kind: 'char', sourceChar: '?' },
+    ]);
+
+    // Full DIN 32976 punctuation + curly quotes/dashes/apostrophes + digits
+    const deFull = compileBrailleCells('„Hi“ – it’s !,;:()/', {
+      includeCapitalSign: true,
+      locale: 'de',
+    });
+    expect(deFull.cells.map((c) => c.mask)).toEqual([
+      0b100110, // „ -> "
+      0b101000, // DE capital sign
+      0b010011, // H
+      0b001010, // i
+      0b100110, // “ -> "
+      0b000000, // space
+      0b100100, // – -> -
+      0b000000, // space
+      0b001010, // i
+      0b011110, // t
+      0b000100, // ’ -> '
+      0b001110, // s
+      0b000000, // space
+      0b010110, // !
+      0b000010, // ,
+      0b000110, // ;
+      0b010010, // :
+      0b110110, // (
+      0b110110, // )
+      0b001100, // /
+    ]);
+    expect(deFull.cells.at(0)?.sourceChar).toBe('"');
+    expect(deFull.cells.at(6)?.sourceChar).toBe('-');
+    expect(deFull.cells.at(10)?.sourceChar).toBe("'");
+    expect(deFull.cells.at(5)?.kind).toBe('space');
+
+    const deNum = compileBrailleCells('42', { locale: 'de' });
+    expect(deNum.cells.map((c) => ({ mask: c.mask, kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
+      { mask: 0b111100, kind: 'number_sign', sourceChar: undefined },
+      { mask: 0b011001, kind: 'char', sourceChar: '4' },
+      { mask: 0b000011, kind: 'char', sourceChar: '2' },
+    ]);
+  });
+
+  it('converts 6-dot Braille bitmasks to sorted 1-based dot numbers and ignores upper bits', () => {
+    expect(maskToDotNumbers(0b010011)).toEqual([1, 2, 5]);
+    expect(maskToDotNumbers(0b101000)).toEqual([4, 6]);
+    expect(maskToDotNumbers(0b111100)).toEqual([3, 4, 5, 6]);
+    expect(maskToDotNumbers(0)).toEqual([]);
+    expect(maskToDotNumbers(0b111111)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(maskToDotNumbers(0x1ff)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('renders allowlist-safe 1-cell and 2-cell macro Braille SVGs aligned 1:1 with semantic regions', () => {
+    const hCells = compileBrailleCells('H', { includeCapitalSign: true, locale: 'de' }).cells;
+    const hCell = hCells.at(1);
+    expect(hCell).toBeDefined();
+    if (!hCell) {
+      return;
+    }
+
+    // 1-cell default with sockets enabled + adversarial frameLabel
+    const svg1 = renderMacroBraillePlateSvg([hCell], {
+      cellsPerFrame: 1,
+      frameLabel: '<script>"H"&1</script>',
+    });
+    expect(svg1).toContain('viewBox="0 0 1000 1000"');
+    expect(svg1).toContain('<rect id="braille_bg" x="0" y="0" width="1000" height="1000" fill="#FFFFFF" />');
+    expect(svg1).not.toContain('braille_divider');
+    expect(svg1).not.toContain('<text');
+    expect(svg1).not.toContain('style=');
+    expect(svg1).not.toContain('<script>');
+    expect(svg1).toContain('aria-label="&lt;script&gt;&quot;H&quot;&amp;1&lt;/script&gt;"');
+
+    // 'H' = dots 1, 2, 5 -> 3 raised dots at (310,210), (310,500), (690,500) r=76 + 3 sockets r=55
+    expect(svg1).toContain(
+      '<circle id="braille_c0_d1" data-role="braille-dot" cx="310" cy="210" r="76" fill="#000000" stroke="#000000" stroke-width="6" />'
+    );
+    expect(svg1).toContain(
+      '<circle id="braille_c0_d2" data-role="braille-dot" cx="310" cy="500" r="76" fill="#000000" stroke="#000000" stroke-width="6" />'
+    );
+    expect(svg1).toContain(
+      '<circle id="braille_c0_d5" data-role="braille-dot" cx="690" cy="500" r="76" fill="#000000" stroke="#000000" stroke-width="6" />'
+    );
+    expect(svg1.match(/data-role="braille-dot"/g)).toHaveLength(3);
+    expect(svg1.match(/data-role="braille-socket"/g)).toHaveLength(3);
+    expect(svg1).toContain('id="braille_c0_s3" data-role="braille-socket" cx="310" cy="790" r="55"');
+
+    // Sockets disabled
+    const svgNoSockets = renderMacroBraillePlateSvg([hCell], {
+      cellsPerFrame: 1,
+      showEmptySockets: false,
+    });
+    expect(svgNoSockets.match(/data-role="braille-dot"/g)).toHaveLength(3);
+    expect(svgNoSockets).not.toContain('data-role="braille-socket"');
+
+    // 2-cell layout with divider + space cell
+    const twoCells = compileBrailleCells('H ', { includeCapitalSign: false, locale: 'de' }).cells;
+    const svg2 = renderMacroBraillePlateSvg(twoCells, { cellsPerFrame: 2 });
+    expect(svg2).toContain(
+      '<line id="braille_divider" data-role="braille-divider" x1="500" y1="90" x2="500" y2="910" stroke="#8C8C8C" stroke-width="2" />'
+    );
+    expect(svg2).toContain('id="braille_c0_d1" data-role="braille-dot" cx="175" cy="210" r="56"');
+    expect(svg2).toContain('id="braille_c0_d5" data-role="braille-dot" cx="375" cy="500" r="56"');
+    expect(svg2).toContain('id="braille_c1_s1" data-role="braille-socket" cx="625" cy="210" r="40"');
+    expect(svg2).toContain('id="braille_c1_s6" data-role="braille-socket" cx="825" cy="790" r="40"');
+    // 3 raised dots in cell 0 + 0 in space cell 1; 3 sockets in cell 0 + 6 in space cell 1 = 9 sockets
+    expect(svg2.match(/data-role="braille-dot"/g)).toHaveLength(3);
+    expect(svg2.match(/data-role="braille-socket"/g)).toHaveLength(9);
+
+    // Verify 1:1 semantic region alignment and Zod validity
+    const regions = buildBraillePlateRegions(twoCells, { cellsPerFrame: 2, locale: 'de' });
+    expect(regions).toHaveLength(2);
+    expect(regions.at(0)?.id).toBe('braille_cell_0');
+    expect(regions.at(0)?.role).toBe('region');
+    expect(regions.at(0)?.material).toBe('paper');
+    expect(regions.at(0)?.label).toBe('H — dots 1, 2, 5');
+    expect(regions.at(0)?.labelDe).toBe('H — Punkte 1, 2, 5');
+    expect(regions.at(0)?.pathIds).toEqual(['braille_c0_d1', 'braille_c0_d2', 'braille_c0_d5']);
+    expect(regions.at(1)?.id).toBe('braille_cell_1');
+    expect(regions.at(1)?.pathIds).toEqual([]);
+    for (const region of regions) {
+      expect(semanticRegionSchema.safeParse(region).success).toBe(true);
+      for (const pathId of region.pathIds) {
+        expect(svg2).toContain(`id="${pathId}"`);
+      }
+    }
   });
 });
 
