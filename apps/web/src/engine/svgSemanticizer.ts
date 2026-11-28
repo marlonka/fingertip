@@ -11,6 +11,7 @@ import type {
 import { sampleElementContourPoints } from './fourierTimbre';
 import { computeClockBearing } from './orientationAids';
 import { isSvgElementNonRendered } from './svgDomUtils';
+import { useA11yStore } from '../state/a11yStore';
 
 const GEOMETRY_TAGS = new Set([
   'path',
@@ -96,10 +97,31 @@ function clockwiseAngleFrom12(point: SvgPoint, center: SvgPoint): number {
   return ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
 }
 
+function compareInvalidCentroids(a: SemanticRegion, b: SemanticRegion): number | null {
+  const aValid = isFinitePoint(a.centroid);
+  const bValid = isFinitePoint(b.centroid);
+  if (!aValid && !bValid) {
+    return a.id.localeCompare(b.id);
+  }
+  if (!aValid) {
+    return 1;
+  }
+  if (!bValid) {
+    return -1;
+  }
+  return null;
+}
+
 function compareReadingSweep(a: SemanticRegion, b: SemanticRegion, viewBox: SvgViewBox): number {
-  const rowBand = Math.max(16, viewBox.height / 6);
-  const rowA = Math.floor((a.centroid.y - viewBox.y) / rowBand);
-  const rowB = Math.floor((b.centroid.y - viewBox.y) / rowBand);
+  const invalidCmp = compareInvalidCentroids(a, b);
+  if (invalidCmp !== null) {
+    return invalidCmp;
+  }
+  const vbHeight = Number.isFinite(viewBox.height) && viewBox.height > 0 ? viewBox.height : 800;
+  const vbY = Number.isFinite(viewBox.y) ? viewBox.y : 0;
+  const rowBand = Math.max(16, vbHeight / 6);
+  const rowA = Math.floor((a.centroid.y - vbY) / rowBand);
+  const rowB = Math.floor((b.centroid.y - vbY) / rowBand);
   if (rowA !== rowB) {
     return rowA - rowB;
   }
@@ -113,16 +135,9 @@ function compareReadingSweep(a: SemanticRegion, b: SemanticRegion, viewBox: SvgV
 }
 
 function compareClockwiseFrom12(a: SemanticRegion, b: SemanticRegion, center: SvgPoint): number {
-  const aValid = isFinitePoint(a.centroid);
-  const bValid = isFinitePoint(b.centroid);
-  if (!aValid && !bValid) {
-    return a.id.localeCompare(b.id);
-  }
-  if (!aValid) {
-    return 1;
-  }
-  if (!bValid) {
-    return -1;
+  const invalidCmp = compareInvalidCentroids(a, b);
+  if (invalidCmp !== null) {
+    return invalidCmp;
   }
   const angleA = clockwiseAngleFrom12(a.centroid, center);
   const angleB = clockwiseAngleFrom12(b.centroid, center);
@@ -152,7 +167,12 @@ export function sortRegionsPerceptually(
     return [];
   }
 
-  const vb = plate.viewBox;
+  const vb: SvgViewBox = {
+    x: Number.isFinite(plate.viewBox.x) ? plate.viewBox.x : 0,
+    y: Number.isFinite(plate.viewBox.y) ? plate.viewBox.y : 0,
+    width: Number.isFinite(plate.viewBox.width) && plate.viewBox.width > 0 ? plate.viewBox.width : 800,
+    height: Number.isFinite(plate.viewBox.height) && plate.viewBox.height > 0 ? plate.viewBox.height : 800,
+  };
   const viewBoxCenter: SvgPoint = {
     x: vb.x + vb.width / 2,
     y: vb.y + vb.height / 2,
@@ -197,6 +217,10 @@ export function sortRegionsPerceptually(
         return compareReadingSweep(a, b, vb);
       }
       case 'chart': {
+        const invalidCmp = compareInvalidCentroids(a, b);
+        if (invalidCmp !== null) {
+          return invalidCmp;
+        }
         if (a.centroid.x !== b.centroid.x) {
           return a.centroid.x - b.centroid.x;
         }
@@ -206,6 +230,10 @@ export function sortRegionsPerceptually(
         return a.id.localeCompare(b.id);
       }
       case 'strings': {
+        const invalidCmp = compareInvalidCentroids(a, b);
+        if (invalidCmp !== null) {
+          return invalidCmp;
+        }
         if (a.centroid.y !== b.centroid.y) {
           return a.centroid.y - b.centroid.y;
         }
@@ -226,6 +254,10 @@ export function sortRegionsPerceptually(
       case 'static':
       default: {
         if (isLinearVertical) {
+          const invalidCmp = compareInvalidCentroids(a, b);
+          if (invalidCmp !== null) {
+            return invalidCmp;
+          }
           if (a.centroid.y !== b.centroid.y) {
             return a.centroid.y - b.centroid.y;
           }
@@ -451,7 +483,7 @@ export class SvgSemanticizer {
   private outerFramePoints: SvgPoint[] = [];
   private viewBox: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
-  build(svgEl: SVGSVGElement, plate: TactilePlate): void {
+  build(svgEl: SVGSVGElement, plate: TactilePlate, locale?: AppLocale): void {
     this.clear();
     this.viewBox = getActiveSvgViewBox(svgEl, plate.viewBox);
 
@@ -480,7 +512,8 @@ export class SvgSemanticizer {
 
     const items: IndexedRegionItem[] = [];
     const coveredDomIds = new Set<string>();
-    const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions);
+    const effectiveLocale = locale ?? useA11yStore.getState().locale;
+    const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions, effectiveLocale);
 
     // 1. Index perceptually ordered and enriched semantic regions from LivingAidSpec
     for (const region of sortedRegions) {

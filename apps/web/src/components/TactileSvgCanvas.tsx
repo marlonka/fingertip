@@ -322,8 +322,8 @@ export function TactileSvgCanvas({
   const labelHaloActive = (showPhotoLayer && vectorPhotoBlend > 0) || theme !== 'f13-signature';
 
   const sortedRegions = useMemo(
-    () => sortRegionsPerceptually(plate, plate.livingAid.regions),
-    [plate]
+    () => sortRegionsPerceptually(plate, plate.livingAid.regions, locale),
+    [plate, locale]
   );
 
   const depthOptions = useMemo<
@@ -576,19 +576,6 @@ export function TactileSvgCanvas({
               if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
                 setPointerNormFor3D({ ...latestPointerNormRef.current });
               }
-            },
-            onRegionSpeak: (region, tier) => {
-              const loc = useA11yStore.getState().locale;
-              const text =
-                tier === 'detail'
-                  ? loc === 'de' && region.descriptionDe
-                    ? region.descriptionDe
-                    : region.description
-                  : loc === 'de' && region.labelDe
-                    ? region.labelDe
-                    : region.label;
-              // Respect anti-double-speak gate inside a11yAnnouncer when Gradium is silent
-              announceToAT(text, 'normal', containerRef.current);
             },
             onFrameBump: (edge) => {
               const copy = CANVAS_COPY[useA11yStore.getState().locale];
@@ -1078,9 +1065,14 @@ export function TactileSvgCanvas({
       const bearingCue = region.clockBearing ?? region.neighborHint;
       const spoken = bearingCue ? `${label}. ${bearingCue}. ${desc}` : `${label}. ${desc}`;
       const atSummary = bearingCue ? `${label}, ${bearingCue}.` : `${label}.`;
-      announceToAT(atSummary, 'normal', containerRef.current);
-      if (!hapticsOnly) {
-        void controllerRef.current?.speakText(spoken, locale, 'barge_in');
+      const isVoiceMuted = useVoiceStore.getState().muted;
+      if (hapticsOnly || isVoiceMuted || !controllerRef.current) {
+        announceToAT(atSummary, 'normal', containerRef.current);
+        if (!controllerRef.current) {
+          useVoiceStore.getState().setLastSpokenText(spoken);
+        }
+      } else {
+        void controllerRef.current.speakText(spoken, locale, 'barge_in');
       }
     },
     [locale, hapticsOnly, setActiveRegion]
@@ -1092,14 +1084,19 @@ export function TactileSvgCanvas({
   const frameClass = isSpecimen
     ? 'relative bg-[var(--ft-deck-tray)] p-4 sm:p-6'
     : isDarkInstrument
-      ? 'relative mx-[2px] my-[4px] border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] text-white sm:mx-0 sm:my-0'
-      : 'relative mx-[2px] my-[4px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)] sm:mx-0 sm:my-0';
+      ? 'relative w-full border-[length:var(--ft-hairline-width)] border-[#595959] bg-[#222222] text-white'
+      : 'relative mx-auto w-full max-w-[500px] xl:max-w-[520px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-stage)]';
 
   const stageBgClass = isSpecimen
     ? 'bg-[var(--ft-deck-paper)]'
     : isDarkInstrument
       ? 'bg-[#222222]'
       : 'bg-[var(--ft-bg)]';
+
+  const stageSizeClass =
+    mode === 'interactive'
+      ? 'aspect-square w-full max-h-[500px] xl:max-h-[520px]'
+      : 'aspect-square w-full';
 
   const pinSizeSvg = Number(
     ((syncedViewBox.width / Math.max(1, plate.viewBox.width)) * 6).toFixed(2)
@@ -1110,14 +1107,16 @@ export function TactileSvgCanvas({
     <div className={`flex flex-col gap-2 ${className}`}>
       {isCurtain ? <p className="visually-hidden">{t.screenCurtainActive}</p> : null}
 
-      {/* Audio Gate Banner (iOS Safari / First User Tap) */}
+      {/* Ultra-compact Single-Row Audio Gate Banner (iOS Safari / First User Tap) */}
       {!audioUnlocked && !hapticsOnly ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-1.5 text-[0.875rem] leading-[1.35]">
-          <span className="text-[var(--ft-ink-secondary)]">{t.unlockHint}</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-0.5 text-[0.8125rem] leading-[1.3]">
+          <span className="min-w-[min(100%,10rem)] flex-1 text-[var(--ft-ink-secondary)]">
+            {t.unlockHint}
+          </span>
           <button
             type="button"
             onClick={() => void handleUnlockAudio()}
-            className="min-h-[48px] bg-[var(--ft-fg)] px-3 text-[0.875rem] leading-[1.35] text-[var(--ft-bg)] hover:opacity-85"
+            className="min-h-[48px] shrink-0 bg-[var(--ft-fg)] px-3 text-[0.8125rem] leading-[1.3] text-[var(--ft-bg)] hover:opacity-85"
           >
             {t.enableAudio}
           </button>
@@ -1126,10 +1125,16 @@ export function TactileSvgCanvas({
 
       {/* Main 4-Dot Framed Specimen / Interactive Stage */}
       <div className={frameClass}>
-        <F13FiducialDots variant={isSpecimen ? 'inner' : 'outer'} />
+        {isSpecimen ? <F13FiducialDots variant="inner" /> : null}
 
         {/* Non-clipping wrapper keeps Vector<->Photo slider focus ring outside overflow-hidden & clip-path */}
         <div className="relative w-full">
+          {!isSpecimen ? (
+            <F13FiducialDots
+              variant="inner"
+              className={isDarkInstrument ? 'z-[6] f13-fiducial-on-dark' : 'z-[6]'}
+            />
+          ) : null}
           {/* Bezel dead-zone gutter (36px X / 18px Y prevents OS swipe-back on Android/iOS) */}
           <div
             ref={containerRef}
@@ -1141,7 +1146,7 @@ export function TactileSvgCanvas({
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
             onContextMenu={(e) => e.preventDefault()}
-            className={`f13-tactile-surface f13-bezel-gutter relative aspect-square w-full overflow-hidden ${stageBgClass}`}
+            className={`f13-tactile-surface f13-bezel-gutter relative overflow-hidden ${stageSizeClass} ${stageBgClass}`}
           >
             {/* Optional 3D Swiss Plaster Relief (strictly lazy-loaded so Three.js stays out of critical path) */}
             {threeReliefOpen ? (

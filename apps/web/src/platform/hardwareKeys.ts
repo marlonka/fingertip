@@ -79,10 +79,16 @@ function resolveKeyboardAction(event: KeyboardEvent): HardwareAction | null {
 }
 
 function onVolumeUp(): void {
+  if (hasOpenDialog()) {
+    return;
+  }
   dispatchAction('capture');
 }
 
 function onVolumeDown(): void {
+  if (hasOpenDialog()) {
+    return;
+  }
   dispatchAction('hold_to_ask');
 }
 
