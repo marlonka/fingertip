@@ -30,7 +30,7 @@ Seven locked architectural decisions govern the entire build:
 
 - **[README.md](../README.md):** Defines the Mobile Web App ↔ Backend API Proxy ↔ Partner APIs + Swell-Paper boundary under the **MIT License** (`LICENSE`). **Pre-Submission Sync:** Update `README.md` to reflect the focused 2-mode scope (removing Tier-2 Berlin Map pitch), add the **Gemini Models** summary table paired with **`GEMINI_MODELS.md`**, and verify root `LICENSE` exists.
 - **[SECURITY.md](../SECURITY.md):** Mandates zero client secrets, strict allowlist SVG sanitization, schema/size validation, explicit outbound timeouts, and minimal pinned lockfiles.
-- **[.env.example](../.env.example):** Canonical server env vars (`NODE_ENV`, `PORT`, `APP_ORIGIN`, `ESPRESSO_BASE_URL`, `ESPRESSO_API_KEY`, `GRADIUM_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`). **Required Kickoff Cleanup:** Remove commented-out Vonage & ClickHouse entries (lines 26–33), add `DEMO_ACCESS_KEY=replace_with_random_stage_token`, `TRUST_PROXY_CIDRS=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`, and set default non-secret `ESPRESSO_BASE_URL=https://<redacted-espresso-url>/v1`.
+- **[.env.example](../.env.example):** Canonical server env vars (`NODE_ENV`, `PORT`, `APP_ORIGIN`, `ESPRESSO_BASE_URL`, `ESPRESSO_API_KEY`, `GRADIUM_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY`). **Required Kickoff Cleanup:** Remove commented-out Vonage & ClickHouse entries (lines 26–33), add `DEMO_ACCESS_KEY=replace_with_random_stage_token`, `TRUST_PROXY_CIDRS=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`, and keep `ESPRESSO_BASE_URL` strictly configured in local `.env` (never committed).
 - **Verified Partner Specs:** `espresso-api/SKILL.md`, `espresso-api/references/sdk-and-examples.md`, `gradium-api/SKILL.md`, `gradium-text-to-speech/references/streaming.md`, `gradium-speech-to-text/references/realtime.md`, `gradium-text-to-speech/references/flagship-voices.md`, `gemini-api-dev/SKILL.md`, and `tavily-sdk/SKILL.md`.
 
 ---
@@ -39,11 +39,11 @@ Seven locked architectural decisions govern the entire build:
 
 ### 1.1 Exact Verified API Contract & Hard Constraints
 
-All constraints below are **[VERIFIED]** from `docs/f13-espresso-api.md` and `espresso-api/SKILL.md` (updated for Reference Image support, 27 Nov 2026):
+All constraints below are **[VERIFIED]** from the local F13 Espresso API documentation (updated for Reference Image support, 27 Nov 2026):
 
 | Dimension | Exact Specification | Architectural Implication |
 |---|---|---|
-| **Base URL & Endpoints** | `https://<redacted-espresso-url>/v1`<br>`POST /chat/completions` · `GET /models` | OpenAI Chat Completions JSON; call via native Node `fetch` server-side only (zero extra OpenAI SDK). |
+| **Base URL & Endpoints** | `$ESPRESSO_BASE_URL` (from `.env`)<br>`POST /chat/completions` · `GET /models` | OpenAI Chat Completions JSON; call via native Node `fetch` server-side only (zero extra OpenAI SDK). |
 | **Auth & 48h Expiry** | `Authorization: Bearer $ESPRESSO_API_KEY`; **48-hour expiry**; browsers blocked directly | `GET /api/health` / `/readyz` probes `GET /models` on startup so key expiration never ambushes demos. |
 | **Model & Statelessness** | `model: "espresso"`; only last `user` message read (max **8,000 chars** text + at most **1 reference image `<= 5 MB`**, total JSON body **`<= 8 MB`**; `413` above 8 MB); prior turns ignored | Gemini compiles standalone, complete prompts for diagrams/charts/maps, or pairs an optional caption with a base64 reference image for single-object drawings. |
 | **Reference Image & Refused Inputs (`400`)** | **Supported:** 1 base64 `image_url` data URL (`PNG`/`JPEG`/`WebP` `<= 5 MB`, words optional, `labels`/`language`/`photo` all work; **always returns a Drawing**, never a Diagram/Chart/Map).<br>**Refused (`400`):** `stream: true`, `n > 1`, `tools`, non-text `response_format`, `audio`, and unusable reference images (remote `https://` links are never fetched, non-PNG/JPEG/WebP, `> 5 MB`, unreadable, or `> 1` image). | **Critical Routing Rule:** Single objects/products/artwork can use Espresso reference images directly; **Gemini 4 multimodal remains structurally required** to convert photographed **textbook diagrams, charts, and maps** into text-only Espresso prompts (since a reference image always forces Drawing mode). Never ask an LLM agent to output base64 in tool args — pass an opaque `image_path`/`capture_id`. |
