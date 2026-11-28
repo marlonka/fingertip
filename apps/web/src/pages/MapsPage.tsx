@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -45,6 +46,9 @@ const COPY = {
     statusOperational: 'Operational',
     statusCaution: 'Caution',
     statusOutage: 'Outage',
+    defaultClockBearing: "12 o'clock",
+    defaultLandmarkHint: 'Pre-walk landmark',
+    bvgSource: 'BVG source',
   },
   de: {
     title: 'Wege vorab ertasten.',
@@ -66,6 +70,9 @@ const COPY = {
     statusOperational: 'In Betrieb',
     statusCaution: 'Hinweis',
     statusOutage: 'Störung',
+    defaultClockBearing: '12 Uhr',
+    defaultLandmarkHint: 'Orientierungspunkt',
+    bvgSource: 'BVG-Quelle',
   },
 } as const;
 
@@ -93,24 +100,26 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [loading, setLoading] = useState<boolean>(false);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [data, setData] = useState<MapsPrewalkResponse>(() => {
-    const fallback = getFallbackPlate('berlin-mitte');
-    return {
-      safetyNotice: COPY[locale].safetyBanner,
-      plate: fallback,
-      landmarks: fallback.livingAid.regions.map((r) => ({
-        name: locale === 'de' && r.labelDe ? r.labelDe : r.label,
-        clockBearing: r.clockBearing ?? '12 o-clock',
-        distanceHint: 'Pre-walk landmark',
-        note: locale === 'de' && r.descriptionDe ? r.descriptionDe : r.description,
-      })),
-      transitAlerts: fallback.transitAlerts ?? [],
-      citations: fallback.citations,
-      mapsGroundingChunks: [],
-    };
-  });
+  const [liveData, setLiveData] = useState<MapsPrewalkResponse | null>(null);
 
   const t = COPY[locale];
+  const fallbackPlate = useMemo(() => getFallbackPlate('berlin-mitte'), [getFallbackPlate]);
+  const data = useMemo<MapsPrewalkResponse>(() => {
+    if (liveData) return liveData;
+    return {
+      safetyNotice: t.safetyBanner,
+      plate: fallbackPlate,
+      landmarks: fallbackPlate.livingAid.regions.map((r) => ({
+        name: locale === 'de' && r.labelDe ? r.labelDe : r.label,
+        clockBearing: r.clockBearing ?? t.defaultClockBearing,
+        distanceHint: t.defaultLandmarkHint,
+        note: locale === 'de' && r.descriptionDe ? r.descriptionDe : r.description,
+      })),
+      transitAlerts: fallbackPlate.transitAlerts ?? [],
+      citations: fallbackPlate.citations,
+      mapsGroundingChunks: [],
+    };
+  }, [fallbackPlate, liveData, locale, t]);
 
   useEffect(() => {
     setPlate(data.plate);
@@ -144,7 +153,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           appLocale: locale,
           includeLiveAlerts: includeAlerts,
         });
-        setData(res);
+        setLiveData(res);
         setPlate(res.plate);
         setLastSpokenText(res.safetyNotice || t.safetyBanner);
         void controllerRef.current?.speakText(res.safetyNotice || t.safetyBanner, locale, 'barge_in');
@@ -331,7 +340,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                           rel="noopener noreferrer"
                           className="mt-1 inline-block text-[11px] underline underline-offset-2"
                         >
-                          BVG source
+                          {t.bvgSource}
                         </a>
                       ) : null}
                     </li>

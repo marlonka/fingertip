@@ -16,18 +16,13 @@ const COPY = {
     strokeLabel: 'Contour thickness',
     blendLabel: 'Vector to photo blend',
     calibrationLabel: 'Handset short edge (mm)',
-    calibrationHint: 'Physical width in millimeters for accurate edge rail sizing.',
     aidsLegend: 'Tactile & low-vision aids',
     regionList: 'Accessible region list',
-    regionListHint: 'Swipeable ARIA list with clock bearings for VoiceOver and TalkBack.',
     loupe: 'Offset tactile loupe',
-    loupeHint: 'Floating coordinate and label readout 48 px above the fingertip.',
     threeRelief: '3D plaster relief',
-    threeReliefHint: 'Extruded mineral relief paired with the active contour.',
     curtainOn: 'Enable screen curtain',
     curtainOff: 'Disable screen curtain',
-    curtainNote:
-      'Screen curtain sets display pixels to zero-nit black while touch, haptics and voice stay active. Triple-tap with three fingers anywhere on the canvas to toggle.',
+    curtainNote: '0-nit display. Triple-tap three fingers to toggle.',
   },
   de: {
     title: 'Barrierefreiheit & Anzeige',
@@ -37,18 +32,13 @@ const COPY = {
     strokeLabel: 'Konturstärke',
     blendLabel: 'Vektor-zu-Foto-Überblendung',
     calibrationLabel: 'Gerätebreite (mm)',
-    calibrationHint: 'Physische Breite in Millimetern für präzise Kantenkorridore.',
     aidsLegend: 'Tast- & Sehhilfen',
     regionList: 'Barrierefreie Bereichsliste',
-    regionListHint: 'Wischbare ARIA-Liste mit Uhrzeitangaben für VoiceOver und TalkBack.',
     loupe: 'Versetzte Tastlupe',
-    loupeHint: 'Schwebende Anzeige von Koordinaten und Namen 48 px über dem Finger.',
     threeRelief: '3D-Gipsrelief',
-    threeReliefHint: 'Extrudiertes Mineralrelief mit aktiver Konturmarkierung.',
     curtainOn: 'Bildschirmvorhang aktivieren',
     curtainOff: 'Bildschirmvorhang deaktivieren',
-    curtainNote:
-      'Der Bildschirmvorhang schaltet alle Pixel schwarz, während Berührung, Haptik und Stimme aktiv bleiben. Dreifachtippen mit drei Fingern schaltet ihn um.',
+    curtainNote: '0-Nit-Display. Dreifachtipp mit drei Fingern zum Umschalten.',
   },
 } as const;
 
@@ -73,7 +63,6 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
   const strokeId = useId();
   const blendId = useId();
   const mmId = useId();
-  const mmHintId = useId();
 
   const theme = useA11yStore((s) => s.theme);
   const locale = useA11yStore((s) => s.locale);
@@ -304,51 +293,42 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                 {t.aidsLegend}
               </legend>
               <div className="flex flex-col border-[var(--ft-hairline-width)] border-[var(--ft-hairline)]">
-                <div className="flex min-h-[48px] items-start gap-3 p-3 hover:bg-[var(--ft-surface-inset)]">
+                <div className="flex min-h-[48px] items-center gap-3 px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={regionListId}
                     type="checkbox"
                     checked={regionListMode}
                     onChange={(e) => setRegionListMode(e.target.checked)}
-                    className="mt-0.5 size-[16px] shrink-0 accent-[var(--ft-fg)]"
+                    className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={regionListId} className="flex-1 cursor-pointer">
-                    <span className="block text-[12px] text-[var(--ft-fg)]">{t.regionList}</span>
-                    <span className="block text-[11px] text-[var(--ft-ink-secondary)]">
-                      {t.regionListHint}
-                    </span>
+                  <label htmlFor={regionListId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                    {t.regionList}
                   </label>
                 </div>
 
-                <div className="flex min-h-[48px] items-start gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3 hover:bg-[var(--ft-surface-inset)]">
+                <div className="flex min-h-[48px] items-center gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={loupeId}
                     type="checkbox"
                     checked={loupeEnabled}
                     onChange={(e) => setLoupeEnabled(e.target.checked)}
-                    className="mt-0.5 size-[16px] shrink-0 accent-[var(--ft-fg)]"
+                    className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={loupeId} className="flex-1 cursor-pointer">
-                    <span className="block text-[12px] text-[var(--ft-fg)]">{t.loupe}</span>
-                    <span className="block text-[11px] text-[var(--ft-ink-secondary)]">
-                      {t.loupeHint}
-                    </span>
+                  <label htmlFor={loupeId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                    {t.loupe}
                   </label>
                 </div>
 
-                <div className="flex min-h-[48px] items-start gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] p-3 hover:bg-[var(--ft-surface-inset)]">
+                <div className="flex min-h-[48px] items-center gap-3 border-t-[var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 hover:bg-[var(--ft-surface-inset)]">
                   <input
                     id={threeReliefId}
                     type="checkbox"
                     checked={threeReliefOpen}
                     onChange={(e) => setThreeReliefOpen(e.target.checked)}
-                    className="mt-0.5 size-[16px] shrink-0 accent-[var(--ft-fg)]"
+                    className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                   />
-                  <label htmlFor={threeReliefId} className="flex-1 cursor-pointer">
-                    <span className="block text-[12px] text-[var(--ft-fg)]">{t.threeRelief}</span>
-                    <span className="block text-[11px] text-[var(--ft-ink-secondary)]">
-                      {t.threeReliefHint}
-                    </span>
+                  <label htmlFor={threeReliefId} className="flex-1 cursor-pointer py-3 text-[12px] text-[var(--ft-fg)]">
+                    {t.threeRelief}
                   </label>
                 </div>
               </div>
@@ -401,9 +381,6 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                     {Math.round(deviceShortEdgeMm)} mm
                   </span>
                 </div>
-                <p id={mmHintId} className="mb-1 text-[11px] text-[var(--ft-ink-secondary)]">
-                  {t.calibrationHint}
-                </p>
                 <input
                   id={mmId}
                   type="range"
@@ -411,7 +388,6 @@ export function AccessibilityDrawer({ open, onClose }: AccessibilityDrawerProps)
                   max={180}
                   step={2}
                   value={deviceShortEdgeMm}
-                  aria-describedby={mmHintId}
                   onChange={(e) => setDeviceShortEdgeMm(Number(e.target.value))}
                   className="h-[32px] w-full accent-[var(--ft-fg)]"
                 />

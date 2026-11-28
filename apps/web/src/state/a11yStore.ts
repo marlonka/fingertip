@@ -191,7 +191,7 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   },
 
   setVectorPhotoBlend(v: number) {
-    set({ vectorPhotoBlend: clampRange(v, 0, 1, 0) });
+    set({ vectorPhotoBlend: clampRange(Math.round(v), 0, 100, 0) });
   },
 
   setThreeReliefOpen(v: boolean) {
