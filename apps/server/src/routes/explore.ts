@@ -176,6 +176,130 @@ function shouldFetchQuestionWebContext(question: string): boolean {
   );
 }
 
+interface ParsedSummaryCluster {
+  readonly id?: unknown;
+  readonly tag?: unknown;
+  readonly b?: unknown;
+  readonly sw?: unknown;
+  readonly closed?: unknown;
+  readonly outerHint?: unknown;
+  readonly clockPos?: unknown;
+}
+
+function enrichClustersFromSummary(
+  sanitized: SanitizedSvgSummary
+): readonly ClusterHint[] | undefined {
+  const rawSummary = sanitized.clusterSummaryJson;
+  if (!rawSummary || rawSummary.trim().length === 0) {
+    return sanitized.clusters;
+  }
+
+  let parsedClusters: ParsedSummaryCluster[] = [];
+  try {
+    const parsed = JSON.parse(rawSummary) as { clusters?: unknown };
+    if (Array.isArray(parsed?.clusters)) {
+      parsedClusters = parsed.clusters as ParsedSummaryCluster[];
+    }
+  } catch {
+    return sanitized.clusters;
+  }
+
+  if (parsedClusters.length === 0) {
+    return sanitized.clusters;
+  }
+
+  const metaById = new Map<
+    string,
+    {
+      strokeWidth?: number;
+      closed?: boolean;
+      outerHint?: boolean;
+      clockPos?: string;
+    }
+  >();
+
+  for (const item of parsedClusters) {
+    if (typeof item.id !== 'string' || item.id.length === 0) {
+      continue;
+    }
+    metaById.set(item.id, {
+      ...(typeof item.sw === 'number' && Number.isFinite(item.sw) && item.sw > 0
+        ? { strokeWidth: item.sw }
+        : {}),
+      ...(typeof item.closed === 'boolean' ? { closed: item.closed } : {}),
+      ...(typeof item.outerHint === 'boolean' ? { outerHint: item.outerHint } : {}),
+      ...(typeof item.clockPos === 'string' && item.clockPos.length > 0
+        ? { clockPos: item.clockPos }
+        : {}),
+    });
+  }
+
+  if (sanitized.clusters && sanitized.clusters.length > 0) {
+    return sanitized.clusters.map((cluster) => {
+      const meta = metaById.get(cluster.id);
+      if (!meta) {
+        return cluster;
+      }
+      return {
+        ...cluster,
+        ...(meta.strokeWidth !== undefined ? { strokeWidth: meta.strokeWidth } : {}),
+        ...(meta.closed !== undefined ? { closed: meta.closed } : {}),
+        ...(meta.outerHint !== undefined ? { outerHint: meta.outerHint } : {}),
+        ...(meta.clockPos !== undefined ? { clockPos: meta.clockPos } : {}),
+      };
+    });
+  }
+
+  // Live SVGs without explicit element IDs still have spatial clusters in clusterSummaryJson.
+  const vb = sanitized.viewBox;
+  const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
+  const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
+  const synthesized: ClusterHint[] = [];
+
+  for (const item of parsedClusters.slice(0, 64)) {
+    if (typeof item.id !== 'string' || !Array.isArray(item.b) || item.b.length < 4) {
+      continue;
+    }
+    const nMinX = Number(item.b.at(0));
+    const nMinY = Number(item.b.at(1));
+    const nMaxX = Number(item.b.at(2));
+    const nMaxY = Number(item.b.at(3));
+    if (
+      !Number.isFinite(nMinX) ||
+      !Number.isFinite(nMinY) ||
+      !Number.isFinite(nMaxX) ||
+      !Number.isFinite(nMaxY)
+    ) {
+      continue;
+    }
+    const minX = toSvgX(nMinX);
+    const minY = toSvgY(nMinY);
+    const maxX = toSvgX(nMaxX);
+    const maxY = toSvgY(nMaxY);
+    synthesized.push({
+      id: item.id,
+      ...(typeof item.tag === 'string' ? { tag: item.tag } : {}),
+      bbox: { minX, minY, maxX, maxY },
+      centroid: {
+        x: Math.round(((minX + maxX) / 2) * 100) / 100,
+        y: Math.round(((minY + maxY) / 2) * 100) / 100,
+      },
+      pathIds: [item.id],
+      nonRendered: false,
+      ...(typeof item.sw === 'number' && Number.isFinite(item.sw) && item.sw > 0
+        ? { strokeWidth: item.sw }
+        : {}),
+      ...(typeof item.closed === 'boolean' ? { closed: item.closed } : {}),
+      ...(typeof item.outerHint === 'boolean' ? { outerHint: item.outerHint } : {}),
+      ...(typeof item.clockPos === 'string' && item.clockPos.length > 0
+        ? { clockPos: item.clockPos }
+        : {}),
+    });
+  }
+
+  return synthesized.length > 0 ? synthesized : sanitized.clusters;
+}
+
 type ExplorePipelineOutcome =
   | {
       readonly kind: 'voice_answer';
@@ -356,6 +480,7 @@ async function runExplorePipeline(params: {
         : 'Binding tactile regions, flow paths, and audio signature.',
   });
 
+  const enrichedClusters = enrichClustersFromSummary(sanitized);
   const livingAid = await deps.gemini.bindLivingAidSpec({
     title: compiled.title,
     prompt: compiled.prompt,
@@ -363,7 +488,7 @@ async function runExplorePipeline(params: {
     appLocale: payload.appLocale,
     viewBox: sanitized.viewBox,
     clusterSummaryJson: sanitized.clusterSummaryJson,
-    clusters: sanitized.clusters,
+    clusters: enrichedClusters,
     textLabels: sanitized.textLabels,
     photoBytes: espressoResult.photoBytes ?? null,
     citations,
