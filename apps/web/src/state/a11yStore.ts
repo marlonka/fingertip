@@ -8,6 +8,9 @@ import {
   type ThemeId,
 } from '@fingertip/shared';
 
+export type SpeechVerbosity = 'concise' | 'detailed';
+export type TactileDepthLayer = 'frame' | 'regions' | 'flow';
+
 export interface A11yState {
   theme: ThemeId;
   locale: AppLocale;
@@ -21,6 +24,9 @@ export interface A11yState {
   judgeUnlocked: boolean;
   judgeRequired: boolean;
   deviceShortEdgeMm: number;
+  speechRate: number;
+  verbosity: SpeechVerbosity;
+  tactileDepth: TactileDepthLayer;
   setTheme(t: ThemeId): void;
   toggleScreenCurtain(): void;
   setLocale(l: AppLocale): void;
@@ -32,10 +38,25 @@ export interface A11yState {
   setDrawerOpen(v: boolean): void;
   setJudgeStatus(required: boolean, unlocked: boolean): void;
   setDeviceShortEdgeMm(mm: number): void;
+  setSpeechRate(rate: number): void;
+  setVerbosity(v: SpeechVerbosity): void;
+  setTactileDepth(depth: TactileDepthLayer): void;
 }
 
-const STORAGE_THEME_KEY = 'ft.a11y.theme';
-const STORAGE_LOCALE_KEY = 'ft.a11y.locale';
+const A11Y_STORAGE = {
+  theme: 'ft.a11y.theme',
+  locale: 'ft.a11y.locale',
+  speechRate: 'ft.a11y.speechRate',
+  verbosity: 'ft.a11y.verbosity',
+  tactileDepth: 'ft.a11y.tactileDepth',
+} as const;
+
+const SPEECH_VERBOSITY_VALUES: readonly SpeechVerbosity[] = ['concise', 'detailed'];
+const TACTILE_DEPTH_VALUES: readonly TactileDepthLayer[] = ['frame', 'regions', 'flow'];
+
+const MIN_SPEECH_RATE = 0.8;
+const MAX_SPEECH_RATE = 2.5;
+const DEFAULT_SPEECH_RATE = 1.0;
 
 function safeStorageGet(key: string): string | null {
   try {
@@ -66,11 +87,75 @@ function isAppLocale(value: string | null): value is AppLocale {
   return value !== null && (SUPPORTED_APP_LOCALES as readonly string[]).includes(value);
 }
 
+function isSpeechVerbosity(value: string | null): value is SpeechVerbosity {
+  return value !== null && (SPEECH_VERBOSITY_VALUES as readonly string[]).includes(value);
+}
+
+function isTactileDepthLayer(value: string | null): value is TactileDepthLayer {
+  return value !== null && (TACTILE_DEPTH_VALUES as readonly string[]).includes(value);
+}
+
 function clampRange(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) {
     return fallback;
   }
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeSpeechRate(rate: number): number {
+  const clamped = clampRange(rate, MIN_SPEECH_RATE, MAX_SPEECH_RATE, DEFAULT_SPEECH_RATE);
+  return Math.round(clamped * 100) / 100;
+}
+
+function safeMatchMedia(query: string): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia(query).matches;
+}
+
+function isCapacitorNativeRuntime(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  try {
+    return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+function isMobileOrNativeViewport(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return (
+    isCapacitorNativeRuntime() ||
+    safeMatchMedia('(pointer: coarse)') ||
+    window.innerWidth < 768
+  );
+}
+
+function hasStoredThemeOverride(): boolean {
+  const stored = safeStorageGet(A11Y_STORAGE.theme);
+  return isThemeId(stored) && stored !== 'oled-screen-curtain';
+}
+
+function resolveOsPreferredTheme(): ThemeId {
+  const prefersMoreContrast = safeMatchMedia('(prefers-contrast: more)');
+  const prefersDark = safeMatchMedia('(prefers-color-scheme: dark)');
+
+  if (prefersMoreContrast && prefersDark) {
+    return 'obsidian-gold-aaa';
+  }
+  if (prefersMoreContrast) {
+    return 'f13-high-contrast-aaa';
+  }
+  if (prefersDark && isMobileOrNativeViewport()) {
+    return 'obsidian-gold-aaa';
+  }
+  return 'f13-signature';
 }
 
 function applyThemeToDocument(theme: ThemeId): void {
@@ -80,11 +165,29 @@ function applyThemeToDocument(theme: ThemeId): void {
 }
 
 function resolveInitialTheme(): ThemeId {
-  const stored = safeStorageGet(STORAGE_THEME_KEY);
+  const stored = safeStorageGet(A11Y_STORAGE.theme);
   if (isThemeId(stored) && stored !== 'oled-screen-curtain') {
     return stored;
   }
-  return 'f13-signature';
+  return resolveOsPreferredTheme();
+}
+
+function resolveInitialSpeechRate(): number {
+  const stored = safeStorageGet(A11Y_STORAGE.speechRate);
+  if (stored === null || stored.trim().length === 0) {
+    return DEFAULT_SPEECH_RATE;
+  }
+  return normalizeSpeechRate(Number(stored));
+}
+
+function resolveInitialVerbosity(): SpeechVerbosity {
+  const stored = safeStorageGet(A11Y_STORAGE.verbosity);
+  return isSpeechVerbosity(stored) ? stored : 'concise';
+}
+
+function resolveInitialTactileDepth(): TactileDepthLayer {
+  const stored = safeStorageGet(A11Y_STORAGE.tactileDepth);
+  return isTactileDepthLayer(stored) ? stored : 'regions';
 }
 
 function resolveInitialLocale(): AppLocale {
@@ -95,7 +198,7 @@ function resolveInitialLocale(): AppLocale {
       return paramLocale;
     }
   }
-  const stored = safeStorageGet(STORAGE_LOCALE_KEY);
+  const stored = safeStorageGet(A11Y_STORAGE.locale);
   if (isAppLocale(stored)) {
     return stored;
   }
@@ -152,11 +255,14 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   judgeUnlocked: false,
   judgeRequired: false,
   deviceShortEdgeMm: resolveInitialDeviceShortEdgeMm(),
+  speechRate: resolveInitialSpeechRate(),
+  verbosity: resolveInitialVerbosity(),
+  tactileDepth: resolveInitialTactileDepth(),
 
   setTheme(t: ThemeId) {
     if (t !== 'oled-screen-curtain') {
       lastVisibleTheme = t;
-      safeStorageSet(STORAGE_THEME_KEY, t);
+      safeStorageSet(A11Y_STORAGE.theme, t);
     }
     applyThemeToDocument(t);
     const palette = F13_BRAND_SEED.themes[t];
@@ -174,7 +280,7 @@ export const useA11yStore = create<A11yState>((set, get) => ({
   },
 
   setLocale(l: AppLocale) {
-    safeStorageSet(STORAGE_LOCALE_KEY, l);
+    safeStorageSet(A11Y_STORAGE.locale, l);
     set({ locale: l });
   },
 
@@ -214,14 +320,52 @@ export const useA11yStore = create<A11yState>((set, get) => ({
       deviceShortEdgeMm: clampRange(mm, 40, 260, TACTILE_CONSTANTS.DEFAULT_MOBILE_SHORT_EDGE_MM),
     });
   },
+
+  setSpeechRate(rate: number) {
+    const next = normalizeSpeechRate(rate);
+    safeStorageSet(A11Y_STORAGE.speechRate, String(next));
+    set({ speechRate: next });
+  },
+
+  setVerbosity(v: SpeechVerbosity) {
+    const next: SpeechVerbosity = isSpeechVerbosity(v) ? v : 'concise';
+    safeStorageSet(A11Y_STORAGE.verbosity, next);
+    set({ verbosity: next });
+  },
+
+  setTactileDepth(depth: TactileDepthLayer) {
+    const next: TactileDepthLayer = isTactileDepthLayer(depth) ? depth : 'regions';
+    safeStorageSet(A11Y_STORAGE.tactileDepth, next);
+    set({ tactileDepth: next });
+  },
 }));
 
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-  const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const onChange = (event: MediaQueryListEvent) => {
+  const reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const onReducedMotionChange = (event: MediaQueryListEvent) => {
     useA11yStore.setState({ reducedMotion: event.matches });
   };
-  if (typeof mql.addEventListener === 'function') {
-    mql.addEventListener('change', onChange);
+  if (typeof reducedMotionMql.addEventListener === 'function') {
+    reducedMotionMql.addEventListener('change', onReducedMotionChange);
+  }
+
+  const contrastMql = window.matchMedia('(prefers-contrast: more)');
+  const onContrastChange = () => {
+    if (hasStoredThemeOverride()) {
+      return;
+    }
+    const nextTheme = resolveOsPreferredTheme();
+    lastVisibleTheme = nextTheme;
+    if (useA11yStore.getState().theme === 'oled-screen-curtain') {
+      return;
+    }
+    applyThemeToDocument(nextTheme);
+    useA11yStore.setState({
+      theme: nextTheme,
+      strokeScale: F13_BRAND_SEED.themes[nextTheme].strokeScale,
+    });
+  };
+  if (typeof contrastMql.addEventListener === 'function') {
+    contrastMql.addEventListener('change', onContrastChange);
   }
 }
