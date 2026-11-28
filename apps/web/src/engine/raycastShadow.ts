@@ -1,4 +1,5 @@
 import { F13_BRAND_SEED, type SvgPoint, type SvgViewBox } from '@fingertip/shared';
+import { isSvgElementNonRendered } from './svgDomUtils';
 
 export interface RaycastSegment {
   readonly x1: number;
@@ -14,19 +15,6 @@ export interface RaycastShadowOptions {
   readonly ambientAlpha?: number;
   readonly accentColor?: string;
 }
-
-const NON_RENDERED_TAGS = new Set([
-  'defs',
-  'clippath',
-  'mask',
-  'pattern',
-  'symbol',
-  'marker',
-  'title',
-  'desc',
-  'metadata',
-  'style',
-]);
 
 const GEOMETRY_SELECTOR = 'path, line, rect, circle, ellipse, polygon, polyline';
 const DEFAULT_MAX_SEGMENTS = 480;
@@ -72,29 +60,6 @@ function getElementToRootMatrix(el: SVGGraphicsElement, svgEl: SVGSVGElement): M
     // Non-invertible or detached SVG CTM falls back to identity coordinates.
   }
   return IDENTITY_MATRIX;
-}
-
-function isHiddenOrNonRendered(el: Element, root: SVGSVGElement): boolean {
-  let current: Element | null = el;
-  while (current && current !== root) {
-    const tag = current.tagName.toLowerCase();
-    if (NON_RENDERED_TAGS.has(tag)) {
-      return true;
-    }
-    const displayAttr = current.getAttribute('display');
-    if (displayAttr !== null && displayAttr.trim().toLowerCase() === 'none') {
-      return true;
-    }
-    const visibilityAttr = current.getAttribute('visibility');
-    if (visibilityAttr !== null && visibilityAttr.trim().toLowerCase() === 'hidden') {
-      return true;
-    }
-    if (current.getAttribute('data-non-rendered') === 'true') {
-      return true;
-    }
-    current = current.parentElement;
-  }
-  return false;
 }
 
 function resolveRegionId(el: Element, root: SVGSVGElement): string | undefined {
@@ -312,7 +277,7 @@ export function extractRaycastSegmentsFromSvg(
   const elements = svgEl.querySelectorAll(GEOMETRY_SELECTOR);
 
   for (const el of elements) {
-    if (isHiddenOrNonRendered(el, svgEl)) {
+    if (isSvgElementNonRendered(el, svgEl)) {
       continue;
     }
 

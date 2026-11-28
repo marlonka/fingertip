@@ -10,20 +10,7 @@ import type {
 } from '@fingertip/shared';
 import { sampleElementContourPoints } from './fourierTimbre';
 import { computeClockBearing } from './orientationAids';
-
-const NON_RENDERED_TAGS = new Set([
-  'defs',
-  'clippath',
-  'mask',
-  'pattern',
-  'symbol',
-  'marker',
-  'title',
-  'desc',
-  'metadata',
-  'style',
-  'script',
-]);
+import { isSvgElementNonRendered } from './svgDomUtils';
 
 const GEOMETRY_TAGS = new Set([
   'path',
@@ -315,28 +302,6 @@ export function sortRegionsPerceptually(
     };
   });
 }
-
-function isNonRenderedElement(el: Element): boolean {
-  let cursor: Element | null = el;
-  while (cursor) {
-    const tag = cursor.localName.toLowerCase();
-    if (NON_RENDERED_TAGS.has(tag)) {
-      return true;
-    }
-    const display = cursor.getAttribute('display');
-    const visibility = cursor.getAttribute('visibility');
-    const nonRenderedAttr = cursor.getAttribute('data-non-rendered');
-    if (display === 'none' || visibility === 'hidden' || nonRenderedAttr === 'true') {
-      return true;
-    }
-    if (tag === 'svg') {
-      break;
-    }
-    cursor = cursor.parentElement;
-  }
-  return false;
-}
-
 function bboxToPoints(bbox: SvgBBox): SvgPoint[] {
   return [
     { x: bbox.minX, y: bbox.minY },
@@ -495,7 +460,7 @@ export class SvgSemanticizer {
     const keywordSet = new Set<string>();
 
     for (const el of allElements) {
-      if (isNonRenderedElement(el)) {
+      if (isSvgElementNonRendered(el)) {
         continue;
       }
       const id = el.getAttribute('id');
@@ -540,7 +505,7 @@ export class SvgSemanticizer {
       for (const pathId of region.pathIds) {
         coveredDomIds.add(pathId);
         const targetEl = domById.get(pathId);
-        if (targetEl && !isNonRenderedElement(targetEl) && isGeometryElement(targetEl)) {
+        if (targetEl && !isSvgElementNonRendered(targetEl) && isGeometryElement(targetEl)) {
           if (contourPoints.length === 0) {
             contourPoints = sampleElementContourPoints(targetEl, 48);
           }
@@ -579,7 +544,7 @@ export class SvgSemanticizer {
     if (items.length === 0) {
       let autoIndex = 0;
       for (const el of allElements) {
-        if (isNonRenderedElement(el) || !isGeometryElement(el)) {
+        if (isSvgElementNonRendered(el) || !isGeometryElement(el)) {
           continue;
         }
         const domId = el.getAttribute('id') ?? `geom-${String(autoIndex)}`;

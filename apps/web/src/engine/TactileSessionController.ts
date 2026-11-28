@@ -137,6 +137,11 @@ export class TactileSessionController {
   private cardiacPulseExplicitlyActive = false;
   private spatialPin: TactileSpatialPin | null = null;
   private disposed = false;
+  private holdToAskSeq = 0;
+
+  // Cached SVG layout rect invalidated by ResizeObserver / scroll / zoom (zero getBoundingClientRect on pointermove)
+  private cachedSvgRect: DOMRect | null = null;
+  private svgRectDirty = true;
 
   // Imperative 120Hz pointer state (never triggers React state updates)
   private activePointerId: number | null = null;
@@ -186,6 +191,7 @@ export class TactileSessionController {
   private readonly handleContextMenuBound: (e: Event) => void;
   private readonly handleVisibilityChangeBound: () => void;
   private readonly handlePageHideBound: () => void;
+  private readonly handleLayoutInvalidationBound: () => void;
 
   constructor(options: TactileSessionControllerOptions = {}) {
     this.callbacks = options.callbacks ?? {};
@@ -227,6 +233,25 @@ export class TactileSessionController {
     this.handleContextMenuBound = (e) => e.preventDefault();
     this.handleVisibilityChangeBound = () => this.onVisibilityChange();
     this.handlePageHideBound = () => this.teardownForBackground();
+    this.handleLayoutInvalidationBound = () => this.invalidateLayoutRect();
+  }
+
+  invalidateLayoutRect(): void {
+    this.svgRectDirty = true;
+  }
+
+  private getSvgRect(): DOMRect | null {
+    if (!this.svgEl) {
+      return null;
+    }
+    if (!this.cachedSvgRect || this.svgRectDirty) {
+      this.cachedSvgRect = this.svgEl.getBoundingClientRect();
+      this.svgRectDirty = false;
+      if (this.cachedSvgRect.width > 0) {
+        this.cachedSvgRectWidth = this.cachedSvgRect.width;
+      }
+    }
+    return this.cachedSvgRect;
   }
 
   async unlockAudio(): Promise<void> {
@@ -249,7 +274,9 @@ export class TactileSessionController {
     this.bpm = plate.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM;
     this.cardiacPulseExplicitlyActive = false;
     this.semanticizer.build(svgEl, plate);
-    this.recalibratePxPerMm();
+    this.cachedSvgRect = svgEl.getBoundingClientRect();
+    this.svgRectDirty = false;
+    this.recalibratePxPerMm(this.cachedSvgRect.width > 0 ? this.cachedSvgRect.width : undefined);
 
     svgEl.addEventListener('pointerdown', this.handlePointerDownBound, { passive: false });
     svgEl.addEventListener('pointermove', this.handlePointerMoveBound, { passive: false });
@@ -263,10 +290,22 @@ export class TactileSessionController {
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', this.handlePageHideBound);
+      window.addEventListener('resize', this.handleLayoutInvalidationBound, { passive: true });
+      window.addEventListener('scroll', this.handleLayoutInvalidationBound, {
+        passive: true,
+        capture: true,
+      });
+      window.visualViewport?.addEventListener('resize', this.handleLayoutInvalidationBound, {
+        passive: true,
+      });
+      window.visualViewport?.addEventListener('scroll', this.handleLayoutInvalidationBound, {
+        passive: true,
+      });
     }
     if (typeof ResizeObserver === 'function') {
       this.resizeObserver = new ResizeObserver((entries) => {
         const entry = entries.at(0);
+        this.invalidateLayoutRect();
         this.recalibratePxPerMm(entry?.contentRect?.width);
       });
       this.resizeObserver.observe(svgEl);
@@ -294,7 +333,13 @@ export class TactileSessionController {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('pagehide', this.handlePageHideBound);
+      window.removeEventListener('resize', this.handleLayoutInvalidationBound);
+      window.removeEventListener('scroll', this.handleLayoutInvalidationBound, true);
+      window.visualViewport?.removeEventListener('resize', this.handleLayoutInvalidationBound);
+      window.visualViewport?.removeEventListener('scroll', this.handleLayoutInvalidationBound);
     }
+    this.cachedSvgRect = null;
+    this.svgRectDirty = true;
 
     if (this.svgEl) {
       this.svgEl.removeEventListener('pointerdown', this.handlePointerDownBound);
@@ -512,13 +557,18 @@ export class TactileSessionController {
     if (this.disposed) {
       return;
     }
+    const seq = ++this.holdToAskSeq;
     await this.unlockAudio();
+    if (this.disposed || this.holdToAskSeq !== seq) {
+      return;
+    }
     const plateKeywords = this.semanticizer.getKeywords();
     const merged = keywords && keywords.length > 0 ? [...keywords, ...plateKeywords] : [...plateKeywords];
     await this.gradium.startHoldToAsk(locale, merged);
   }
 
   async stopHoldToAsk(): Promise<string> {
+    this.holdToAskSeq += 1;
     return this.gradium.stopHoldToAsk();
   }
 
@@ -553,6 +603,7 @@ export class TactileSessionController {
 
   dispose(): void {
     this.disposed = true;
+    this.holdToAskSeq += 1;
     this.detach();
     this.gradium.dispose();
     this.audio.dispose();
@@ -783,6 +834,10 @@ export class TactileSessionController {
     this.lastTapX = event.clientX;
     this.lastTapY = event.clientY;
 
+    // Refresh cached SVG rect once at gesture start so 120Hz pointermove avoids layout reads.
+    this.cachedSvgRect = this.svgEl.getBoundingClientRect();
+    this.svgRectDirty = false;
+
     this.processPointerSample(event.clientX, event.clientY, now, isDoubleTap);
   }
 
@@ -857,7 +912,10 @@ export class TactileSessionController {
     this.lastSampleMs = nowMs;
     this.armMotionIdleTimer();
 
-    const rect = this.svgEl.getBoundingClientRect();
+    const rect = this.getSvgRect();
+    if (!rect) {
+      return;
+    }
     const bezelEdge = detectBezelEdge(clientX, clientY, rect);
     if (bezelEdge && bezelEdge !== this.lastBezelEdge) {
       this.lastBezelEdge = bezelEdge;
@@ -1064,7 +1122,7 @@ export class TactileSessionController {
       this.traceLog.push(point);
     }
 
-    // 9. Zero-alloc imperative telemetry callback (used by raycastShadow, loupe & /experience WS)
+    // 9. Imperative telemetry callback (zero React setState on pointermove)
     this.callbacks.onPointerFrame?.({
       xNorm,
       yNorm,

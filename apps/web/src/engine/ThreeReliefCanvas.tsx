@@ -1,11 +1,22 @@
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
-import { F13_BRAND_SEED, type SvgPoint } from '@fingertip/shared';
+import {
+  F13_BRAND_SEED,
+  type SemanticRegion,
+  type SvgPoint,
+} from '@fingertip/shared';
+import {
+  buildPathIdToRegionMap,
+  collectSvgElementCandidateIds,
+  isSvgElementNonRendered,
+  stripSanitizedSvgIdPrefix,
+} from './svgDomUtils';
 
 export interface ThreeReliefCanvasProps {
   svgMarkup: string;
+  regions?: readonly SemanticRegion[];
   photoUrl?: string | null;
   activeRegionId?: string | null;
   pointerNorm?: SvgPoint | null;
@@ -15,7 +26,7 @@ export interface ThreeReliefCanvasProps {
 
 interface ReliefMeshEntry {
   readonly mesh: THREE.Mesh;
-  readonly regionId: string | null;
+  readonly candidateIds: readonly string[];
   readonly isContour: boolean;
   readonly baseZ: number;
 }
@@ -52,25 +63,14 @@ interface ReliefRuntime {
     materials: THREE.Material[];
     texture: THREE.Texture | null;
   };
+  readonly requestRender: () => void;
   plateWidth: number;
   plateHeight: number;
 }
 
-const NON_RENDERED_TAGS = new Set([
-  'defs',
-  'clippath',
-  'mask',
-  'pattern',
-  'symbol',
-  'marker',
-  'title',
-  'desc',
-  'metadata',
-  'style',
-]);
-
 const MAX_RIB_SEGMENTS = 1_400;
 const PLATE_BASE_Z = 2.6;
+const ORBIT_CONVERGENCE_EPSILON = 0.0005;
 
 function getVariantPalette(variant: 'register-b' | 'stage-dark'): ReliefPalette {
   if (variant === 'stage-dark') {
@@ -99,45 +99,6 @@ function getVariantPalette(variant: 'register-b' | 'stage-dark'): ReliefPalette 
     keyLight: 1.65,
     fillLight: 0.72,
   };
-}
-
-function isSvgNodeNonRendered(node: Element | undefined): boolean {
-  let current: Element | null | undefined = node;
-  while (current) {
-    const tag = current.tagName.toLowerCase();
-    if (NON_RENDERED_TAGS.has(tag)) {
-      return true;
-    }
-    const display = current.getAttribute('display');
-    if (display !== null && display.trim().toLowerCase() === 'none') {
-      return true;
-    }
-    if (current.getAttribute('data-non-rendered') === 'true') {
-      return true;
-    }
-    current = current.parentElement;
-  }
-  return false;
-}
-
-function resolveNodeRegionId(node: Element | undefined): string | null {
-  let current: Element | null | undefined = node;
-  while (current) {
-    const tag = current.tagName.toLowerCase();
-    if (tag === 'svg') {
-      break;
-    }
-    const dataRegion = current.getAttribute('data-region-id');
-    if (dataRegion && dataRegion.trim().length > 0) {
-      return dataRegion.trim();
-    }
-    const idAttr = current.getAttribute('id');
-    if (idAttr && idAttr.trim().length > 0) {
-      return idAttr.trim();
-    }
-    current = current.parentElement;
-  }
-  return null;
 }
 
 function readXmlViewBox(xml: SVGSVGElement | undefined): {
@@ -300,11 +261,11 @@ function buildSvgReliefMeshes(runtime: ReliefRuntime, svgMarkup: string): void {
       | { node?: Element; style?: { fill?: string; stroke?: string } }
       | undefined;
     const node = userData?.node;
-    if (isSvgNodeNonRendered(node)) {
+    if (isSvgElementNonRendered(node)) {
       continue;
     }
 
-    const regionId = resolveNodeRegionId(node);
+    const candidateIds = collectSvgElementCandidateIds(node);
     const fillAttr = userData?.style?.fill;
     const hasFill =
       fillAttr !== undefined &&
@@ -359,7 +320,7 @@ function buildSvgReliefMeshes(runtime: ReliefRuntime, svgMarkup: string): void {
         runtime.artworkGroup.add(fillMesh);
         runtime.entries.push({
           mesh: fillMesh,
-          regionId,
+          candidateIds,
           isContour: false,
           baseZ: PLATE_BASE_Z,
         });
@@ -406,7 +367,7 @@ function buildSvgReliefMeshes(runtime: ReliefRuntime, svgMarkup: string): void {
       runtime.artworkGroup.add(ribMesh);
       runtime.entries.push({
         mesh: ribMesh,
-        regionId,
+        candidateIds,
         isContour: true,
         baseZ: PLATE_BASE_Z,
       });
@@ -418,13 +379,51 @@ function buildSvgReliefMeshes(runtime: ReliefRuntime, svgMarkup: string): void {
   }
 }
 
+function matchesActiveRegion(
+  candidateIds: readonly string[],
+  normalizedActive: string,
+  normalizedActiveStripped: string,
+  pathIdToRegionMap: ReadonlyMap<string, string>
+): boolean {
+  if (candidateIds.length === 0) {
+    return false;
+  }
+  if (pathIdToRegionMap.size > 0) {
+    for (const cid of candidateIds) {
+      const mapped =
+        pathIdToRegionMap.get(cid) ?? pathIdToRegionMap.get(stripSanitizedSvgIdPrefix(cid));
+      if (mapped !== undefined) {
+        return mapped === normalizedActive;
+      }
+    }
+  }
+  return candidateIds.some(
+    (cid) =>
+      cid === normalizedActive ||
+      stripSanitizedSvgIdPrefix(cid) === normalizedActive ||
+      stripSanitizedSvgIdPrefix(cid) === normalizedActiveStripped
+  );
+}
+
 function applyActiveRegionHighlight(
   runtime: ReliefRuntime,
-  activeRegionId: string | null | undefined
+  activeRegionId: string | null | undefined,
+  pathIdToRegionMap: ReadonlyMap<string, string>
 ): void {
   const normalizedActive = activeRegionId?.trim() || null;
+  const normalizedActiveStripped = normalizedActive
+    ? stripSanitizedSvgIdPrefix(normalizedActive)
+    : null;
   for (const entry of runtime.entries) {
-    const isMatch = normalizedActive !== null && entry.regionId === normalizedActive;
+    const isMatch =
+      normalizedActive !== null &&
+      normalizedActiveStripped !== null &&
+      matchesActiveRegion(
+        entry.candidateIds,
+        normalizedActive,
+        normalizedActiveStripped,
+        pathIdToRegionMap
+      );
     if (entry.isContour) {
       entry.mesh.material = isMatch ? runtime.activeContourMaterial : runtime.contourMaterial;
       entry.mesh.position.z = isMatch ? entry.baseZ + 0.45 : entry.baseZ;
@@ -438,6 +437,7 @@ function applyActiveRegionHighlight(
 export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Element {
   const {
     svgMarkup,
+    regions,
     photoUrl = null,
     activeRegionId = null,
     pointerNorm = null,
@@ -448,6 +448,10 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runtimeRef = useRef<ReliefRuntime | null>(null);
+
+  const pathIdToRegionMap = useMemo(() => buildPathIdToRegionMap(regions), [regions]);
+  const pathIdToRegionMapRef = useRef<ReadonlyMap<string, string>>(pathIdToRegionMap);
+  pathIdToRegionMapRef.current = pathIdToRegionMap;
 
   const activeRegionRef = useRef<string | null | undefined>(activeRegionId);
   const pointerNormRef = useRef<SvgPoint | null | undefined>(pointerNorm);
@@ -609,50 +613,6 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     const artworkGroup = new THREE.Group();
     reliefRoot.add(artworkGroup);
 
-    const runtime: ReliefRuntime = {
-      renderer,
-      scene,
-      camera,
-      reliefRoot,
-      artworkGroup,
-      basePlateMaterial,
-      fillMaterial,
-      contourMaterial,
-      activeContourMaterial,
-      activeFillMaterial,
-      pointerMarker,
-      keyLight,
-      entries: [],
-      disposables: {
-        geometries,
-        materials,
-        texture: null,
-      },
-      plateWidth,
-      plateHeight,
-    };
-    runtimeRef.current = runtime;
-
-    // Resize sync without injecting inline style attributes (strict CSP style-src 'self').
-    const syncSize = (): void => {
-      const rect = container.getBoundingClientRect();
-      const width = Math.max(1, Math.floor(rect.width));
-      const height = Math.max(1, Math.floor(rect.height));
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    };
-    syncSize();
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        syncSize();
-      });
-      resizeObserver.observe(container);
-    }
-
     const reducedMotionQuery =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -660,23 +620,33 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
 
     let rafId = 0;
     let disposed = false;
-    const startMs = performance.now();
 
-    const animate = (nowMs: number): void => {
+    const renderFrame = (): void => {
+      rafId = 0;
       if (disposed) {
         return;
       }
       const orbit = orbitRef.current;
       const reducedMotion = reducedMotionQuery?.matches ?? false;
 
-      if (!orbit.dragging && !reducedMotion) {
-        const elapsedS = (nowMs - startMs) * 0.001;
-        const gentleSway = Math.sin(elapsedS * 0.32) * 0.08;
-        orbit.azimuth += (orbit.targetAzimuth + gentleSway - orbit.azimuth) * 0.08;
+      if (reducedMotion) {
+        orbit.azimuth = orbit.targetAzimuth;
+        orbit.elevation = orbit.targetElevation;
       } else {
         orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * 0.14;
+        orbit.elevation += (orbit.targetElevation - orbit.elevation) * 0.14;
       }
-      orbit.elevation += (orbit.targetElevation - orbit.elevation) * 0.14;
+
+      const settled =
+        reducedMotion ||
+        (!orbit.dragging &&
+          Math.abs(orbit.targetAzimuth - orbit.azimuth) < ORBIT_CONVERGENCE_EPSILON &&
+          Math.abs(orbit.targetElevation - orbit.elevation) < ORBIT_CONVERGENCE_EPSILON);
+
+      if (settled) {
+        orbit.azimuth = orbit.targetAzimuth;
+        orbit.elevation = orbit.targetElevation;
+      }
 
       const r = orbit.distance;
       const cosElev = Math.cos(orbit.elevation);
@@ -701,13 +671,83 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
       }
 
       renderer.render(scene, camera);
-      rafId = window.requestAnimationFrame(animate);
+
+      // Stop spinning continuous rAF under prefers-reduced-motion or once idle orbit converges.
+      if (!settled) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
     };
-    rafId = window.requestAnimationFrame(animate);
+
+    const requestRender = (): void => {
+      if (disposed || rafId !== 0) {
+        return;
+      }
+      rafId = window.requestAnimationFrame(renderFrame);
+    };
+
+    const runtime: ReliefRuntime = {
+      renderer,
+      scene,
+      camera,
+      reliefRoot,
+      artworkGroup,
+      basePlateMaterial,
+      fillMaterial,
+      contourMaterial,
+      activeContourMaterial,
+      activeFillMaterial,
+      pointerMarker,
+      keyLight,
+      entries: [],
+      disposables: {
+        geometries,
+        materials,
+        texture: null,
+      },
+      requestRender,
+      plateWidth,
+      plateHeight,
+    };
+    runtimeRef.current = runtime;
+
+    // Resize sync without injecting inline style attributes (strict CSP style-src 'self').
+    const syncSize = (): void => {
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(1, Math.floor(rect.width));
+      const height = Math.max(1, Math.floor(rect.height));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    syncSize();
+    requestRender();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        syncSize();
+        requestRender();
+      });
+      resizeObserver.observe(container);
+    }
+
+    const handleMotionPreferenceChange = (): void => {
+      requestRender();
+    };
+    if (typeof reducedMotionQuery?.addEventListener === 'function') {
+      reducedMotionQuery.addEventListener('change', handleMotionPreferenceChange);
+    }
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (typeof reducedMotionQuery?.removeEventListener === 'function') {
+        reducedMotionQuery.removeEventListener('change', handleMotionPreferenceChange);
+      }
       resizeObserver?.disconnect();
       disposeArtwork(runtime);
       if (runtime.disposables.texture) {
@@ -732,7 +772,8 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
       return;
     }
     buildSvgReliefMeshes(runtime, svgMarkup);
-    applyActiveRegionHighlight(runtime, activeRegionRef.current);
+    applyActiveRegionHighlight(runtime, activeRegionRef.current, pathIdToRegionMapRef.current);
+    runtime.requestRender();
   }, [svgMarkup, variant]);
 
   // Update active focal region highlight without rebuilding WebGL geometry.
@@ -741,8 +782,14 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     if (!runtime) {
       return;
     }
-    applyActiveRegionHighlight(runtime, activeRegionId);
-  }, [activeRegionId, variant]);
+    applyActiveRegionHighlight(runtime, activeRegionId, pathIdToRegionMap);
+    runtime.requestRender();
+  }, [activeRegionId, pathIdToRegionMap, variant]);
+
+  // Trigger on-demand render when fingertip beacon coordinates change.
+  useEffect(() => {
+    runtimeRef.current?.requestRender();
+  }, [pointerNorm, variant]);
 
   // Load or clear aligned photo: true base plate texture.
   useEffect(() => {
@@ -761,6 +808,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
       runtime.basePlateMaterial.map = null;
       runtime.basePlateMaterial.color.set(palette.plate);
       runtime.basePlateMaterial.needsUpdate = true;
+      runtime.requestRender();
     };
 
     if (!photoUrl) {
@@ -784,6 +832,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
         runtime.basePlateMaterial.map = texture;
         runtime.basePlateMaterial.color.set('#FFFFFF');
         runtime.basePlateMaterial.needsUpdate = true;
+        runtime.requestRender();
       },
       undefined,
       () => {
@@ -807,6 +856,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     } catch {
       // Pointer capture may fail on synthetic events.
     }
+    runtimeRef.current?.requestRender();
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>): void => {
@@ -820,6 +870,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     orbit.lastY = event.clientY;
     orbit.targetAzimuth = Math.max(-0.95, Math.min(0.95, orbit.targetAzimuth + dx * 0.008));
     orbit.targetElevation = Math.max(0.14, Math.min(1.22, orbit.targetElevation + dy * 0.007));
+    runtimeRef.current?.requestRender();
   };
 
   const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>): void => {
@@ -831,6 +882,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     } catch {
       // Ignore synthetic release mismatch.
     }
+    runtimeRef.current?.requestRender();
   };
 
   const handleWheel = (event: React.WheelEvent<HTMLCanvasElement>): void => {
@@ -838,6 +890,7 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
       84,
       Math.min(195, orbitRef.current.distance + event.deltaY * 0.08)
     );
+    runtimeRef.current?.requestRender();
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLCanvasElement>): void => {
@@ -845,20 +898,25 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       orbit.targetAzimuth = Math.max(-0.95, orbit.targetAzimuth - 0.14);
+      runtimeRef.current?.requestRender();
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       orbit.targetAzimuth = Math.min(0.95, orbit.targetAzimuth + 0.14);
+      runtimeRef.current?.requestRender();
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       orbit.targetElevation = Math.min(1.22, orbit.targetElevation + 0.12);
+      runtimeRef.current?.requestRender();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       orbit.targetElevation = Math.max(0.14, orbit.targetElevation - 0.12);
+      runtimeRef.current?.requestRender();
     } else if (event.key === 'r' || event.key === 'R') {
       event.preventDefault();
       orbit.targetAzimuth = 0.24;
       orbit.targetElevation = 0.56;
       orbit.distance = 132;
+      runtimeRef.current?.requestRender();
     }
   };
 

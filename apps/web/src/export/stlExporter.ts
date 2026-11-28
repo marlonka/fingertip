@@ -1,5 +1,6 @@
 import type { BufferGeometry, Shape } from 'three';
 import { compileBrailleCells, TACTILE_CONSTANTS, type TactilePlate } from '@fingertip/shared';
+import { isSvgElementNonRendered } from '../engine/svgDomUtils';
 
 export interface StlExportOptions {
   plaqueWidthMm?: number;
@@ -14,19 +15,6 @@ export interface StlExportResult {
   byteLength: number;
 }
 
-const NON_RENDERED_TAGS = new Set([
-  'defs',
-  'clippath',
-  'mask',
-  'pattern',
-  'symbol',
-  'marker',
-  'title',
-  'desc',
-  'metadata',
-  'style',
-]);
-
 const MAX_STL_RIB_SEGMENTS = 900;
 
 function sanitizeSlug(raw: string): string {
@@ -36,25 +24,6 @@ function sanitizeSlug(raw: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
   return cleaned.length > 0 ? cleaned : 'fingertip-plaque';
-}
-
-function isNonRenderedNode(node: Element | undefined): boolean {
-  let current: Element | null | undefined = node;
-  while (current) {
-    const tag = current.tagName.toLowerCase();
-    if (NON_RENDERED_TAGS.has(tag)) {
-      return true;
-    }
-    const display = current.getAttribute('display');
-    if (display !== null && display.trim().toLowerCase() === 'none') {
-      return true;
-    }
-    if (current.getAttribute('data-non-rendered') === 'true') {
-      return true;
-    }
-    current = current.parentElement;
-  }
-  return false;
 }
 
 /**
@@ -188,7 +157,7 @@ export async function exportPlateToStl(
       const userData = shapePath.userData as
         | { node?: Element; style?: { fill?: string } }
         | undefined;
-      if (isNonRenderedNode(userData?.node)) {
+      if (isSvgElementNonRendered(userData?.node)) {
         continue;
       }
 

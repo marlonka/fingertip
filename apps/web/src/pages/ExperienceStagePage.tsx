@@ -20,18 +20,13 @@ import {
   type StageServerMessage,
   type TactilePlate,
 } from '@fingertip/shared';
+import { extractSvgPath2dPrimitives } from '../engine/svgPath2dExtractor';
 import { fetchPlateBySlug, getWsUrl, resolveAssetUrl } from '../platform/apiClient';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { F13FiducialDots, F13Mark } from '../components/F13Icons';
 
 const ThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
-
-interface StageSvgPrimitive {
-  path: Path2D;
-  regionId: string | null;
-  anchors: Array<{ x: number; y: number }>;
-}
 
 interface InterpolatedHand {
   id: string;
@@ -108,18 +103,6 @@ const NARRATION_PRESETS = [
   'Now open your eyes. Every line you felt is a real editable vector.',
 ] as const;
 
-const NON_RENDERED_TAGS = new Set([
-  'defs',
-  'clippath',
-  'mask',
-  'pattern',
-  'symbol',
-  'marker',
-  'title',
-  'desc',
-  'metadata',
-]);
-
 function parseStageServerMessage(raw: string): StageServerMessage | null {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -130,211 +113,6 @@ function parseStageServerMessage(raw: string): StageServerMessage | null {
   } catch {
     return null;
   }
-}
-
-function isHiddenNode(el: Element): boolean {
-  let curr: Element | null = el;
-  while (curr) {
-    if (NON_RENDERED_TAGS.has(curr.localName.toLowerCase())) {
-      return true;
-    }
-    if (curr.getAttribute('display') === 'none' || curr.getAttribute('visibility') === 'hidden') {
-      return true;
-    }
-    curr = curr.parentElement;
-  }
-  return false;
-}
-
-function parseCoords(raw: string): Array<{ x: number; y: number }> {
-  const values: number[] = [];
-  const len = Math.min(raw.length, 4_096);
-  let i = 0;
-  while (i < len && values.length < 128) {
-    const ch = raw.charCodeAt(i);
-    const isStart = (ch >= 48 && ch <= 57) || ch === 45 || ch === 43 || ch === 46;
-    if (!isStart) {
-      i += 1;
-      continue;
-    }
-    const start = i;
-    i += 1;
-    let seenDot = ch === 46;
-    let seenExp = false;
-    while (i < len) {
-      const c = raw.charCodeAt(i);
-      if (c >= 48 && c <= 57) {
-        i += 1;
-      } else if (c === 46 && !seenDot && !seenExp) {
-        seenDot = true;
-        i += 1;
-      } else if ((c === 101 || c === 69) && !seenExp) {
-        seenExp = true;
-        i += 1;
-        if (i < len) {
-          const next = raw.charCodeAt(i);
-          if (next === 43 || next === 45) {
-            i += 1;
-          }
-        }
-      } else {
-        break;
-      }
-    }
-    const num = Number(raw.slice(start, i));
-    if (Number.isFinite(num)) {
-      values.push(num);
-    }
-  }
-  const out: Array<{ x: number; y: number }> = [];
-  for (let j = 0; j + 1 < values.length; j += 2) {
-    const x = values[j];
-    const y = values[j + 1];
-    if (x !== undefined && y !== undefined) {
-      out.push({ x, y });
-    }
-  }
-  return out;
-}
-
-function extractStagePrimitives(plate: TactilePlate): StageSvgPrimitive[] {
-  const out: StageSvgPrimitive[] = [];
-  if (typeof DOMParser === 'undefined' || typeof Path2D === 'undefined') {
-    return out;
-  }
-  try {
-    const doc = new DOMParser().parseFromString(plate.svg, 'image/svg+xml');
-    const root = doc.documentElement;
-    if (!root || root.localName.toLowerCase() !== 'svg') {
-      return out;
-    }
-    const nodes = root.querySelectorAll('path, line, rect, circle, ellipse, polygon, polyline');
-    const limit = Math.min(nodes.length, 360);
-    for (let i = 0; i < limit; i += 1) {
-      const node = nodes.item(i);
-      if (!node || isHiddenNode(node)) {
-        continue;
-      }
-      const tag = node.localName.toLowerCase();
-      const regionId =
-        node.getAttribute('data-region-id') ??
-        node.closest('[data-region-id]')?.getAttribute('data-region-id') ??
-        node.getAttribute('id');
-
-      if (tag === 'path') {
-        const d = node.getAttribute('d');
-        if (!d) {
-          continue;
-        }
-        try {
-          const pts = parseCoords(d);
-          const step = Math.max(1, Math.floor(pts.length / 5));
-          const anchors: Array<{ x: number; y: number }> = [];
-          for (let j = 0; j < pts.length && anchors.length < 5; j += step) {
-            const pt = pts[j];
-            if (pt) {
-              anchors.push(pt);
-            }
-          }
-          out.push({ path: new Path2D(d), regionId, anchors });
-        } catch {
-          // Ignore invalid SVG path data
-        }
-      } else if (tag === 'line') {
-        const x1 = Number(node.getAttribute('x1') ?? '0');
-        const y1 = Number(node.getAttribute('y1') ?? '0');
-        const x2 = Number(node.getAttribute('x2') ?? '0');
-        const y2 = Number(node.getAttribute('y2') ?? '0');
-        if ([x1, y1, x2, y2].every(Number.isFinite)) {
-          const path = new Path2D();
-          path.moveTo(x1, y1);
-          path.lineTo(x2, y2);
-          out.push({
-            path,
-            regionId,
-            anchors: [
-              { x: x1, y: y1 },
-              { x: x2, y: y2 },
-            ],
-          });
-        }
-      } else if (tag === 'rect') {
-        const x = Number(node.getAttribute('x') ?? '0');
-        const y = Number(node.getAttribute('y') ?? '0');
-        const w = Number(node.getAttribute('width') ?? '0');
-        const h = Number(node.getAttribute('height') ?? '0');
-        if ([x, y, w, h].every(Number.isFinite) && w > 0 && h > 0) {
-          const path = new Path2D();
-          path.rect(x, y, w, h);
-          out.push({
-            path,
-            regionId,
-            anchors: [
-              { x, y },
-              { x: x + w, y },
-              { x: x + w, y: y + h },
-              { x, y: y + h },
-            ],
-          });
-        }
-      } else if (tag === 'circle') {
-        const cx = Number(node.getAttribute('cx') ?? '0');
-        const cy = Number(node.getAttribute('cy') ?? '0');
-        const r = Number(node.getAttribute('r') ?? '0');
-        if ([cx, cy, r].every(Number.isFinite) && r > 0) {
-          const path = new Path2D();
-          path.arc(cx, cy, r, 0, Math.PI * 2);
-          out.push({
-            path,
-            regionId,
-            anchors: [
-              { x: cx + r, y: cy },
-              { x: cx - r, y: cy },
-            ],
-          });
-        }
-      } else if (tag === 'ellipse') {
-        const cx = Number(node.getAttribute('cx') ?? '0');
-        const cy = Number(node.getAttribute('cy') ?? '0');
-        const rx = Number(node.getAttribute('rx') ?? '0');
-        const ry = Number(node.getAttribute('ry') ?? '0');
-        if ([cx, cy, rx, ry].every(Number.isFinite) && rx > 0 && ry > 0) {
-          const path = new Path2D();
-          path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-          out.push({
-            path,
-            regionId,
-            anchors: [
-              { x: cx + rx, y: cy },
-              { x: cx, y: cy - ry },
-              { x: cx - rx, y: cy },
-              { x: cx, y: cy + ry },
-            ],
-          });
-        }
-      } else if (tag === 'polygon' || tag === 'polyline') {
-        const pts = parseCoords(node.getAttribute('points') ?? '');
-        const first = pts[0];
-        if (first && pts.length >= 2) {
-          const path = new Path2D();
-          path.moveTo(first.x, first.y);
-          for (let j = 1; j < pts.length; j += 1) {
-            const pt = pts[j];
-            if (pt) {
-              path.lineTo(pt.x, pt.y);
-            }
-          }
-          if (tag === 'polygon') {
-            path.closePath();
-          }
-          out.push({ path, regionId, anchors: pts.slice(0, 5) });
-        }
-      }
-    }
-  } catch {
-    return out;
-  }
-  return out;
 }
 
 function StageQrCode({ url }: { url: string }) {
@@ -431,7 +209,14 @@ export function ExperienceStagePage() {
     return 'https://fingertip.app/experience';
   }, []);
 
-  const stagePrimitives = useMemo(() => extractStagePrimitives(plate), [plate]);
+  const stagePrimitives = useMemo(
+    () =>
+      extractSvgPath2dPrimitives(plate.svg, plate.livingAid.regions, {
+        maxPrimitives: 360,
+        maxAnchorsPerPrimitive: 5,
+      }),
+    [plate]
+  );
 
   // Load plate whenever slug updates
   useEffect(() => {
@@ -591,6 +376,9 @@ export function ExperienceStagePage() {
       };
 
       ws.onerror = () => {
+        if (wsRef.current !== ws) {
+          return;
+        }
         setAuthError(stageCopy.socketInterrupted);
       };
     },
@@ -1109,6 +897,7 @@ export function ExperienceStagePage() {
                 >
                   <ThreeReliefCanvas
                     svgMarkup={plate.svg}
+                    regions={plate.livingAid.regions}
                     photoUrl={resolvedPhotoUrl}
                     activeRegionId={dominantRegionId ?? null}
                     variant={revealDarkVariant ? 'stage-dark' : 'register-b'}
