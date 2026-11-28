@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "914af2986ecb3687",
+  "graphDigest": "507861c0d348f2f8",
   "counts": {
-    "modules": 76,
+    "modules": 78,
     "endpoints": 20,
     "wsChannels": 3,
     "envVars": 18,
     "partners": 4,
     "dbTables": 3,
     "assets": 26,
-    "edges": 446,
+    "edges": 456,
     "errors": 14,
     "warnings": 0
   },
@@ -1199,8 +1199,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "bad67def67c5fc2c",
-      "loc": 375,
+      "sha256": "250a41e59efff45b",
+      "loc": 537,
       "exports": [
         {
           "name": "AccessibilityDrawer",
@@ -1225,8 +1225,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "4b531ea97597a1f8",
-      "loc": 299,
+      "sha256": "53e29bb55984155c",
+      "loc": 437,
       "exports": [
         {
           "name": "AppPrimaryTab",
@@ -1337,8 +1337,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "1013112b2bb49e89",
-      "loc": 1147,
+      "sha256": "de9ae2e9c3a4cc54",
+      "loc": 1483,
       "exports": [
         {
           "name": "default",
@@ -1395,8 +1395,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "f1472e9bcac8822f",
-      "loc": 1004,
+      "sha256": "601977c6bbbb6b46",
+      "loc": 1051,
       "exports": [
         {
           "name": "GradiumClient",
@@ -1639,8 +1639,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "0cde516ee8b1dfa4",
-      "loc": 461,
+      "sha256": "945b1a888902ac57",
+      "loc": 757,
       "exports": [
         {
           "name": "clientPointToSvgPoint",
@@ -1648,6 +1648,10 @@
         },
         {
           "name": "getActiveSvgViewBox",
+          "kind": "function"
+        },
+        {
+          "name": "sortRegionsPerceptually",
           "kind": "function"
         },
         {
@@ -1669,8 +1673,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "66cd8c0d6af72447",
-      "loc": 683,
+      "sha256": "7c11e79403eb711f",
+      "loc": 885,
       "exports": [
         {
           "name": "setSafariAudioSessionType",
@@ -1689,9 +1693,17 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "254be14427920f65",
-      "loc": 687,
+      "sha256": "6bf43072fe8ffd3a",
+      "loc": 1110,
       "exports": [
+        {
+          "name": "SpeechVerbosity",
+          "kind": "type"
+        },
+        {
+          "name": "TactileDepthLayer",
+          "kind": "type"
+        },
         {
           "name": "TactilePointerTelemetry",
           "kind": "interface"
@@ -1706,6 +1718,10 @@
         },
         {
           "name": "TactileSessionControllerOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileSpatialPin",
           "kind": "interface"
         }
       ],
@@ -2034,6 +2050,30 @@
       ]
     },
     {
+      "id": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "fc7bd18ba7406f47",
+      "loc": 105,
+      "exports": [
+        {
+          "name": "A11yAnnouncementPriority",
+          "kind": "type"
+        },
+        {
+          "name": "A11yAnnounceOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "announceToAT",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
       "id": "apps/web/src/platform/apiClient.ts",
       "kind": "module",
       "workspace": "web",
@@ -2137,17 +2177,49 @@
       ]
     },
     {
+      "id": "apps/web/src/platform/hardwareKeys.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "b10340754dedf5da",
+      "loc": 126,
+      "exports": [
+        {
+          "name": "HardwareAction",
+          "kind": "type"
+        },
+        {
+          "name": "HardwareActionHandler",
+          "kind": "type"
+        },
+        {
+          "name": "subscribeHardwareActions",
+          "kind": "function"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
       "id": "apps/web/src/state/a11yStore.ts",
       "kind": "module",
       "workspace": "web",
       "layer": "web-cold-state",
       "isEntrypoint": false,
-      "sha256": "fc68d04e806b65e4",
-      "loc": 200,
+      "sha256": "585a4b050b347f34",
+      "loc": 325,
       "exports": [
         {
           "name": "A11yState",
           "kind": "interface"
+        },
+        {
+          "name": "SpeechVerbosity",
+          "kind": "type"
+        },
+        {
+          "name": "TactileDepthLayer",
+          "kind": "type"
         },
         {
           "name": "useA11yStore",
@@ -5316,12 +5388,21 @@
     },
     {
       "from": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS",
       "symbols": [
         "useA11yStore"
       ],
-      "line": 3
+      "line": 4
     },
     {
       "from": "apps/web/src/components/AccessibilityDrawer.tsx",
@@ -5332,6 +5413,15 @@
         "THEME_IDS"
       ],
       "line": 2
+    },
+    {
+      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "SpeechVerbosity"
+      ],
+      "line": 4
     },
     {
       "from": "apps/web/src/components/AccessibilityDrawer.tsx",
@@ -5349,7 +5439,25 @@
       "symbols": [
         "F13Mark"
       ],
+      "line": 8
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
       "line": 3
+    },
+    {
+      "from": "apps/web/src/components/AppShell.tsx",
+      "to": "apps/web/src/platform/hardwareKeys.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "subscribeHardwareActions"
+      ],
+      "line": 4
     },
     {
       "from": "apps/web/src/components/AppShell.tsx",
@@ -5358,7 +5466,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 4
+      "line": 5
     },
     {
       "from": "apps/web/src/components/AppShell.tsx",
@@ -5367,7 +5475,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 5
+      "line": 6
     },
     {
       "from": "apps/web/src/components/AppShell.tsx",
@@ -5376,7 +5484,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 6
+      "line": 7
     },
     {
       "from": "apps/web/src/components/ShareFabricateModal.tsx",
@@ -5462,7 +5570,7 @@
       "symbols": [
         "*"
       ],
-      "line": 448
+      "line": 620
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5471,7 +5579,7 @@
       "symbols": [
         "*"
       ],
-      "line": 36
+      "line": 40
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5480,7 +5588,7 @@
       "symbols": [
         "F13FiducialDots"
       ],
-      "line": 34
+      "line": 38
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5490,7 +5598,25 @@
         "extractRaycastSegmentsFromSvg",
         "renderRaycastShadowCanvas"
       ],
-      "line": 25
+      "line": 26
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/engine/svgSemanticizer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "sortRegionsPerceptually"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "announceToAT"
+      ],
+      "line": 32
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5499,7 +5625,16 @@
       "symbols": [
         "resolveAssetUrl"
       ],
-      "line": 30
+      "line": 33
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/platform/hardwareKeys.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "subscribeHardwareActions"
+      ],
+      "line": 34
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5508,7 +5643,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 31
+      "line": 35
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5517,7 +5652,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 32
+      "line": 36
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5526,7 +5661,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 33
+      "line": 37
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5545,7 +5680,7 @@
       "symbols": [
         "RaycastSegment"
       ],
-      "line": 25
+      "line": 26
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5553,9 +5688,19 @@
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "TactilePointerTelemetry",
-        "TactileSessionController"
+        "TactileSessionController",
+        "TactileSpatialPin"
       ],
       "line": 21
+    },
+    {
+      "from": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "to": "apps/web/src/state/a11yStore.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileDepthLayer"
+      ],
+      "line": 35
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -5812,13 +5957,23 @@
       "symbols": [
         "sampleElementContourPoints"
       ],
-      "line": 10
+      "line": 11
+    },
+    {
+      "from": "apps/web/src/engine/svgSemanticizer.ts",
+      "to": "apps/web/src/engine/orientationAids.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "computeClockBearing"
+      ],
+      "line": 12
     },
     {
       "from": "apps/web/src/engine/svgSemanticizer.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "AppLocale",
         "SemanticRegion",
         "StringInstrumentSpec",
         "SvgBBox",
@@ -5878,7 +6033,7 @@
       "symbols": [
         "GradiumClient"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5887,19 +6042,19 @@
       "symbols": [
         "HapticScheduler"
       ],
-      "line": 13
+      "line": 14
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
       "to": "apps/web/src/engine/orientationAids.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "computeEdgeRailHalfWidthSvg",
+        "computePxPerMm",
         "computeSonoiceSignal",
         "detectBezelEdge",
         "formatCompassHint"
       ],
-      "line": 15
+      "line": 16
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5910,7 +6065,7 @@
         "clientPointToSvgPoint",
         "getActiveSvgViewBox"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5919,7 +6074,7 @@
       "symbols": [
         "TactileAudioEngine"
       ],
-      "line": 27
+      "line": 28
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5928,7 +6083,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 10
+      "line": 11
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5937,7 +6092,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 11
+      "line": 12
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5956,7 +6111,7 @@
       "symbols": [
         "WordTiming"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5965,7 +6120,7 @@
       "symbols": [
         "TactileHapticsPluginInterface"
       ],
-      "line": 14
+      "line": 15
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5974,7 +6129,7 @@
       "symbols": [
         "FrameEdge"
       ],
-      "line": 15
+      "line": 16
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5983,7 +6138,7 @@
       "symbols": [
         "WonderTracePoint"
       ],
-      "line": 11
+      "line": 12
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -5993,6 +6148,7 @@
         "AppLocale",
         "HapticTelemetryKind",
         "SemanticRegion",
+        "SurfaceMaterial",
         "SvgPoint",
         "TactilePlate"
       ],
@@ -6765,6 +6921,15 @@
         "MapsPrewalkResponse"
       ],
       "line": 11
+    },
+    {
+      "from": "apps/web/src/platform/a11yAnnouncer.ts",
+      "to": "apps/web/src/state/voiceStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "useVoiceStore"
+      ],
+      "line": 1
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
