@@ -1904,11 +1904,11 @@ export function TactileSvgCanvas({
         >
           {/* Row 1: 3-Layer Tactile Depth (01 Frame | 02 Regions | 03 Flow) + Speech Rate (- 1.0x +) */}
           <div className="overflow-hidden">
-            <div className="-ml-[var(--ft-hairline-width)] -mt-[var(--ft-hairline-width)] flex flex-wrap items-stretch">
+            <div className="-ml-[var(--ft-hairline-width)] -mt-[var(--ft-hairline-width)] flex flex-col items-stretch sm:flex-row">
               <div
                 role="radiogroup"
                 aria-label={t.depthGroupLabel}
-                className="flex min-w-0 flex-1 flex-wrap items-stretch"
+                className="grid min-w-0 flex-1 grid-cols-3 items-stretch"
               >
                 {depthOptions.map((opt, idx) => {
                   const selected = tactileDepth === opt.id;
@@ -1924,7 +1924,7 @@ export function TactileSvgCanvas({
                       tabIndex={selected ? 0 : -1}
                       onClick={() => selectDepthLayer(opt.id)}
                       onKeyDown={(e) => handleDepthRadioKeyDown(e, idx)}
-                      className={`flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-none border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[0.8125rem] leading-[1.25] tracking-[0.24px] transition-colors duration-150 ${
+                      className={`flex min-h-[48px] min-w-0 items-center justify-center gap-1 rounded-none border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 text-[0.8125rem] leading-[1.25] tracking-[0.24px] transition-colors duration-150 sm:gap-1.5 sm:px-2.5 ${
                         selected
                           ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                           : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -1938,7 +1938,7 @@ export function TactileSvgCanvas({
                       >
                         {opt.index}
                       </span>
-                      <span>{opt.label}</span>
+                      <span className="truncate">{opt.label}</span>
                     </button>
                   );
                 })}
@@ -1947,7 +1947,7 @@ export function TactileSvgCanvas({
               <div
                 role="group"
                 aria-label={t.speechRateGroupLabel}
-                className="flex shrink-0 items-stretch"
+                className="grid shrink-0 grid-cols-3 items-stretch sm:flex"
               >
                 <button
                   type="button"
