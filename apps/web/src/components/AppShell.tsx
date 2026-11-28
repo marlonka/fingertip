@@ -1,9 +1,11 @@
-import type { JSX, ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import { F13Mark } from './F13Icons';
+import { announceToAT } from '../platform/a11yAnnouncer';
+import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
+import { F13Mark } from './F13Icons';
 
 export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
 
@@ -29,6 +31,10 @@ const NAV_COPY = {
     judgeBtn: 'Unlock',
     judgeActive: 'Live key',
     curtainExit: 'Disable screen curtain',
+    curtainOnAnnounce: 'Screen curtain on.',
+    curtainOffAnnounce: 'Screen curtain off.',
+    regionListOnAnnounce: 'Region list on.',
+    regionListOffAnnounce: 'Region list off.',
     muteVoice: 'Mute voice',
     unmuteVoice: 'Unmute voice',
     readyNarration: 'Rest one finger on the plate to trace edges and hear regions.',
@@ -49,6 +55,10 @@ const NAV_COPY = {
     judgeBtn: 'Freigabe',
     judgeActive: 'Aktiv',
     curtainExit: 'Bildschirmvorhang aus',
+    curtainOnAnnounce: 'Bildschirmvorhang an.',
+    curtainOffAnnounce: 'Bildschirmvorhang aus.',
+    regionListOnAnnounce: 'Bereichsliste an.',
+    regionListOffAnnounce: 'Bereichsliste aus.',
     muteVoice: 'Stimme stumm',
     unmuteVoice: 'Stimme an',
     readyNarration: 'Leg einen Finger auf das Tastblatt, um Kanten und Bereiche zu erkunden.',
@@ -58,6 +68,10 @@ const NAV_COPY = {
   },
 } as const;
 
+function normalizeWordToken(raw: string): string {
+  return raw.toLowerCase().replace(/^[^a-zäöüß0-9]+|[^a-zäöüß0-9]+$/gi, '');
+}
+
 export function AppShell({
   children,
   activeTab,
@@ -65,6 +79,10 @@ export function AppShell({
   onOpenExport,
   onOpenJudgeUnlock,
 }: AppShellProps): JSX.Element {
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const wordCursorRef = useRef<number>(0);
+  const prevNarrationRef = useRef<string>('');
+
   const locale = useA11yStore((s) => s.locale);
   const theme = useA11yStore((s) => s.theme);
   const judgeRequired = useA11yStore((s) => s.judgeRequired);
@@ -83,7 +101,97 @@ export function AppShell({
   const muted = useVoiceStore((s) => s.muted);
   const setMuted = useVoiceStore((s) => s.setMuted);
 
+  const [activeTokenIndex, setActiveTokenIndex] = useState<number>(-1);
+
   const t = NAV_COPY[locale];
+
+  const handleToggleCurtain = useCallback(() => {
+    const state = useA11yStore.getState();
+    const wasCurtain = state.theme === 'oled-screen-curtain';
+    toggleScreenCurtain();
+    const copy = NAV_COPY[state.locale];
+    announceToAT(
+      wasCurtain ? copy.curtainOffAnnounce : copy.curtainOnAnnounce,
+      'high',
+      shellRef.current,
+      { allowDuringGradiumSpeech: true }
+    );
+  }, [toggleScreenCurtain]);
+
+  // Global hardware / keyboard shortcuts for Screen Curtain & Accessible Region List
+  useEffect(() => {
+    return subscribeHardwareActions((action) => {
+      if (action === 'toggle_curtain') {
+        handleToggleCurtain();
+      } else if (action === 'toggle_region_list') {
+        const state = useA11yStore.getState();
+        const next = !state.regionListMode;
+        state.setRegionListMode(next);
+        const copy = NAV_COPY[state.locale];
+        announceToAT(
+          next ? copy.regionListOnAnnounce : copy.regionListOffAnnounce,
+          'normal',
+          shellRef.current,
+          { allowDuringGradiumSpeech: true }
+        );
+      }
+    });
+  }, [handleToggleCurtain]);
+
+  const narrationTokens = useMemo(
+    () => (lastSpokenText ? lastSpokenText.split(/(\s+)/) : []),
+    [lastSpokenText]
+  );
+
+  // Track active Gradium word monotonically across tokens inside lastSpokenText
+  useEffect(() => {
+    if (prevNarrationRef.current !== lastSpokenText) {
+      prevNarrationRef.current = lastSpokenText;
+      wordCursorRef.current = 0;
+    }
+
+    const target = normalizeWordToken(activeWord);
+    if (!target || narrationTokens.length === 0) {
+      setActiveTokenIndex(-1);
+      return;
+    }
+
+    const findMatch = (startIdx: number, endIdx: number, allowPrefix: boolean): number => {
+      for (let i = startIdx; i < endIdx; i += 1) {
+        const token = narrationTokens[i];
+        if (!token || /^\s+$/.test(token)) continue;
+        const normalized = normalizeWordToken(token);
+        if (!normalized) continue;
+        if (
+          normalized === target ||
+          (allowPrefix &&
+            target.length >= 3 &&
+            normalized.length >= 3 &&
+            (normalized.startsWith(target) || target.startsWith(normalized)))
+        ) {
+          return i;
+        }
+      }
+      return -1;
+    };
+
+    const cursor = Math.min(wordCursorRef.current, narrationTokens.length);
+    let matched = findMatch(cursor, narrationTokens.length, false);
+    if (matched === -1) {
+      matched = findMatch(0, cursor, false);
+    }
+    if (matched === -1) {
+      matched = findMatch(cursor, narrationTokens.length, true);
+    }
+    if (matched === -1) {
+      matched = findMatch(0, cursor, true);
+    }
+
+    if (matched >= 0) {
+      wordCursorRef.current = matched;
+    }
+    setActiveTokenIndex(matched);
+  }, [activeWord, lastSpokenText, narrationTokens]);
 
   const activeRegion = currentPlate?.livingAid.regions.find((r) => r.id === activeRegionId) ?? null;
   const activeRegionLabel = activeRegion
@@ -92,9 +200,10 @@ export function AppShell({
       : activeRegion.label
     : null;
 
-  const regionIndex = activeRegion && currentPlate
-    ? currentPlate.livingAid.regions.findIndex((r) => r.id === activeRegion.id) + 1
-    : 0;
+  const regionIndex =
+    activeRegion && currentPlate
+      ? currentPlate.livingAid.regions.findIndex((r) => r.id === activeRegion.id) + 1
+      : 0;
   const regionTotal = currentPlate?.livingAid.regions.length ?? 0;
 
   const tabs: ReadonlyArray<{ id: AppPrimaryTab; href: string; label: string; index: string }> = [
@@ -108,10 +217,21 @@ export function AppShell({
 
   if (hideChrome) {
     return (
-      <div className="min-h-[100dvh] bg-[var(--ft-bg)] text-[var(--ft-fg)]">
+      <div
+        ref={shellRef}
+        lang={locale}
+        className="min-h-[100dvh] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
+      >
+        <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
+        <div
+          id="ft-live-assertive"
+          aria-live="assertive"
+          aria-atomic="true"
+          className="visually-hidden"
+        />
         <a
           href="#main-content"
-          className="visually-hidden fixed left-2 top-2 z-50 border-[0.5px] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[12px] text-[var(--ft-accent-ink)]"
+          className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
         >
           {t.skip}
         </a>
@@ -123,10 +243,23 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--ft-bg)] text-[var(--ft-fg)]">
+    <div
+      ref={shellRef}
+      lang={locale}
+      className="flex min-h-[100dvh] flex-col bg-[var(--ft-bg)] text-[var(--ft-fg)]"
+    >
+      {/* Centralized non-inert ARIA live regions outside any <dialog> (ariaNotify progressive fallback) */}
+      <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
+      <div
+        id="ft-live-assertive"
+        aria-live="assertive"
+        aria-atomic="true"
+        className="visually-hidden"
+      />
+
       <a
         href="#main-content"
-        className="visually-hidden fixed left-2 top-2 z-50 border-[0.5px] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[12px] text-[var(--ft-accent-ink)]"
+        className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
       >
         {t.skip}
       </a>
@@ -135,32 +268,32 @@ export function AppShell({
       {isCurtain ? (
         <button
           type="button"
-          onClick={toggleScreenCurtain}
-          className="visually-hidden fixed right-2 top-2 z-50 px-3 py-2 text-[12px]"
+          onClick={handleToggleCurtain}
+          className="visually-hidden fixed right-2 top-2 z-50 min-h-[48px] px-3 py-2 text-[0.875rem] leading-[1.35]"
         >
           {t.curtainExit}
         </button>
       ) : null}
 
-      {/* Top Precision F13 Segmented Header (44px mobile / 40px desktop) */}
+      {/* Top Precision F13 Segmented Header (min-h 48px reflow-safe at 200% zoom) */}
       <header className="sticky top-0 z-20 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-        <div className="mx-auto flex h-[44px] w-full max-w-[1320px] items-stretch justify-between sm:h-[40px]">
+        <div className="mx-auto flex min-h-[48px] w-full max-w-[1320px] flex-wrap items-stretch justify-between">
           {/* Co-Brand Lockup: Fingertip | Espresso · F13 */}
-          <div className="flex items-stretch">
+          <div className="flex min-w-0 flex-wrap items-stretch">
             <Link
               href="/explore"
               aria-label="Fingertip home"
-              className="flex min-w-[48px] items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[var(--ft-fg)]"
+              className="flex min-h-[48px] min-w-[48px] items-center justify-center border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[var(--ft-fg)]"
             >
               <F13Mark width={22} height={13.52} />
             </Link>
-            <div className="flex items-center gap-2 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px]">
+            <div className="flex min-h-[48px] items-center gap-2 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.875rem] leading-[1.35] tracking-[0.24px]">
               <span className="font-medium text-[var(--ft-fg)]">Fingertip</span>
               <span
                 aria-hidden="true"
                 className="hidden h-[14px] w-[0.5px] bg-[var(--ft-hairline)] sm:inline-block"
               />
-              <span className="hidden text-[11px] text-[var(--ft-ink-secondary)] sm:inline">
+              <span className="hidden text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] sm:inline">
                 Espresso · F13
               </span>
             </div>
@@ -174,16 +307,16 @@ export function AppShell({
                     key={tab.id}
                     href={tab.href}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex w-[116px] items-center justify-between border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 ${
+                    className={`flex min-h-[48px] min-w-[116px] items-center justify-between gap-2 border-r-[length:var(--ft-hairline-width)] px-2.5 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
                       isActive
-                        ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
-                        : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                        ? 'border-[var(--ft-border-interactive-tinted)] bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
+                        : 'border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       aria-hidden="true"
-                      className="f13-tnum text-[9px] leading-none text-[var(--ft-ink-secondary)]"
+                      className="f13-tnum text-[0.6875rem] leading-none text-[var(--ft-ink-secondary)]"
                     >
                       {tab.index}
                     </span>
@@ -194,9 +327,9 @@ export function AppShell({
           </div>
 
           {/* Right Utility Controls */}
-          <div className="flex items-stretch">
+          <div className="flex flex-wrap items-stretch">
             {regionTotal > 0 ? (
-              <div className="f13-tnum hidden items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] text-[var(--ft-ink-secondary)] lg:flex">
+              <div className="f13-tnum hidden min-h-[48px] items-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.75rem] leading-[1.35] text-[var(--ft-ink-secondary)] lg:flex">
                 ({String(regionIndex).padStart(2, '0')}) / {String(regionTotal).padStart(2, '0')}
               </div>
             ) : null}
@@ -205,7 +338,7 @@ export function AppShell({
               type="button"
               onClick={() => setLocale(locale === 'en' ? 'de' : 'en')}
               aria-label={locale === 'en' ? 'Switch language to German' : 'Sprache auf Englisch wechseln'}
-              className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {locale === 'en' ? 'De' : 'En'}
             </button>
@@ -213,7 +346,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+              className="flex min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
               {t.access}
             </button>
@@ -222,7 +355,7 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onOpenJudgeUnlock}
-                className="hidden min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:flex"
+                className="hidden min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:flex"
               >
                 {judgeUnlocked ? t.judgeActive : t.judgeBtn}
               </button>
@@ -233,7 +366,7 @@ export function AppShell({
                 type="button"
                 onClick={onOpenExport}
                 disabled={!currentPlate}
-                className="flex min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-muted)]"
+                className="flex min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[0.8125rem] leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:text-[var(--ft-muted)]"
               >
                 {t.exportBtn}
               </button>
@@ -242,28 +375,28 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Workspace Area (leaves room for sticky 48px Narration Strip + 60px Mobile Dock) */}
-      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col pb-[112px] md:pb-[52px]">
+      {/* Main Workspace Area (leaves room for sticky Narration Strip + Flush-Edge Mobile Dock) */}
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col pb-[7.5rem] md:pb-[3.75rem]">
         {children}
       </main>
 
-      {/* Fixed Bottom Stack: 48px #222222 Live Narration Strip + 60px Flush-Edge Mobile Dock */}
+      {/* Fixed Bottom Stack: #222222 Word-Synced Live Narration Strip + Flush-Edge Mobile Dock */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
-        {/* 48px Localized Espresso Dark Live Narration Strip */}
+        {/* Localized Espresso Dark Word-Synced Live Narration Strip */}
         <div
-          className="flex h-[48px] items-center justify-between border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 text-[12px] text-[var(--ft-espresso-ink)]"
+          className="flex min-h-[48px] items-center justify-between gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] px-3 py-1 text-[0.8125rem] leading-[1.35] text-[var(--ft-espresso-ink)]"
           role="status"
           aria-live="polite"
           aria-atomic="true"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             <span
               aria-hidden="true"
               className={`size-[6px] shrink-0 ${
                 listening || speaking ? 'bg-[var(--ft-accent)]' : 'bg-[var(--ft-espresso-meta)]'
               }`}
             />
-            <span className="shrink-0 text-[11px] text-[var(--ft-espresso-meta)]">
+            <span className="shrink-0 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)]">
               {listening ? t.listening : speaking ? t.speaking : t.standby}
             </span>
             {activeRegionLabel ? (
@@ -271,30 +404,45 @@ export function AppShell({
                 {activeRegionLabel}
               </span>
             ) : null}
-            <span className="truncate text-[var(--ft-espresso-ink)]">
-              {lastSpokenText || t.readyNarration}
+            <span className="min-w-0 flex-1 truncate text-[var(--ft-espresso-ink)]">
+              {lastSpokenText ? (
+                narrationTokens.map((token, idx) =>
+                  idx === activeTokenIndex ? (
+                    <span
+                      key={`${idx}-${token}`}
+                      data-active-word="true"
+                      className="font-medium text-[var(--ft-accent)]"
+                    >
+                      {token}
+                    </span>
+                  ) : (
+                    <span key={`${idx}-${token}`}>{token}</span>
+                  )
+                )
+              ) : activeWord ? (
+                <span data-active-word="true" className="font-medium text-[var(--ft-accent)]">
+                  {activeWord}
+                </span>
+              ) : (
+                t.readyNarration
+              )}
             </span>
-            {activeWord ? (
-              <span className="hidden shrink-0 border-[0.5px] border-[var(--ft-accent)] px-1.5 py-0.5 text-[11px] text-[var(--ft-accent)] sm:inline">
-                {activeWord}
-              </span>
-            ) : null}
           </div>
 
           <button
             type="button"
             onClick={() => setMuted(!muted)}
             aria-pressed={muted}
-            className="ml-2 flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-end text-[11px] text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]"
+            className="ml-2 flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-end text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]"
           >
             {muted ? t.unmuteVoice : t.muteVoice}
           </button>
         </div>
 
-        {/* Flush-Edge 60px Mobile Bottom Dock (Capacitor 8 edge-to-edge safe-area-inset-bottom) */}
+        {/* Flush-Edge Mobile Bottom Dock (reading-flow: flex-visual + Capacitor 8 safe-area-inset-bottom) */}
         <nav
           aria-label={t.mobileNav}
-          className="f13-safe-bottom grid grid-cols-4 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
+          className="f13-dock-nav f13-safe-bottom flex flex-wrap border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] md:hidden"
         >
           {tabs.map((tab, idx) => {
             const isActive = activeTab === tab.id;
@@ -303,7 +451,7 @@ export function AppShell({
                 key={tab.id}
                 href={tab.href}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[12px] tracking-[0.24px] ${
+                className={`flex min-h-[56px] min-w-[48px] flex-1 basis-[25%] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-center text-[0.75rem] leading-[1.25] tracking-[0.24px] ${
                   idx > 0 ? 'border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)]' : ''
                 } ${
                   isActive
@@ -311,7 +459,9 @@ export function AppShell({
                     : 'bg-[var(--ft-bg)] text-[var(--ft-fg)]'
                 }`}
               >
-                <span className="f13-tnum text-[9px] opacity-70">{tab.index}</span>
+                <span aria-hidden="true" className="f13-tnum text-[0.625rem] leading-none opacity-70">
+                  {tab.index}
+                </span>
                 <span>{tab.label}</span>
               </Link>
             );
