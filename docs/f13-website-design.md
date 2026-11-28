@@ -682,7 +682,7 @@ When extending F13 from a marketing site into a **full interactive application**
 
 ### 8.2 Desktop & Reference Workbench Pattern (Secondary Routes & Full-Chrome Views)
 > [!NOTE]
-> **Shipped Primary `/` Shell vs. Reference Workbench:** Starting in `c50c8f2`, Fingertip's primary `/` Explore route intentionally ships the ultra-minimal **Voice-First Full-Viewport Shell (§8.3)** (`44px` slim header + `Menu` drawer + `>80%` full-height tactile canvas + bottom `Tap or hold to speak` Voice Agent bar — zero 4-tab bottom dock, zero inline prompt bar, zero `#222222` narration strip, zero control chrome clutter). The 3-zone workbench diagram below remains the reference layout for full-chrome secondary routes (`/feel/:id` Register B specimen tray + Region list, `/lens`, `/maps`, `/commons`, and `/stage` localized dark projector).
+> **Shipped Primary `/` Shell vs. Reference Workbench:** Starting in `77e4429`, Fingertip's primary `/` Explore route ships the ultra-minimal **Always-On Hands-Free Full-Viewport Shell (§8.3)** (`44px` slim header + `Menu` drawer with `Always-on microphone: On/Off` + `>88%` [~95%] full-height tactile canvas + razor-thin `4px` always-on voice status hairline — zero bottom speech button, zero 4-tab bottom dock, zero inline prompt bar, zero `#222222` narration strip, zero control chrome clutter). The 3-zone workbench diagram below remains the reference layout for full-chrome secondary routes (`/feel/:id` Register B specimen tray + Region list, `/lens`, `/maps`, `/commons`, and `/stage` localized dark projector).
 
 ```text
 +------------------------------------------------------------------------------+
@@ -690,17 +690,17 @@ When extending F13 from a marketing site into a **full interactive application**
 +-----------------------------------------------------+------------------------+
 |  ● (-24,-18)                           ● (+24,-18)  | ESPRESSO ENGINE [#222] |
 |  +-----------------------------------------------+  | model: espresso        |
-|  |         [ How does blood move...? ] (#222)    |  | paths: 14 · regions: 7 |
+|  |         [ How does blood move...? ] (#222)    |  | paths: 22 · regions: 8 |
 |  |                                               |  | haptic: 2-tier + ink   |
 |  |       SANITIZED F13 ESPRESSO SVG CANVAS       |  | voice: gradium ws/rest |
 |  |         Vector  |■ #FFCF22|  Aligned Photo    |  | [ 1px live waveform ]  |
 |  |                                               |  +------------------------+
-|  |  The human heart in frontal section           |  | REGIONS      (01) / 07 |
+|  |  The human heart in frontal section           |  | REGIONS      (01) / 08 |
 |  |  Blood low in oxygen comes in on the right... |  | ---------------------- |
-|  +-----------------------------------------------+  | 01 - Aorta         (-) |
+|  +-----------------------------------------------+  | 01 - Aortic arch   (-) |
 |  ● (-24,-17)                           ● (+24,-17)  | Carries oxygen-rich    |
 |                                                     | blood from the left    |
-|  [          Tap or hold to speak (>=80px)        ]  | ventricle.             |
+|  ============= 4px always-on voice hairline ======  | ventricle.             |
 +-----------------------------------------------------+------------------------+
 ```
 
@@ -708,19 +708,19 @@ When extending F13 from a marketing site into a **full interactive application**
   - **Active Touched Region Highlight:** Replace soft blurs with crisp `3px` **`#FFCF22`** active contour stroke + `0.5px` `#000000` outline + **exposed square Bézier anchor nodes** (`6×6px` `#F5F5F5`, `0.5px #595959`) + a hairline coordinate crosshair (`x 412 · y 208`).
 - **Right Utility Rail (Secondary Views / Postcards):** Optional dark `#222222` telemetry panel (localized on `/stage` or supporting cards) and Semantic Regions Accordion / Accessible Region List (`#FFFFFF`, `700ms expo-out`).
 
-### 8.3 Shipped Primary `/` Voice-First Tactile Shell (`c50c8f2` — Mobile & Desktop)
+### 8.3 Shipped Primary `/` Always-On Voice-First Tactile Shell (`77e4429` — Mobile & Desktop)
 Blind and visually impaired users orient by **physical screen edges** and need zero visual clutter competing with fingertip geometry — F13's flush `0px`-radius minimalism delivers maximum touch real estate:
 
-1. **Slim Top Bar (`44px`, `border-b-[0.5px] border-hairline`, pure `#FFFFFF`):** Left `[H5 Mark + Fingertip]` home link (`1 <svg>`), right `[Menu]` button (`>= 48×44px`). Opening `Menu` presents a native `<dialog>` drawer consolidating `Type what to feel`, 7 workspace links (`Explore`, `Lens`, `Maps`, `Commons`, `Stage`, `Tactile postcard`, `Download APK`), Language (`EN` / `DE`), `Voice settings` (`AccessibilityDrawer`: Language, Speech Verbosity `concise`/`detailed`, Speech Rate `0.8×–2.5×` — zero theme radios, zero screen curtain toggle), `Mute voice`, `Export DIN 32976 / STL`, and `Unlock live generation`.
-2. **Full-Viewport Tactile SVG Stage (`> 80%` viewport height, `fillHeight`, `showControls={false}`, `touch-action: none`):** Pure `#FFFFFF` paper canvas (`[data-ft-plate-stage="true"]`) running `simplifySvgForTactileDisplay` + `autoFrameSvgViewBox` so rendered SVGs on `/` have bold outer contours, subtle interior dividers, and **`textCount === 0`** (no `<text>`/`<tspan>` clutter, zero depth radiogroup, zero photo slider, zero inline Region list).
-3. **Bottom Voice Agent Bar (`>= 80px` tall, flush to bottom, `data-voice-agent-bar="true"`, exact resting label `Tap or hold to speak`):** Single oversized blind-friendly voice trigger powering session voice onboarding, Gradium STT/TTS (`WS -> REST WAV -> HTML5 Audio -> Web Speech` cascade), and conversational Gemini 4 `VOICE_AGENT_TOOLS` routing (`extractDrawableSubject` / `isExplicitTactileFeelIntent`). Zero 4-tab bottom dock and zero visible `#222222` narration strip on `/`.
+1. **Slim Top Bar (`44px`, `border-b-[0.5px] border-hairline`, pure `#FFFFFF`):** Left `[H5 Mark + Fingertip]` home link (`1 <svg>`), right `[Menu]` button (`>= 48×44px`). Opening `Menu` presents a native `<dialog>` drawer consolidating `Type what to feel`, 7 workspace links (`Explore`, `Lens`, `Maps`, `Commons`, `Stage`, `Tactile postcard`, `Download APK`), Language (`EN` / `DE`), `Voice settings` (`AccessibilityDrawer`: Language, Speech Verbosity `concise`/`detailed`, Speech Rate `0.8×–2.5×` — zero theme radios, zero screen curtain toggle), `Always-on microphone: On/Off`, `Mute voice`, `Export DIN 32976 / STL`, and `Unlock live generation`.
+2. **Full-Viewport Tactile SVG Stage (`> 88%` [~95%] viewport height, `fillHeight`, `showControls={false}`, `touch-action: none`):** Pure `#FFFFFF` paper canvas (`[data-ft-plate-stage="true"]`) running `simplifySvgForTactileDisplay` + `autoFrameSvgViewBox` so rendered SVGs on `/` have bold outer contours, crisp interior structural dividers, and **`textCount === 0`** (no `<text>`/`<tspan>` clutter, zero bottom speech button, zero depth radiogroup, zero photo slider, zero inline Region list).
+3. **Razor-Thin `4px` Always-On Voice Hairline (`h-[4px]`, `<= 8px`, flush to bottom, `data-voice-agent-indicator="true"`, `aria-hidden="true"`):** Pure visual status cue (`#FFCF22` armed/listening/speaking, `#111111` busy, hairline paused) with zero tap chrome — hands-free microphone auto-arms after first user gesture / session voice onboarding via Gradium STT/TTS (`WS -> REST WAV -> HTML5 Audio -> Web Speech` cascade, anti-echo guard, PCM RMS silence turn end) and conversational Gemini 4 `VOICE_AGENT_TOOLS` routing (`extractDrawableSubject` / `isExplicitTactileFeelIntent`). Zero bottom speech button, zero 4-tab bottom dock, and zero visible `#222222` narration strip on `/`.
 4. **Pixel 11 Pro / Android 16 System Bars (`MainActivity.kt`):** Pure white (`#FFFFFF`) status & navigation bars with dark system icons (`isAppearanceLightStatusBars = true`, `isAppearanceLightNavigationBars = true`) and `systemBars | displayCutout | ime` window insets so the WebView never clips beneath the camera cutout or gesture bar.
 
 ### 8.4 Honest Async UX for Non-Streaming Espresso Generation
 Because Espresso is stateless and **non-streaming** (`stream: true` returns HTTP `400`, drawings can take `3–45+ s`, timeout budget `300 s`, rate limit `2 req/s`), **never** render generic spinners or fake progress bars:
 - **Drafting Canvas State:** Display `#F5F5F5` mat with animating `0.5px` `.cap-draw` construction axes, sparse `+` markers, and a live 60fps tabular stopwatch bottom-left: **`0.00 s` → `3.84 s` → `4.12 s done`** (`#0ABC39`).
 - **4-Stage Hairline Pipeline Strip:** `01 - Analyze` *(Gemini)* → `02 - Ground` *(Tavily)* → `03 - Espresso` *(SVG)* → `04 - Sanitize` *(allowlist + regions)*. Active stage shows a crisp `4×4px` `#FFCF22` indicator square; completed stages show `(+)`; pending stages stay `#8C8C8C`.
-- **Blind-First Espresso Defaults (`applyTactileOutlinePromptStyle`):** Tactile prompts default to `labels: false` (`TACTILE_SILHOUETTE_DIRECTIVE`: tall 9:16 vertical raised-line silhouette on pure white with bold unbroken outer outline, 2–4 thin interior dividers, and zero text clutter); callers can opt into `labels: true`, `language` (55 languages), `photo: true`, or a single base64 `image_url` reference image (`<= 5 MB`, Drawing mode).
+- **Blind-First Espresso Defaults (`applyTactileOutlinePromptStyle`):** Tactile prompts default to `labels: false` (`TACTILE_SILHOUETTE_DIRECTIVE`: tall 9:16 vertical raised-line drawing on pure white with bold unbroken outer outline, 4–8 crisp thinner interior structural landmark lines, and zero text clutter); callers can opt into `labels: true`, `language` (55 languages), `photo: true`, or a single base64 `image_url` reference image (`<= 5 MB`, Drawing mode).
 - **F13-Voice Error Boxes (`border-[0.5px] border-alert text-alert px-[10px] py-[8px] text-[12px]`):**
   - `400`: `Invalid request or reference image. Use a PNG, JPEG, or WebP file up to 5 MB.`
   - `413`: `Request exceeds 8 MB limit. Capture or upload a smaller image.`
@@ -777,5 +777,5 @@ Run this sign-off check before shipping any marketing page or application screen
 - [ ] **Two-Weight, Sentence-Case Typography:** `Saans` (or calibrated fallback) at `400` (and rare `500`), `descent-override: 11.5%` optical centering, zero `text-transform: uppercase`, `tabular-nums` on indices & timers.
 - [ ] **Exact Punctuation & Micro-Indices:** Terminal periods on web hero/section declaratives (`Feel any diagram.`); zero exclamation marks; zero emojis; `01 - Label` + `(+)`/`(-)` accordions; `4px` `(01)`/`(02)` nav counters; `2.03 s done` telemetry format.
 - [ ] **Monotonic Plotter Motion:** Zero spring overshoot/bounce; `0ms` CTA snap; `150ms` neutral hover; `700ms cubic-bezier(0.16, 1, 0.3, 1)` accordions; `prefers-reduced-motion` pauses all autonomous loops while preserving direct touch/pointer manipulation.
-- [ ] **4-Dot Specimen Framing & Minimal `/` Canvas:** Secondary specimen views sit inside a `0.5px` white box with 4 outer black registration dots (or a `#EFF0ED` deck tray with 4 inner dots on `/feel/:id`); primary `/` opens directly into a `>80%` simplified pure-white tactile canvas (`textCount === 0`) + bottom `Tap or hold to speak` Voice Agent bar + slim `44px` header (`H5` mark + `Menu` drawer).
+- [ ] **4-Dot Specimen Framing & Minimal `/` Canvas:** Secondary specimen views sit inside a `0.5px` white box with 4 outer black registration dots (or a `#EFF0ED` deck tray with 4 inner dots on `/feel/:id`); primary `/` opens directly into a `>88%` (~95%) simplified pure-white tactile canvas (`textCount === 0`, zero bottom speech button) + razor-thin `4px` always-on voice status hairline (`<= 8px`) + slim `44px` header (`H5` mark + `Menu` drawer with `Always-on microphone: On/Off`).
 - [ ] **AAA Accessibility Compliance (App):** Readable secondary copy uses `#595959` (`7.0:1`), decorative grid marks carry `aria-hidden="true"`, keyboard focus uses sharp `0px` double-contrast outlines, and `Voice settings` stays uncluttered (Language, Verbosity, Speech Rate — zero removed theme radios or screen curtain toggles).
