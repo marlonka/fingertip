@@ -15,7 +15,7 @@
    - **Refreshable hardware** (**Monarch $15,500**, **Dot Pad $8k–$12k**, **Graphiti $15k–$25k**, **Canute 360 $5k** text-only) is institutionally priced and bound to static pre-authored files.
    - **Vibro-audio STEM tablets** (**Feelif €2k–€3k**, **Vital**) validate touchscreen haptics in education, **but** require proprietary hardware/relief grids or manual teacher markup.
    - **Free smartphone AI / OS vision tools** (**Apple iOS VoiceOver "Explore Image"**, **Google Lookout**, **Be My AI**, **Seeing AI**, **Envision**) operate on flat raster photos—yielding linear prose or noisy raster bounding boxes with zero semantic vector synthesis, zero `<15ms` Fourier/Karplus-Strong acoustics, zero 3D sculptural relief, and zero tactile fabrication.
-   - **Fingertip** occupies the open quadrant: **$0 marginal hardware cost** (native Capacitor 7 LRA/CoreHaptics `.apk` + zero-install web `/feel/:id`, `/commons`, `/experience`), **on-demand semantic F13 vectors + `~2.5s` 1:1 scene polygons**, **sub-10ms procedural tactile audio & Fourier timbre**, and **1-tap DIN 32976 Braille swell-paper `.svg` + `120mm` `.stl` fabrication**.
+   - **Fingertip** occupies the open quadrant: **$0 marginal hardware cost** (native Capacitor 8 LRA/CoreHaptics `.apk` + zero-install web `/feel/:id`, `/commons`, `/experience`), **on-demand semantic F13 vectors + `~2.5s` 1:1 scene polygons**, **sub-10ms procedural tactile audio & Fourier timbre**, and **1-tap DIN 32976 Braille swell-paper `.svg` + `120mm` `.stl` fabrication**.
 5. **Scientifically Grounded Blind-HCI Design & Swell Calibration:** **Giudice, Palani et al. (ASSETS '12)** and **Palani, Fink & Giudice (*IJHCI* 2020)** proved *functional equivalence* AND *blindfolded-sighted spatial equivalence*—scientifically validating the **100-person eyes-closed `/experience` stage finale**—while establishing **`4 mm`** as the recommended width/gap for active line tracing (`1 mm` is simple detection only). **VoxLens (CHI '22)** proved voice + sonification lifts accuracy **+122%** and cuts time **-36%**. Finally, physical swell-paper export calibrates to **DIN 32976** (`>= 0.5 mm` / `0.6–0.7 mm` reading height vs. pharma-box ISO 17351 `0.20 mm`, **`r = 0.60 mm` / `1.2 mm` pre-swell dots**, anti-scorch hatches, and **3-layer `6.0 mm` white knockout halos**).
 
 ---
@@ -95,7 +95,7 @@ Germany's **Barrierefreiheitsstärkungsgesetz (BFSG)** ([gesetze-im-internet.de/
                                             ▲
                                             │
     [Monarch $15.5k]  [Graphiti $15k–$25k]  │         ★ FINGERTIP + F13 ESPRESSO ★
-    [Dot Pad $8k–$12k]                      │         • $0 marginal hardware (Capacitor 7 APK + zero-install Web)
+    [Dot Pad $8k–$12k]                      │         • $0 marginal hardware (Capacitor 8 APK + zero-install Web)
     [Feelif €2k–€3k]  [Vital (School Tab)]  │         • On-demand F13 semantic vectors + ~2.5s 1:1 scene polygons
     [Touch Graphics $750] [TactileView $600]│         • Native LRA/CoreHaptics + <15ms Fourier + Karplus-Strong
     (Hardware Cost / Manual Teacher Markup) │         • Raycasted photo:true + 3D relief + Braille .svg / .stl
@@ -138,11 +138,11 @@ Germany's **Barrierefreiheitsstärkungsgesetz (BFSG)** ([gesetze-im-internet.de/
 1. **Eliminating the "Speech Interruption Wall" via Velocity Gating:**
    - Continuous TTS during rapid finger sweeping cuts words off mid-syllable (*"left ven... aor... right..."*), producing unintelligible noise.
    - **Empirical Fix (Implemented in `TactileSessionController.ts`):** Fast sweeping (`> 180 px/s`) emits **haptics + `<10ms` velocity-coupled `AudioWorklet` friction & `<15ms` Fourier timbre ONLY** (zero TTS spam). Slowing down (`< 120 px/s`) + brief dwell (`150–180 ms`) speaks the 0ms cached Gradium label with instant `<5 ms` barge-in; deeper dwell/double-tap/voice streams full `gemini-4-hydrogen` explanations.
-2. **Mobile Web Screen-Reader Direct-Touch Interception (Why Dual-Mode ARIA Mirror + Native Capacitor 7 Is Essential):**
+2. **Mobile Web Screen-Reader Direct-Touch Interception (Why Dual-Mode ARIA Mirror + Native Capacitor 8 Is Essential):**
    - **Verified Platform Reality:** On mobile web PWAs, iOS Safari does **not** expose Apple's native `UIAccessibilityTraitAllowsDirectInteraction` trait to DOM elements, and Android TalkBack does **not** reliably pass raw single-finger `pointermove` dragging through WAI-ARIA `role="application"` (which was designed for desktop screen readers and frequently traps focus on mobile).
    - **Why Fingertip's Architecture Solves This Honestly:**
      - **On Zero-Install Web (`/`, `/feel/:id`, `/experience`):** Ships **VoiceOver/TalkBack-safe dual-mode ARIA mirror** (standard swipeable semantic region list + refreshable Braille + audio/Q&A) alongside **Direct Tactile Mode** (eyes-closed / OLED Screen Curtain / residual-sight exploration).
-     - **On Native Mobile (`Capacitor 7` Android `.apk` & iOS `apps/web/ios/`):** Unlocks true hardware **LRA `VibrationEffect.startComposition()` / iOS `CHHapticEngine`** continuous textures AND provides the native Kotlin/Swift surface required for OS-level Direct-Touch pass-through!
+     - **On Native Mobile (`Capacitor 8` Android `.apk` & iOS `apps/web/ios/`):** Unlocks true hardware **LRA `VibrationEffect.startComposition()` / iOS `CHHapticEngine`** continuous textures AND provides the native Kotlin/Swift surface required for OS-level Direct-Touch pass-through!
 
 ---
 
@@ -161,7 +161,7 @@ When compiling tactile sheets in `packages/shared/src/braille.ts` and `apps/web/
 
 ## 6. Open-Source Ecosystem & License Hygiene (Aligned with Canonical 18-Package Stack)
 
-Fingertip is **MIT-licensed** (`LICENSE`) and engineered for **0 remaining vulnerabilities & clean license compliance** in **Aikido Security**. Rather than pulling heavy or copyleft accessibility libraries, the canonical stack in [ARCHITECTURE-AND-PACKAGES.md](./ARCHITECTURE-AND-PACKAGES.md) uses **18 minimal, permissive production packages** across the entire monorepo (`Node 26.13.0` Active LTS + built-in `node:sqlite`, `Hono 4` + `@hono/node-server` + `@hono/zod-validator` + `ws`, `saxes@^6.0.0`, `zod`, `@google/genai@^3.6.1`, `pino`, `React 19`, `wouter`, `zustand`, `RBush`, `uqr`, `Three.js` strictly `React.lazy`, and `Capacitor 7` `@capacitor/{core,camera,app}` — **100% MIT / Apache-2.0 / ISC / BSD**, zero GPL/AGPL/LGPL/MPL).
+Fingertip is **MIT-licensed** (`LICENSE`) and engineered for **0 remaining vulnerabilities & clean license compliance** in **Aikido Security**. Rather than pulling heavy or copyleft accessibility libraries, the canonical stack in [ARCHITECTURE-AND-PACKAGES.md](./ARCHITECTURE-AND-PACKAGES.md) uses **18 minimal, permissive production packages** across the entire monorepo (`Node 26.13.1` Active LTS + built-in `node:sqlite`, `Hono 4` + `@hono/node-server` + `@hono/zod-validator` + `ws`, `saxes@^6.0.0`, `zod`, `@google/genai@^3.6.1`, `pino`, `React 19`, `wouter`, `zustand`, `RBush`, `uqr`, `Three.js` strictly `React.lazy`, and `Capacitor 8` `@capacitor/{core,camera,app}` — **100% MIT / Apache-2.0 / ISC / BSD**, zero GPL/AGPL/LGPL/MPL).
 
 ### Audited External Accessibility OSS Ecosystem (Reference Only — Why Excluded From Bundle)
 
@@ -177,7 +177,7 @@ Fingertip is **MIT-licensed** (`LICENSE`) and engineered for **0 remaining vulne
 
 ## 7. Four High-Value Post-Hackathon Expansion Markets
 
-Fingertip's F13 native-vector + `photo: true` + 55-language + Capacitor 7 stack unlocks four commercial expansion lanes well beyond a hackathon prototype (directly strengthening the **Gradium for Startups** fast-track thesis):
+Fingertip's F13 native-vector + `photo: true` + 55-language + Capacitor 8 stack unlocks four commercial expansion lanes well beyond a hackathon prototype (directly strengthening the **Gradium for Startups** fast-track thesis):
 
 1. **B2B EU / DACH Educational Publishing (BFSG § 17 Economics Ahead of June 2030):** Textbook houses (*Cornelsen, Ernst Klett, Westermann, Springer Nature*) currently rely on § 17 Disproportionate Burden exemptions and manual Friedberg *Zentralstelle* fulfillment because accessible figure adaptation costs **$5,000–$6,000+ per textbook**. Licensing Fingertip's API turns textbook figures into WCAG/EPUB-embeddable interactive SVGs + DIN 32976 swell-paper `.svg` + `.stl` kits at pennies per figure ahead of the **2030 § 38** transition cliff.
 2. **Museums, Architecture & Cultural Heritage (55-Language Audio-Tactile Guides):** European museums invest heavily in tactile stations and DIN-compliant relief panels. Fingertip converts paintings, floor plans, and historical artifacts into BYOD mobile tactile-audio experiences in 55 languages + raycasted `photo: true` sculptural reliefs + printable tactile sheets.

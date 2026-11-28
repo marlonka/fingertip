@@ -1,20 +1,20 @@
 # Fingertip — Senior-Engineer Technical Architecture & Exact Package Specification
 
-*Every runtime API, npm peer-dependency range, security advisory, and GitHub Action commit SHA verified live on **November 28, 2026**. Fully aligned with committed **F13 Brand CI** ([f13-brand-ci-presentation.md](./f13-brand-ci-presentation.md) & [f13-website-design.md](./f13-website-design.md)), [MASTER-BUILD-BLUEPRINT.md](./MASTER-BUILD-BLUEPRINT.md), **Capacitor 7** Android `.apk` / iOS CoreHaptics, **Core 5** partners, and **Aikido Security 0-Vulnerability** target.*
+*Every runtime API, npm peer-dependency range, security advisory, and GitHub Action commit SHA verified live on **November 28, 2026**. Fully aligned with committed **F13 Brand CI** ([f13-brand-ci-presentation.md](./f13-brand-ci-presentation.md) & [f13-website-design.md](./f13-website-design.md)), [MASTER-BUILD-BLUEPRINT.md](./MASTER-BUILD-BLUEPRINT.md), **Capacitor 8** Android `.apk` / iOS CoreHaptics, **Core 5** partners, and **Aikido Security 0-Vulnerability** target.*
 
 ---
 
 ## 1. Reconciled Staff-Engineer Architecture Decisions
 
-1. **Unified Runtime & Zero-C++ Persistence (`Node 26.13.0` Active LTS + Built-in `node:sqlite`):**
-   - Pin **`26.13.0`** ("Lithium", Active LTS) across local dev, `.nvmrc`, GitHub Actions (`node-version-file: '.nvmrc'`), and `Dockerfile` (`node:26.13-alpine@sha256:<digest>`), with root `"engines": { "node": ">=24.0.0 <27.0.0", "npm": ">=11.0.0" }`.
+1. **Unified Runtime & Zero-C++ Persistence (`Node 26.13.1` Active LTS + Built-in `node:sqlite`):**
+   - Pin **`26.13.1`** ("Lithium", Active LTS) across local dev, `.nvmrc`, GitHub Actions (`node-version-file: '.nvmrc'`), and `Dockerfile` (`node:26.13-alpine@sha256:<digest>`), with root `"engines": { "node": ">=24.0.0 <27.0.0", "npm": ">=11.0.0" }`.
    - Use built-in unflagged **`node:sqlite`** (`const SqliteDb = sqlite.Database ?? sqlite.DatabaseSync` to avoid Node 26 `DEP0210` while staying Node 24-safe), WAL mode, 100% parameterized prepared statements, `PRAGMA wal_checkpoint(TRUNCATE)` on `SIGTERM`, and disk BLOB separation (`/data/photos/<sha256>.png`). Eliminates Windows `node-gyp` C++ build failures and shrinks Aikido SCA surface.
 2. **Clean Native `npm workspaces` Monorepo (Zero Tooling Bloat):**
    - Three workspaces (`packages/shared`, `apps/server`, `apps/web`) under **one root `package-lock.json`** (never nested lockfiles — mandatory for accurate Aikido SCA with zero lockfile drift). Beats Turborepo/Nx/pnpm here: zero extra Rust/Go binaries, zero Corepack friction on Windows `npm 11`, `<2s` incremental TypeScript project-reference compiles (`tsc -b`).
 3. **Critical Live-Registry Compiler & Linter Pins (Verified Nov 28, 2026):**
    - **`typescript@^5.9.3`** *(avoids `typescript@7.0.2` Go `tsgo` violating `typescript-eslint@8.74` `<6.1.0` and avoids TS 6.0 migration edge cases)*.
    - **`eslint@^9.39.5` + `@eslint/js@^9.39.5`** *(avoids ESLint 10 breaking `eslint-plugin-jsx-a11y@6.10.2` — guarantees zero `--legacy-peer-deps` hacks)*.
-   - **`vite@^7.3.8`** *(clears Vite 6 asset-serving CVEs while avoiding Vite 8 Rolldown `manualChunks` churn)*.
+   - **`vite@^8.4.0` + `@vitejs/plugin-react@^6.3.0`** *(Rolldown + Oxc unified bundler natively supported by `vitest@^5.1.2` and `@tailwindcss/vite@^4.3.5`; use `build.rolldownOptions` / automatic code splitting rather than removed object-form `rollupOptions.output.manualChunks`)*.
    - Strict `tsconfig.base.json`: `strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`, `noFallthroughCasesInSwitch: true`, `verbatimModuleSyntax: true`, `isolatedModules: true`, `useUnknownInCatchVariables: true` *(pragmatically omits `exactOptionalPropertyTypes` to avoid React 19 / Capacitor / Hono optional-prop churn across parallel agents)*.
 4. **HTTP + SSE + WebSocket Framework — Hono 4 (4 Packages, 0 Transitive Deps):**
    - **`hono@^4.13.23` + `@hono/node-server@^2.1.11` + `@hono/zod-validator@^0.9.1` + `ws@^8.23.1`** (vs. ~65–85 transitive packages for Fastify/Express).
@@ -25,8 +25,8 @@
 6. **Minimal Zero-CVE Partner Clients:**
    - Official **`@google/genai@^3.6.1`** for the **Gemini 4 Triad** (`gemini-decision-1` `v1beta`, `gemini-4-neon` + `gemini-4-hydrogen` `v1`).
    - **Native Node `fetch` + `AbortSignal.timeout()`** (`apps/server/src/lib/httpClient.ts`, `redirect: 'error'`, hardcoded host allowlist) for **F13 Espresso** (`ESPRESSO_BASE_URL`, text prompts `<= 8,000` chars and optional single base64 `image_url` reference image `PNG`/`JPEG`/`WebP` `<= 5 MB`, JSON body `<= 8 MB`, never forwarding remote URLs), **Tavily**, and **Gradium** — eliminating `openai`, `@tavily/core`, `axios`, and `dotenv` (use Node's built-in `--env-file-if-exists=.env` in dev).
-7. **1:1 F13 Brand CI Frontend & Capacitor 7 Mobile (`<= 110 KB` Critical-Path JS, `<1.0s` TTI):**
-   - Pure CSS-first Tailwind v4 (`@tailwindcss/vite`) mapped 1:1 to `packages/shared/src/brandTokens.ts` (`F13_BRAND_SEED`): `color-scheme: light`, `border-radius: 0px`, `0.5px #8C8C8C` collapsed hairlines, `box-shadow: none`, **zero animation libraries**, **zero emojis**, **zero exclamation marks**, **zero monospace**, self-hosted Latin `Inter` 400/500 WOFF2 (`~44KB`) + drop-in `Saans` slots (zero Google Fonts CDN -> offline APK + `font-src 'self'` CSP + GDPR clean).
+7. **1:1 F13 Brand CI Frontend & Capacitor 8 Mobile (`<= 110 KB` Critical-Path JS, `<1.0s` TTI):**
+   - Pure CSS-first Tailwind v4 (`@tailwindcss/vite`) mapped 1:1 to `packages/shared/src/brandTokens.ts` (`F13_BRAND_SEED`): `color-scheme: light`, `border-radius: 0px`, `0.5px #8C8C8C` collapsed hairlines, `box-shadow: none`, **zero animation libraries**, **zero emojis**, **zero exclamation marks**, **zero monospace**, self-hosted Latin `Inter` 400/500 WOFF2 (`~44KB`) + drop-in `Saans` slots (zero Google Fonts CDN -> offline APK + `font-src 'self'` CSP + GDPR clean). Apply `env(safe-area-inset-bottom)` padding on the flush-edge bottom dock to honor Capacitor 8's default Android edge-to-edge layout.
    - **Strict Hot-Path vs. Cold-Path Split:** Imperative `TactileSessionController` runs `60–120Hz` touch, `RBush` hit-testing, `<10ms` `AudioWorklet` friction, `<= 15Hz` native LRA/CoreHaptics, raycast shadows, and `WonderLog` with **zero React re-renders**; Zustand (`getState()`) receives only discrete region-entry and phase transitions.
    - Pure-TS **`braille.ts`** (ISO 17351 Marburg-Medium: `1.5mm` dot, `2.5mm` pitch, `6.0mm` cell, `10.0mm` line, `#000000` locked) and **`fourier.ts`** (radix-2 FFT) live in `packages/shared/src/` for zero-DOM Vitest verification.
 8. **Cross-Cutting Production Contracts:**
@@ -55,17 +55,17 @@
 | `apps/web` | `rbush` | `^4.0.1` | 1 | `<8ms` R-tree bulk-indexing of 4,000 SVG segments; `<0.15ms` hit-testing |
 | `apps/web` | `uqr` | `^0.1.3` | 0 | ~2.5KB sharp `0px` SVG/Canvas QR codes for `/download`, `/stage`, Wonder Reel |
 | `apps/web` | `three` | `^0.187.0` | 0 | **Strictly `React.lazy()` ONLY** (`SVGLoader` Swiss plaster 3D relief + `STLExporter`) |
-| `apps/web` | `@capacitor/core` | `^7.6.11` | 0 | Native Android/iOS bridge (`TactileHapticsPlugin` Kotlin/Swift) |
-| `apps/web` | `@capacitor/camera` | `^7.0.5` | 0 | Native 1024px JPEG capture on Android/iOS APK |
-| `apps/web` | `@capacitor/app` | `^7.1.2` | 0 | Native `/feel/:id` deep links & Android back-button handling |
+| `apps/web` | `@capacitor/core` | `^8.6.3` | 0 | Native Android (API 36) / iOS (SPM) bridge (`TactileHapticsPlugin` Kotlin/Swift) |
+| `apps/web` | `@capacitor/camera` | `^8.2.7` | 0 | Native 1024px JPEG capture on Android/iOS APK |
+| `apps/web` | `@capacitor/app` | `^8.1.2` | 0 | Native `/feel/:id` deep links & Android back-button handling |
 | **Root `devDependencies`** | `typescript` | `^5.9.3` | 0 | Strict compiler compatible with `typescript-eslint@8.74` (`<6.1.0`) |
-| Root `devDeps` | `@types/node`, `@types/ws` | `^26.6.11`, `^8.18.1` | 0 | Node 26 `node:sqlite` + Fetch + `ws` typings |
+| Root `devDeps` | `@types/node`, `@types/ws` | `^26.6.11`, `^8.18.2` | 0 | Node 26 `node:sqlite` + Fetch + `ws` typings |
 | Root `devDeps` | `tsx`, `concurrently`, `pino-pretty` | `^4.23.15`, `^10.0.7`, `^13.x` | — | Windows-safe dev watch & readable local logs (stripped in Docker runtime) |
 | Root `devDeps` | `eslint`, `@eslint/js` | `^9.39.5` | — | Flat config linter compatible with `eslint-plugin-jsx-a11y@6.10.2` |
 | Root `devDeps` | `typescript-eslint`, `eslint-plugin-security`, `eslint-plugin-jsx-a11y`, `eslint-plugin-react-hooks`, `globals` | `^8.74.0`, `^4.2.1`, `^6.10.2`, `^7.1.1`, `^17.14.0` | — | Type-checked SAST + blind-first WCAG JSX + React 19 hook rules |
 | Root `devDeps` | `vitest`, `@vitest/coverage-v8` | `^5.1.2` | — | Unit, 18+ SVG XSS fuzz, Zod fuzz & `app.request()` integration suite |
 | Root `devDeps` | `@playwright/test`, `@axe-core/playwright` | `^1.65.1`, `^4.14.1` | — | Headless Chromium E2E + F13 `0px` visual check + automated WCAG 2.2 gate |
-| **`apps/web` `devDeps`** | `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `@types/{react,react-dom,rbush,three}`, `@capacitor/{cli,android,ios}` | `^7.3.8`, `^5.2.0`, `^4.3.5`, `^19.3.x`/`^4.0.0`/`^0.187.0`, `^7.6.11` | — | Vite 7 Rollup `manualChunks`, CSS-first Tailwind v4, Capacitor 7 build tooling |
+| **`apps/web` `devDeps`** | `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `@types/{react,react-dom,rbush,three}`, `@capacitor/{cli,android,ios}` | `^8.4.0`, `^6.3.0`, `^4.3.5`, `^19.3.x`/`^4.0.0`/`^0.187.0`, `^8.6.3` | — | Vite 8 Rolldown/Oxc bundler, CSS-first Tailwind v4, Capacitor 8 build tooling (Android API 36 + iOS SPM) |
 
 > [!NOTE]
 > **Explicitly Banned (Zero Bloat / Zero CVE Debt):** `express`, `fastify`, `better-sqlite3`, `@libsql/client`, `openai`, `@tavily/core`, `isomorphic-dompurify`, `jsdom`, `linkedom`, `happy-dom`, `fast-xml-parser`, `@hono/node-ws`, `axios`, `dotenv`, `react-router`, `framer-motion`, `gsap`, `lucide-react`, `@radix-ui/*`, `@mui/*`, `tone`, `@ffmpeg/ffmpeg`, `@turf/*`, Cordova plugins, external Google Fonts CDN.
@@ -79,7 +79,7 @@
 
 ```text
 fingertip/                                  # Native npm workspaces + single root package-lock.json
-├── .nvmrc                                  # 26.13.0
+├── .nvmrc                                  # 26.13.1
 ├── Dockerfile · .dockerignore · fly.toml   # Multi-stage node:26.13-alpine (non-root USER node)
 ├── eslint.config.mjs · tsconfig.base.json · tsconfig.json · vitest.config.ts · playwright.config.ts
 ├── .github/workflows/{ci,build-apk,build-ios}.yml   # 40-char SHA-pinned + minimal permissions:
@@ -97,7 +97,7 @@ fingertip/                                  # Native npm workspaces + single roo
 │   │   ├── routes/{explore,lens,maps,voice,artifacts,commons}.ts
 │   │   └── ws/experienceHub.ts             # 300-phone N->1 (12Hz in -> 30Hz stage out) + timingSafeEqual
 │   └── __tests__/{svgSanitizer,routes}.test.ts
-├── apps/web/                               # @fingertip/web (Vite 7 + React 19 + Tailwind v4 + Capacitor 7)
+├── apps/web/                               # @fingertip/web (Vite 8 + React 19 + Tailwind v4 + Capacitor 8)
 │   ├── public/{fonts,worklets,plates}/     # Self-hosted Inter/Saans WOFF2, static AudioWorklet JS, offline plates
 │   ├── capacitor.config.ts · android/ · ios/ # MainActivity.kt + TactileHapticsPlugin.{kt,swift}
 │   └── src/
@@ -119,7 +119,7 @@ fingertip/                                  # Native npm workspaces + single roo
 flowchart LR
     U["Touch / Voice / Camera"] --> HP["HOT PATH (120Hz Imperative TS)\nPointer -> RBush -> AudioWorklet <10ms\n-> nativeHaptics <=15Hz -> Raycast/3D/WonderLog"]
     HP -->|"Discrete region & phase events ONLY"| CP["COLD PATH\nZustand -> React 19 F13 UI + ARIA Mirror"]
-    U --> CAP["Capacitor 7 Native Bridge\nAndroid LRA Composition / iOS CHHapticEngine\nCamera + Deep Links"]
+    U --> CAP["Capacitor 8 Native Bridge\nAndroid LRA Composition / iOS CHHapticEngine\nCamera + Deep Links"]
     CP <-->|"HTTPS / SSE / WS (Strict Origin)"| SRV["Hono 4 Server Proxy (Zero Client Keys)\nsaxes SVG Sanitizer + Zod + Venue-NAT Limiter"]
     SRV --> DB["node:sqlite WAL + /data/photos\nSingle-Flight Cache + >=600ms Espresso Queue"]
     SRV --> AI["Core 5 Partners\nGemini 4 Triad · F13 Espresso · Gradium · Tavily"]
@@ -139,7 +139,7 @@ See also [../SECURITY.md](../SECURITY.md).
 | **3. Secrets Detection** | Zero keys in code, tests, fixtures, APK, or Vite client bundles (**ONLY `VITE_API_BASE_URL` permitted in `VITE_*`**). `.env.example` uses safe non-matching `replace_with_your_*` placeholders; `.gitignore` excludes `.env*`, `*.jks`, `*.keystore`, `*.p12`, `*.pem`, `*.p8`, `*.apk`, `*.sqlite*`, `android/local.properties`, `android/app/build/`. CI fails if any server key name leaks into `apps/web/dist`. |
 | **4. GitHub Actions CI/CD** | Top-level `permissions: { contents: read }` on EVERY workflow; `contents: write` scoped strictly to the isolated `publish-release` job in `build-apk.yml`. **Zero third-party release action** (uses preinstalled `gh release` CLI). All external actions pinned to live-verified 40-char commit SHAs (`actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`, `actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0`, `actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0`, `gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1`, `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2`). `persist-credentials: false`, `env:`-bound variables (zero `${{ github.event.* }}` shell interpolation), `timeout-minutes` & `concurrency` on every job. |
 | **5. Container / Dockerfile** | Multi-stage `node:26.13-alpine@sha256:<digest>` + `apk upgrade --no-cache`, runtime stage strips all devDeps (`npm ci --omit=dev --ignore-scripts`), non-root `USER node`, `NODE_ENV=production`, zero-`curl` native Node `HEALTHCHECK` on `/healthz`, strict `.dockerignore` excluding `.env*`, `.git`, `android/`, `ios/`, `tests/`, `docs/`, `*.apk`, `*.sqlite*`. |
-| **6. Android / Mobile** | `AndroidManifest.xml`: `usesCleartextTraffic="false"`, `allowBackup="false"`, `fullBackupContent="false"`, HTTPS-only `network_security_config.xml`, ONLY `MainActivity` exported, never hardcoded `debuggable="true"`. `MainActivity.kt` `onPermissionRequest` validates `request.origin == "https://localhost"` and filters ONLY audio/video capture. `capacitor.config.ts`: `androidScheme: 'https'`, `webContentsDebuggingEnabled: false` in release, `allowNavigation: []`. Clamped Kotlin/Swift bridge inputs (`[0, 1]`, `1..250ms`). Verified `distributionSha256Sum` in `gradle-wrapper.properties`; `google()` + `mavenCentral()` only. |
+| **6. Android / Mobile** | `AndroidManifest.xml`: `usesCleartextTraffic="false"`, `allowBackup="false"`, `fullBackupContent="false"`, HTTPS-only `network_security_config.xml`, ONLY `MainActivity` exported, never hardcoded `debuggable="true"`. `MainActivity.kt` `onPermissionRequest` validates `request.origin == "https://localhost"` and filters ONLY audio/video capture. `capacitor.config.ts`: `androidScheme: 'https'`, `webContentsDebuggingEnabled: false` in release, `allowNavigation: []`. Clamped Kotlin/Swift bridge inputs (`[0, 1]`, `1..250ms`). Capacitor 8 Android API 36 target (`AGP 8.13+` / `Gradle 8.14.3` / `JDK 21`), `env(safe-area-inset-bottom)` edge-to-edge dock inset, verified `distributionSha256Sum` in `gradle-wrapper.properties`, and `google()` + `mavenCentral()` only. |
 
 ---
 
@@ -157,7 +157,7 @@ See also [../SECURITY.md](../SECURITY.md).
 
 ### Shipped Workflows (`.github/workflows/`)
 - **`ci.yml`** (`push`/`pull_request`, ~90s): `verify` job (`typecheck` -> `lint` -> `test` -> `build` -> bundle secret grep -> `audit:deps`) + `e2e` job (Playwright Chromium + `axe-core`, uploads report only on failure).
-- **`build-apk.yml`** (`push` on web/shared/android paths + `workflow_dispatch`, ~2.5–4m warm): `build-android` job (Node `26.13.0`, Temurin JDK `21`, Gradle cache, builds web with `vars.API_BASE_URL`, `npx cap sync android`, decodes optional `secrets.ANDROID_KEYSTORE_BASE64` into `$RUNNER_TEMP` with `chmod 600` + `trap` cleanup, outputs `fingertip.apk` + `.sha256`) -> isolated `publish-release` job (`permissions: { contents: write }`) updating rolling `apk-latest` via `gh release`.
+- **`build-apk.yml`** (`push` on web/shared/android paths + `workflow_dispatch`, ~2.5–4m warm): `build-android` job (Node `26.13.1`, Temurin JDK `21`, Gradle cache, builds web with `vars.API_BASE_URL`, `npx cap sync android`, decodes optional `secrets.ANDROID_KEYSTORE_BASE64` into `$RUNNER_TEMP` with `chmod 600` + `trap` cleanup, outputs `fingertip.apk` + `.sha256`) -> isolated `publish-release` job (`permissions: { contents: write }`) updating rolling `apk-latest` via `gh release`.
 - **`build-ios.yml`** (`workflow_dispatch` manual trigger on `macos-latest`): compiles unsigned simulator build to verify `TactileHapticsPlugin.swift` or archives/uploads to TestFlight when `APP_STORE_CONNECT_API_KEY_P8` is configured.
 
 ---
@@ -216,7 +216,7 @@ CMD ["node", "apps/server/dist/index.js"]
 ## 7. Ready-to-Execute Stage 0 / 8-Agent / Stage 2 Build Roster (Zero File Collisions)
 
 - **Stage 0 — Foundation Gate (Lead Agent, ~15 min):**
-  - Scaffold root `package.json` (`npm workspaces`), `.nvmrc` (`26.13.0`), `tsconfig.base.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `playwright.config.ts`, `.env.example`, `.gitignore`.
+  - Scaffold root `package.json` (`npm workspaces`), `.nvmrc` (`26.13.1`), `tsconfig.base.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts`, `playwright.config.ts`, `.env.example`, `.gitignore`.
   - Lock `packages/shared/src/{types,schemas,brandTokens,braille,fourier}.ts` (verbatim F13 `F13_BRAND_SEED` + Espresso / Gemini 4 / Gradium contracts) and `apps/web/src/engine/nativeHaptics.ts` interface.
   - Run `npm install` (single root `package-lock.json`) and `scripts/seedPlates.ts --smoke` to verify live keys (or seed deterministic museum-grade fixtures ready to flip live).
 - **Stage 1 — 8 Parallel Non-Colliding Coding Agents:**
@@ -235,7 +235,7 @@ CMD ["node", "apps/server/dist/index.js"]
 
 ## 8. Synced Mobile/OS Gotchas, Partner Wire Guards, DIN 32976 Swell Physics & Scope-Shedding Ladder
 
-*Additive engineering sync merged from Florian's verified technical research (`research/02_TECHNICAL_AND_F13_ARCHITECTURE.md`) and reconciled with commit `2c619af` (`AGENTS.md` Aikido security gates). Zero lines above were modified or removed — the canonical `Node 26.13.0` + `Hono 4` + `node:sqlite` + `saxes` + `RBush` + `Capacitor 7` 18-package stack remains the single source of truth.*
+*Additive engineering sync merged from Florian's verified technical research (`research/02_TECHNICAL_AND_F13_ARCHITECTURE.md`) and reconciled with commit `2c619af` (`AGENTS.md` Aikido security gates). Zero lines above were modified or removed — the canonical `Node 26.13.1` + `Hono 4` + `node:sqlite` + `saxes` + `RBush` + `Vite 8` + `Capacitor 8` 18-package stack remains the single source of truth.*
 
 ### 8.1 Canonical Physical-mm Tactile & Anti-Chatter Constants (`packages/shared/src/constants.ts`)
 Pair Marlon's `RBush` + `hapticScheduler.ts` (`<= 15 Hz`, `>= 28 px` / `>= 65 ms` lockout) with empirically verified Palani & Giudice physical-millimeter sizing and anti-"speech-interruption-wall" velocity gates:
@@ -308,7 +308,7 @@ Upgrading `apps/web/src/export/swellPaperCompiler.ts` & `packages/shared/src/bra
 ### 8.5 Additive Security, Proxy/SSE & Sibling-Agent Sync Guardrails (Aligned With `AGENTS.md` `2c619af`)
 - **SVG Sanitizer (`saxes`) Refinements:** Prefix every surviving `id` and internal `#ref` with **`ft_<shortDiagramId>_`** so inline SVGs never collide with `#root` or sibling previews; tag `<defs>`, `<clipPath>`, `<mask>`, `<pattern>`, `<symbol>`, `<marker>`, and `display="none"` as `nonRendered: true` so `svgSemanticizer.ts` / `RBush` skip hidden definitions while keeping `<use>`, `<image>`, `<script>`, `<foreignObject>`, `<style>`, and SMIL strictly stripped per `AGENTS.md` Section 3.
 - **SSE Proxy Hygiene & Strict Upload/CSP Checks:** Set `Cache-Control: no-cache`, `Connection: keep-alive`, **`X-Accel-Buffering: no`**, disable compression, and emit `5 s` `: ping\n\n` heartbeats on all SSE streams (prevents Fly.io 75 s idle drops); validate camera uploads by **JPEG/PNG/WebP magic bytes** (rejecting SVG disguised as image!); include **`worker-src 'self'; child-src 'self'`** in Hono CSP for static `AudioWorklet` files; configure explicit private/loopback proxy CIDRs (never blind `trustProxy: true`).
-- **Aikido Runtime & Pre-Commit Sync (`2c619af`):** Wire optional **Zen by Aikido (`@aikidosec/firewall`)** at server startup per `AGENTS.md`, activate `.githooks` (`git config core.hooksPath .githooks`), and run `./scripts/check-env.sh --strict` before every commit (never add `gitleaks:allow` or `.gitleaksignore`).
+- **Aikido Runtime & Pre-Commit Sync (`2c619af`):** Wire optional **Zen by Aikido (`@aikidosec/firewall@^1.9.1`)** at server startup per `AGENTS.md`, activate `.githooks` (`git config core.hooksPath .githooks`), and run `./scripts/check-env.sh --strict` before every commit (never add `gitleaks:allow` or `.gitleaksignore`).
 
 ### 8.6 Hour-0 Sponsor Compliance Quartet & 3-Gate Scope-Shedding Ladder
 - **Hour-0 Compliance Quartet (Before Writing Feature Code):**
