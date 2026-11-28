@@ -47,11 +47,13 @@ interface AxeViolationSummary {
   nodes: string[];
 }
 
-function attachRuntimeErrorListeners(page: Page): {
+interface RuntimeErrorTracker {
   consoleErrors: string[];
   pageErrors: string[];
   httpErrors: string[];
-} {
+}
+
+function attachRuntimeErrorListeners(page: Page): RuntimeErrorTracker {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   const httpErrors: string[] = [];
@@ -71,6 +73,19 @@ function attachRuntimeErrorListeners(page: Page): {
   });
 
   return { consoleErrors, pageErrors, httpErrors };
+}
+
+function assertNoRuntimeErrors(
+  tracker: RuntimeErrorTracker,
+  context: string,
+  options: { soft?: boolean } = {}
+): void {
+  const check = options.soft ? expect.soft : expect;
+  check(tracker.pageErrors, `pageerror on ${context}`).toEqual([]);
+  check(
+    tracker.consoleErrors,
+    `console.error on ${context} (HTTP >=400: ${tracker.httpErrors.join(', ') || 'none'})`
+  ).toEqual([]);
 }
 
 async function gotoAndSettle(page: Page, route: string): Promise<void> {
@@ -101,6 +116,64 @@ async function analyzeWcag(page: Page): Promise<AxeViolationSummary[]> {
     }));
 }
 
+async function assertReflowAt200PercentZoom(
+  page: Page,
+  contextLabel: string,
+  options: { minBodyFontPx?: number } = {}
+): Promise<{ bodyFontPx: number; scrollWidth: number; innerWidth: number }> {
+  const audit = await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+    const bodyFontPx = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
+    return {
+      bodyFontPx,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+
+  if (options.minBodyFontPx !== undefined) {
+    expect(
+      audit.bodyFontPx,
+      `200% zoom body fontSize on ${contextLabel}`
+    ).toBeGreaterThanOrEqual(options.minBodyFontPx);
+  }
+  expect(
+    audit.scrollWidth,
+    `200% zoom overflow on ${contextLabel} (${String(audit.scrollWidth)} > ${String(audit.innerWidth + 1)})`
+  ).toBeLessThanOrEqual(audit.innerWidth + 1);
+
+  return audit;
+}
+
+async function assertGesturesHelpModal(
+  page: Page,
+  options: { runAxe?: boolean } = {}
+): Promise<void> {
+  await page.keyboard.press('?');
+  const helpDialog = page.locator('dialog[open]');
+  await expect(helpDialog).toBeVisible({ timeout: 10_000 });
+  await expect(
+    helpDialog.getByRole('heading', { name: 'Touch & keyboard guide' })
+  ).toBeVisible();
+  await expect(helpDialog).toContainText(/Magic Tap/i);
+  await expect(helpDialog).toContainText(/Screen Curtain/i);
+  await expect(helpDialog).toContainText(/Around me/i);
+  await expect(helpDialog).toContainText(/directional sonar beacon/i);
+  await expect(helpDialog).not.toContainText(/Sonoice/i);
+  await expect(helpDialog).not.toContainText(/500%\s*zoom/i);
+
+  if (options.runAxe) {
+    const violations = await analyzeWcag(page);
+    expect(
+      violations,
+      `WCAG 2.2 critical/serious violations in GesturesHelpModal: ${JSON.stringify(violations, null, 2)}`
+    ).toEqual([]);
+  }
+
+  await page.keyboard.press('Escape');
+  await expect(helpDialog).toBeHidden();
+}
+
 function extractCriticalAssetNames(indexHtml: string): string[] {
   const found = new Set<string>();
   const scriptSrcRe = /<script\b[^>]*\bsrc="\/assets\/([^"]+)"/gi;
@@ -123,19 +196,15 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
     test(`${route} renders cleanly with F13 Brand CI invariants and 0 critical/serious axe violations`, async ({
       page,
     }, testInfo) => {
-      const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+      const runtimeErrors = attachRuntimeErrorListeners(page);
       const isMobile = testInfo.project.name === 'mobile-chromium';
 
       await gotoAndSettle(page, route);
 
-      // 1. Runtime cleanliness (soft-assert so F13 Brand CI & axe-core still run on every route)
-      expect.soft(pageErrors, `pageerror on ${route}`).toEqual([]);
-      expect
-        .soft(
-          consoleErrors,
-          `console.error on ${route} (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
-        )
-        .toEqual([]);
+      // 1. Runtime cleanliness & single global live-region pair (soft-assert so Brand CI & axe still run)
+      assertNoRuntimeErrors(runtimeErrors, route, { soft: true });
+      await expect.soft(page.locator('#ft-live-polite')).toHaveCount(1);
+      await expect.soft(page.locator('#ft-live-assertive')).toHaveCount(1);
 
       // 2. F13 Brand CI DOM assertions (colorScheme, 0px radius, boxShadow none, 0 emojis, 0 '!', 0 horizontal overflow)
       const domAudit = await page.evaluate(() => {
@@ -219,7 +288,7 @@ test.describe('All 8 routes — Runtime, F13 Brand CI & WCAG 2.2 AA', () => {
 
       // 3. Mobile bottom dock >= 48px touch targets on primary workspace routes
       if (isMobile && MOBILE_DOCK_ROUTES.has(route)) {
-        const dockLinks = page.locator('nav[aria-label="Workspace tabs"] a');
+        const dockLinks = page.getByRole('navigation', { name: 'Workspace tabs' }).getByRole('link');
         await expect.soft(dockLinks).toHaveCount(4);
         const dockBoxes = await dockLinks.evaluateAll((els) =>
           els.map((el) => {
@@ -254,6 +323,7 @@ test.describe('WCAG 2.2 AAA Theme Switching & OLED Screen Curtain Parity', () =>
     test(`switching to ${themeId} via AccessibilityDrawer passes WCAG 2.2 with 0 critical/serious violations`, async ({
       page,
     }) => {
+      const runtimeErrors = attachRuntimeErrorListeners(page);
       await gotoAndSettle(page, '/');
 
       await page.getByRole('button', { name: 'Display' }).click();
@@ -285,12 +355,15 @@ test.describe('WCAG 2.2 AAA Theme Switching & OLED Screen Curtain Parity', () =>
           `WCAG violations on ${route} under ${themeId}: ${JSON.stringify(violations, null, 2)}`
         ).toEqual([]);
       }
+
+      assertNoRuntimeErrors(runtimeErrors, `theme switch (${themeId})`);
     });
   }
 
   test('OLED Screen Curtain keeps live ARIA regions and SVG touch surface active on /', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/');
 
     await page.getByRole('button', { name: 'Display' }).click();
@@ -329,10 +402,10 @@ test.describe('WCAG 2.2 AAA Theme Switching & OLED Screen Curtain Parity', () =>
         };
       });
 
-      const touchSurface = document.querySelector<HTMLElement>('[role="application"]');
+      const touchSurface = document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
       const touchRect = touchSurface?.getBoundingClientRect() ?? null;
       const touchStyle = touchSurface ? window.getComputedStyle(touchSurface) : null;
-      const mountedSvg = document.querySelector<SVGSVGElement>('.f13-svg-host svg');
+      const mountedSvg = document.querySelector<SVGSVGElement>('[data-tactile-depth] svg');
 
       return {
         bodyBg,
@@ -366,6 +439,8 @@ test.describe('WCAG 2.2 AAA Theme Switching & OLED Screen Curtain Parity', () =>
     await exitCurtainBtn.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-signature');
+
+    assertNoRuntimeErrors(runtimeErrors, 'OLED Screen Curtain parity');
   });
 });
 
@@ -373,11 +448,12 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
   test('sanitized SVG mounts cleanly, Accessible Region List updates live narration, and Export compiles Braille SVG', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/');
 
     // 1. Verify sanitized SVG renders inside TactileSvgCanvas with zero XSS/unsafe constructs
     const svgCheck = await page.evaluate(() => {
-      const svg = document.querySelector<SVGSVGElement>('.f13-svg-host svg');
+      const svg = document.querySelector<SVGSVGElement>('[data-tactile-depth] svg');
       if (!svg) {
         return { mounted: false, shapeCount: 0, forbiddenTags: 0, unsafeAttrs: [] as string[] };
       }
@@ -419,50 +495,55 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     expect(svgCheck.forbiddenTags).toBe(0);
     expect(svgCheck.unsafeAttrs).toEqual([]);
 
-    // 2. Toggle Accessible Region List Mode and click a region button -> live narration updates
+    // 2. Toggle Accessible Region List Mode and click Aorta -> live narration updates cleanly without stutter
     const regionListToggle = page.getByRole('button', { name: 'Region list' });
     await expect(regionListToggle).toHaveAttribute('aria-pressed', 'false');
     await regionListToggle.click();
     await expect(regionListToggle).toHaveAttribute('aria-pressed', 'true');
 
-    const regionSection = page.locator('section[aria-label="Accessible regions"]');
+    const regionSection = page.getByRole('region', { name: 'Accessible regions' });
     await expect(regionSection).toBeVisible();
 
-    const firstRegionBtn = regionSection.locator('ul li button[aria-pressed]').first();
+    const firstRegionBtn = regionSection.locator('button[aria-pressed]').first();
     await expect(firstRegionBtn).toBeVisible();
     const aortaRegionBtn = regionSection
-      .locator('ul li button[aria-pressed]', {
-        has: page.locator('span.font-medium', { hasText: /^Aorta$/ }),
-      })
+      .getByRole('button', { name: /^Aorta\b/i })
       .first();
     await expect(aortaRegionBtn).toBeVisible();
     await aortaRegionBtn.click();
     await expect(aortaRegionBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // AppShell narration strip reflects the selected region without word-by-word aria-live flooding
+    // AppShell narration strip reflects the selected region without word-by-word aria-live flooding or label stutter
     const narrationStrip = page.locator('[data-ft-narration-strip="true"]');
     await expect(narrationStrip).toBeVisible();
     await expect(narrationStrip).toContainText('Aorta');
+    await expect(narrationStrip).not.toContainText(/\bo clock\b/i);
+    await expect(narrationStrip).not.toContainText(/Aorta\. Aorta\b/i);
+    await expect(narrationStrip).not.toContainText(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
     await expect(narrationStrip).not.toHaveAttribute('aria-live');
 
-    // 3. Export modal smoke: open Export and generate DIN 32976 Braille SVG preview
-    await page.locator('header').getByRole('button', { name: 'Export' }).click();
+    // 3. ExplorePage has ONE Export button (sticky header only) and compiles DIN 32976 Braille SVG
+    await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(1);
+    await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
     const exportDialog = page.locator('dialog[open]');
     await expect(exportDialog).toBeVisible({ timeout: 10_000 });
     await expect(exportDialog.getByRole('heading', { name: 'Export and share' })).toBeVisible();
 
     await exportDialog.getByRole('button', { name: 'Download Braille SVG' }).click();
-    const statusText = await exportDialog.locator('[role="status"]').first().textContent();
+    const statusText = await exportDialog.getByRole('status').first().textContent();
     expect(statusText ?? '').toContain('Braille dots');
     await expect(exportDialog.locator('svg script, svg foreignObject')).toHaveCount(0);
 
     await exportDialog.getByRole('button', { name: 'Close' }).click();
     await expect(exportDialog).toBeHidden();
+
+    assertNoRuntimeErrors(runtimeErrors, 'interactive SVG, Region List & Export');
   });
 
-  test('/feel/human-heart renders Register B specimen tray with 4 inner fiducial dots and eyes-closed veil', async ({
+  test('/feel/human-heart renders Register B specimen tray, focuses stage on Feel plate, exposes unclipped Region List, and supports ArrowRight & ?', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/feel/human-heart');
 
     // Anti-spoiler eyes-closed invitation before reveal
@@ -515,10 +596,82 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
     expect(trayAudit.innerDotCount).toBe(4);
     expect(trayAudit.cornersCovered).toBe(4);
 
-    // Clicking "Feel plate" opens the sanitized tactile specimen canvas
+    // Clicking "Feel plate" opens the sanitized tactile specimen canvas and moves focus to the stage
     await page.getByRole('button', { name: 'Feel plate' }).click();
-    await expect(page.locator('.f13-svg-host svg')).toBeVisible();
-    await expect(page.locator('.f13-svg-host svg script, .f13-svg-host svg foreignObject')).toHaveCount(0);
+    const plateStage = page.locator('[data-ft-plate-stage="true"]');
+    await expect(plateStage).toBeVisible();
+    await expect(plateStage).toBeFocused();
+    await expect(page.locator('[data-tactile-depth] svg')).toBeVisible();
+    await expect(
+      page.locator('[data-tactile-depth] svg script, [data-tactile-depth] svg foreignObject')
+    ).toHaveCount(0);
+
+    // Full blind-native sensory chrome is active on /feel/human-heart
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: /^Overview$/i })).toBeVisible();
+    await expect(main.getByRole('button', { name: /^Tour$/i })).toBeVisible();
+    await expect(main.getByRole('button', { name: /^Around me$/i })).toBeVisible();
+
+    // Accessible Region List buttons must be visible and unclipped by any overflow:hidden container
+    const regionListToggle = page.getByRole('button', { name: 'Region list' });
+    if ((await regionListToggle.getAttribute('aria-pressed')) !== 'true') {
+      await regionListToggle.click();
+    }
+    await expect(regionListToggle).toHaveAttribute('aria-pressed', 'true');
+
+    const regionSection = page.getByRole('region', { name: 'Accessible regions' });
+    await expect(regionSection).toBeVisible();
+    const regionButtons = regionSection.locator('button[aria-pressed]');
+    expect(await regionButtons.count()).toBeGreaterThan(0);
+    await expect(regionButtons.first()).toBeVisible();
+    await expect(regionButtons.last()).toBeVisible();
+
+    const clipViolations = await regionButtons.evaluateAll((buttons) => {
+      const problems: string[] = [];
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (rect.width < 44 || rect.height < 44) {
+          problems.push(
+            `undersized:${btn.textContent?.trim().slice(0, 24) ?? ''}:${String(Math.round(rect.width))}x${String(Math.round(rect.height))}`
+          );
+          continue;
+        }
+        let ancestor = btn.parentElement;
+        while (ancestor && ancestor !== document.body) {
+          const style = window.getComputedStyle(ancestor);
+          if (style.overflowY === 'hidden' || style.overflowY === 'clip') {
+            const ancestorRect = ancestor.getBoundingClientRect();
+            if (rect.top >= ancestorRect.bottom - 1 || rect.bottom > ancestorRect.bottom + 2) {
+              problems.push(`clipped:${btn.textContent?.trim().slice(0, 24) ?? ''}`);
+              break;
+            }
+          }
+          ancestor = ancestor.parentElement;
+        }
+      }
+      return problems;
+    });
+    expect(clipViolations, 'Accessible Region List buttons must not be clipped on /feel/human-heart').toEqual(
+      []
+    );
+
+    // ArrowRight on the tactile stage advances the active region cleanly
+    await plateStage.focus();
+    await expect(plateStage).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    const pressedRegion = regionSection.getByRole('button', { pressed: true });
+    await expect(pressedRegion).toHaveCount(1);
+    const firstActiveLabel = (await pressedRegion.first().textContent())?.trim() ?? '';
+    expect(firstActiveLabel.length).toBeGreaterThan(0);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(pressedRegion).toHaveCount(1);
+    await expect(pressedRegion.first()).not.toHaveText(firstActiveLabel);
+
+    // ? opens Touch & keyboard guide on /feel/human-heart without jargon
+    await assertGesturesHelpModal(page);
+
+    assertNoRuntimeErrors(runtimeErrors, '/feel/human-heart specimen');
   });
 });
 
@@ -585,48 +738,41 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
   test('WCAG 1.4.4 / 1.4.10: rem body floor and zero horizontal overflow at 200% text zoom on 390x844', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoAndSettle(page, '/');
 
-    // 1. Default f13-signature body font-size floor >= 14px (0.875rem) and scales cleanly at 200% (32px root)
-    const sigDefaultFontPx = await page.evaluate(() =>
-      Number.parseFloat(window.getComputedStyle(document.body).fontSize)
-    );
-    expect(sigDefaultFontPx).toBeGreaterThanOrEqual(14);
-
-    const sigZoomAudit = await page.evaluate(() => {
-      document.documentElement.style.fontSize = '32px';
-      const bodyFontPx = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
-      return {
-        bodyFontPx,
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      };
-    });
-    expect(sigZoomAudit.bodyFontPx).toBeGreaterThanOrEqual(28);
-    expect(
-      sigZoomAudit.scrollWidth,
-      `200% zoom overflow on / f13-signature (${String(sigZoomAudit.scrollWidth)} > ${String(sigZoomAudit.innerWidth + 1)})`
-    ).toBeLessThanOrEqual(sigZoomAudit.innerWidth + 1);
-
     const promptInput = page.getByLabel('Diagram prompt');
-    const sigPromptFontPx = await promptInput.evaluate((el) =>
-      Number.parseFloat(window.getComputedStyle(el).fontSize)
-    );
-    expect(sigPromptFontPx).toBeGreaterThanOrEqual(24);
+    const commonsDockLink = page
+      .getByRole('navigation', { name: 'Workspace tabs' })
+      .getByRole('link', { name: 'Commons', exact: true });
 
-    const commonsDockLink = page.locator('nav[aria-label="Workspace tabs"] a', {
-      hasText: 'Commons',
-    });
-    const sigCommonsBox = await commonsDockLink.boundingBox();
-    expect(sigCommonsBox).not.toBeNull();
-    expect(sigCommonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
-    expect(
-      (sigCommonsBox?.x ?? 0) + (sigCommonsBox?.width ?? 0),
-      'Commons dock link clipped off-viewport at 200% zoom (f13-signature)'
-    ).toBeLessThanOrEqual(391);
+    const assertExploreZoomIntegrity = async (themeLabel: string, defaultMinPx: number, zoomMinPx: number) => {
+      const defaultFontPx = await page.evaluate(() =>
+        Number.parseFloat(window.getComputedStyle(document.body).fontSize)
+      );
+      expect(defaultFontPx).toBeGreaterThanOrEqual(defaultMinPx);
 
-    // 2. Switch to f13-high-contrast-aaa -> body font-size floor >= 16px (1rem) and zero overflow at 200% zoom
+      await assertReflowAt200PercentZoom(page, `/ (${themeLabel})`, { minBodyFontPx: zoomMinPx });
+
+      const promptFontPx = await promptInput.evaluate((el) =>
+        Number.parseFloat(window.getComputedStyle(el).fontSize)
+      );
+      expect(promptFontPx).toBeGreaterThanOrEqual(24);
+
+      const commonsBox = await commonsDockLink.boundingBox();
+      expect(commonsBox).not.toBeNull();
+      expect(commonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect(
+        (commonsBox?.x ?? 0) + (commonsBox?.width ?? 0),
+        `Commons dock link clipped off-viewport at 200% zoom (${themeLabel})`
+      ).toBeLessThanOrEqual(391);
+    };
+
+    // 1. Default f13-signature body font-size floor >= 14px (0.875rem) and scales cleanly at 200%
+    await assertExploreZoomIntegrity('f13-signature', 14, 28);
+
+    // 2. Switch to f13-high-contrast-aaa -> body font-size floor >= 16px (1rem) and zero overflow at 200%
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '';
     });
@@ -638,44 +784,15 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     await expect(drawer).toBeHidden();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-high-contrast-aaa');
 
-    const aaaDefaultFontPx = await page.evaluate(() =>
-      Number.parseFloat(window.getComputedStyle(document.body).fontSize)
-    );
-    expect(aaaDefaultFontPx).toBeGreaterThanOrEqual(16);
+    await assertExploreZoomIntegrity('f13-high-contrast-aaa', 16, 32);
 
-    const aaaZoomAudit = await page.evaluate(() => {
-      document.documentElement.style.fontSize = '32px';
-      const bodyFontPx = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
-      return {
-        bodyFontPx,
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      };
-    });
-    expect(aaaZoomAudit.bodyFontPx).toBeGreaterThanOrEqual(32);
-    expect(
-      aaaZoomAudit.scrollWidth,
-      `200% zoom overflow on / f13-high-contrast-aaa (${String(aaaZoomAudit.scrollWidth)} > ${String(aaaZoomAudit.innerWidth + 1)})`
-    ).toBeLessThanOrEqual(aaaZoomAudit.innerWidth + 1);
-
-    const aaaPromptFontPx = await promptInput.evaluate((el) =>
-      Number.parseFloat(window.getComputedStyle(el).fontSize)
-    );
-    expect(aaaPromptFontPx).toBeGreaterThanOrEqual(24);
-
-    const aaaCommonsBox = await commonsDockLink.boundingBox();
-    expect(aaaCommonsBox).not.toBeNull();
-    expect(aaaCommonsBox?.x ?? -1).toBeGreaterThanOrEqual(0);
-    expect(
-      (aaaCommonsBox?.x ?? 0) + (aaaCommonsBox?.width ?? 0),
-      'Commons dock link clipped off-viewport at 200% zoom (f13-high-contrast-aaa)'
-    ).toBeLessThanOrEqual(391);
+    assertNoRuntimeErrors(runtimeErrors, '200% zoom reflow on /');
   });
 
   test('OS dark preference auto-inits obsidian-gold-aaa on mobile and forced-colors + reduced-motion pass WCAG 2.2', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors } = attachRuntimeErrorListeners(page);
+    const runtimeErrors = attachRuntimeErrorListeners(page);
 
     // Android 16 QPR2 defense: dark OS preference + mobile viewport + fresh localStorage -> obsidian-gold-aaa
     await page.setViewportSize({ width: 390, height: 844 });
@@ -699,8 +816,7 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     });
     await gotoAndSettle(page, '/');
 
-    expect(pageErrors).toEqual([]);
-    expect(consoleErrors).toEqual([]);
+    assertNoRuntimeErrors(runtimeErrors, 'forced-colors + reduced-motion');
     const forcedColorsViolations = await analyzeWcag(page);
     expect(
       forcedColorsViolations,
@@ -711,6 +827,8 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
   test('Late-2026 controls parity: 3-layer tactile depth, Speech Rate + Verbosity reload persistence, keyboard Vector/Photo slider, and until-found accordion', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
+
     // Ensure an aligned photo URL is served under same-origin CSP regardless of static vault vs API hydration
     const injectAlignedPhoto = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
       const response = await route.fetch();
@@ -750,22 +868,23 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     expect(await promptInput.getAttribute('aria-describedby')).toBeNull();
 
     // 2. 3-Layer Tactile Depth radiogroup (01 Frame / 02 Regions / 03 Flow)
-    const depthGroup = page.getByRole('radiogroup').filter({ hasText: /Frame/i }).first();
+    const depthGroup = page.getByRole('radiogroup', { name: /Tactile depth layer/i });
     await expect(depthGroup).toBeVisible();
     const frameRadio = depthGroup.getByRole('radio', { name: /Frame/i });
     const regionsRadio = depthGroup.getByRole('radio', { name: /Regions/i });
     const flowRadio = depthGroup.getByRole('radio', { name: /Flow/i });
+    const svgHost = page.locator('[data-ft-plate-stage="true"] [data-tactile-depth]');
 
     await expect(regionsRadio).toBeChecked();
-    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'regions');
+    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'regions');
 
     await frameRadio.click();
     await expect(frameRadio).toBeChecked();
-    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'frame');
+    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'frame');
 
     await flowRadio.click();
     await expect(flowRadio).toBeChecked();
-    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'flow');
+    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'flow');
 
     // 3. AccessibilityDrawer Speech Rate (0.8x-2.5x) & Verbosity (Concise/Detailed) persist across reload
     await page.getByRole('button', { name: 'Display' }).click();
@@ -781,7 +900,7 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     const conciseRadio = drawer.getByRole('radio', { name: /Concise/i });
     const detailedRadio = drawer.getByRole('radio', { name: /Detailed/i });
     await expect(conciseRadio).toBeChecked();
-    await drawer.locator('label', { hasText: 'Detailed' }).click();
+    await drawer.getByText('Detailed', { exact: true }).click();
     await expect(detailedRadio).toBeChecked();
 
     await drawer.getByRole('button', { name: 'Close' }).click();
@@ -789,7 +908,7 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
 
     // Reload and verify persistence across sessions
     await gotoAndSettle(page, '/');
-    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'flow');
+    await expect(svgHost).toHaveAttribute('data-tactile-depth', 'flow');
 
     await page.getByRole('button', { name: 'Display' }).click();
     await expect(drawer).toBeVisible({ timeout: 10_000 });
@@ -799,7 +918,7 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
     await expect(drawer).toBeHidden();
 
     // 4. Keyboard-operable Vector <-> Photo split slider (ArrowRight / End / Home update aria-valuenow)
-    const splitSlider = page.locator('main [role="slider"]').first();
+    const splitSlider = page.getByRole('slider', { name: /Vector to photo split/i });
     await expect(splitSlider).toBeVisible();
     const initialSplit = Number(await splitSlider.getAttribute('aria-valuenow'));
     await splitSlider.focus();
@@ -821,6 +940,8 @@ test.describe('Late-2026 Blind-First Standards Parity', () => {
       el.dispatchEvent(new Event('beforematch', { bubbles: true }));
     });
     await expect(triggerBtn).toHaveAttribute('aria-expanded', 'true');
+
+    assertNoRuntimeErrors(runtimeErrors, 'Late-2026 controls parity');
   });
 });
 
@@ -828,36 +949,20 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
   test('WCAG 1.4.4 / 1.4.10: 200% text zoom reflow across /commons, /feel/human-heart, /experience, /download and Export modal rem scaling', async ({
     page,
   }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await page.setViewportSize({ width: 390, height: 844 });
 
     for (const route of ['/commons', '/feel/human-heart', '/experience', '/download'] as const) {
       await gotoAndSettle(page, route);
-      const zoomAudit = await page.evaluate(() => {
-        document.documentElement.style.fontSize = '32px';
-        return {
-          scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-        };
-      });
-      expect(
-        zoomAudit.scrollWidth,
-        `200% zoom overflow on ${route} (${String(zoomAudit.scrollWidth)} > ${String(zoomAudit.innerWidth + 1)})`
-      ).toBeLessThanOrEqual(zoomAudit.innerWidth + 1);
+      await assertReflowAt200PercentZoom(page, route);
     }
 
     await gotoAndSettle(page, '/');
-    await page.locator('header').getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
     const exportDialog = page.locator('dialog[open]');
     await expect(exportDialog).toBeVisible({ timeout: 10_000 });
 
-    const modalDocAudit = await page.evaluate(() => {
-      document.documentElement.style.fontSize = '32px';
-      return {
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      };
-    });
-    expect(modalDocAudit.scrollWidth).toBeLessThanOrEqual(modalDocAudit.innerWidth + 1);
+    await assertReflowAt200PercentZoom(page, 'Export modal document');
 
     const a4Radio = exportDialog.getByRole('radio', { name: 'A4' });
     const swellBtn = exportDialog.getByRole('button', { name: /Print swell paper/i });
@@ -890,16 +995,28 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
       violations,
       `WCAG 2.2 critical/serious violations in Export modal at 200% zoom: ${JSON.stringify(violations, null, 2)}`
     ).toEqual([]);
+
+    assertNoRuntimeErrors(runtimeErrors, '200% zoom reflow across viral routes and Export modal');
   });
 
-  test('/stage Keynote Director & Vector X-Ray toggles cleanly with 0 runtime errors and 0 critical/serious axe violations', async ({
+  test('/stage Keynote Director, Vector X-Ray, and 3D Relief resize resilience pass with 0 runtime errors and 0 critical/serious axe violations', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/stage');
 
-    const constellationCanvas = page.locator('main canvas').first();
-    const scopeCanvas = page.locator('section[aria-label="Haptic oscilloscope"] canvas');
+    // Global root live regions exist on /stage and keynote copy is truthful (no impostor URL or fake latency)
+    await expect(page.locator('#ft-live-polite')).toHaveCount(1);
+    await expect(page.locator('#ft-live-assertive')).toHaveCount(1);
+    const initialStageText = await page.locator('body').innerText();
+    expect(initialStageText).not.toContain('fingertip.app/experience');
+    expect(initialStageText).not.toContain('<0.2 ms');
+
+    // ? opens Touch & keyboard guide across /stage without jargon
+    await assertGesturesHelpModal(page);
+
+    const constellationCanvas = page.getByRole('main').locator('canvas').first();
+    const scopeCanvas = page.getByRole('region', { name: 'Haptic oscilloscope' }).locator('canvas');
     await expect(constellationCanvas).toBeVisible();
     await expect(scopeCanvas).toBeVisible();
 
@@ -938,7 +1055,7 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
     await page.keyboard.press('x');
     await expect(xrayBtn).toHaveAttribute('aria-pressed', initialPressed ?? 'false');
 
-    // Phase switch: Dark explore -> Reveal
+    // Phase switch: Dark explore -> Reveal (3D Relief mode)
     const darkExploreRadio = page.getByRole('radio', { name: /Dark explore/i });
     const revealRadio = page.getByRole('radio', { name: /Reveal/i });
     await darkExploreRadio.click();
@@ -946,17 +1063,55 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
     await revealRadio.click();
     await expect(revealRadio).toBeChecked();
 
+    // ThreeReliefCanvas <canvas> mounts with non-zero bounding box + drawing buffer and survives viewport resize
+    const reliefCanvas = page.getByLabel(/3D tactile relief preview/i);
+    await expect(reliefCanvas).toBeVisible({ timeout: 15_000 });
+    const readReliefMetrics = async () =>
+      reliefCanvas.evaluate((el) => {
+        const canvas = el as HTMLCanvasElement;
+        const rect = canvas.getBoundingClientRect();
+        return {
+          cssW: rect.width,
+          cssH: rect.height,
+          bufW: canvas.width,
+          bufH: canvas.height,
+        };
+      });
+
+    await expect
+      .poll(async () => {
+        const metrics = await readReliefMetrics();
+        return metrics.cssW > 50 && metrics.cssH > 50 && metrics.bufW > 0 && metrics.bufH > 0;
+      })
+      .toBe(true);
+
+    const originalViewport = page.viewportSize() ?? { width: 1440, height: 900 };
+    await page.setViewportSize({
+      width: Math.max(320, originalViewport.width - 80),
+      height: Math.max(600, originalViewport.height - 60),
+    });
+
+    await expect
+      .poll(async () => {
+        const metrics = await readReliefMetrics();
+        return metrics.cssW > 50 && metrics.cssH > 50 && metrics.bufW > 0 && metrics.bufH > 0;
+      })
+      .toBe(true);
+
+    await page.setViewportSize(originalViewport);
+
     // Heartbeat BPM toggle: 150 BPM
     const bpm150Radio = page.getByRole('radio', { name: /150 BPM/i });
     await bpm150Radio.click();
     await expect(bpm150Radio).toBeChecked();
 
-    // Giant QR overlay toggle: Show QR -> Hide QR (scoped to footer to avoid overlay duplicate)
-    const stageFooter = page.locator('footer');
+    // Giant QR overlay toggle: Show QR -> Hide QR (scoped to contentinfo footer to avoid overlay duplicate)
+    const stageFooter = page.getByRole('contentinfo');
     const showQrBtn = stageFooter.getByRole('button', { name: /Show QR/i });
     await expect(showQrBtn).toBeVisible();
     await showQrBtn.click();
     await expect(page.getByRole('img', { name: /Audience join QR code/i })).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toContain('fingertip.app/experience');
 
     const hideQrBtn = stageFooter.getByRole('button', { name: /Hide QR/i });
     await expect(hideQrBtn).toBeVisible();
@@ -964,11 +1119,7 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
     await expect(page.getByRole('img', { name: /Audience join QR code/i })).toBeHidden();
     await expect(stageFooter.getByRole('button', { name: /Show QR/i })).toBeVisible();
 
-    expect(pageErrors, 'pageerror on /stage director controls').toEqual([]);
-    expect(
-      consoleErrors,
-      `console.error on /stage director controls (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
-    ).toEqual([]);
+    assertNoRuntimeErrors(runtimeErrors, '/stage director controls');
 
     const violations = await analyzeWcag(page);
     expect(
@@ -980,24 +1131,24 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
   test('/experience Audience Phone Dark Explore mounts OLED #000000 tactile SVG stage cleanly', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     await gotoAndSettle(page, '/experience');
 
     const practiceBtn = page.getByRole('button', { name: /Practice|Test tactile surface/i });
     await expect(practiceBtn).toBeVisible();
     await practiceBtn.click();
 
-    const darkMain = page.locator('main').first();
+    const darkMain = page.getByRole('main').first();
     await expect(darkMain).toBeVisible();
     const darkBg = await darkMain.evaluate((el) => window.getComputedStyle(el).backgroundColor);
     expect(darkBg).toBe('rgb(0, 0, 0)');
 
-    const tactileSvg = page.locator('.f13-svg-host svg').first();
+    const tactileSvg = page.locator('[data-tactile-depth] svg').first();
     await expect(tactileSvg).toBeVisible({ timeout: 10_000 });
 
     const svgStage = await page.evaluate(() => {
-      const svg = document.querySelector<SVGSVGElement>('.f13-svg-host svg');
-      const touchSurface = document.querySelector<HTMLElement>('[role="application"]');
+      const svg = document.querySelector<SVGSVGElement>('[data-tactile-depth] svg');
+      const touchSurface = document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]');
       const rect = svg?.getBoundingClientRect() ?? null;
       const surfaceRect = touchSurface?.getBoundingClientRect() ?? null;
       const shapeCount = svg
@@ -1020,37 +1171,41 @@ test.describe('Viral Routes & Keynote Stage Parity', () => {
     expect(svgStage.surfaceHeight).toBeGreaterThan(100);
     expect(svgStage.shapeCount).toBeGreaterThan(0);
 
-    expect(pageErrors, 'pageerror on /experience dark explore').toEqual([]);
-    expect(
-      consoleErrors,
-      `console.error on /experience dark explore (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
-    ).toEqual([]);
+    assertNoRuntimeErrors(runtimeErrors, '/experience dark explore');
   });
 });
 
 test.describe('Blind-Native Navigation & Spatial Conventions', () => {
-  test('AppleVis / NFB navigation parity: skip to tactile plate, dynamic document.title, and action-first nav labels', async ({
+  test('AppleVis / NFB navigation parity: skip to tactile plate focus, SPA main focus, dynamic document.title, and action-first nav labels', async ({
     page,
   }, testInfo) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
     const isMobile = testInfo.project.name === 'mobile-chromium';
-    const navSelector = isMobile ? 'nav[aria-label="Workspace tabs"]' : 'nav[aria-label="Primary"]';
+    const navName = isMobile ? 'Workspace tabs' : 'Primary';
 
     await gotoAndSettle(page, '/');
 
-    // 1. Skip-to-tactile-plate skip link targets live #tactile-plate stage
-    const skipToPlate = page.locator('a[href="#tactile-plate"]');
-    await expect(skipToPlate).toBeAttached();
-    await expect(skipToPlate).toHaveText(/Skip to tactile plate/i);
-    await expect(page.locator('#tactile-plate')).toBeVisible();
+    // 1. Initial load never steals focus onto main#main-content
+    const mainLandmark = page.locator('main#main-content');
+    await expect(page).toHaveTitle('Explore · Fingertip');
+    await expect(mainLandmark).not.toBeFocused();
 
-    // 2. Clean h1 -> h2 Rotor landmarks & action-first preset buttons (decorative 01 hidden)
+    // 2. Clicking Skip to tactile plate moves focus directly to [data-ft-plate-stage="true"]
+    const skipToPlate = page.getByRole('link', { name: 'Skip to tactile plate' });
+    await expect(skipToPlate).toBeAttached();
+    await expect(page.locator('#tactile-plate')).toBeVisible();
+    await skipToPlate.focus();
+    await skipToPlate.click();
+    await expect(page.locator('[data-ft-plate-stage="true"]')).toBeFocused();
+
+    // 3. Clean h1 -> h2 Rotor landmarks & action-first preset buttons (decorative 01 hidden)
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 2, name: 'Tactile plate' })).toBeAttached();
     await expect(page.getByRole('heading', { level: 2, name: 'Ask about this plate' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Regions' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Human heart', exact: true })).toBeVisible();
 
-    // 3. Decorative tab indices (01)-(04) are aria-hidden="true" so nav accessible names start with action word
+    // 4. Decorative tab indices (01)-(04) are aria-hidden="true" so nav accessible names start with action word
     const navIndexAudit = await page.evaluate(() => {
       const links = Array.from(
         document.querySelectorAll<HTMLAnchorElement>(
@@ -1072,43 +1227,45 @@ test.describe('Blind-Native Navigation & Spatial Conventions', () => {
     expect(navIndexAudit.linkCount).toBe(8);
     expect(navIndexAudit.unhiddenIndices).toEqual([]);
 
-    const visibleNav = page.locator(navSelector);
+    const visibleNav = page.getByRole('navigation', { name: navName });
     for (const label of ['Explore', 'Lens', 'Maps', 'Commons'] as const) {
       await expect(visibleNav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
 
-    // 4. Dynamic document.title updates across / -> /lens -> /maps -> /commons
-    await expect(page).toHaveTitle(/Explore.*Fingertip/i);
-
+    // 5. SPA route switches focus main#main-content and update document.title across / -> /lens -> /maps -> /commons
     await visibleNav.getByRole('link', { name: 'Lens', exact: true }).click();
     await expect(page).toHaveURL(/\/lens$/);
-    await expect(page).toHaveTitle(/Lens.*Fingertip/i);
+    await expect(page).toHaveTitle('Lens · Fingertip');
+    await expect(mainLandmark).toBeFocused();
 
     await visibleNav.getByRole('link', { name: 'Maps', exact: true }).click();
     await expect(page).toHaveURL(/\/maps$/);
-    await expect(page).toHaveTitle(/Maps.*Fingertip/i);
+    await expect(page).toHaveTitle('Maps · Fingertip');
+    await expect(mainLandmark).toBeFocused();
 
     await visibleNav.getByRole('link', { name: 'Commons', exact: true }).click();
     await expect(page).toHaveURL(/\/commons$/);
-    await expect(page).toHaveTitle(/Commons.*Fingertip/i);
+    await expect(page).toHaveTitle('Commons · Fingertip');
+    await expect(mainLandmark).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Skip to tactile plate' })).toHaveCount(0);
+
+    assertNoRuntimeErrors(runtimeErrors, 'AppleVis / NFB navigation parity');
   });
 
   test('Desmos/MAIDR canvas keyboard stepper and VoiceVista sensory bar (Overview, Tour, Around me)', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    const runtimeErrors = attachRuntimeErrorListeners(page);
 
     await gotoAndSettle(page, '/');
 
-    // 1. Focus #tactile-plate stage and step through perceptual regions via ArrowRight
-    const plateStage = page
-      .locator('#tactile-plate [data-ft-plate-stage="true"], #tactile-plate[tabindex="0"], #tactile-plate [tabindex="0"]')
-      .first();
+    // 1. Focus [data-ft-plate-stage="true"] and step through perceptual regions via ArrowRight
+    const plateStage = page.locator('[data-ft-plate-stage="true"]').first();
     await expect(plateStage).toBeVisible();
     await plateStage.focus();
     await page.keyboard.press('ArrowRight');
 
-    const expandedRegionBtn = page.locator('aside button[aria-expanded="true"]');
+    const expandedRegionBtn = page.getByRole('complementary').getByRole('button', { expanded: true });
     await expect(expandedRegionBtn).toHaveCount(1);
     const firstRegionLabel = (await expandedRegionBtn.first().textContent())?.trim() ?? '';
     expect(firstRegionLabel.length).toBeGreaterThan(0);
@@ -1117,11 +1274,12 @@ test.describe('Blind-Native Navigation & Spatial Conventions', () => {
     await expect(expandedRegionBtn).toHaveCount(1);
     await expect(expandedRegionBtn.first()).not.toHaveText(firstRegionLabel);
 
-    // 2. VoiceVista sensory controls: Tour toggle (aria-pressed), Overview, and Around me
-    const main = page.locator('main');
+    // 2. VoiceVista sensory controls: Tour toggle (aria-pressed), Overview, and Around me update spoken output cleanly
+    const main = page.getByRole('main');
     const overviewBtn = main.getByRole('button', { name: /^Overview$/i });
     const tourBtn = main.getByRole('button', { name: /^Tour$/i });
     const aroundMeBtn = main.getByRole('button', { name: /^Around me$/i });
+    const narrationStrip = page.locator('[data-ft-narration-strip="true"]');
 
     await expect(overviewBtn).toBeVisible();
     await expect(tourBtn).toBeVisible();
@@ -1134,43 +1292,44 @@ test.describe('Blind-Native Navigation & Spatial Conventions', () => {
     await expect(tourBtn).toHaveAttribute('aria-pressed', 'false');
 
     await overviewBtn.click();
-    await aroundMeBtn.click();
+    await expect(narrationStrip).toContainText(/Human heart/i);
+    await expect(narrationStrip).toContainText(/\b\d+\s+regions?\b/i);
+    const overviewText = (await narrationStrip.innerText()).trim();
+    expect(overviewText).not.toMatch(/\bo clock\b/i);
+    expect(overviewText).not.toMatch(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
 
-    expect(pageErrors, 'pageerror during canvas keyboard stepper & sensory bar').toEqual([]);
-    expect(
-      consoleErrors,
-      `console.error during canvas keyboard stepper & sensory bar (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
-    ).toEqual([]);
+    await aroundMeBtn.click();
+    await expect(narrationStrip).toContainText(/\b(?:1[0-2]|[1-9])\s+o'clock:/);
+    const aroundMeText = (await narrationStrip.innerText()).trim();
+    expect(aroundMeText.length).toBeGreaterThan(0);
+    expect(aroundMeText).not.toMatch(/\bo clock\b/i);
+    expect(aroundMeText).not.toMatch(/Aorta\. \d{1,2} o'clock\. Aorta\b/i);
+
+    // When muted (AT fallback path), #ft-live-polite receives clean clock-bearing text if ariaNotify is absent
+    const hasAriaNotify = await page.evaluate(
+      () => typeof (document as unknown as { ariaNotify?: unknown }).ariaNotify === 'function'
+    );
+    if (!hasAriaNotify) {
+      await page.getByRole('button', { name: 'Mute voice' }).click();
+      await aroundMeBtn.click();
+      const livePolite = page.locator('#ft-live-polite');
+      await expect(livePolite).toContainText(/\b(?:1[0-2]|[1-9])\s+o'clock:/);
+      const politeText = (await livePolite.textContent()) ?? '';
+      expect(politeText).not.toMatch(/\bo clock\b/i);
+      await page.getByRole('button', { name: 'Unmute voice' }).click();
+    }
+
+    assertNoRuntimeErrors(runtimeErrors, 'canvas keyboard stepper & sensory bar');
   });
 
   test('Touch and keyboard guide modal opens via ?, passes WCAG 2.2 axe, and closes via Escape', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors, httpErrors } = attachRuntimeErrorListeners(page);
+    const runtimeErrors = attachRuntimeErrorListeners(page);
 
     await gotoAndSettle(page, '/');
+    await assertGesturesHelpModal(page, { runAxe: true });
 
-    await page.keyboard.press('?');
-    const helpDialog = page.locator('dialog[open]');
-    await expect(helpDialog).toBeVisible({ timeout: 10_000 });
-
-    await expect(helpDialog).toContainText(/Magic Tap/i);
-    await expect(helpDialog).toContainText(/Screen Curtain/i);
-    await expect(helpDialog).toContainText(/Around me/i);
-
-    const violations = await analyzeWcag(page);
-    expect(
-      violations,
-      `WCAG 2.2 critical/serious violations in GesturesHelpModal: ${JSON.stringify(violations, null, 2)}`
-    ).toEqual([]);
-
-    await page.keyboard.press('Escape');
-    await expect(helpDialog).toBeHidden();
-
-    expect(pageErrors, 'pageerror in GesturesHelpModal').toEqual([]);
-    expect(
-      consoleErrors,
-      `console.error in GesturesHelpModal (HTTP >=400: ${httpErrors.join(', ') || 'none'})`
-    ).toEqual([]);
+    assertNoRuntimeErrors(runtimeErrors, 'GesturesHelpModal');
   });
 });

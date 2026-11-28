@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { AppLocale, SemanticRegion, SvgViewBox } from '@fingertip/shared';
-import { formatAroundMeCallout } from '../engine/orientationAids';
+import type {
+  AppLocale,
+  LivingAidSpec,
+  SemanticRegion,
+  SvgViewBox,
+  TactilePlate,
+} from '@fingertip/shared';
+import {
+  computeClockBearing,
+  detectBezelEdge,
+  formatAroundMeCallout,
+  formatRegionSpokenText,
+  localizeClockBearing,
+  type FrameEdge,
+} from '../engine/orientationAids';
+import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 
 const VIEW_BOX: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
@@ -12,6 +26,9 @@ function makeRegion(
   options: {
     labelDe?: string;
     role?: SemanticRegion['role'];
+    clockBearing?: string;
+    neighborHint?: string;
+    hazardLevel?: SemanticRegion['hazardLevel'];
   } = {}
 ): SemanticRegion {
   return {
@@ -24,8 +41,265 @@ function makeRegion(
     bbox: { minX: x - 20, minY: y - 20, maxX: x + 20, maxY: y + 20 },
     centroid: { x, y },
     pathIds: [`path_${id}`],
+    ...(options.clockBearing !== undefined ? { clockBearing: options.clockBearing } : {}),
+    ...(options.neighborHint !== undefined ? { neighborHint: options.neighborHint } : {}),
+    ...(options.hazardLevel !== undefined ? { hazardLevel: options.hazardLevel } : {}),
   };
 }
+
+function makePlate(
+  mode: LivingAidSpec['mode'],
+  regions: readonly SemanticRegion[],
+  language: 'en' | 'de' = 'en'
+): TactilePlate {
+  return {
+    id: `plate-${mode}`,
+    slug: `plate-${mode}`,
+    title: 'Test plate',
+    prompt: 'Test tactile plate',
+    kind: 'diagram',
+    category: 'stem',
+    language,
+    svg: '<svg viewBox="0 0 800 800"></svg>',
+    viewBox: VIEW_BOX,
+    photoUrl: null,
+    livingAid: {
+      mode,
+      flowPaths: [],
+      strings: [],
+      chartLut: [],
+      comparisonMarkers: [],
+      regions: [...regions],
+      overviewSummary: 'Test overview.',
+    },
+    citations: [],
+    isPublic: true,
+    isSeeded: true,
+    generationMs: 0,
+    createdAt: '2026-11-28T00:00:00Z',
+  };
+}
+
+describe('computeClockBearing', () => {
+  const origin = { x: 400, y: 400 };
+  const radius = 200;
+
+  it.each<{
+    angleDeg: number;
+    expectedHour: number;
+    expectedEn: string;
+    expectedDe: string;
+  }>([
+    { angleDeg: 0, expectedHour: 12, expectedEn: "12 o'clock", expectedDe: '12 Uhr' },
+    { angleDeg: 360, expectedHour: 12, expectedEn: "12 o'clock", expectedDe: '12 Uhr' },
+    { angleDeg: 14.9, expectedHour: 12, expectedEn: "12 o'clock", expectedDe: '12 Uhr' },
+    { angleDeg: 15, expectedHour: 1, expectedEn: "1 o'clock", expectedDe: '1 Uhr' },
+    { angleDeg: 90, expectedHour: 3, expectedEn: "3 o'clock", expectedDe: '3 Uhr' },
+    { angleDeg: 180, expectedHour: 6, expectedEn: "6 o'clock", expectedDe: '6 Uhr' },
+    { angleDeg: 270, expectedHour: 9, expectedEn: "9 o'clock", expectedDe: '9 Uhr' },
+    { angleDeg: 344.9, expectedHour: 11, expectedEn: "11 o'clock", expectedDe: '11 Uhr' },
+    { angleDeg: 345, expectedHour: 12, expectedEn: "12 o'clock", expectedDe: '12 Uhr' },
+  ])(
+    'maps $angleDeg deg clockwise from top to $expectedEn ($expectedDe)',
+    ({ angleDeg, expectedHour, expectedEn, expectedDe }) => {
+      const rad = (angleDeg * Math.PI) / 180;
+      const target = {
+        x: origin.x + radius * Math.sin(rad),
+        y: origin.y - radius * Math.cos(rad),
+      };
+      const bearing = computeClockBearing(origin, target, VIEW_BOX);
+
+      expect(bearing.hour).toBe(expectedHour);
+      expect(bearing.labelEn).toBe(expectedEn);
+      expect(bearing.labelDe).toBe(expectedDe);
+      expect(bearing.distanceSvg).toBeCloseTo(radius, 5);
+      expect(bearing.distanceNorm).toBeCloseTo(radius / Math.hypot(800, 800), 5);
+    }
+  );
+
+  it('clamps distanceNorm to 1 when target lies beyond the viewBox diagonal', () => {
+    const bearing = computeClockBearing(origin, { x: 400, y: -2000 }, VIEW_BOX);
+    expect(bearing.hour).toBe(12);
+    expect(bearing.distanceNorm).toBe(1);
+  });
+});
+
+describe('detectBezelEdge', () => {
+  const stageRect = { left: 100, top: 50, right: 500, bottom: 450, width: 400, height: 400 };
+
+  it.each<{
+    label: string;
+    clientX: number;
+    clientY: number;
+    expected: FrameEdge | null;
+  }>([
+    { label: 'left bezel boundary', clientX: 136, clientY: 250, expected: 'left' },
+    { label: 'right bezel boundary', clientX: 464, clientY: 250, expected: 'right' },
+    { label: 'top bezel boundary', clientX: 300, clientY: 68, expected: 'top' },
+    { label: 'bottom bezel boundary', clientX: 300, clientY: 432, expected: 'bottom' },
+    { label: 'just inside top-left interior', clientX: 137, clientY: 69, expected: null },
+    { label: 'just inside bottom-right interior', clientX: 463, clientY: 431, expected: null },
+    { label: 'center interior', clientX: 300, clientY: 250, expected: null },
+  ])('returns $expected for $label', ({ clientX, clientY, expected }) => {
+    expect(detectBezelEdge(clientX, clientY, stageRect)).toBe(expected);
+  });
+
+  it('scales gutter proportionally on compact surfaces so interior touch remains reachable', () => {
+    const compactRect = { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 };
+    expect(detectBezelEdge(14, 50, compactRect)).toBe('left');
+    expect(detectBezelEdge(20, 50, compactRect)).toBeNull();
+    expect(detectBezelEdge(50, 10, compactRect)).toBe('top');
+    expect(detectBezelEdge(50, 15, compactRect)).toBeNull();
+  });
+});
+
+describe('localizeClockBearing', () => {
+  it.each<{
+    input: string | undefined;
+    locale: AppLocale;
+    expected: string | undefined;
+  }>([
+    { input: '11 o clock', locale: 'en', expected: "11 o'clock" },
+    { input: "11 o'clock", locale: 'en', expected: "11 o'clock" },
+    { input: '11 o-clock', locale: 'en', expected: "11 o'clock" },
+    { input: '11 Uhr', locale: 'en', expected: "11 o'clock" },
+    { input: 'center', locale: 'en', expected: 'center' },
+    { input: 'Mitte', locale: 'en', expected: 'center' },
+    { input: "11 o'clock", locale: 'de', expected: '11 Uhr' },
+    { input: '11 o clock', locale: 'de', expected: '11 Uhr' },
+    { input: 'center', locale: 'de', expected: 'Mitte' },
+    { input: 'centre', locale: 'de', expected: 'Mitte' },
+    { input: '2 o clock of aorta', locale: 'en', expected: "2 o'clock of aorta" },
+    { input: '2 o clock von Aorta', locale: 'de', expected: '2 Uhr von Aorta' },
+    { input: undefined, locale: 'en', expected: undefined },
+    { input: '   ', locale: 'de', expected: undefined },
+  ])('normalizes $input for $locale to $expected', ({ input, locale, expected }) => {
+    expect(localizeClockBearing(input, locale)).toBe(expected);
+  });
+});
+
+describe('formatRegionSpokenText', () => {
+  it.each<{
+    label: string;
+    desc: string;
+    locale: AppLocale;
+    bearingCue?: string;
+    expected: string;
+  }>([
+    {
+      label: 'Aorta',
+      desc: 'Aorta. Main arch leaves the left ventricle.',
+      locale: 'en',
+      bearingCue: '11 o clock',
+      expected: "Aorta. 11 o'clock. Main arch leaves the left ventricle.",
+    },
+    {
+      label: 'Aorta',
+      desc: 'aorta: Upper arch curving left',
+      locale: 'en',
+      bearingCue: "11 o'clock",
+      expected: "Aorta. 11 o'clock. Upper arch curving left.",
+    },
+    {
+      label: 'Aorta',
+      desc: 'Aorta — Hauptschlagader oben links!',
+      locale: 'de',
+      bearingCue: "11 o'clock",
+      expected: 'Aorta. 11 Uhr. Hauptschlagader oben links.',
+    },
+    {
+      label: 'Septum!',
+      desc: 'Septum',
+      locale: 'en',
+      bearingCue: 'center',
+      expected: 'Septum. center.',
+    },
+    {
+      label: 'Aortic valve',
+      desc: 'Aortic arch leads upward.',
+      locale: 'en',
+      expected: 'Aortic valve. Aortic arch leads upward.',
+    },
+  ])(
+    'formats "$label" ($locale) without label stutter or exclamation marks',
+    ({ label, desc, locale, bearingCue, expected }) => {
+      expect(formatRegionSpokenText(label, desc, locale, bearingCue)).toBe(expected);
+    }
+  );
+});
+
+describe('sortRegionsPerceptually', () => {
+  it('orders regions deterministically top-to-bottom and left-to-right while dropping non_rendered items', () => {
+    const regions: readonly SemanticRegion[] = [
+      makeRegion('bottom-right', 'Bottom right', 620, 680),
+      makeRegion('hidden-helper', 'Hidden helper', 100, 100, { role: 'non_rendered' }),
+      makeRegion('top-right', 'Top right', 620, 90),
+      makeRegion('bottom-left', 'Bottom left', 180, 660),
+      makeRegion('top-left', 'Top left', 180, 110),
+      makeRegion('mid-center', 'Mid center', 400, 360),
+    ];
+
+    // Unranked cardiac regions fall back to row-band reading sweep (top-to-bottom, left-to-right).
+    const plate = makePlate('cardiac', regions);
+    const forward = sortRegionsPerceptually(plate, regions, 'en').map((r) => r.id);
+    const reversed = sortRegionsPerceptually(plate, [...regions].reverse(), 'en').map((r) => r.id);
+
+    expect(forward).toEqual(['top-left', 'top-right', 'mid-center', 'bottom-left', 'bottom-right']);
+    expect(reversed).toEqual(forward);
+
+    // Chart mode sorts strictly left-to-right; strings mode sorts strictly top-to-bottom.
+    expect(sortRegionsPerceptually(makePlate('chart', regions), regions, 'en').map((r) => r.id)).toEqual([
+      'top-left',
+      'bottom-left',
+      'mid-center',
+      'top-right',
+      'bottom-right',
+    ]);
+    expect(sortRegionsPerceptually(makePlate('strings', regions), regions, 'en').map((r) => r.id)).toEqual([
+      'top-right',
+      'top-left',
+      'mid-center',
+      'bottom-left',
+      'bottom-right',
+    ]);
+  });
+
+  it('applies cardiac flow order, prioritizes hazards, and enriches localized bearings', () => {
+    const cardiacRegions: readonly SemanticRegion[] = [
+      makeRegion('aorta', 'Aorta', 400, 140, { labelDe: 'Aorta' }),
+      makeRegion('left-ventricle', 'Left ventricle', 500, 560, { labelDe: 'Linke Kammer' }),
+      makeRegion('vena-cava', 'Vena cava', 240, 220, { labelDe: 'Hohlvene' }),
+      makeRegion('right-atrium', 'Right atrium', 260, 400, { labelDe: 'Rechter Vorhof' }),
+    ];
+    const sortedCardiacDe = sortRegionsPerceptually(
+      makePlate('cardiac', cardiacRegions, 'de'),
+      cardiacRegions,
+      'de'
+    );
+    expect(sortedCardiacDe.map((r) => r.id)).toEqual([
+      'vena-cava',
+      'right-atrium',
+      'left-ventricle',
+      'aorta',
+    ]);
+    expect(sortedCardiacDe[3]?.clockBearing).toBe('12 Uhr');
+    expect(sortedCardiacDe[3]?.neighborHint).toContain('von');
+
+    const hazardRegions: readonly SemanticRegion[] = [
+      makeRegion('safe-north', 'Safe north', 400, 150),
+      makeRegion('hot-stove', 'Hot burner', 400, 620, { role: 'hazard_hot', hazardLevel: 'hot' }),
+      makeRegion('broken-nan', 'Broken', Number.NaN, 300),
+    ];
+    const sortedHazards = sortRegionsPerceptually(
+      makePlate('hazard_scene', hazardRegions),
+      hazardRegions,
+      'en'
+    );
+    expect(sortedHazards.map((r) => r.id)).toEqual(['hot-stove', 'safe-north', 'broken-nan']);
+    expect(sortedHazards[0]?.clockBearing).toBe("6 o'clock");
+    expect(sortedHazards[1]?.clockBearing).toBe("12 o'clock");
+  });
+});
 
 describe('formatAroundMeCallout (VoiceVista spatial orientation)', () => {
   const heartRegions: readonly SemanticRegion[] = [
@@ -50,8 +324,6 @@ describe('formatAroundMeCallout (VoiceVista spatial orientation)', () => {
     expect(callout).toBe(
       "On Left ventricle. 11 o'clock: Aortic valve. 9 o'clock: Septum. 12 o'clock: Left atrium."
     );
-    expect(callout).not.toContain('Aorta.');
-    expect(callout).not.toContain('!');
   });
 
   it('formats German bearings with Uhr, Auf prefix, and labelDe fallback', () => {
@@ -141,7 +413,6 @@ describe('formatAroundMeCallout (VoiceVista spatial orientation)', () => {
     );
 
     expect(callout).toBe("Open canvas. 12 o'clock: North gate. 3 o'clock: East plaza.");
-    expect(callout).not.toContain('NaN');
   });
 
   it.each<{ locale: AppLocale; expected: string }>([
