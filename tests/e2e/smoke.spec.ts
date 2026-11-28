@@ -35,6 +35,10 @@ const FORBIDDEN_CLIENT_SECRETS = [
 const CRITICAL_JS_BUDGET_BYTES = 110 * 1024;
 const SAFE_JS_ASSET_RE = /^[A-Za-z0-9._-]+\.js$/;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
+const TINY_PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8L8AAAAASUVORK5CYII=',
+  'base64'
+);
 
 interface AxeViolationSummary {
   id: string;
@@ -426,8 +430,13 @@ test.describe('Interactive Touch, Accessible Region List, Export & Register B Sp
 
     const firstRegionBtn = regionSection.locator('ul li button[aria-pressed]').first();
     await expect(firstRegionBtn).toBeVisible();
-    await firstRegionBtn.click();
-    await expect(firstRegionBtn).toHaveAttribute('aria-pressed', 'true');
+    const aortaRegionBtn = regionSection
+      .locator('ul li button[aria-pressed]')
+      .filter({ hasText: 'Aorta' })
+      .first();
+    await expect(aortaRegionBtn).toBeVisible();
+    await aortaRegionBtn.click();
+    await expect(aortaRegionBtn).toHaveAttribute('aria-pressed', 'true');
 
     // TactileSvgCanvas polite ARIA live region and AppShell narration strip both reflect the selected region
     const liveTexts = await page.locator('[aria-live="polite"]').allTextContents();
@@ -567,5 +576,212 @@ test.describe('Production Build Budgets & Zero Client Secrets', () => {
     }
 
     expect(leaks, `Forbidden server secrets found in client JS bundles: ${leaks.join(', ')}`).toEqual([]);
+  });
+});
+
+test.describe('Late-2026 Blind-First Standards Parity', () => {
+  test('WCAG 1.4.4 / 1.4.10: rem body floor and zero horizontal overflow at 200% text zoom on 390x844', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoAndSettle(page, '/');
+
+    // 1. Default f13-signature body font-size floor >= 14px (0.875rem) and scales cleanly at 200% (32px root)
+    const sigDefaultFontPx = await page.evaluate(() =>
+      Number.parseFloat(window.getComputedStyle(document.body).fontSize)
+    );
+    expect(sigDefaultFontPx).toBeGreaterThanOrEqual(14);
+
+    const sigZoomAudit = await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px';
+      const bodyFontPx = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
+      return {
+        bodyFontPx,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    });
+    expect(sigZoomAudit.bodyFontPx).toBeGreaterThanOrEqual(28);
+    expect(
+      sigZoomAudit.scrollWidth,
+      `200% zoom overflow on / f13-signature (${String(sigZoomAudit.scrollWidth)} > ${String(sigZoomAudit.innerWidth + 1)})`
+    ).toBeLessThanOrEqual(sigZoomAudit.innerWidth + 1);
+
+    // 2. Switch to f13-high-contrast-aaa -> body font-size floor >= 16px (1rem) and zero overflow at 200% zoom
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+    });
+    await page.getByRole('button', { name: 'Display' }).click();
+    const drawer = page.locator('dialog[open]');
+    await expect(drawer).toBeVisible({ timeout: 10_000 });
+    await drawer.locator('#ft-theme-f13-high-contrast-aaa').check();
+    await drawer.getByRole('button', { name: 'Close' }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'f13-high-contrast-aaa');
+
+    const aaaDefaultFontPx = await page.evaluate(() =>
+      Number.parseFloat(window.getComputedStyle(document.body).fontSize)
+    );
+    expect(aaaDefaultFontPx).toBeGreaterThanOrEqual(16);
+
+    const aaaZoomAudit = await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px';
+      const bodyFontPx = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
+      return {
+        bodyFontPx,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    });
+    expect(aaaZoomAudit.bodyFontPx).toBeGreaterThanOrEqual(32);
+    expect(
+      aaaZoomAudit.scrollWidth,
+      `200% zoom overflow on / f13-high-contrast-aaa (${String(aaaZoomAudit.scrollWidth)} > ${String(aaaZoomAudit.innerWidth + 1)})`
+    ).toBeLessThanOrEqual(aaaZoomAudit.innerWidth + 1);
+  });
+
+  test('OS dark preference auto-inits obsidian-gold-aaa on mobile and forced-colors + reduced-motion pass WCAG 2.2', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachRuntimeErrorListeners(page);
+
+    // Android 16 QPR2 defense: dark OS preference + mobile viewport + fresh localStorage -> obsidian-gold-aaa
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.addInitScript(() => {
+      window.localStorage.clear();
+    });
+
+    await gotoAndSettle(page, '/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'obsidian-gold-aaa');
+    const darkColorScheme = await page.evaluate(
+      () => window.getComputedStyle(document.documentElement).colorScheme
+    );
+    expect(darkColorScheme).toBe('dark');
+
+    // forced-colors: active + prefers-reduced-motion: reduce -> 0 runtime errors & 0 critical/serious axe violations
+    await page.emulateMedia({
+      colorScheme: 'light',
+      forcedColors: 'active',
+      reducedMotion: 'reduce',
+    });
+    await gotoAndSettle(page, '/');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    const forcedColorsViolations = await analyzeWcag(page);
+    expect(
+      forcedColorsViolations,
+      `WCAG violations under forced-colors + reduced-motion: ${JSON.stringify(forcedColorsViolations, null, 2)}`
+    ).toEqual([]);
+  });
+
+  test('Late-2026 controls parity: 3-layer tactile depth, Speech Rate + Verbosity reload persistence, keyboard Vector/Photo slider, and until-found accordion', async ({
+    page,
+  }) => {
+    // Ensure an aligned photo URL is served under same-origin CSP so Vector<->Photo slider mounts deterministically
+    await page.route('**/api/artifacts/human-heart/e2e-photo.png', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: TINY_PNG_BYTES,
+      });
+    });
+    await page.route('**/api/artifacts/human-heart', async (route) => {
+      const response = await route.fetch();
+      const raw = (await response.json()) as Record<string, unknown>;
+      const target =
+        typeof raw['plate'] === 'object' && raw['plate'] !== null
+          ? (raw['plate'] as Record<string, unknown>)
+          : raw;
+      if (!target['photoUrl']) {
+        target['photoUrl'] = '/api/artifacts/human-heart/e2e-photo.png';
+      }
+      await route.fulfill({
+        response,
+        contentType: 'application/json',
+        body: JSON.stringify(raw),
+      });
+    });
+
+    await gotoAndSettle(page, '/');
+
+    // 1. Prompt input initializes with aria-invalid="false" and no premature error description
+    const promptInput = page.getByLabel('Diagram prompt');
+    await expect(promptInput).toHaveAttribute('aria-invalid', 'false');
+    expect(await promptInput.getAttribute('aria-describedby')).toBeNull();
+
+    // 2. 3-Layer Tactile Depth radiogroup (01 Frame / 02 Regions / 03 Flow)
+    const depthGroup = page.getByRole('radiogroup').filter({ hasText: /Frame/i }).first();
+    await expect(depthGroup).toBeVisible();
+    const frameRadio = depthGroup.getByRole('radio', { name: /Frame/i });
+    const regionsRadio = depthGroup.getByRole('radio', { name: /Regions/i });
+    const flowRadio = depthGroup.getByRole('radio', { name: /Flow/i });
+
+    await expect(regionsRadio).toBeChecked();
+    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'regions');
+
+    await frameRadio.click();
+    await expect(frameRadio).toBeChecked();
+    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'frame');
+
+    await flowRadio.click();
+    await expect(flowRadio).toBeChecked();
+    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'flow');
+
+    // 3. AccessibilityDrawer Speech Rate (0.8x-2.5x) & Verbosity (Concise/Detailed) persist across reload
+    await page.getByRole('button', { name: 'Display' }).click();
+    const drawer = page.locator('dialog[open]');
+    await expect(drawer).toBeVisible({ timeout: 10_000 });
+
+    const speechRateSlider = drawer.getByRole('slider', { name: /Speech rate/i });
+    await expect(speechRateSlider).toHaveAttribute('min', '0.8');
+    await expect(speechRateSlider).toHaveAttribute('max', '2.5');
+    await speechRateSlider.fill('1.8');
+    await expect(speechRateSlider).toHaveValue('1.8');
+
+    const conciseRadio = drawer.getByRole('radio', { name: /Concise/i });
+    const detailedRadio = drawer.getByRole('radio', { name: /Detailed/i });
+    await expect(conciseRadio).toBeChecked();
+    await drawer.locator('label', { hasText: 'Detailed' }).click();
+    await expect(detailedRadio).toBeChecked();
+
+    await drawer.getByRole('button', { name: 'Close' }).click();
+    await expect(drawer).toBeHidden();
+
+    // Reload and verify persistence across sessions
+    await gotoAndSettle(page, '/');
+    await expect(page.locator('.f13-svg-host')).toHaveAttribute('data-tactile-depth', 'flow');
+
+    await page.getByRole('button', { name: 'Display' }).click();
+    await expect(drawer).toBeVisible({ timeout: 10_000 });
+    await expect(drawer.getByRole('slider', { name: /Speech rate/i })).toHaveValue('1.8');
+    await expect(drawer.getByRole('radio', { name: /Detailed/i })).toBeChecked();
+    await drawer.getByRole('button', { name: 'Close' }).click();
+    await expect(drawer).toBeHidden();
+
+    // 4. Keyboard-operable Vector <-> Photo split slider (ArrowRight / End / Home update aria-valuenow)
+    const splitSlider = page.locator('main [role="slider"]').first();
+    await expect(splitSlider).toBeVisible();
+    const initialSplit = Number(await splitSlider.getAttribute('aria-valuenow'));
+    await splitSlider.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(splitSlider).toHaveAttribute('aria-valuenow', String(Math.min(100, initialSplit + 5)));
+    await page.keyboard.press('End');
+    await expect(splitSlider).toHaveAttribute('aria-valuenow', '100');
+    await page.keyboard.press('Home');
+    await expect(splitSlider).toHaveAttribute('aria-valuenow', '0');
+
+    // 5. Regions Accordion supports hidden="until-found" and reveals via beforematch
+    const untilFoundPanel = page.locator('[hidden="until-found"]').first();
+    await expect(untilFoundPanel).toBeAttached();
+    const panelId = await untilFoundPanel.getAttribute('id');
+    expect(panelId).toBeTruthy();
+    const triggerBtn = page.locator(`button[aria-controls="${String(panelId)}"]`);
+    await expect(triggerBtn).toHaveAttribute('aria-expanded', 'false');
+    await untilFoundPanel.evaluate((el) => {
+      el.dispatchEvent(new Event('beforematch', { bubbles: true }));
+    });
+    await expect(triggerBtn).toHaveAttribute('aria-expanded', 'true');
   });
 });

@@ -2,11 +2,13 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
   type JSX,
+  type ReactNode,
 } from 'react';
 import {
   ESPRESSO_LANGUAGES,
@@ -18,16 +20,20 @@ import {
 } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
+import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import type {
   TactilePointerTelemetry,
   TactileSessionController,
+  TactileSpatialPin,
 } from '../engine/TactileSessionController';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import {
   ApiProblemError,
   askFingerQuery,
   fetchPlateBySlug,
   streamExplore,
 } from '../platform/apiClient';
+import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -35,6 +41,62 @@ import { useVoiceStore } from '../state/voiceStore';
 export interface CorePageProps {
   onOpenExport?: () => void;
   onOpenJudgeUnlock?: () => void;
+}
+
+const SUPPORTS_UNTIL_FOUND =
+  typeof HTMLElement !== 'undefined' && 'onbeforematch' in HTMLElement.prototype;
+
+interface RegionAccordionPanelProps {
+  id: string;
+  isOpen: boolean;
+  onBeforeMatch: () => void;
+  children: ReactNode;
+}
+
+function RegionAccordionPanel({
+  id,
+  isOpen,
+  onBeforeMatch,
+  children,
+}: RegionAccordionPanelProps): JSX.Element {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onBeforeMatchRef = useRef(onBeforeMatch);
+  onBeforeMatchRef.current = onBeforeMatch;
+
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !SUPPORTS_UNTIL_FOUND) return;
+    const handleBeforeMatch = () => {
+      onBeforeMatchRef.current();
+    };
+    el.addEventListener('beforematch', handleBeforeMatch);
+    return () => {
+      el.removeEventListener('beforematch', handleBeforeMatch);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    if (isOpen) {
+      el.removeAttribute('hidden');
+    } else if (SUPPORTS_UNTIL_FOUND) {
+      el.setAttribute('hidden', 'until-found');
+    } else {
+      el.hidden = true;
+    }
+  }, [isOpen]);
+
+  return (
+    <div
+      ref={panelRef}
+      id={id}
+      className="f13-accordion-body"
+      data-open={isOpen ? 'true' : 'false'}
+    >
+      {children}
+    </div>
+  );
 }
 
 const HERO_PRESETS = {
@@ -134,6 +196,10 @@ const COPY = {
     errRateLimit: 'Queue busy. Retry in a few seconds.',
     errTimeout: 'Vector generation did not complete. Retry or open a plate in Commons.',
     errJudgeLocked: 'Live generation requires judge unlock. Enter the passcode to continue.',
+    errPromptRequired: 'Prompt required. Describe a concrete diagram, chart, object or map.',
+    errQaRequired: 'Question required. Ask about a structure on this plate.',
+    pinLocked: 'Pinned',
+    pinClear: 'Clear pin',
     voiceAnswerPrefix: 'Voice summary',
   },
   de: {
@@ -185,6 +251,10 @@ const COPY = {
     errRateLimit: 'Warteschlange belegt. In wenigen Sekunden erneut versuchen.',
     errTimeout: 'Erstellung nicht abgeschlossen. Erneut versuchen oder Bibliothek öffnen.',
     errJudgeLocked: 'Live-Generierung erfordert Freigabe. Passcode eingeben zum Fortfahren.',
+    errPromptRequired: 'Beschreibung fehlt. Nenn ein konkretes Diagramm, Objekt oder eine Karte.',
+    errQaRequired: 'Frage fehlt. Frag nach einem Bereich auf diesem Tastblatt.',
+    pinLocked: 'Fixiert',
+    pinClear: 'Punkt lösen',
     voiceAnswerPrefix: 'Sprachantwort',
   },
 } as const;
@@ -200,8 +270,11 @@ function isSafeHttpsUrl(url: string): boolean {
 
 export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
   const promptInputId = useId();
+  const promptErrorId = useId();
   const langSelectId = useId();
   const qaInputId = useId();
+  const qaErrorId = useId();
+  const accordionBaseId = useId();
 
   const locale = useA11yStore((s) => s.locale);
   const regionListMode = useA11yStore((s) => s.regionListMode);
@@ -236,6 +309,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const setInteractionId = useVoiceStore((s) => s.setInteractionId);
 
   const [prompt, setPrompt] = useState<string>('');
+  const [promptInvalid, setPromptInvalid] = useState<boolean>(false);
   const [plateLang, setPlateLang] = useState<EspressoLanguage>(locale);
   const [labelsEnabled, setLabelsEnabled] = useState<boolean>(true);
   const [photoEnabled, setPhotoEnabled] = useState<boolean>(true);
@@ -245,19 +319,27 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [question, setQuestion] = useState<string>('');
+  const [qaError, setQaError] = useState<string | null>(null);
   const [isAsking, setIsAsking] = useState<boolean>(false);
   const [voiceOnlyAnswer, setVoiceOnlyAnswer] = useState<string | null>(null);
   const [expandedRegionId, setExpandedRegionId] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<TactilePointerTelemetry | null>(null);
+  const [spatialPin, setSpatialPin] = useState<TactileSpatialPin | null>(null);
 
   const controllerRef = useRef<TactileSessionController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const telemetryTsRef = useRef<number>(0);
   const holdPointerActiveRef = useRef<boolean>(false);
   const lastHoldPointerUpTsRef = useRef<number>(0);
+  const spatialPinRef = useRef<TactileSpatialPin | null>(null);
 
   const t = COPY[locale];
   const presets = HERO_PRESETS[locale];
+
+  const updateSpatialPin = useCallback((pin: TactileSpatialPin | null) => {
+    spatialPinRef.current = pin;
+    setSpatialPin(pin);
+  }, []);
 
   // Hydrate initial plate immediately (offline fallback first, then live upgrade)
   useEffect(() => {
@@ -280,6 +362,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       cancelled = true;
     };
   }, [currentPlate, getFallbackPlate, setPlate]);
+
+  // Clear any stale spatial pin when switching to a different plate
+  const currentPlateId = currentPlate?.id ?? null;
+  useEffect(() => {
+    controllerRef.current?.clearSpatialPin();
+    updateSpatialPin(null);
+  }, [currentPlateId, updateSpatialPin]);
 
   // Sync plate language default when app locale switches
   useEffect(() => {
@@ -317,7 +406,12 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const runExplorePrompt = useCallback(
     async (textToRun: string) => {
       const cleaned = textToRun.trim();
-      if (!cleaned) return;
+      if (!cleaned) {
+        setPromptInvalid(true);
+        setLastError(t.errPromptRequired);
+        announceToAT(t.errPromptRequired, 'high');
+        return;
+      }
 
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -325,6 +419,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
       setIsGenerating(true);
       setElapsedMs(0);
+      setPromptInvalid(false);
       setLastError(null);
       setVoiceOnlyAnswer(null);
       setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleaned });
@@ -354,14 +449,18 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           };
           setPlate(previewPlate);
           if (event.headline) {
+            announceToAT(event.headline, 'normal');
             void controllerRef.current?.speakText(event.headline, locale, 'barge_in');
           }
         } else if (event.type === 'voice_answer') {
           setVoiceOnlyAnswer(event.text);
           setCitations(event.citations);
           setLastSpokenText(event.text);
+          announceToAT(event.text, 'normal');
           void controllerRef.current?.speakText(event.text, locale, 'barge_in');
         } else if (event.type === 'plate_ready') {
+          controllerRef.current?.clearSpatialPin();
+          updateSpatialPin(null);
           setPlate(event.plate);
           setCitations(event.plate.citations);
           setIsolatedRegion(null);
@@ -369,15 +468,20 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           if (event.plate.livingAid.baseBpm) {
             setActiveBpm(event.plate.livingAid.baseBpm);
           }
+          const readyTitle =
+            locale === 'de' && event.plate.titleDe ? event.plate.titleDe : event.plate.title;
           const readyCue =
             locale === 'de'
-              ? 'Fertig. Leg deinen Finger auf das Glas.'
-              : 'Ready. Rest your finger on the screen.';
+              ? `Fertig. ${readyTitle}. Leg deinen Finger auf das Glas.`
+              : `Ready. ${readyTitle}. Rest your finger on the screen.`;
           setLastSpokenText(readyCue);
+          announceToAT(readyCue, 'normal');
           void controllerRef.current?.speakText(readyCue, locale, 'barge_in');
         } else if (event.type === 'error') {
+          setPromptInvalid(true);
           setLastError(event.problem.detail);
           setPipeline({ stage: 'error', elapsedMs: 0, detail: event.problem.detail });
+          announceToAT(event.problem.detail, 'high');
         } else if (event.type === 'done') {
           setPipeline({ stage: 'done', elapsedMs: event.elapsedMs, detail: t.doneLabel });
         }
@@ -399,20 +503,22 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         );
       } catch (err: unknown) {
         if (ac.signal.aborted) return;
+        let errMessage: string = t.errTimeout;
         if (err instanceof ApiProblemError) {
           if (err.problem.status === 401) {
-            setLastError(t.errJudgeLocked);
+            errMessage = t.errJudgeLocked;
             onOpenJudgeUnlock?.();
           } else if (err.problem.status === 429) {
-            setLastError(t.errRateLimit);
+            errMessage = t.errRateLimit;
           } else if (err.problem.status === 400 || err.problem.status === 422) {
-            setLastError(err.problem.detail || t.errBadInput);
+            errMessage = err.problem.detail || t.errBadInput;
           } else {
-            setLastError(err.problem.detail || t.errTimeout);
+            errMessage = err.problem.detail || t.errTimeout;
           }
-        } else {
-          setLastError(t.errTimeout);
         }
+        setPromptInvalid(true);
+        setLastError(errMessage);
+        announceToAT(errMessage, 'high');
         setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
       } finally {
         setIsGenerating(false);
@@ -435,6 +541,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setLastSpokenText,
       getFallbackPlate,
       onOpenJudgeUnlock,
+      updateSpatialPin,
       t,
     ]
   );
@@ -448,25 +555,46 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   );
 
   const runFingerQuestion = useCallback(
-    async (rawQuestion: string, regionOverride?: SemanticRegion) => {
+    async (
+      rawQuestion: string,
+      regionOverride?: SemanticRegion,
+      pinOverride?: TactileSpatialPin | null
+    ) => {
       const cleaned = rawQuestion.trim();
       const plate = currentPlate;
-      if (!cleaned || !plate) return;
+      if (!cleaned) {
+        setQaError(t.errQaRequired);
+        announceToAT(t.errQaRequired, 'high');
+        return;
+      }
+      if (!plate) return;
+
+      const activePin =
+        pinOverride ?? spatialPinRef.current ?? controllerRef.current?.getSpatialPin() ?? null;
+      const effectiveRegionId = regionOverride?.id ?? activePin?.regionId ?? activeRegionId ?? undefined;
+      const effectivePointerNorm = activePin
+        ? { x: activePin.xNorm, y: activePin.yNorm }
+        : telemetry && telemetry.active
+          ? { x: telemetry.xNorm, y: telemetry.yNorm }
+          : undefined;
 
       setIsAsking(true);
+      setQaError(null);
       setLastError(null);
       try {
         const res = await askFingerQuery({
           plateId: plate.id,
           question: cleaned,
           language: locale,
-          activeRegionId: regionOverride?.id ?? activeRegionId ?? undefined,
-          pointerNorm:
-            telemetry && telemetry.active ? { x: telemetry.xNorm, y: telemetry.yNorm } : undefined,
+          activeRegionId: effectiveRegionId,
+          pointerNorm: effectivePointerNorm,
           previousInteractionId: interactionId ?? undefined,
         });
 
         setHighlightedRegions(res.highlightRegionIds);
+        if (res.highlightRegionIds.length > 0) {
+          controllerRef.current?.announceVerification(res.highlightRegionIds);
+        }
         if (res.isolateRegionId) {
           setIsolatedRegion(res.isolateRegionId);
         }
@@ -480,15 +608,19 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           setInteractionId(res.interactionId);
         }
         setLastSpokenText(res.answer);
+        announceToAT(res.answer, 'normal');
         await controllerRef.current?.speakText(res.answer, locale, 'barge_in');
         setQuestion('');
       } catch (err: unknown) {
+        let errMessage: string = t.errTimeout;
         if (err instanceof ApiProblemError && err.problem.status === 401) {
-          setLastError(t.errJudgeLocked);
+          errMessage = t.errJudgeLocked;
           onOpenJudgeUnlock?.();
-        } else {
-          setLastError(err instanceof Error ? err.message : t.errTimeout);
+        } else if (err instanceof Error && err.message) {
+          errMessage = err.message;
         }
+        setQaError(errMessage);
+        announceToAT(errMessage, 'high');
       } finally {
         setIsAsking(false);
       }
@@ -522,6 +654,15 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const handleHoldStart = useCallback(async () => {
     const controller = controllerRef.current;
     if (!controller || useVoiceStore.getState().listening) return;
+
+    // Select -> Confirm -> Ask -> Verify: lock coordinate pin before lifting finger to speak
+    const lockedPin = controller.lockSpatialPin();
+    if (lockedPin) {
+      updateSpatialPin(lockedPin);
+      const pinMsg = lockedPin.label ? `${t.pinLocked}: ${lockedPin.label}.` : `${t.pinLocked}.`;
+      announceToAT(pinMsg, 'normal');
+    }
+
     const keywords = currentPlate?.livingAid.regions.map((r) =>
       locale === 'de' && r.labelDe ? r.labelDe : r.label
     );
@@ -531,7 +672,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     } catch {
       setListening(false);
     }
-  }, [currentPlate, locale, setListening]);
+  }, [currentPlate, locale, setListening, t.pinLocked, updateSpatialPin]);
 
   const handleHoldEnd = useCallback(async () => {
     const controller = controllerRef.current;
@@ -540,9 +681,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     try {
       const transcript = (await controller.stopHoldToAsk()).trim();
       if (!transcript) return;
-      if (currentPlate && (activeRegionId || transcript.endsWith('?'))) {
+      const pinned = spatialPinRef.current ?? controller.getSpatialPin();
+      if (currentPlate && (pinned || activeRegionId || transcript.endsWith('?'))) {
         setQuestion(transcript);
-        await runFingerQuestion(transcript);
+        await runFingerQuestion(transcript, undefined, pinned);
       } else {
         setPrompt(transcript);
         await runExplorePrompt(transcript);
@@ -552,12 +694,29 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     }
   }, [currentPlate, activeRegionId, setListening, runFingerQuestion, runExplorePrompt]);
 
+  // Guided Frame hardware Volume Down / Alt+H triggers Hold-to-Ask hands-free
+  useEffect(() => {
+    return subscribeHardwareActions((action) => {
+      if (action !== 'hold_to_ask') return;
+      if (useVoiceStore.getState().listening) {
+        void handleHoldEnd();
+      } else {
+        void handleHoldStart();
+      }
+    });
+  }, [handleHoldStart, handleHoldEnd]);
+
   const safeCitations = useMemo(
     () => citations.filter((c) => isSafeHttpsUrl(c.url)),
     [citations]
   );
 
   const activePlate = currentPlate ?? getFallbackPlate('human-heart');
+  const sortedRegions = useMemo(
+    () => sortRegionsPerceptually(activePlate, activePlate.livingAid.regions),
+    [activePlate]
+  );
+
   const plateTitle = locale === 'de' && activePlate.titleDe ? activePlate.titleDe : activePlate.title;
   const plateSummary =
     locale === 'de' && activePlate.livingAid.overviewSummaryDe
@@ -566,11 +725,13 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const isCardiac = activePlate.livingAid.mode === 'cardiac';
 
   const activeRegionIndex = activeRegionId
-    ? activePlate.livingAid.regions.findIndex((r) => r.id === activeRegionId)
+    ? sortedRegions.findIndex((r) => r.id === activeRegionId)
     : -1;
-  const activeRegionObj =
-    activeRegionIndex >= 0 ? (activePlate.livingAid.regions[activeRegionIndex] ?? null) : null;
-  const activeRegionCounter = `(${String(activeRegionIndex >= 0 ? activeRegionIndex + 1 : 0).padStart(2, '0')}) / ${String(activePlate.livingAid.regions.length).padStart(2, '0')}`;
+  const activeRegionObj = activeRegionIndex >= 0 ? (sortedRegions[activeRegionIndex] ?? null) : null;
+  const activeRegionCounter = `(${String(activeRegionIndex >= 0 ? activeRegionIndex + 1 : 0).padStart(2, '0')}) / ${String(sortedRegions.length).padStart(2, '0')}`;
+
+  const promptHasError = promptInvalid && Boolean(lastError);
+  const qaHasError = Boolean(qaError);
 
   const pipelineStages = [
     { key: 'analyze', label: t.stageAnalyze },
@@ -590,7 +751,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     >
       <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
         {/* Top Drafting Prompt Band */}
-        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 py-4 sm:px-5">
+        <section className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] py-4 sm:px-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <h1 className="text-[20px] font-normal leading-[1.15] tracking-[0.24px] text-[var(--ft-fg)] sm:text-[24px]">
               {t.heroTitle}
@@ -598,6 +759,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
             {/* Joined Inline Prompt Input + Voice + Signal-Yellow Primary CTA */}
             <form
+              noValidate
               onSubmit={handleSubmitPrompt}
               className="flex w-full max-w-[640px] flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-0"
             >
@@ -608,11 +770,17 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 id={promptInputId}
                 type="text"
                 value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
+                aria-invalid={promptHasError ? 'true' : 'false'}
+                aria-describedby={promptHasError ? promptErrorId : undefined}
+                onChange={(e) => {
+                  setPrompt(e.target.value);
+                  if (promptInvalid) setPromptInvalid(false);
+                  if (lastError) setLastError(null);
+                }}
                 placeholder={t.promptPlaceholder}
-                className="min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[12px] tracking-[0.24px] text-[var(--ft-fg)] sm:min-h-[40px] sm:border-r-0"
+                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[12px] text-[12px] tracking-[0.24px] text-[var(--ft-fg)] sm:border-r-0"
               />
-              <div className="flex items-stretch">
+              <div className="flex flex-wrap items-stretch sm:flex-nowrap">
                 <button
                   type="button"
                   onPointerDown={(e) => {
@@ -649,7 +817,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                     }
                   }}
                   aria-pressed={listening}
-                  className={`min-h-[48px] border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] px-3 text-[12px] tracking-[0.24px] transition-colors duration-150 sm:min-h-[40px] ${
+                  className={`min-h-[48px] flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] px-[12px] text-[12px] tracking-[0.24px] transition-colors duration-150 sm:flex-none ${
                     listening
                       ? 'bg-[var(--ft-surface-espresso)] text-[var(--ft-accent)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
@@ -660,7 +828,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 <button
                   type="submit"
                   disabled={isGenerating || prompt.trim().length === 0}
-                  className="grid min-h-[48px] shrink-0 place-items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[12px] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:min-h-[40px]"
+                  className="grid min-h-[48px] flex-1 shrink-0 place-items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-[16px] text-[12px] tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] sm:flex-none"
                 >
                   <span className="invisible col-start-1 row-start-1" aria-hidden="true">
                     {t.visualize}
@@ -676,34 +844,34 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           {/* Espresso Parameter & Preset Strip */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] pt-2.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={labelsEnabled}
                   onChange={(e) => setLabelsEnabled(e.target.checked)}
-                  className="size-[13px] accent-[var(--ft-fg)]"
+                  className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                 />
                 <span>{t.labelsOpt}</span>
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={photoEnabled}
                   onChange={(e) => setPhotoEnabled(e.target.checked)}
-                  className="size-[13px] accent-[var(--ft-fg)]"
+                  className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                 />
                 <span>{t.photoOpt}</span>
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
+              <label className="inline-flex min-h-[48px] cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={liveWebEnabled}
                   onChange={(e) => setLiveWebEnabled(e.target.checked)}
-                  className="size-[13px] accent-[var(--ft-fg)]"
+                  className="size-[16px] shrink-0 accent-[var(--ft-fg)]"
                 />
                 <span>{t.webOpt}</span>
               </label>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex min-h-[48px] items-center gap-1.5">
                 <label htmlFor={langSelectId} className="text-[var(--ft-ink-secondary)]">
                   {t.langOpt}
                 </label>
@@ -711,7 +879,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   id={langSelectId}
                   value={plateLang}
                   onChange={(e) => setPlateLang(e.target.value as EspressoLanguage)}
-                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-1.5 py-0.5 text-[11px] text-[var(--ft-fg)]"
+                  className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 text-[11px] text-[var(--ft-fg)]"
                 >
                   {ESPRESSO_LANGUAGES.map((code) => (
                     <option key={code} value={code}>
@@ -729,9 +897,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   onClick={() => {
                     setPrompt(preset.prompt);
+                    setPromptInvalid(false);
                     void runExplorePrompt(preset.prompt);
                   }}
-                  className="border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2 py-1 text-[11px] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
+                  className="min-h-[48px] max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 py-2 text-left text-[11px] text-[var(--ft-ink-secondary)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] hover:text-[var(--ft-fg)]"
                 >
                   <span className="f13-tnum mr-1">0{idx + 1}</span>
                   <span>{preset.label}</span>
@@ -788,14 +957,15 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
           {lastError ? (
             <div
+              id={promptErrorId}
               role="alert"
-              className="mt-3 flex items-center justify-between gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] bg-[var(--ft-bg)] px-3 py-2 text-[12px] text-[var(--ft-alert-text)]"
             >
-              <span>{lastError}</span>
+              <span className="min-w-0 flex-1">{lastError}</span>
               <button
                 type="button"
                 onClick={() => void runExplorePrompt(prompt || activePlate.prompt)}
-                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-alert-border)] px-3 text-[12px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
               >
                 {t.retry}
               </button>
@@ -804,9 +974,9 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         </section>
 
         {/* Main 3-Zone Precision Drafting Workbench */}
-        <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
+        <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           {/* Primary Tactile Specimen Canvas Column */}
-          <div className="f13-drafting-grid flex flex-col gap-3 p-4 sm:p-6">
+          <div className="f13-drafting-grid flex min-w-0 flex-col gap-3 p-4 sm:p-6">
             <div className="mx-auto w-full max-w-[640px]">
               <TactileSvgCanvas
                 plate={activePlate}
@@ -814,6 +984,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 showPhotoLayer={showPhotoLayer}
                 showRaycast={showRaycast}
                 showBezierAnchors
+                spatialPin={spatialPin}
                 onControllerReady={(ctrl) => {
                   controllerRef.current = ctrl;
                 }}
@@ -843,7 +1014,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                         setVectorPhotoBlend(vectorPhotoBlend > 0 ? 0 : 50);
                       }
                     }}
-                    className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                    className={`min-h-[48px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[12px] text-[12px] transition-colors duration-150 ${
                       showPhotoLayer && vectorPhotoBlend > 0
                         ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                         : 'hover:bg-[var(--ft-surface-inset)]'
@@ -857,7 +1028,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={showRaycast}
                   onClick={() => setShowRaycast((v) => !v)}
-                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[48px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[12px] text-[12px] transition-colors duration-150 ${
                     showRaycast
                       ? 'bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -870,7 +1041,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={threeReliefOpen}
                   onClick={() => setThreeReliefOpen(!threeReliefOpen)}
-                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[48px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[12px] text-[12px] transition-colors duration-150 ${
                     threeReliefOpen
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -883,7 +1054,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   type="button"
                   aria-pressed={regionListMode}
                   onClick={() => setRegionListMode(!regionListMode)}
-                  className={`min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] transition-colors duration-150 ${
+                  className={`min-h-[48px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[12px] text-[12px] transition-colors duration-150 ${
                     regionListMode
                       ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
                       : 'hover:bg-[var(--ft-surface-inset)]'
@@ -902,7 +1073,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                           : TACTILE_CONSTANTS.SPRINT_BPM
                       )
                     }
-                    className="f13-tnum min-h-[44px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[12px] hover:bg-[var(--ft-surface-inset)]"
+                    className="f13-tnum min-h-[48px] flex-1 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-[12px] text-[12px] hover:bg-[var(--ft-surface-inset)]"
                   >
                     {activeBpm >= TACTILE_CONSTANTS.SPRINT_BPM ? t.restingBtn : t.sprintBtn}
                   </button>
@@ -912,7 +1083,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   <button
                     type="button"
                     onClick={onOpenExport}
-                    className="min-h-[44px] px-4 text-[12px] hover:bg-[var(--ft-surface-inset)]"
+                    className="min-h-[48px] px-[14px] text-[12px] hover:bg-[var(--ft-surface-inset)]"
                   >
                     {t.exportBtn}
                   </button>
@@ -932,7 +1103,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           </div>
 
           {/* Right Utility Rail: #222222 Telemetry + Q&A + Regions Accordion */}
-          <aside className="flex flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
+          <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">
             {/* Localized #222222 Espresso Telemetry Panel */}
             <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-espresso)] p-4 text-[12px] text-[var(--ft-espresso-ink)]">
               <div className="flex items-center justify-between border-b-[0.5px] border-[#595959] pb-2">
@@ -944,10 +1115,10 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
 
               <dl className="mt-2.5 grid grid-cols-2 gap-y-1.5 text-[11px]">
                 <dt className="text-[var(--ft-espresso-meta)]">{t.modelRow}</dt>
-                <dd className="text-right">espresso · {activePlate.kind}</dd>
+                <dd className="min-w-0 truncate text-right">espresso · {activePlate.kind}</dd>
 
                 <dt className="text-[var(--ft-espresso-meta)]">{t.regionsRow}</dt>
-                <dd className="f13-tnum text-right">{activePlate.livingAid.regions.length}</dd>
+                <dd className="f13-tnum text-right">{sortedRegions.length}</dd>
 
                 <dt className="text-[var(--ft-espresso-meta)]">{t.coordsRow}</dt>
                 <dd className="f13-tnum text-right">
@@ -969,7 +1140,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                 ) : null}
 
                 <dt className="text-[var(--ft-espresso-meta)]">{t.activeRow}</dt>
-                <dd className="truncate text-right text-[var(--ft-accent)]">
+                <dd className="min-w-0 truncate text-right text-[var(--ft-accent)]">
                   {activeRegionObj
                     ? locale === 'de' && activeRegionObj.labelDe
                       ? activeRegionObj.labelDe
@@ -982,7 +1153,25 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             {/* Fingertip-Anchored Spatial Q&A */}
             <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
               <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.qaTitle}</h2>
-              <form onSubmit={handleAskSubmit} className="mt-2 flex items-stretch">
+              {spatialPin ? (
+                <div className="mt-2 flex items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-2.5 py-1 text-[11px]">
+                  <span className="f13-tnum min-w-0 truncate text-[var(--ft-fg)]">
+                    {t.pinLocked}:{' '}
+                    {spatialPin.label ?? `x ${Math.round(spatialPin.svgX)} · y ${Math.round(spatialPin.svgY)}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      controllerRef.current?.clearSpatialPin();
+                      updateSpatialPin(null);
+                    }}
+                    className="min-h-[48px] shrink-0 px-2 text-[11px] text-[var(--ft-ink-secondary)] hover:text-[var(--ft-fg)]"
+                  >
+                    {t.pinClear}
+                  </button>
+                </div>
+              ) : null}
+              <form noValidate onSubmit={handleAskSubmit} className="mt-2 flex flex-wrap items-stretch sm:flex-nowrap">
                 <label htmlFor={qaInputId} className="visually-hidden">
                   {t.qaLabel}
                 </label>
@@ -990,32 +1179,42 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                   id={qaInputId}
                   type="text"
                   value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
+                  aria-invalid={qaHasError ? 'true' : 'false'}
+                  aria-describedby={qaHasError ? qaErrorId : undefined}
+                  onChange={(e) => {
+                    setQuestion(e.target.value);
+                    if (qaError) setQaError(null);
+                  }}
                   placeholder={t.qaPlaceholder}
-                  className="min-h-[40px] flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-2.5 text-[12px]"
+                  className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-[10px] text-[12px]"
                 />
                 <button
                   type="submit"
                   disabled={isAsking || question.trim().length === 0}
-                  className="min-h-[40px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
+                  className="min-h-[48px] shrink-0 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-fg)] px-3 text-[12px] text-[var(--ft-bg)] hover:opacity-85 disabled:opacity-40"
                 >
                   {t.qaSubmit}
                 </button>
               </form>
+              {qaError ? (
+                <p id={qaErrorId} role="alert" className="mt-2 text-[11px] text-[var(--ft-alert-text)]">
+                  {qaError}
+                </p>
+              ) : null}
             </div>
 
             {/* Verified Tavily Citations */}
             {safeCitations.length > 0 ? (
               <div className="border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-4">
                 <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.citationsTitle}</h2>
-                <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 text-[11px]">
+                <ul className="mt-2 flex list-none flex-col gap-1 p-0 text-[11px]">
                   {safeCitations.slice(0, 4).map((c) => (
                     <li key={c.url}>
                       <a
                         href={c.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline decoration-[0.5px] underline-offset-2 hover:text-[var(--ft-ink-secondary)]"
+                        className="inline-flex min-h-[48px] items-center underline decoration-[0.5px] underline-offset-2 hover:text-[var(--ft-ink-secondary)]"
                       >
                         {c.title}
                       </a>
@@ -1025,7 +1224,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               </div>
             ) : null}
 
-            {/* Semantic Regions Accordion (1:1 F13 Capabilities Accordion) */}
+            {/* Semantic Regions Accordion (Perceptually Ordered + hidden="until-found" + beforematch) */}
             <div className="flex flex-1 flex-col">
               <div className="flex items-center justify-between border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-4 py-2.5">
                 <h2 className="text-[12px] font-medium tracking-[0.24px]">{t.regionsTitle}</h2>
@@ -1035,7 +1234,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
               </div>
 
               <div className="divide-y-[0.5px] divide-[var(--ft-hairline)]">
-                {activePlate.livingAid.regions.map((region, idx) => {
+                {sortedRegions.map((region, idx) => {
                   const isOpen = expandedRegionId === region.id;
                   const isIsolated = isolatedRegionId === region.id;
                   const label = locale === 'de' && region.labelDe ? region.labelDe : region.label;
@@ -1044,11 +1243,17 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                       ? region.descriptionDe
                       : region.description;
                   const indexLabel = String(idx + 1).padStart(2, '0');
+                  const safeBase = accordionBaseId.replace(/[^A-Za-z0-9_-]/g, '');
+                  const panelId = `ft-acc-${safeBase}-${region.id}`;
+                  const spatialMeta = [region.clockBearing, region.neighborHint]
+                    .filter((part): part is string => Boolean(part && part.trim().length > 0))
+                    .join(' · ');
                   return (
                     <div key={region.id}>
                       <button
                         type="button"
                         aria-expanded={isOpen}
+                        aria-controls={panelId}
                         onClick={() => {
                           setExpandedRegionId(isOpen ? null : region.id);
                           setActiveRegion(region.id);
@@ -1058,33 +1263,38 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                             'barge_in'
                           );
                         }}
-                        className="flex min-h-[44px] w-full items-baseline justify-between px-4 py-2 text-left text-[12px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                        className="flex min-h-[48px] w-full items-baseline justify-between px-4 py-2 text-left text-[12px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
                       >
-                        <span>
+                        <span className="min-w-0">
                           <span className="f13-tnum inline-block w-[2.4ch] text-[var(--ft-ink-secondary)]">
                             {indexLabel}
                           </span>
                           <span>- {label}</span>
                         </span>
-                        <span aria-hidden="true" className="text-[var(--ft-ink-secondary)]">
+                        <span aria-hidden="true" className="shrink-0 text-[var(--ft-ink-secondary)]">
                           {isOpen ? '(-)' : '(+)'}
                         </span>
                       </button>
 
-                      <div className="f13-accordion-body" data-open={isOpen ? 'true' : 'false'}>
+                      <RegionAccordionPanel
+                        id={panelId}
+                        isOpen={isOpen}
+                        onBeforeMatch={() => {
+                          setExpandedRegionId(region.id);
+                          setActiveRegion(region.id);
+                        }}
+                      >
                         <div>
                           <div className="px-4 pb-3 pt-1 text-[12px] text-[var(--ft-ink-secondary)]">
                             <p className="leading-[1.35]">{desc}</p>
-                            {region.clockBearing ? (
-                              <p className="mt-1 text-[11px] text-[var(--ft-fg)]">
-                                {region.clockBearing}
-                              </p>
+                            {spatialMeta ? (
+                              <p className="mt-1 text-[11px] text-[var(--ft-fg)]">{spatialMeta}</p>
                             ) : null}
-                            <div className="mt-2 flex gap-2">
+                            <div className="mt-2 flex flex-wrap gap-2">
                               <button
                                 type="button"
                                 onClick={() => setIsolatedRegion(isIsolated ? null : region.id)}
-                                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
                               >
                                 {isIsolated ? t.showAll : t.isolate}
                               </button>
@@ -1094,17 +1304,18 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
                                   const hint = controllerRef.current?.getCompassHint(region.id);
                                   if (hint) {
                                     setLastSpokenText(hint);
+                                    announceToAT(hint, 'normal');
                                     void controllerRef.current?.speakText(hint, locale, 'barge_in');
                                   }
                                 }}
-                                className="min-h-[36px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
+                                className="min-h-[48px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[11px] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]"
                               >
                                 {t.compass}
                               </button>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </RegionAccordionPanel>
                     </div>
                   );
                 })}
