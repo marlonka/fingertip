@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -19,8 +17,6 @@ import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { FingertipMark } from './F13Icons';
 
-const LazyGesturesHelpModal = lazy(() => import('./GesturesHelpModal'));
-
 export const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
 
 export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
@@ -32,25 +28,6 @@ export interface AppShellProps {
   onOpenExport?: () => void;
   onOpenJudgeUnlock?: () => void;
 }
-
-const ROUTE_TITLES = {
-  en: {
-    explore: 'Explore · Fingertip',
-    lens: 'Lens · Fingertip',
-    maps: 'Maps · Fingertip',
-    commons: 'Commons · Fingertip',
-  },
-  de: {
-    explore: 'Erkunden · Fingertip',
-    lens: 'Kamera · Fingertip',
-    maps: 'Karten · Fingertip',
-    commons: 'Bibliothek · Fingertip',
-  },
-} as const satisfies Record<'en' | 'de', Record<AppPrimaryTab, string>>;
-
-// Module-level route tracker survives per-page AppShell unmount/remount on SPA tab switches
-// while ensuring initial page load never steals focus.
-let lastMountedRouteKey: string | null = null;
 
 const NAV_COPY = {
   en: {
@@ -117,7 +94,6 @@ export function AppShell({
   onOpenJudgeUnlock,
 }: AppShellProps): JSX.Element {
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
   const wordCursorRef = useRef<number>(0);
   const prevNarrationRef = useRef<string>('');
 
@@ -140,49 +116,8 @@ export function AppShell({
   const setMuted = useVoiceStore((s) => s.setMuted);
 
   const [activeTokenIndex, setActiveTokenIndex] = useState<number>(-1);
-  const [gesturesHelpOpen, setGesturesHelpOpen] = useState<boolean>(false);
 
   const t = NAV_COPY[locale];
-
-  // Dynamic localized document.title per primary workspace tab (re-applied on microtask after parent effects)
-  useEffect(() => {
-    if (!activeTab || typeof document === 'undefined') {
-      return;
-    }
-    const nextTitle = ROUTE_TITLES[locale][activeTab];
-    document.title = nextTitle;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        document.title = nextTitle;
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, locale]);
-
-  // SPA route-change focus management: move focus to <main> and announce tab label on tab switches
-  // after initial mount (never steal focus on initial page load).
-  useEffect(() => {
-    const routeKey =
-      activeTab ?? (typeof window !== 'undefined' ? window.location.pathname : 'unknown');
-    if (lastMountedRouteKey === null) {
-      lastMountedRouteKey = routeKey;
-      return;
-    }
-    if (lastMountedRouteKey === routeKey) {
-      return;
-    }
-    lastMountedRouteKey = routeKey;
-    if (!activeTab || hideChrome) {
-      return;
-    }
-    const currentLocale = useA11yStore.getState().locale;
-    const tabLabel = NAV_COPY[currentLocale][activeTab];
-    mainRef.current?.focus({ preventScroll: true });
-    announceToAT(tabLabel, 'normal', shellRef.current, { allowDuringGradiumSpeech: true });
-  }, [activeTab, hideChrome]);
 
   const handleToggleCurtain = useCallback(() => {
     const state = useA11yStore.getState();
@@ -199,8 +134,9 @@ export function AppShell({
 
   const handleSkipToPlate = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
     const target =
-      document.querySelector<HTMLElement>('#tactile-plate [data-ft-plate-stage="true"]') ??
-      document.getElementById('tactile-plate');
+      document.querySelector<HTMLElement>('[data-ft-plate-stage="true"]') ??
+      document.getElementById('tactile-plate') ??
+      document.querySelector<HTMLElement>('main#main-content');
     if (!target) {
       return;
     }
@@ -209,9 +145,9 @@ export function AppShell({
     target.focus();
   }, []);
 
-  // Global hardware / keyboard shortcuts for Screen Curtain, Accessible Region List & Gestures Guide
+  // Global hardware / keyboard shortcuts for Screen Curtain & Accessible Region List
   useEffect(() => {
-    const unsubscribe = subscribeHardwareActions((action) => {
+    return subscribeHardwareActions((action) => {
       if (action === 'toggle_curtain') {
         handleToggleCurtain();
       } else if (action === 'toggle_region_list') {
@@ -225,20 +161,8 @@ export function AppShell({
           shellRef.current,
           { allowDuringGradiumSpeech: true }
         );
-      } else if (action === 'show_shortcuts') {
-        setGesturesHelpOpen(true);
       }
     });
-
-    const handleOpenGesturesEvent = () => {
-      setGesturesHelpOpen(true);
-    };
-    window.addEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
-
-    return () => {
-      unsubscribe();
-      window.removeEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
-    };
   }, [handleToggleCurtain]);
 
   const narrationTokens = useMemo(
@@ -335,30 +259,15 @@ export function AppShell({
         lang={locale}
         className="min-h-[100dvh] bg-[var(--ft-bg)] text-[var(--ft-fg)]"
       >
-        <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
-        <div
-          id="ft-live-assertive"
-          aria-live="assertive"
-          aria-atomic="true"
-          className="visually-hidden"
-        />
         <a
           href="#main-content"
           className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
         >
           {t.skip}
         </a>
-        <main ref={mainRef} id="main-content" tabIndex={-1}>
+        <main id="main-content" tabIndex={-1}>
           {children}
         </main>
-        {gesturesHelpOpen ? (
-          <Suspense fallback={null}>
-            <LazyGesturesHelpModal
-              open={gesturesHelpOpen}
-              onClose={() => setGesturesHelpOpen(false)}
-            />
-          </Suspense>
-        ) : null}
       </div>
     );
   }
@@ -369,28 +278,21 @@ export function AppShell({
       lang={locale}
       className="flex min-h-[100dvh] flex-col bg-[var(--ft-bg)] text-[var(--ft-fg)]"
     >
-      {/* Centralized non-inert ARIA live regions outside any <dialog> (ariaNotify progressive fallback) */}
-      <div id="ft-live-polite" aria-live="polite" aria-atomic="true" className="visually-hidden" />
-      <div
-        id="ft-live-assertive"
-        aria-live="assertive"
-        aria-atomic="true"
-        className="visually-hidden"
-      />
-
       <a
         href="#main-content"
         className="visually-hidden fixed left-2 top-2 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
       >
         {t.skip}
       </a>
-      <a
-        href="#tactile-plate"
-        onClick={handleSkipToPlate}
-        className="visually-hidden fixed left-2 top-14 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
-      >
-        {t.skipToPlate}
-      </a>
+      {activeTab !== 'commons' ? (
+        <a
+          href="#tactile-plate"
+          onClick={handleSkipToPlate}
+          className="visually-hidden fixed left-2 top-14 z-50 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-3 py-2 text-[0.875rem] leading-[1.35] text-[var(--ft-accent-ink)]"
+        >
+          {t.skipToPlate}
+        </a>
+      ) : null}
 
       {/* Screen Curtain screen-reader / keyboard recovery button */}
       {isCurtain ? (
@@ -435,16 +337,18 @@ export function AppShell({
                     key={tab.id}
                     href={tab.href}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex min-h-[48px] min-w-[116px] items-center justify-between gap-2 border-r-[length:var(--ft-hairline-width)] px-2.5 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
+                    className={`flex min-h-[48px] min-w-[116px] items-center justify-between gap-2 border-r-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-2.5 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 ${
                       isActive
-                        ? 'border-[var(--ft-border-interactive-tinted)] bg-[var(--ft-surface-stage)] text-[var(--ft-fg)]'
-                        : 'border-[var(--ft-hairline)] bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                        ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
+                        : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
                     }`}
                   >
                     <span>{tab.label}</span>
                     <span
                       aria-hidden="true"
-                      className="f13-tnum text-[0.6875rem] leading-none text-[var(--ft-ink-secondary)]"
+                      className={`f13-tnum text-[0.6875rem] leading-none ${
+                        isActive ? 'text-[var(--ft-bg)] opacity-80' : 'text-[var(--ft-ink-secondary)]'
+                      }`}
                     >
                       {tab.index}
                     </span>
@@ -486,7 +390,11 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onOpenJudgeUnlock}
-                className="hidden min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] sm:flex"
+                className={`hidden min-h-[48px] min-w-[48px] items-center justify-center border-l-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-3 text-[0.8125rem] leading-[1.35] tracking-[0.24px] transition-colors duration-150 sm:flex ${
+                  judgeUnlocked
+                    ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
+                    : 'bg-[var(--ft-bg)] text-[var(--ft-fg)] hover:bg-[var(--ft-surface-inset)]'
+                }`}
               >
                 {judgeUnlocked ? t.judgeActive : t.judgeBtn}
               </button>
@@ -508,7 +416,6 @@ export function AppShell({
 
       {/* Main Workspace Area (leaves room for sticky Narration Strip + Flush-Edge Mobile Dock) */}
       <main
-        ref={mainRef}
         id="main-content"
         tabIndex={-1}
         className="flex flex-1 flex-col pb-[7.5rem] md:pb-[3.75rem]"
@@ -516,7 +423,7 @@ export function AppShell({
         {children}
       </main>
 
-      {/* Fixed Bottom Stack: #222222 Word-Synced Live Narration Strip + Flush-Edge Mobile Dock */}
+      {/* Fixed Bottom Stack: Word-Synced Live Narration Strip + Flush-Edge Mobile Dock */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col">
         {/* Localized Espresso Dark Word-Synced Live Narration Strip (non-live region prevents word-by-word AT flooding) */}
         <div
@@ -571,7 +478,11 @@ export function AppShell({
             type="button"
             onClick={() => setMuted(!muted)}
             aria-pressed={muted}
-            className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-end text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]"
+            className={`flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-none px-3 text-[0.75rem] leading-[1.35] transition-colors duration-150 ${
+              muted
+                ? 'bg-[var(--ft-espresso-ink)] font-medium text-[var(--ft-surface-espresso)]'
+                : 'text-[var(--ft-espresso-meta)] hover:text-[var(--ft-espresso-ink)]'
+            }`}
           >
             {muted ? t.unmuteVoice : t.muteVoice}
           </button>
@@ -592,11 +503,16 @@ export function AppShell({
                   aria-current={isActive ? 'page' : undefined}
                   className={`flex min-h-[56px] min-w-[min(50%,5.5rem)] flex-1 basis-[25%] flex-col items-center justify-center gap-0.5 overflow-hidden border-l-[length:var(--ft-hairline-width)] border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-1.5 py-1.5 text-center text-[0.75rem] leading-[1.25] tracking-[0.24px] ${
                     isActive
-                      ? 'bg-[var(--ft-fg)] text-[var(--ft-bg)]'
+                      ? 'bg-[var(--ft-fg)] font-medium text-[var(--ft-bg)]'
                       : 'bg-[var(--ft-bg)] text-[var(--ft-fg)]'
                   }`}
                 >
-                  <span aria-hidden="true" className="f13-tnum text-[0.625rem] leading-none opacity-70">
+                  <span
+                    aria-hidden="true"
+                    className={`f13-tnum text-[0.625rem] leading-none ${
+                      isActive ? 'text-[var(--ft-bg)] opacity-80' : 'text-[var(--ft-ink-secondary)]'
+                    }`}
+                  >
                     {tab.index}
                   </span>
                   <span className="max-w-full truncate">{tab.label}</span>
@@ -606,15 +522,6 @@ export function AppShell({
           </div>
         </nav>
       </div>
-
-      {gesturesHelpOpen ? (
-        <Suspense fallback={null}>
-          <LazyGesturesHelpModal
-            open={gesturesHelpOpen}
-            onClose={() => setGesturesHelpOpen(false)}
-          />
-        </Suspense>
-      ) : null}
     </div>
   );
 }

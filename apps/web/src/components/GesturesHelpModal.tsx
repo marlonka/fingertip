@@ -1,10 +1,12 @@
-import { useEffect, useId, useMemo, useRef, type JSX } from 'react';
+import { useId, useMemo, useRef, type JSX, type MutableRefObject } from 'react';
 import type { AppLocale } from '@fingertip/shared';
+import { useDialogSync } from '../platform/useDialogSync';
 import { useA11yStore } from '../state/a11yStore';
 
 export interface GesturesHelpModalProps {
   open: boolean;
   onClose: () => void;
+  previousFocusRef?: MutableRefObject<HTMLElement | null>;
 }
 
 interface ShortcutRow {
@@ -25,7 +27,7 @@ interface GesturesModalCopy {
 function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
   if (locale === 'de') {
     return {
-      title: 'Gesten- & Tastaturhilfe',
+      title: 'Tast- und Tastaturhilfe',
       subtitle: 'VoiceOver-, TalkBack-, Braillezeilen- und Tastaturbefehle für das Tastblatt.',
       close: 'Schließen',
       touchHeading: 'Berührungsgesten',
@@ -49,15 +51,16 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         },
         {
           trigger: '2-Finger-Wischen horizontal',
-          action: 'Isolationszoom zurücksetzen und zum ganzen Tastblatt zurückkehren.',
+          action: 'Isolationsansicht zurücksetzen und zum ganzen Tastblatt zurückkehren.',
         },
         {
           trigger: '3-Finger-Dreifachtipp',
           action: 'OLED Screen Curtain (0-Nit-Bildschirmvorhang) umschalten.',
         },
         {
-          trigger: 'Lautstärke hoch / runter',
-          action: 'Bild aufnehmen oder gedrückt halten für Sprachfrage.',
+          trigger: 'Lautstärke hoch / runter (Schalter)',
+          action:
+            'Kameraauslöser oder Sprachfrage über unterstützte Schalter-Brücke auslösen (Alt+C / Alt+H auf Tastatur).',
         },
       ],
       keyboardRows: [
@@ -79,15 +82,15 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         },
         {
           trigger: 'W / Alt+W',
-          action: 'Around me: nächste Nachbarn mit Uhrzeitrichtung ansagen.',
+          action: 'Um mich: nächste Nachbarn mit Uhrzeitrichtung ansagen.',
         },
         {
           trigger: 'I',
-          action: 'Aktiven Bereich auf 500% isolieren oder zurücksetzen.',
+          action: 'Aktiven Bereich isolieren oder zur Gesamtansicht zurück.',
         },
         {
           trigger: 'F',
-          action: 'Sonoice-Richtungssonar zum aktiven Bereich umschalten.',
+          action: 'Richtungssonar zum aktiven Bereich umschalten.',
         },
         {
           trigger: 'Strg / Control',
@@ -107,7 +110,7 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         },
         {
           trigger: '?',
-          action: 'Diese Gesten- und Tastaturhilfe öffnen.',
+          action: 'Diese Tast- und Tastaturhilfe öffnen.',
         },
       ],
     };
@@ -138,15 +141,16 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       },
       {
         trigger: '2-finger horizontal scrub',
-        action: 'Reset isolation zoom and return to the full plate.',
+        action: 'Reset isolation view and return to the full plate.',
       },
       {
         trigger: '3-finger triple-tap',
         action: 'Toggle OLED Screen Curtain for 0-nit private touch.',
       },
       {
-        trigger: 'Volume Up / Down',
-        action: 'Capture frame or hold to ask a spoken question.',
+        trigger: 'Volume Up / Down (switch)',
+        action:
+          'Trigger camera shutter or hold-to-ask via supported switch bridge (Alt+C / Alt+H on keyboard).',
       },
     ],
     keyboardRows: [
@@ -172,11 +176,11 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       },
       {
         trigger: 'I',
-        action: 'Isolate active region at 500% zoom or reset.',
+        action: 'Isolate active region or return to full plate.',
       },
       {
         trigger: 'F',
-        action: 'Toggle Sonoice directional sonar beacon.',
+        action: 'Toggle directional sonar beacon to the active region.',
       },
       {
         trigger: 'Control',
@@ -202,7 +206,11 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
   };
 }
 
-export function GesturesHelpModal({ open, onClose }: GesturesHelpModalProps): JSX.Element {
+export function GesturesHelpModal({
+  open,
+  onClose,
+  previousFocusRef,
+}: GesturesHelpModalProps): JSX.Element {
   const locale = useA11yStore((state) => state.locale);
   const copy = useMemo(() => getGesturesCopy(locale), [locale]);
   const titleId = useId();
@@ -210,83 +218,12 @@ export function GesturesHelpModal({ open, onClose }: GesturesHelpModalProps): JS
   const keyboardHeadingId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open) {
-      if (!dialog.open) {
-        previousFocusRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        dialog.showModal();
-        closeBtnRef.current?.focus();
-      }
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // Safari light-dismiss fallback when HTMLDialogElement.prototype.closedBy is unsupported
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || typeof HTMLDialogElement === 'undefined') {
-      return;
-    }
-    if ('closedBy' in HTMLDialogElement.prototype) {
-      return;
-    }
-
-    const isOutside = (event: PointerEvent): boolean => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    let pressedOutside = false;
-    const handlePointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-    const handlePointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event) && dialog.open) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener('pointerdown', handlePointerDown);
-    dialog.addEventListener('pointerup', handlePointerUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', handlePointerDown);
-      dialog.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, []);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose();
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
-    };
-    dialog.addEventListener('close', handleClose);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-    };
-  }, [onClose]);
+  useDialogSync(dialogRef, open, onClose, {
+    initialFocusRef: closeBtnRef,
+    restoreFocus: true,
+    previousFocusRef,
+  });
 
   const dialogExtraAttrs = { closedby: 'any' } as Record<string, string>;
 

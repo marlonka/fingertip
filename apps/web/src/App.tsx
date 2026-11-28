@@ -1,8 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useState, type JSX } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
-import { F13_BRAND_SEED } from '@fingertip/shared';
+import { F13_BRAND_SEED, type AppLocale } from '@fingertip/shared';
+import { announceToAT } from './platform/a11yAnnouncer';
 import { getJudgeStatus } from './platform/apiClient';
+import { subscribeHardwareActions } from './platform/hardwareKeys';
 import { useA11yStore } from './state/a11yStore';
+
+export const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
 
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const LensPage = lazy(() => import('./pages/LensPage'));
@@ -13,6 +17,7 @@ const ExperiencePhonePage = lazy(() => import('./pages/ExperiencePhonePage'));
 const ExperienceStagePage = lazy(() => import('./pages/ExperienceStagePage'));
 const DownloadApkPage = lazy(() => import('./pages/DownloadApkPage'));
 const LazyAccessibilityDrawer = lazy(() => import('./components/AccessibilityDrawer'));
+const LazyGesturesHelpModal = lazy(() => import('./components/GesturesHelpModal'));
 const LazyExportModalGate = lazy(async () => {
   const [{ ShareFabricateModal }, { usePlateStore }] = await Promise.all([
     import('./components/ShareFabricateModal'),
@@ -82,31 +87,32 @@ function sanitizeDeepLinkPath(rawUrl: string): string | null {
   }
 }
 
-function getDocumentTitle(path: string, locale: 'en' | 'de'): string {
-  if (path.startsWith('/lens')) {
-    return locale === 'de' ? 'Kamera | Fingertip' : 'Lens | Fingertip';
+function getDocumentTitle(path: string, locale: AppLocale): string {
+  if (path === '/' || path === '/explore' || path.startsWith('/explore/')) {
+    return locale === 'de' ? 'Entdecken · Fingertip' : 'Explore · Fingertip';
   }
-  if (path.startsWith('/maps')) {
-    return locale === 'de' ? 'Karten | Fingertip' : 'Maps | Fingertip';
+  if (path === '/lens' || path.startsWith('/lens/')) {
+    return locale === 'de' ? 'Linse · Fingertip' : 'Lens · Fingertip';
   }
-  if (path.startsWith('/commons')) {
-    return locale === 'de' ? 'Bibliothek | Fingertip' : 'Commons | Fingertip';
+  if (path === '/maps' || path.startsWith('/maps/')) {
+    return locale === 'de' ? 'Karten · Fingertip' : 'Maps · Fingertip';
+  }
+  if (path === '/commons' || path.startsWith('/commons/')) {
+    return locale === 'de' ? 'Bibliothek · Fingertip' : 'Commons · Fingertip';
   }
   if (path.startsWith('/feel/')) {
-    return locale === 'de' ? 'Tastpostkarte | Fingertip' : 'Tactile Postcard | Fingertip';
+    return locale === 'de' ? 'Postkarte · Fingertip' : 'Postcard · Fingertip';
   }
-  if (path.startsWith('/experience')) {
-    return 'Experience | Fingertip';
+  if (path === '/experience' || path.startsWith('/experience/')) {
+    return locale === 'de' ? 'Publikum · Fingertip' : 'Audience · Fingertip';
   }
-  if (path.startsWith('/stage')) {
-    return 'Stage | Fingertip';
+  if (path === '/stage' || path.startsWith('/stage/')) {
+    return locale === 'de' ? 'Bühne · Fingertip' : 'Stage · Fingertip';
   }
-  if (path.startsWith('/download')) {
-    return locale === 'de' ? 'App laden | Fingertip' : 'Download | Fingertip';
+  if (path === '/download' || path.startsWith('/download/')) {
+    return 'Download · Fingertip';
   }
-  return locale === 'de'
-    ? 'Fingertip — Jede Grafik ertasten.'
-    : 'Fingertip — Feel any diagram.';
+  return locale === 'de' ? 'Seite nicht gefunden · Fingertip' : 'Page not found · Fingertip';
 }
 
 function RouteFallback(): JSX.Element {
@@ -120,7 +126,11 @@ function RouteFallback(): JSX.Element {
 function NotFoundRoute(): JSX.Element {
   const locale = useA11yStore((s) => s.locale);
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[var(--ft-bg)] p-6 text-[var(--ft-fg)]">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-[100dvh] items-center justify-center bg-[var(--ft-bg)] p-6 text-[var(--ft-fg)]"
+    >
       <div className="flex w-full max-w-[560px] min-w-0 flex-col items-start gap-3 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] p-6">
         <h1 className="break-words text-[1.5rem] font-normal leading-[1.2]">
           {locale === 'de' ? 'Seite nicht gefunden.' : 'Page not found.'}
@@ -134,7 +144,7 @@ function NotFoundRoute(): JSX.Element {
           href="/explore"
           className="flex min-h-[48px] items-center border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
         >
-          {locale === 'de' ? 'Zurück zu Erkunden' : 'Open Explore'}
+          {locale === 'de' ? 'Zurück zu Entdecken' : 'Open Explore'}
         </Link>
       </div>
     </main>
@@ -145,6 +155,17 @@ export function App(): JSX.Element {
   const [location, navigate] = useLocation();
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [judgeModalOpen, setJudgeModalOpen] = useState<boolean>(false);
+  const [gesturesOpen, setGesturesOpen] = useState<boolean>(false);
+
+  const prevPathRef = useRef<string | null>(null);
+  const dialogPreviousFocusRef = useRef<HTMLElement | null>(null);
+  const gesturesOpenRef = useRef<boolean>(false);
+  const exportOpenRef = useRef<boolean>(false);
+  const judgeModalOpenRef = useRef<boolean>(false);
+
+  gesturesOpenRef.current = gesturesOpen;
+  exportOpenRef.current = exportOpen;
+  judgeModalOpenRef.current = judgeModalOpen;
 
   const theme = useA11yStore((s) => s.theme);
   const locale = useA11yStore((s) => s.locale);
@@ -152,17 +173,104 @@ export function App(): JSX.Element {
   const setDrawerOpen = useA11yStore((s) => s.setDrawerOpen);
   const setJudgeStatus = useA11yStore((s) => s.setJudgeStatus);
 
-  // Sync theme, lang, theme-color meta, and route document title
+  // Sync theme, document lang, and theme-color meta without disturbing route-refined titles
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.lang = locale;
-    document.title = getDocumentTitle(location, locale);
     const themeSpec = F13_BRAND_SEED.themes[theme];
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', themeSpec.background);
     }
-  }, [theme, locale, location]);
+  }, [theme, locale]);
+
+  // Dedicated localized route document.title sync across all 8 routes
+  useEffect(() => {
+    document.title = getDocumentTitle(location, locale);
+  }, [location, locale]);
+
+  // Central SPA route focus management & AT announcement (skips initial mount)
+  useEffect(() => {
+    if (prevPathRef.current === null) {
+      prevPathRef.current = location;
+      return;
+    }
+    if (prevPathRef.current === location) {
+      return;
+    }
+    prevPathRef.current = location;
+
+    const currentLocale = useA11yStore.getState().locale;
+    const routeTitle = getDocumentTitle(location, currentLocale);
+    announceToAT(routeTitle, 'normal', undefined, { allowDuringGradiumSpeech: true });
+
+    let cancelled = false;
+    let rafId = 0;
+    let observer: MutationObserver | null = null;
+
+    const focusMainIfReady = (): boolean => {
+      if (cancelled) {
+        return true;
+      }
+      const mainEl = document.querySelector<HTMLElement>('main#main-content, main');
+      if (!mainEl) {
+        return false;
+      }
+      const activeEl = document.activeElement;
+      if (!activeEl || !mainEl.contains(activeEl)) {
+        if (!mainEl.hasAttribute('tabindex')) {
+          mainEl.setAttribute('tabindex', '-1');
+        }
+        mainEl.focus({ preventScroll: true });
+      }
+      return true;
+    };
+
+    rafId = window.requestAnimationFrame(() => {
+      if (focusMainIfReady()) {
+        return;
+      }
+      // Wait for lazy Suspense route chunk to mount its <main>
+      const rootEl = document.getElementById('root') ?? document.body;
+      if (typeof MutationObserver !== 'undefined' && rootEl) {
+        observer = new MutationObserver(() => {
+          window.cancelAnimationFrame(rafId);
+          rafId = window.requestAnimationFrame(() => {
+            if (focusMainIfReady()) {
+              observer?.disconnect();
+              observer = null;
+            }
+          });
+        });
+        observer.observe(rootEl, { childList: true, subtree: true });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [location]);
+
+  // Global ? shortcut & OPEN_GESTURES_HELP_EVENT across all 8 routes
+  useEffect(() => {
+    const unsubscribe = subscribeHardwareActions((action) => {
+      if (action === 'show_shortcuts') {
+        setGesturesOpen(true);
+      }
+    });
+
+    const handleOpenGesturesEvent = () => {
+      setGesturesOpen(true);
+    };
+    window.addEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
+    };
+  }, []);
 
   // Query judge gate status on startup (silent on offline)
   useEffect(() => {
@@ -189,6 +297,13 @@ export function App(): JSX.Element {
     let urlListener: { remove: () => Promise<void> } | null = null;
     let backListener: { remove: () => Promise<void> } | null = null;
 
+    const closeTopDialogIfOpen = (): void => {
+      const openDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+      if (openDialog) {
+        openDialog.close();
+      }
+    };
+
     void import('@capacitor/app')
       .then(({ App: CapApp }) => {
         if (disposed) return;
@@ -209,16 +324,29 @@ export function App(): JSX.Element {
           .catch(() => {});
 
         void CapApp.addListener('backButton', ({ canGoBack }) => {
+          if (gesturesOpenRef.current) {
+            closeTopDialogIfOpen();
+            setGesturesOpen(false);
+            return;
+          }
           if (useA11yStore.getState().drawerOpen) {
+            closeTopDialogIfOpen();
             useA11yStore.getState().setDrawerOpen(false);
             return;
           }
-          if (exportOpen) {
+          if (exportOpenRef.current) {
+            closeTopDialogIfOpen();
             setExportOpen(false);
             return;
           }
-          if (judgeModalOpen) {
+          if (judgeModalOpenRef.current) {
+            closeTopDialogIfOpen();
             setJudgeModalOpen(false);
+            return;
+          }
+          const pageDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+          if (pageDialog) {
+            pageDialog.close();
             return;
           }
           if (
@@ -251,13 +379,34 @@ export function App(): JSX.Element {
       if (urlListener) void urlListener.remove().catch(() => {});
       if (backListener) void backListener.remove().catch(() => {});
     };
-  }, [navigate, exportOpen, judgeModalOpen]);
+  }, [navigate]);
 
   const openExport = useCallback(() => setExportOpen(true), []);
+  const closeExport = useCallback(() => setExportOpen(false), []);
   const openJudge = useCallback(() => setJudgeModalOpen(true), []);
+  const closeJudge = useCallback(() => setJudgeModalOpen(false), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen]);
+  const handleOpenGestures = useCallback(() => setGesturesOpen(true), []);
+  const handleCloseGestures = useCallback(() => setGesturesOpen(false), []);
 
   return (
     <>
+      {/* Single root AT live-region pair shared across all 8 routes (outside every <dialog>) */}
+      <div
+        id="ft-live-polite"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      />
+      <div
+        id="ft-live-assertive"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className="sr-only"
+      />
+
       <Suspense fallback={<RouteFallback />}>
         <Switch>
           <Route path="/">
@@ -294,13 +443,28 @@ export function App(): JSX.Element {
 
       {drawerOpen ? (
         <Suspense fallback={null}>
-          <LazyAccessibilityDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+          <LazyAccessibilityDrawer
+            open={drawerOpen}
+            onClose={closeDrawer}
+            onOpenGesturesHelp={handleOpenGestures}
+            previousFocusRef={dialogPreviousFocusRef}
+          />
+        </Suspense>
+      ) : null}
+
+      {gesturesOpen ? (
+        <Suspense fallback={null}>
+          <LazyGesturesHelpModal
+            open={gesturesOpen}
+            onClose={handleCloseGestures}
+            previousFocusRef={dialogPreviousFocusRef}
+          />
         </Suspense>
       ) : null}
 
       {exportOpen ? (
         <Suspense fallback={null}>
-          <LazyExportModalGate open={exportOpen} onClose={() => setExportOpen(false)} />
+          <LazyExportModalGate open={exportOpen} onClose={closeExport} />
         </Suspense>
       ) : null}
 
@@ -308,8 +472,8 @@ export function App(): JSX.Element {
         <Suspense fallback={null}>
           <LazyJudgeUnlockModal
             open={judgeModalOpen}
-            onClose={() => setJudgeModalOpen(false)}
-            onUnlocked={() => setJudgeModalOpen(false)}
+            onClose={closeJudge}
+            onUnlocked={closeJudge}
           />
         </Suspense>
       ) : null}
