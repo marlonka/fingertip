@@ -21,6 +21,8 @@ import { SafeHttpClient } from '../lib/httpClient.js';
 import type { AppLogger } from '../lib/logger.js';
 import { SingleFlight } from '../lib/singleFlight.js';
 
+export type EspressoStyleMode = 'default' | 'floorplan';
+
 export interface EspressoReferenceImage {
   readonly bytes: Uint8Array;
   readonly mimeType?: DetectedImageMime;
@@ -31,6 +33,7 @@ export interface EspressoGenerateInput {
   readonly labels?: boolean;
   readonly language?: EspressoLanguage;
   readonly photo?: boolean;
+  readonly styleMode?: EspressoStyleMode;
   readonly referenceImage?: EspressoReferenceImage;
   readonly signal?: AbortSignal;
 }
@@ -102,15 +105,25 @@ const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
 const TACTILE_REFERENCE_LABELED_DIRECTIVE =
   'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
 
-const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
+export const TACTILE_FLOORPLAN_DIRECTIVE =
+  'crisp top-down 2D architectural raised-line floor plan vector on pure #FFFFFF white background, bold unbroken extra-thick black exterior building perimeter walls, crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and emergency exits faithfully matching the reference floor plan layout, strictly zero text labels, zero legend text boxes, zero room numbers, zero callout arrows, zero leader lines, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+
+const ALREADY_TACTILE_STYLE_RE =
+  /raised-line tactile|thick black outer (?:outline|silhouette) contour|architectural raised-line floor plan/i;
 
 const ZERO_LABELS_GUARD_TAIL =
-  'strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise';
+  'strictly zero text labels, zero legend text boxes, zero room numbers, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise';
 
-const LABEL_WORD_RE =
-  /\b(?:labelled|labeled|with labels|beschrifteten|beschrifteter|beschriftetes|beschriftetem|beschriftete|beschriftet)\b/gi;
+const LABEL_WORD_RE = /\b(?:labelled|labeled|with labels)\b/gi;
 
-function resolveTactileDirective(isReference: boolean, wantsLabels: boolean): string {
+function resolveTactileDirective(
+  isReference: boolean,
+  wantsLabels: boolean,
+  styleMode: EspressoStyleMode
+): string {
+  if (styleMode === 'floorplan') {
+    return TACTILE_FLOORPLAN_DIRECTIVE;
+  }
   if (isReference) {
     return wantsLabels ? TACTILE_REFERENCE_LABELED_DIRECTIVE : TACTILE_REFERENCE_DETAIL_DIRECTIVE;
   }
@@ -119,15 +132,22 @@ function resolveTactileDirective(isReference: boolean, wantsLabels: boolean): st
 
 export function applyTactileOutlinePromptStyle(
   rawPrompt: string,
-  options: { readonly labels?: boolean; readonly hasReferenceImage?: boolean } = {}
+  options: {
+    readonly labels?: boolean;
+    readonly hasReferenceImage?: boolean;
+    readonly styleMode?: EspressoStyleMode;
+  } = {}
 ): string {
   const trimmed = rawPrompt.trim();
-  const wantsLabels = options.labels === true;
+  const styleMode: EspressoStyleMode = options.styleMode ?? 'default';
+  const wantsLabels = styleMode === 'floorplan' ? false : options.labels === true;
   const isReference = options.hasReferenceImage === true;
-  const directive = resolveTactileDirective(isReference, wantsLabels);
+  const directive = resolveTactileDirective(isReference, wantsLabels, styleMode);
 
   if (trimmed.length === 0) {
-    return isReference ? directive.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS) : '';
+    return isReference || styleMode === 'floorplan'
+      ? directive.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS)
+      : '';
   }
 
   const cleanedBase = wantsLabels
@@ -178,6 +198,7 @@ function computeRequestDigest(
   labels: boolean,
   language: EspressoLanguage | undefined,
   photo: boolean,
+  styleMode: EspressoStyleMode,
   refBytes: Uint8Array | undefined
 ): string {
   const hasher = createHash('sha256');
@@ -189,6 +210,8 @@ function computeRequestDigest(
   hasher.update(language ?? '');
   hasher.update('\0');
   hasher.update(String(photo));
+  hasher.update('\0');
+  hasher.update(styleMode);
   hasher.update('\0');
   if (refBytes) {
     hasher.update(refBytes);
@@ -308,13 +331,15 @@ export class EspressoService {
 
     // Blind-first tactile defaults: zero text labels & zero aligned photo unless caller opts in
     const hasReferenceImage = Boolean(refImage);
-    const effectiveLabels = input.labels ?? false;
+    const styleMode: EspressoStyleMode = input.styleMode ?? 'default';
+    const effectiveLabels = styleMode === 'floorplan' ? false : (input.labels ?? false);
     const effectivePhoto = input.photo ?? false;
     const prompt =
-      rawPrompt.length > 0 || hasReferenceImage
+      rawPrompt.length > 0 || hasReferenceImage || styleMode === 'floorplan'
         ? applyTactileOutlinePromptStyle(rawPrompt, {
             labels: effectiveLabels,
             hasReferenceImage,
+            styleMode,
           })
         : '';
 
@@ -344,6 +369,7 @@ export class EspressoService {
       effectiveLabels,
       input.language,
       effectivePhoto,
+      styleMode,
       refImage?.bytes
     );
 

@@ -3,19 +3,21 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import {
   appLocaleSchema,
+  liveTokenRequestSchema,
   voiceTokenRequestSchema,
+  type LiveTokenResponse,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
 import { AppError } from '../lib/errors.js';
 import type { AppLogger } from '../lib/logger.js';
 import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
-import type { GeminiTriadService } from '../services/gemini.js';
+import type { GeminiLiveTokenService } from '../services/geminiLive.js';
 import type { GradiumService } from '../services/gradium.js';
 
+const LIVE_TOKEN_MAX_BODY_BYTES = 8 * 1024;
 const VOICE_TOKEN_MAX_BODY_BYTES = 8 * 1024;
 const VOICE_SPEAK_MAX_BODY_BYTES = 8 * 1024;
-const VOICE_CONVERSE_MAX_BODY_BYTES = 24 * 1024;
 const VOICE_TRANSCRIBE_MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 const ALLOWED_TRANSCRIBE_MIME_TYPES = new Set<string>([
@@ -31,32 +33,9 @@ const voiceSpeakRequestSchema = z.object({
   speechRate: z.number().finite().min(0.8).max(2.5).optional(),
 });
 
-const voiceConverseRegionSchema = z.object({
-  id: z.string().trim().min(1).max(120),
-  label: z.string().trim().min(1).max(160),
-  description: z.string().trim().max(320).optional(),
-  clockBearing: z.string().trim().max(40).optional(),
-});
-
-const voiceConverseRequestSchema = z.object({
-  transcript: z.string().trim().min(1).max(1_000),
-  language: appLocaleSchema.default('en'),
-  plateTitle: z.string().trim().max(180).optional(),
-  plateSummary: z.string().trim().max(500).optional(),
-  regions: z.array(voiceConverseRegionSchema).max(32).optional(),
-  activeRegionId: z.string().trim().max(120).optional(),
-  pointerNorm: z
-    .object({
-      x: z.number().finite().min(0).max(1),
-      y: z.number().finite().min(0).max(1),
-    })
-    .optional(),
-  previousInteractionId: z.string().trim().max(160).optional(),
-});
-
 export interface VoiceRouteDeps {
   readonly gradium: GradiumService;
-  readonly gemini?: GeminiTriadService;
+  readonly geminiLive?: GeminiLiveTokenService;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
   readonly logger?: AppLogger;
 }
@@ -88,7 +67,7 @@ function handleVoiceError(
     {
       ...fallback.meta,
       path: c.req.path,
-      reason: err instanceof Error ? err.message : fallback.code,
+      errorName: err instanceof Error ? err.name : fallback.code,
     },
     fallback.logMsg
   );
@@ -103,7 +82,52 @@ function handleVoiceError(
 }
 
 export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
-  // 1. POST /api/voice/token — Short-lived single-use Gradium WS token
+  // 1. POST /api/live/token — Single-use server-locked ephemeral Gemini 3.8 Live WSS token
+  app.post(
+    '/api/live/token',
+    boundedBodyLimit(LIVE_TOKEN_MAX_BODY_BYTES, 'Live voice token request exceeds 8 KB limit.'),
+    requireJudgeUnlock(
+      deps.isJudgeAuthorized,
+      'Unlock judge access before minting live voice session tokens.'
+    ),
+    zValidator(
+      'json',
+      liveTokenRequestSchema,
+      zodProblemHook({
+        title: 'Invalid live token request',
+        detail: 'Provide optional plateTitle, plateSummary, and mode ("education" or "camera").',
+      })
+    ),
+    async (c) => {
+      if (!deps.geminiLive) {
+        return problemResponse(c, {
+          type: 'https://fingertip.app/problems/gemini-live-unconfigured',
+          title: 'Live Voice Service Unavailable',
+          status: 503,
+          detail: 'Gemini Live voice service is not configured on this server.',
+          instance: c.req.path,
+          code: 'gemini_live_unconfigured',
+        });
+      }
+
+      const payload = c.req.valid('json');
+      try {
+        const tokenResponse: LiveTokenResponse = await deps.geminiLive.mintEphemeralToken(payload);
+        c.header('Cache-Control', 'no-store');
+        return c.json(tokenResponse, 200);
+      } catch (err) {
+        return handleVoiceError(c, err, deps.logger, {
+          code: 'gemini_live_token_error',
+          title: 'Live Voice Token Error',
+          detail: 'Could not mint a Gemini Live session token.',
+          logMsg: 'Unexpected Gemini Live token minting error',
+          meta: { mode: payload.mode },
+        });
+      }
+    }
+  );
+
+  // 2. POST /api/voice/token — Short-lived single-use Gradium WS token (English-only)
   app.post(
     '/api/voice/token',
     boundedBodyLimit(VOICE_TOKEN_MAX_BODY_BYTES, 'Voice token request exceeds 8 KB limit.'),
@@ -116,13 +140,16 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       voiceTokenRequestSchema,
       zodProblemHook({
         title: 'Invalid voice token request',
-        detail: 'Provide channel ("asr" or "tts") and language ("en" or "de").',
+        detail: 'Provide channel ("asr" or "tts") and language ("en").',
       })
     ),
     async (c) => {
       const payload = c.req.valid('json');
       try {
-        const tokenResponse: VoiceTokenResponse = await deps.gradium.mintClientToken(payload);
+        const tokenResponse: VoiceTokenResponse = await deps.gradium.mintClientToken({
+          channel: payload.channel,
+          language: 'en',
+        });
         c.header('Cache-Control', 'no-store');
         return c.json(tokenResponse, 200);
       } catch (err) {
@@ -137,7 +164,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
     }
   );
 
-  // 2. POST /api/voice/speak — Bulletproof server-side Gradium REST TTS returning audio/wav
+  // 3. POST /api/voice/speak — Server-side Gradium REST TTS returning audio/wav (English-only)
   app.post(
     '/api/voice/speak',
     boundedBodyLimit(VOICE_SPEAK_MAX_BODY_BYTES, 'Voice synthesis request exceeds 8 KB limit.'),
@@ -151,7 +178,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       zodProblemHook({
         title: 'Invalid voice synthesis request',
         detail:
-          'Provide text (1 to 600 characters), language ("en" or "de"), and optional speechRate (0.8 to 2.5).',
+          'Provide text (1 to 600 characters), language ("en"), and optional speechRate (0.8 to 2.5).',
       })
     ),
     async (c) => {
@@ -159,7 +186,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       try {
         const audioBytes = await deps.gradium.synthesizeSpeech({
           text: payload.text,
-          language: payload.language,
+          language: 'en',
           ...(payload.speechRate !== undefined ? { speechRate: payload.speechRate } : {}),
         });
         return c.body(audioBytes, 200, {
@@ -174,13 +201,13 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
           title: 'Voice Synthesis Error',
           detail: 'Could not synthesize voice audio.',
           logMsg: 'Unexpected voice synthesis error',
-          meta: { language: payload.language },
+          meta: { language: 'en' },
         });
       }
     }
   );
 
-  // 3. POST /api/voice/transcribe — Bulletproof server-side Gradium REST STT returning { transcript }
+  // 4. POST /api/voice/transcribe — Server-side Gradium REST STT returning { transcript } (English-only)
   app.post(
     '/api/voice/transcribe',
     boundedBodyLimit(VOICE_TRANSCRIBE_MAX_BODY_BYTES, 'Audio recording exceeds 5 MB limit.'),
@@ -208,7 +235,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
           type: 'https://fingertip.app/problems/validation-error',
           title: 'Invalid language parameter',
           status: 400,
-          detail: 'Query parameter language must be "en" or "de".',
+          detail: 'Query parameter language must be "en".',
           instance: c.req.path,
           code: 'validation_error',
         });
@@ -251,11 +278,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       }
 
       try {
-        const transcript = await deps.gradium.transcribeAudio(
-          audioBytes,
-          baseContentType,
-          langParsed.data
-        );
+        const transcript = await deps.gradium.transcribeAudio(audioBytes, baseContentType, 'en');
         c.header('Cache-Control', 'no-store');
         return c.json({ transcript }, 200);
       } catch (err) {
@@ -264,66 +287,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
           title: 'Voice Transcription Error',
           detail: 'Could not transcribe voice audio.',
           logMsg: 'Unexpected voice transcription error',
-          meta: { language: langParsed.data },
-        });
-      }
-    }
-  );
-
-  // 4. POST /api/voice/converse — Natural multi-turn conversational companion (Gemini 4 Neon)
-  app.post(
-    '/api/voice/converse',
-    boundedBodyLimit(
-      VOICE_CONVERSE_MAX_BODY_BYTES,
-      'Voice conversation request exceeds 24 KB limit.'
-    ),
-    requireJudgeUnlock(
-      deps.isJudgeAuthorized,
-      'Unlock judge access before using the live voice companion.'
-    ),
-    zValidator(
-      'json',
-      voiceConverseRequestSchema,
-      zodProblemHook({
-        title: 'Invalid voice conversation request',
-        detail: 'Provide transcript (1 to 1000 characters) and language ("en" or "de").',
-      })
-    ),
-    async (c) => {
-      const payload = c.req.valid('json');
-      if (!deps.gemini) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/voice-companion-unavailable',
-          title: 'Voice Companion Unavailable',
-          status: 503,
-          detail: 'Conversational AI service is not configured on this server.',
-          instance: c.req.path,
-          code: 'voice_companion_unavailable',
-        });
-      }
-
-      try {
-        const turn = await deps.gemini.converseVoiceTurn({
-          transcript: payload.transcript,
-          language: payload.language,
-          ...(payload.plateTitle ? { plateTitle: payload.plateTitle } : {}),
-          ...(payload.plateSummary ? { plateSummary: payload.plateSummary } : {}),
-          ...(payload.regions ? { regions: payload.regions } : {}),
-          ...(payload.activeRegionId ? { activeRegionId: payload.activeRegionId } : {}),
-          ...(payload.pointerNorm ? { pointerNorm: payload.pointerNorm } : {}),
-          ...(payload.previousInteractionId
-            ? { previousInteractionId: payload.previousInteractionId }
-            : {}),
-        });
-        c.header('Cache-Control', 'no-store');
-        return c.json(turn, 200);
-      } catch (err) {
-        return handleVoiceError(c, err, deps.logger, {
-          code: 'voice_converse_error',
-          title: 'Voice Conversation Error',
-          detail: 'Could not process voice conversation turn.',
-          logMsg: 'Unexpected voice conversation error',
-          meta: { language: payload.language },
+          meta: { language: 'en' },
         });
       }
     }
