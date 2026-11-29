@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "763e0f3f35bc12e5",
+  "graphDigest": "57069abf7efb130b",
   "counts": {
     "modules": 79,
     "endpoints": 18,
@@ -9,7 +9,7 @@
     "partners": 4,
     "dbTables": 3,
     "assets": 18,
-    "edges": 461,
+    "edges": 462,
     "errors": 2,
     "warnings": 0
   },
@@ -175,8 +175,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "70e1f29cbc4fd9dc",
-      "loc": 311,
+      "sha256": "8b9d59feaf3ffdbf",
+      "loc": 346,
       "exports": [],
       "externalPackages": [
         "hono",
@@ -194,8 +194,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "32450c6630469e26",
-      "loc": 272,
+      "sha256": "30e1363fb28291a6",
+      "loc": 302,
       "exports": [
         {
           "name": "constantTimeEquals",
@@ -3652,31 +3652,40 @@
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:GET /healthz",
       "kind": "CALLS_ROUTE",
-      "line": 144
+      "line": 145
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 237
+      "line": 238
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 156
+      "line": 157
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 25
+      "line": 26
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 305
+      "line": 306
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/app.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "isJudgeSessionAuthorized"
+      ],
+      "line": 17
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3685,7 +3694,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3694,7 +3703,7 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3703,7 +3712,7 @@
       "symbols": [
         "createRateLimitMiddleware"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3712,7 +3721,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 20
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3721,7 +3730,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 21
+      "line": 22
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3730,7 +3739,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3739,7 +3748,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 23
+      "line": 24
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3748,7 +3757,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 24
+      "line": 25
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3757,7 +3766,7 @@
       "symbols": [
         "createExperienceHub"
       ],
-      "line": 25
+      "line": 26
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3780,7 +3789,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3887,31 +3896,31 @@
       "to": "env:NODE_ENV",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 131
+      "line": 162
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "REGISTERS_ROUTE",
-      "line": 204
+      "line": 235
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /healthz",
       "kind": "REGISTERS_ROUTE",
-      "line": 177
+      "line": 208
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /readyz",
       "kind": "REGISTERS_ROUTE",
-      "line": 185
+      "line": 216
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "REGISTERS_ROUTE",
-      "line": 225
+      "line": 256
     },
     {
       "from": "apps/server/src/config.ts",
