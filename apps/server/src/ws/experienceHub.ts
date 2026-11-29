@@ -747,6 +747,8 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
 
     const pathname = parsedUrl.pathname;
     if (pathname !== '/ws/experience' && pathname !== '/ws/stage') {
+      // This hub is the server's only upgrade listener: an unanswered upgrade would stay open forever.
+      rejectUpgrade(socket, 404, 'Not Found');
       return;
     }
 

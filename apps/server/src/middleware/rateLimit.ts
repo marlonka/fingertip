@@ -365,3 +365,43 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
     await next();
   };
 }
+
+export interface ConcurrencyLimitOptions {
+  readonly maxConcurrent: number;
+  readonly retryAfterSeconds?: number;
+  readonly skip?: (c: Context) => boolean;
+}
+
+/**
+ * Caps how many requests run at once across all clients. Per-IP rate limits alone do not bound
+ * total in-flight provider calls or buffered request bodies when many addresses are used.
+ */
+export function createConcurrencyLimitMiddleware(options: ConcurrencyLimitOptions): MiddlewareHandler {
+  const maxConcurrent = Math.max(1, Math.floor(options.maxConcurrent));
+  const retryAfterSeconds = Math.max(1, Math.ceil(options.retryAfterSeconds ?? 2));
+  let inFlight = 0;
+
+  return async (c, next) => {
+    if (options.skip?.(c)) {
+      await next();
+      return;
+    }
+    if (inFlight >= maxConcurrent) {
+      return problemResponse(c, {
+        type: 'https://fingertip.app/problems/service-busy',
+        title: 'Service Busy',
+        status: 503,
+        detail: 'Too many requests are in progress. Please retry shortly.',
+        instance: c.req.path,
+        code: 'concurrency_limit_exceeded',
+        retryAfterSeconds,
+      });
+    }
+    inFlight += 1;
+    try {
+      await next();
+    } finally {
+      inFlight -= 1;
+    }
+  };
+}
