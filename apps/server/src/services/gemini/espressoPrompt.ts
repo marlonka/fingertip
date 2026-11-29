@@ -148,42 +148,21 @@ export async function compileEspressoPrompt(
 
   const instructions: string[] = isFloorPlan
     ? [
-        'Inspect the photographed 2D building floor plan, evacuation map, or university campus map and compile a concise architectural F13 Espresso reference-image prompt (under 1,200 characters) plus a clear English title.',
-        'The original photograph will be attached as an Espresso reference image so Espresso preserves the exact top-down 2D architectural layout of the floor plan.',
-        'Describe the concrete architectural geometry visible in the photo (12 to 36 words): exterior building footprint shape, wings or courtyards, main corridors and hallways, distinct rooms, staircases, elevators, main entrances, and emergency exit doorways.',
-        'Mandatory raised-line tactile floor plan styling:',
-        '- Crisp top-down 2D architectural raised-line floor plan vector on pure #FFFFFF white background.',
-        '- Bold unbroken extra-thick black exterior building perimeter walls enclosing crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and emergency exits.',
-        '- STRICTLY ZERO text labels, ZERO legend text boxes, ZERO room numbers, ZERO callout arrows, ZERO leader lines, ZERO hatching, ZERO shading noise, and ZERO decorative clutter. Never ask Espresso to draw words, letters, or numbers (room names and legend entries will be mapped separately to audio).',
+        'Inspect the photographed 2D building floor plan, evacuation map, or university campus map and compile a concise architectural F13 Espresso reference-image prompt (under 240 characters) plus a clear English title.',
+        'The original photograph will be attached as an Espresso reference image so Espresso preserves the exact top-down 2D architectural layout.',
+        'Describe the concrete architectural geometry in 10 to 25 plain words: building outline, corridors, rooms, stairs, elevators, and exits. Keep it clean, positive, and concise without text labels.',
         'Always output kind="map" and a concise English title naming the building or floor if visible (for example "Engineering Building Floor 2" or "Campus Building Floor Plan").',
       ]
     : forceReference
       ? [
-          'Compile a concise, likeness-preserving English F13 Espresso reference-image prompt (under 1,200 characters) optimized for blind tactile fingertip exploration and 1x to 3x zoom inspection.',
-          'This request attaches the user photograph as an Espresso reference image (which always returns a drawing of that exact picture).',
-          'Write a concise, faithful subject caption (8 to 28 words) capturing the authentic proportions, pose, and recognizable likeness visible in the reference photo:',
-          '- When a person is photographed, name key recognizable portrait and facial cues visible in the photo (such as glasses, smile, eyes, eyebrows, nose bridge, lips, hair contour, and shoulders).',
-          '- When a physical object, animal, or artwork is photographed, name its authentic silhouette, pose or angle, and key structural details.',
-          'Mandatory tactile vector line styling for this reference-image drawing:',
-          '- Clean raised-line tactile vector drawing on a pure #FFFFFF white background.',
-          '- ONE bold, unbroken, extra-thick black outer silhouette contour (~3.5x thicker than interior lines) framing the subject.',
-          '- Crisp, clean thinner black interior detail lines preserving facial features and structural details (do NOT artificially cap interior lines to 2 to 4, 4 to 7, or 4 to 8 lines; include fine clean interior contours so blind users can zoom to feel authentic details).',
-          wantsLabels
-            ? '- Zero hatching, zero cross-hatching, zero filled shading noise, zero decorative clutter.'
-            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO cross-hatching, ZERO shading noise, and ZERO decorative clutter. Never write "labelled" or "labeled" in the prompt.',
+          'Compile a concise, likeness-preserving English F13 Espresso reference-image prompt (under 240 characters) for blind tactile fingertip exploration.',
+          'The photograph is attached as an Espresso reference image. Describe the visible subject and key features in 8 to 24 plain words without asking for text labels.',
           'Always output kind="drawing" and a clear, concise English title.',
         ]
       : [
-          'Compile a crisp, English-only single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean educational illustration diagrams on a tall smartphone screen.',
-          'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual.',
-          'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
-          '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
-          '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
-          '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
-          wantsLabels
-            ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
-            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
-          'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map or building floor plan.',
+          'Compile a crisp, concise English F13 Espresso single-picture prompt (under 240 characters) for blind tactile fingertip exploration.',
+          'Extract the concrete visual subject in 5 to 22 plain words (e.g. "a sitting cat", "the Eiffel Tower", "cross-section diagram of an erupting volcano", "the human heart cross-section", "line chart of solar growth"). Keep it concrete, positive, and uncluttered without requesting text labels.',
+          'Espresso kind rules: prefer "drawing" for physical objects, animals, vehicles, landmarks, and instruments; "diagram" for scientific, anatomical, biological, physics, or educational cross-sections; "chart" only for explicit data charts; "map" only for geographic maps or floor plans.',
         ];
 
   if (!isFloorPlan && !forceReference) {

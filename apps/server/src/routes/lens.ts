@@ -287,7 +287,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             prompt: compiled.prompt,
             labels: false,
             language: 'en',
-            photo: true,
+            photo: false,
             styleMode: 'floorplan',
             referenceImage: {
               bytes: decodedBytes,

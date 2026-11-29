@@ -4,7 +4,6 @@ import {
   type AppLocale,
   type HapticTelemetryKind,
   type SemanticRegion,
-  type SurfaceMaterial,
   type SvgPoint,
   type SvgViewBox,
   type TactilePlate,
@@ -132,7 +131,6 @@ const RIDGE_IDLE_SILENCE_MS = 120;
 const PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC = 300;
 const FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC = 360;
 const PROMPT_LABEL_DWELL_MS = 55;
-const DETAIL_DWELL_MS = 650;
 const DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC = 175;
 const DOCK_EXIT_HYSTERESIS_PX = 8;
 const BRAILLE_STATIONARY_DWELL_MS = 900;
@@ -203,18 +201,6 @@ export function computeZoomAdaptiveCorridors(
     useVectorPrecision: safeZoom >= ZOOM_VECTOR_PRECISION_THRESHOLD,
   };
 }
-
-const MATERIAL_SPEECH_LABELS: Record<SurfaceMaterial, string> = {
-  smooth: 'smooth surface',
-  paper: 'matte paper',
-  metal: 'metallic surface',
-  organic: 'soft organic tissue',
-  water: 'fluid surface',
-  wood: 'wood grain',
-  stone: 'firm stone',
-  hazard: 'hazard zone',
-  string: 'tensioned string',
-};
 
 function ensureSentenceEnding(text: string): string {
   const trimmed = text.trim();
@@ -1199,8 +1185,7 @@ export class TactileSessionController {
     this.haptics.fireEdgeTick(0.62, 0.78, 12);
 
     const label = this.getRegionLabel(target, locale).replace(/!+/g, '').replace(/\.+$/g, '').trim();
-    const clockBearing = this.getRegionClockBearingLabel(target, vb, locale);
-    const spoken = `${label}, ${clockBearing}, ${String(nextIndex + 1)} of ${String(sorted.length)}`;
+    const spoken = label;
 
     if (this.isAudioSuppressed()) {
       if (!this.externalVoiceActive) {
@@ -1806,46 +1791,11 @@ export class TactileSessionController {
   private formatRegionDetailSpeech(
     region: SemanticRegion,
     locale: AppLocale,
-    includeBearing = true
+    _includeBearing = false
   ): string {
     const label = this.getRegionLabel(region, locale);
     const rawDesc = this.getRegionDescription(region, locale);
-    if (this.verbosity === 'concise') {
-      return formatRegionSpokenText(label, rawDesc, locale);
-    }
-
-    const rawDescLower = rawDesc.toLowerCase();
-    const neighbor = region.neighborHint
-      ? (localizeClockBearing(region.neighborHint, locale) ?? region.neighborHint.trim())
-      : '';
-    const bearing = includeBearing ? localizeClockBearing(region.clockBearing, locale) : undefined;
-    const useBearingCue =
-      !neighbor &&
-      bearing !== undefined &&
-      !rawDescLower.includes(bearing.toLowerCase());
-
-    const parts: string[] = [];
-    const primary = formatRegionSpokenText(
-      label,
-      rawDesc,
-      locale,
-      useBearingCue ? bearing : undefined
-    );
-    if (primary.length > 0) {
-      parts.push(primary);
-    }
-    const primaryLower = primary.toLowerCase();
-
-    if (neighbor.length > 0 && !primaryLower.includes(neighbor.toLowerCase())) {
-      parts.push(ensureSentenceEnding(neighbor));
-    }
-
-    const materialLabel = MATERIAL_SPEECH_LABELS[region.material];
-    if (materialLabel && !primaryLower.includes(materialLabel.toLowerCase())) {
-      parts.push(`Surface: ${materialLabel}.`);
-    }
-
-    return parts.join(' ');
+    return formatRegionSpokenText(label, rawDesc, locale);
   }
 
   private shouldRunCardiacPacemaker(): boolean {
@@ -3083,34 +3033,6 @@ export class TactileSessionController {
         this.callbacks.onRegionSpeak?.(region, 'label');
         void this.gradium.speak(label, locale, 'barge_in');
       }, delayMs);
-    }
-
-    if (
-      this.tier3Timer === null &&
-      this.lastSpokenDetailRegionId !== regionId &&
-      currentVelocityPxPerSec < DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC
-    ) {
-      this.tier3Timer = window.setTimeout(() => {
-        this.tier3Timer = null;
-        if (
-          this.disposed ||
-          this.isSpeechSuppressed() ||
-          this.tactileDepth === 'frame' ||
-          !this.isContactActive() ||
-          this.currentRegion?.id !== regionId ||
-          this.smoothVelocityPxPerSec >= DETAIL_TRACE_MAX_VELOCITY_PX_PER_SEC
-        ) {
-          return;
-        }
-        this.lastSpokenLabelRegionId = regionId;
-        this.lastSpokenDetailRegionId = regionId;
-        this.lastAnnouncedRegionId = regionId;
-        this.lastRegionAnnounceMs = performance.now();
-        const locale = this.getCurrentLocale();
-        const detail = this.formatRegionDetailSpeech(region, locale);
-        this.callbacks.onRegionSpeak?.(region, 'detail');
-        void this.gradium.speak(detail, locale, 'barge_in');
-      }, DETAIL_DWELL_MS);
     }
   }
 }
