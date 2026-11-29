@@ -598,13 +598,14 @@ export async function analyzeLens(
   req: LensAnalyzeRequest,
   signal?: AbortSignal
 ): Promise<LensAnalyzeResponse> {
+  const timeoutMs = req.mode === 'espresso_ref' ? ESPRESSO_TIMEOUT_MS : HEAVY_AI_TIMEOUT_MS;
   return fetchJson<LensAnalyzeResponse>(
     '/api/lens/analyze',
     {
       method: 'POST',
       body: JSON.stringify(req),
     },
-    HEAVY_AI_TIMEOUT_MS,
+    timeoutMs,
     signal
   );
 }
