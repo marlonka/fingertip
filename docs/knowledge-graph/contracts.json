@@ -70,10 +70,10 @@
     {
       "id": "din-braille-swell-export",
       "name": "DIN 32976 Braille & 3-Layer Swell-Paper / 3D STL Export",
-      "description": "Pure-TS Braille dot geometry + Fourier timbre shared contracts feeding 3-layer swell-paper SVG and lazy Three.js relief/STL.",
+      "description": "Pure-TS DIN 32976 Braille compiler & macro SVG renderer feeding Raised-Ink reading, 3-layer swell-paper SVG, and lazy Three.js relief/STL.",
       "steps": [
         { "module": "packages/shared/src/braille.ts", "status": "active" },
-        { "module": "packages/shared/src/fourier.ts", "status": "active" },
+        { "module": "apps/web/src/components/BrailleReaderBar.tsx", "status": "active" },
         { "module": "apps/web/src/export/swellPaperCompiler.ts", "status": "active" },
         { "module": "apps/web/src/engine/ThreeReliefCanvas.tsx", "status": "active" }
       ]
