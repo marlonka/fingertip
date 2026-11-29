@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "29160831940305d0",
+  "graphDigest": "763e0f3f35bc12e5",
   "counts": {
-    "modules": 78,
+    "modules": 79,
     "endpoints": 18,
     "wsChannels": 3,
     "envVars": 19,
     "partners": 4,
     "dbTables": 3,
     "assets": 18,
-    "edges": 457,
+    "edges": 461,
     "errors": 2,
     "warnings": 0
   },
@@ -1225,8 +1225,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "293f14aca66e206e",
-      "loc": 535,
+      "sha256": "141a534c540adb9c",
+      "loc": 600,
       "exports": [],
       "externalPackages": [
         "react",
@@ -1240,8 +1240,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "71181887e16ea8f5",
-      "loc": 296,
+      "sha256": "288f229c21425f78",
+      "loc": 358,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1429,8 +1429,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "902373e38f13f74a",
-      "loc": 1826,
+      "sha256": "760807827bee5f67",
+      "loc": 1855,
       "exports": [
         {
           "name": "GeminiLiveClient",
@@ -1709,8 +1709,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "447d74f8a16b1beb",
-      "loc": 642,
+      "sha256": "def850fca7dbaa83",
+      "loc": 624,
       "exports": [
         {
           "name": "extractRaycastSegmentsFromSvg",
@@ -1737,8 +1737,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "9288ae3aa0e028b6",
-      "loc": 1151,
+      "sha256": "08212b5584bbfc9d",
+      "loc": 1184,
       "exports": [
         {
           "name": "applyZoomLodToSvg",
@@ -1793,6 +1793,10 @@
           "kind": "function"
         },
         {
+          "name": "resolveElementToRootSvgMatrix",
+          "kind": "function"
+        },
+        {
           "name": "resolveSvgElementRegionId",
           "kind": "function"
         },
@@ -1811,6 +1815,10 @@
         {
           "name": "SVG_NS",
           "kind": "const"
+        },
+        {
+          "name": "SvgAffineMatrix",
+          "kind": "interface"
         },
         {
           "name": "TACTILE_ZOOM_MAX",
@@ -1841,8 +1849,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "15dd4dc045e1b555",
-      "loc": 2073,
+      "sha256": "e57acd20375fd52f",
+      "loc": 2054,
       "exports": [
         {
           "name": "ExtractedTactileEdges",
@@ -1913,8 +1921,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "eb1c0a0dcd3f2c3a",
-      "loc": 1428,
+      "sha256": "0581e4da3309c7ee",
+      "loc": 1425,
       "exports": [
         {
           "name": "TactileAudioEngine",
@@ -2019,8 +2027,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "5066a3b8e7588022",
-      "loc": 1082,
+      "sha256": "cc18be5143cedb6b",
+      "loc": 1093,
       "exports": [
         {
           "name": "createExploreToolHandler",
@@ -2147,6 +2155,26 @@
         {
           "name": "VoiceSpeakRequest",
           "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
+      "id": "apps/web/src/platform/audioSession.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-platform",
+      "isEntrypoint": false,
+      "sha256": "2e9ab948949d6f67",
+      "loc": 50,
+      "exports": [
+        {
+          "name": "acquireCaptureAudioSession",
+          "kind": "function"
+        },
+        {
+          "name": "requestPlaybackAudioSession",
+          "kind": "function"
         }
       ],
       "externalPackages": []
@@ -5627,7 +5655,7 @@
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
       "detail": "gemini-3.8-live",
-      "line": 249
+      "line": 250
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5666,12 +5694,21 @@
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
+      "to": "apps/web/src/platform/audioSession.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "requestPlaybackAudioSession"
+      ],
+      "line": 49
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
       "to": "apps/web/src/state/plateStore.ts",
       "kind": "IMPORTS",
       "symbols": [
         "usePlateStore"
       ],
-      "line": 49
+      "line": 50
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5680,7 +5717,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 50
+      "line": 51
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5739,6 +5776,11 @@
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
+      "to": "apps/web/src/platform/audioSession.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
       "to": "apps/web/src/state/plateStore.ts",
       "kind": "TESTS"
     },
@@ -5778,6 +5820,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "applyZoomLodToSvg",
+        "autoFrameSvgViewBox",
         "simplifySvgForTactileDisplay"
       ],
       "line": 31
@@ -5789,7 +5832,7 @@
       "symbols": [
         "extractTactileEdgeContours"
       ],
-      "line": 32
+      "line": 36
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5798,7 +5841,7 @@
       "symbols": [
         "SvgSemanticizer"
       ],
-      "line": 33
+      "line": 37
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5807,7 +5850,7 @@
       "symbols": [
         "buildTactileField"
       ],
-      "line": 34
+      "line": 38
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5827,7 +5870,7 @@
         "announceToAT",
         "clearPendingLiveRegions"
       ],
-      "line": 35
+      "line": 39
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5836,7 +5879,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 36
+      "line": 40
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -6150,12 +6193,21 @@
     },
     {
       "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "apps/web/src/platform/audioSession.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "acquireCaptureAudioSession"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
       "to": "apps/web/src/platform/wsGuards.ts",
       "kind": "IMPORTS",
       "symbols": [
         "isPlainRecord"
       ],
-      "line": 7
+      "line": 8
     },
     {
       "from": "apps/web/src/engine/geminiLiveClient.ts",
@@ -6180,7 +6232,7 @@
       "from": "apps/web/src/engine/geminiLiveClient.ts",
       "to": "asset:/worklets/live-mic-capture.js",
       "kind": "LOADS_ASSET",
-      "line": 55
+      "line": 56
     },
     {
       "from": "apps/web/src/engine/gradiumClient.ts",
@@ -6406,7 +6458,8 @@
       "to": "apps/web/src/engine/svgDomUtils.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "isSvgElementNonRendered"
+        "isSvgElementNonRendered",
+        "resolveElementToRootSvgMatrix"
       ],
       "line": 2
     },
@@ -6446,6 +6499,7 @@
       "symbols": [
         "buildPathIdToRegionMap",
         "isSvgElementNonRendered",
+        "resolveElementToRootSvgMatrix",
         "resolveSvgElementRegionId"
       ],
       "line": 4
@@ -6478,7 +6532,7 @@
       "symbols": [
         "TactileEdgeTier"
       ],
-      "line": 10
+      "line": 11
     },
     {
       "from": "apps/web/src/engine/svgSemanticizer.ts",
@@ -6535,12 +6589,21 @@
     },
     {
       "from": "apps/web/src/engine/tactileAudio.ts",
+      "to": "apps/web/src/platform/audioSession.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "requestPlaybackAudioSession"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/tactileAudio.ts",
       "to": "apps/web/src/engine/orientationAids.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "FrameEdge"
       ],
-      "line": 1
+      "line": 2
     },
     {
       "from": "apps/web/src/engine/tactileField.ts",
