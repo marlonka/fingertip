@@ -103,6 +103,14 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 
 For blind and visually impaired people, the visual world has always arrived second-hand. Screen readers unlocked text decades ago, yet when someone wanted to understand the arch of the Eiffel Tower, the chambers of a human heart, or how the bridge and strings sit across an acoustic guitar, they could only listen to another person describe it in words — or wait weeks for an accessibility lab to emboss a single physical swell-paper relief.
 
+<p align="center">
+  <a href="./docs/pitch/slide-01-today-1080p.png"><img src="./docs/pitch/slide-01-today-1080p.png" width="100%" alt="16:9 F13 Precision Graphics presentation slide titled Text arrived decades ago. Pictures still arrive second-hand, showing the three current options for 43M blind and 2.2B visually impaired people — screen readers (words only, zero 2D geometry), refreshable Braille displays ($8k to $15k for rare graphic pin tablets), and physical swell paper (weeks to wait, $5,000 to $6,000 per STEM book) — illustrated as native F13 Espresso SVGs." /></a>
+</p>
+
+<p align="center">
+  <sub>How blind people experience visual information today — 16:9 stage slide (<a href="./docs/pitch/slide-01-today-1080p.png">1080p PNG</a> · <a href="./docs/pitch/slide-01-today-4k.png">4K PNG</a> · <a href="./docs/pitch/slide-01-today.html">HTML slide</a>; native F13 Espresso SVGs).</sub>
+</p>
+
 **Fingertip opens up a completely different experience.** Simply speak what you are curious about to the phone already in your hand. In a minute or two, flat glass becomes silent tactile paper you can explore yourself:
 
 - **It truly *feels* different — far beyond tracing an outline.** Empty space stays completely quiet so form emerges out of stillness. Bold outer walls answer with crisp, unmistakable haptic ridges, finer interior geometry softens into subtle inner cues, and a gentle pitch sweep shifts with height as your finger moves — letting you sense curve, balance, and proportion with your own hand.
