@@ -46,6 +46,7 @@ export interface SanitizedSvgResult {
   readonly strippedAttributes: number;
   readonly elements: readonly SvgElementMetadata[];
   readonly texts: readonly SvgTextSummary[];
+  readonly finalizedClusters: readonly SvgClusterItem[];
   readonly clusterSummaryJson: string;
 }
 
@@ -80,7 +81,6 @@ const NON_RENDERED_ELEMENTS = new Set<string>([
   'clipPath',
   'mask',
   'pattern',
-  'symbol',
   'marker',
 ]);
 
@@ -221,6 +221,7 @@ const SAFE_PRESERVE_AR_ALIGN = new Set<string>([
   'xMaxYMax',
 ]);
 const SAFE_ARIA_TEXT_RE = /^[^<>]{0,240}$/;
+const ALLOWED_PAINT_ORDERS = new Set<string>(['normal', 'fill', 'stroke', 'markers']);
 
 function isSafeNumberString(numStr: string): boolean {
   return SAFE_INT_RE.test(numStr) || SAFE_DEC_RE.test(numStr) || SAFE_LEAD_DEC_RE.test(numStr);
@@ -406,8 +407,7 @@ function sanitizePresentationValue(prop: string, rawValue: string): string | nul
 
   if (prop === 'paint-order') {
     const tokens = withoutImportant.split(/\s+/);
-    const allowedOrder = new Set(['normal', 'fill', 'stroke', 'markers']);
-    return tokens.every((tok) => allowedOrder.has(tok)) ? tokens.join(' ') : null;
+    return tokens.every((tok) => ALLOWED_PAINT_ORDERS.has(tok)) ? tokens.join(' ') : null;
   }
 
   return SAFE_KEYWORD_RE.test(withoutImportant) ? withoutImportant : null;
@@ -1213,31 +1213,29 @@ function finalizeClusters(
     }
   }
 
-  return preliminary.map((entry) => entry.item);
+  // Sort primary outer contours first, then non-backdrop clusters by area descending, and
+  // full-canvas white backdrops last so salient structural parts always survive budget trims.
+  return preliminary
+    .sort((a, b) => {
+      const backdropA = a.backdrop ? 1 : 0;
+      const backdropB = b.backdrop ? 1 : 0;
+      if (backdropA !== backdropB) {
+        return backdropA - backdropB;
+      }
+      if (a.item.outerHint !== b.item.outerHint) {
+        return a.item.outerHint ? -1 : 1;
+      }
+      return b.area - a.area;
+    })
+    .map((entry) => entry.item);
 }
 
 function buildClusterSummaryJson(
   viewBox: SvgViewBox,
   elementCount: number,
   texts: readonly SvgTextSummary[],
-  clusters: readonly SvgClusterItem[]
+  sortedClusters: readonly SvgClusterItem[]
 ): string {
-  // Sort primary outer contours first, then non-backdrop clusters by area descending, and
-  // full-canvas white backdrops last so salient structural parts always survive budget trims.
-  const sortedClusters = [...clusters].sort((a, b) => {
-    const backdropA = isCanvasBackdropCluster(a) ? 1 : 0;
-    const backdropB = isCanvasBackdropCluster(b) ? 1 : 0;
-    if (backdropA !== backdropB) {
-      return backdropA - backdropB;
-    }
-    if (a.outerHint !== b.outerHint) {
-      return a.outerHint ? -1 : 1;
-    }
-    const areaA = (a.bboxNorm.maxX - a.bboxNorm.minX + 1) * (a.bboxNorm.maxY - a.bboxNorm.minY + 1);
-    const areaB = (b.bboxNorm.maxX - b.bboxNorm.minX + 1) * (b.bboxNorm.maxY - b.bboxNorm.minY + 1);
-    return areaB - areaA;
-  });
-
   let maxClusters = Math.min(sortedClusters.length, 80);
   let maxTexts = Math.min(texts.length, 80);
 
@@ -1561,8 +1559,36 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
     throw unprocessableEntityError('No valid <svg> root element found.', 'invalid_svg_root');
   }
 
-  // Pass 2a: Parse captured <style> rules (safe presentation properties only)
+  // Pass 2a: Parse and index captured <style> rules by #id / .class / tag for O(1) lookup
   const cssRules = styleBuffer.length > 0 ? parseStylesheetRules(styleBuffer) : [];
+  const rulesById = new Map<string, ParsedCssRule[]>();
+  const rulesByClass = new Map<string, ParsedCssRule[]>();
+  const rulesByTag = new Map<string, ParsedCssRule[]>();
+
+  for (const rule of cssRules) {
+    if (rule.id !== null) {
+      const list = rulesById.get(rule.id);
+      if (list) {
+        list.push(rule);
+      } else {
+        rulesById.set(rule.id, [rule]);
+      }
+    } else if (rule.className !== null) {
+      const list = rulesByClass.get(rule.className);
+      if (list) {
+        list.push(rule);
+      } else {
+        rulesByClass.set(rule.className, [rule]);
+      }
+    } else if (rule.tag !== null) {
+      const list = rulesByTag.get(rule.tag);
+      if (list) {
+        list.push(rule);
+      } else {
+        rulesByTag.set(rule.tag, [rule]);
+      }
+    }
+  }
 
   // Pass 2b: Collect every surviving ID and map to ft_<diagramId>_<id>
   const idMap = new Map<string, string>();
@@ -1598,28 +1624,35 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
       resolved.set(prop, { value, specificity: 0, order: 0 });
     }
 
-    // Specificity 1..101: Matching <style> rules in source order
+    // Specificity 1..101: Matching <style> rules via O(1) #id / .class / tag index lookup
     if (cssRules.length > 0) {
-      for (const rule of cssRules) {
-        if (rule.tag !== null && rule.tag !== node.tag) {
-          continue;
+      const applyRuleList = (rules: readonly ParsedCssRule[] | undefined): void => {
+        if (!rules) {
+          return;
         }
-        if (rule.id !== null && rule.id !== node.rawId) {
-          continue;
-        }
-        if (rule.className !== null && !node.classes.includes(rule.className)) {
-          continue;
-        }
-        for (const [prop, value] of rule.declarations) {
-          const prev = resolved.get(prop);
-          if (
-            !prev ||
-            rule.specificity > prev.specificity ||
-            (rule.specificity === prev.specificity && rule.order >= prev.order)
-          ) {
-            resolved.set(prop, { value, specificity: rule.specificity, order: rule.order });
+        for (const rule of rules) {
+          if (rule.tag !== null && rule.tag !== node.tag) {
+            continue;
+          }
+          for (const [prop, value] of rule.declarations) {
+            const prev = resolved.get(prop);
+            if (
+              !prev ||
+              rule.specificity > prev.specificity ||
+              (rule.specificity === prev.specificity && rule.order >= prev.order)
+            ) {
+              resolved.set(prop, { value, specificity: rule.specificity, order: rule.order });
+            }
           }
         }
+      };
+
+      applyRuleList(rulesByTag.get(node.tag));
+      for (const cls of node.classes) {
+        applyRuleList(rulesByClass.get(cls));
+      }
+      if (node.rawId !== null) {
+        applyRuleList(rulesById.get(node.rawId));
       }
     }
 
@@ -1835,27 +1868,33 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
   };
   extractMetadata(rootNode, false, 0, 0, null, undefined, undefined);
 
-  // Pass 2e: Safe XML re-serialization with strict entity escaping
-  const serializeNode = (node: AstNode, isRoot: boolean): string => {
-    let attrStr = isRoot ? ' xmlns="http://www.w3.org/2000/svg"' : '';
+  // Pass 2e: Safe XML re-serialization with array-buffer string building & strict entity escaping
+  const serializedParts: string[] = [];
+  const serializeNodeInto = (node: AstNode, isRoot: boolean): void => {
+    serializedParts.push('<', node.tag);
+    if (isRoot) {
+      serializedParts.push(' xmlns="http://www.w3.org/2000/svg"');
+    }
     for (const [name, value] of node.attrs) {
-      attrStr += ` ${name}="${escapeXmlAttr(value)}"`;
+      serializedParts.push(' ', name, '="', escapeXmlAttr(value), '"');
     }
     if (node.children.length === 0) {
-      return `<${node.tag}${attrStr}/>`;
+      serializedParts.push('/>');
+      return;
     }
-    let inner = '';
+    serializedParts.push('>');
     for (const child of node.children) {
       if (typeof child === 'string') {
-        inner += escapeXmlText(child);
+        serializedParts.push(escapeXmlText(child));
       } else {
-        inner += serializeNode(child, false);
+        serializeNodeInto(child, false);
       }
     }
-    return `<${node.tag}${attrStr}>${inner}</${node.tag}>`;
+    serializedParts.push('</', node.tag, '>');
   };
 
-  const sanitizedSvg = serializeNode(rootNode, true);
+  serializeNodeInto(rootNode, true);
+  const sanitizedSvg = serializedParts.join('');
   const finalizedClusters = finalizeClusters(Array.from(clusterMap.values()));
   const clusterSummaryJson = buildClusterSummaryJson(
     viewBox,
@@ -1874,6 +1913,7 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
     strippedAttributes,
     elements,
     texts,
+    finalizedClusters,
     clusterSummaryJson,
   };
 }

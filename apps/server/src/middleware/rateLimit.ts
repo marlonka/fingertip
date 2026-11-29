@@ -7,10 +7,15 @@ export interface RateLimitOptions {
   readonly windowMs: number;
   readonly maxRequests: number;
   readonly trustedProxyCidrs?: readonly string[];
+  readonly trustFlyClientIp?: boolean;
   readonly keyPrefix?: string;
   readonly skip?: (c: Context) => boolean;
   readonly now?: () => number;
   readonly maxTrackedKeys?: number;
+}
+
+export interface ResolveClientIpOptions {
+  readonly trustFlyClientIp?: boolean;
 }
 
 export type HeaderReadableRequest =
@@ -39,6 +44,21 @@ function stripZoneAndNormalizeIp(raw: string): string {
     const mapped = lower.slice(7);
     if (isIP(mapped) === 4) {
       return mapped;
+    }
+    const hexParts = mapped.split(':');
+    if (hexParts.length === 2) {
+      const hi = Number.parseInt(hexParts.at(0) ?? '', 16);
+      const lo = Number.parseInt(hexParts.at(1) ?? '', 16);
+      if (
+        Number.isInteger(hi) &&
+        Number.isInteger(lo) &&
+        hi >= 0 &&
+        hi <= 0xffff &&
+        lo >= 0 &&
+        lo <= 0xffff
+      ) {
+        return `${String((hi >> 8) & 0xff)}.${String(hi & 0xff)}.${String((lo >> 8) & 0xff)}.${String(lo & 0xff)}`;
+      }
     }
   }
   return lower;
@@ -182,10 +202,6 @@ function matchesCompiledCidrs(ip: string, compiledCidrs: readonly ParsedCidr[]):
   return false;
 }
 
-export function isIpInCidrs(ip: string, cidrs: readonly string[]): boolean {
-  return matchesCompiledCidrs(ip, compileCidrs(cidrs));
-}
-
 function readHeader(req: HeaderReadableRequest, name: string): string | undefined {
   if ('header' in req && typeof req.header === 'function') {
     return req.header(name);
@@ -204,26 +220,37 @@ function extractValidIp(raw: string | undefined): string | null {
   return isIP(normalized) !== 0 ? normalized : null;
 }
 
+function defaultTrustFlyClientIp(): boolean {
+  return Boolean(process.env['FLY_APP_NAME'] && process.env['FLY_APP_NAME'].trim().length > 0);
+}
+
 function resolveWithCompiledCidrs(
   req: HeaderReadableRequest,
   compiledCidrs: readonly ParsedCidr[],
-  remoteAddress?: string
+  remoteAddress: string | undefined,
+  trustFlyClientIp: boolean
 ): string {
   const normalizedRemote = extractValidIp(remoteAddress);
 
-  // If a direct socket remoteAddress is present and NOT a trusted proxy CIDR,
-  // ignore all proxy headers to prevent X-Forwarded-For / Fly-Client-IP spoofing.
-  if (normalizedRemote && !matchesCompiledCidrs(normalizedRemote, compiledCidrs)) {
+  // Fail closed when socket remoteAddress is absent: never trust spoofable proxy headers.
+  if (!normalizedRemote) {
+    return 'unknown';
+  }
+
+  // If the direct socket remoteAddress is NOT a trusted proxy CIDR, ignore all proxy headers.
+  if (!matchesCompiledCidrs(normalizedRemote, compiledCidrs)) {
     return normalizedRemote;
   }
 
-  // Fly.io authoritative single-client header when arriving through trusted proxy / Fly edge
-  const flyClientIp = extractValidIp(readHeader(req, 'fly-client-ip'));
-  if (flyClientIp) {
-    return flyClientIp;
+  // Only honor Fly-Client-IP when actually deployed behind Fly.io edge (never on Cloud Run).
+  if (trustFlyClientIp) {
+    const flyClientIp = extractValidIp(readHeader(req, 'fly-client-ip'));
+    if (flyClientIp) {
+      return flyClientIp;
+    }
   }
 
-  // Walk X-Forwarded-For from right to left, stripping trusted proxy hops only
+  // Walk X-Forwarded-For from right to left, stripping trusted proxy hops only.
   const xff = readHeader(req, 'x-forwarded-for');
   if (xff) {
     const hops = xff
@@ -243,15 +270,17 @@ function resolveWithCompiledCidrs(
     }
   }
 
-  return normalizedRemote ?? 'unknown';
+  return normalizedRemote;
 }
 
 export function resolveClientIp(
   req: HeaderReadableRequest,
   trustedCidrs: readonly string[] = DEFAULT_TRUST_PROXY_CIDRS,
-  remoteAddress?: string
+  remoteAddress?: string,
+  options?: ResolveClientIpOptions
 ): string {
-  return resolveWithCompiledCidrs(req, compileCidrs(trustedCidrs), remoteAddress);
+  const trustFly = options?.trustFlyClientIp ?? defaultTrustFlyClientIp();
+  return resolveWithCompiledCidrs(req, compileCidrs(trustedCidrs), remoteAddress, trustFly);
 }
 
 function extractNodeRemoteAddress(c: Context): string | undefined {
@@ -271,6 +300,7 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
   const now = options.now ?? (() => Date.now());
   const maxTrackedKeys = Math.max(100, options.maxTrackedKeys ?? 10_000);
   const compiledCidrs = compileCidrs(options.trustedProxyCidrs ?? DEFAULT_TRUST_PROXY_CIDRS);
+  const trustFlyClientIp = options.trustFlyClientIp ?? defaultTrustFlyClientIp();
   const buckets = new Map<string, RateBucket>();
 
   function pruneExpired(currentMs: number): void {
@@ -290,7 +320,6 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
     const currentMs = now();
     if (buckets.size >= maxTrackedKeys) {
       pruneExpired(currentMs);
-      // Bounded eviction if still full under distributed flood
       if (buckets.size >= maxTrackedKeys) {
         const oldestKey = buckets.keys().next().value;
         if (oldestKey !== undefined) {
@@ -300,7 +329,12 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
     }
 
     const remoteAddress = extractNodeRemoteAddress(c);
-    const clientIp = resolveWithCompiledCidrs(c.req, compiledCidrs, remoteAddress);
+    const clientIp = resolveWithCompiledCidrs(
+      c.req,
+      compiledCidrs,
+      remoteAddress,
+      trustFlyClientIp
+    );
     const bucketKey = `${keyPrefix}:${clientIp}`;
 
     let bucket = buckets.get(bucketKey);

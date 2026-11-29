@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Context, Hono, MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import type { Context, Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import {
   ESPRESSO_LIMITS,
@@ -18,6 +17,8 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import type { AppLogger } from '../lib/logger.js';
+import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
 import {
   inferPlateCategory,
   type BrailleExtractResult,
@@ -29,7 +30,6 @@ import {
   toSafeProblemDetails,
   type EspressoGenerateRequest,
   type EspressoGenerateResult,
-  type RouteLogger,
   type SanitizedSvgSummary,
 } from './explore.js';
 
@@ -65,9 +65,8 @@ export interface LensRouteDeps {
     bytes: Uint8Array,
     plateId: string
   ) => Promise<string | null> | string | null;
-  readonly rateLimit?: MiddlewareHandler;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
-  readonly logger?: RouteLogger;
+  readonly logger?: AppLogger;
 }
 
 async function buildAndSaveBraillePlate(params: {
@@ -152,53 +151,25 @@ async function buildAndSaveBraillePlate(params: {
 }
 
 export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
-  app.use(
-    '/api/lens/analyze',
-    bodyLimit({
-      maxSize: ESPRESSO_LIMITS.MAX_BODY_BYTES,
-      onError: (c) =>
-        problemResponse(c, {
-          type: 'https://fingertip.app/problems/payload-too-large',
-          title: 'Payload Too Large',
-          status: 413,
-          detail: 'Camera capture payload exceeds the 8 MB limit.',
-          instance: c.req.path,
-          code: 'payload_too_large',
-        }),
-    })
-  );
-  if (deps.rateLimit) {
-    app.use('/api/lens/analyze', deps.rateLimit);
-  }
-
   app.post(
     '/api/lens/analyze',
-    zValidator('json', lensAnalyzeRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/invalid-image',
-          title: 'Invalid camera image',
-          status: 400,
-          detail:
-            'Provide a base64-encoded PNG, JPEG, or WebP image within 5 MB. Remote URLs and SVG uploads are rejected.',
-          instance: c.req.path,
-          code: 'invalid_image',
-        });
-      }
-      return undefined;
-    }),
+    boundedBodyLimit(ESPRESSO_LIMITS.MAX_BODY_BYTES, 'Camera capture payload exceeds the 8 MB limit.'),
+    requireJudgeUnlock(
+      deps.isJudgeAuthorized,
+      'Unlock judge access before running live camera analysis.'
+    ),
+    zValidator(
+      'json',
+      lensAnalyzeRequestSchema,
+      zodProblemHook({
+        type: 'https://fingertip.app/problems/invalid-image',
+        title: 'Invalid camera image',
+        detail:
+          'Provide a base64-encoded PNG, JPEG, or WebP image within 5 MB. Remote URLs and SVG uploads are rejected.',
+        code: 'invalid_image',
+      })
+    ),
     async (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before running live camera analysis.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-
       const startedAtMs = Date.now();
       const payload = c.req.valid('json');
       const decodedBytes = decodeBase64ToBytes(payload.imageBase64);
@@ -371,7 +342,11 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
 
         // Geometry Truth Rule: personal tabletop/stove hazards remain 1:1 polygons
         let suggestedUpgradeMode: LensAnalyzeResponse['suggestedUpgradeMode'] = 'none';
-        if (payload.mode === 'polygons' || segmented.hasHazard || decision.lane === 'lane_2_polygons') {
+        if (
+          payload.mode === 'polygons' ||
+          segmented.hasHazard ||
+          decision.lane === 'lane_2_polygons'
+        ) {
           suggestedUpgradeMode = 'none';
         } else if (payload.mode === 'espresso_ref') {
           suggestedUpgradeMode = 'espresso_ref';
@@ -415,52 +390,22 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
     }
   );
 
-  app.use(
-    '/api/lens/upgrade',
-    bodyLimit({
-      maxSize: LENS_UPGRADE_MAX_BODY_BYTES,
-      onError: (c) =>
-        problemResponse(c, {
-          type: 'https://fingertip.app/problems/payload-too-large',
-          title: 'Payload Too Large',
-          status: 413,
-          detail: 'Upgrade request exceeds 32 KB limit.',
-          instance: c.req.path,
-          code: 'payload_too_large',
-        }),
-    })
-  );
-  if (deps.rateLimit) {
-    app.use('/api/lens/upgrade', deps.rateLimit);
-  }
-
   app.post(
     '/api/lens/upgrade',
-    zValidator('json', lensUpgradeRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid lens upgrade request',
-          status: 400,
-          detail: 'Provide a valid captureId and upgrade mode.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
+    boundedBodyLimit(LENS_UPGRADE_MAX_BODY_BYTES, 'Upgrade request exceeds 32 KB limit.'),
+    requireJudgeUnlock(
+      deps.isJudgeAuthorized,
+      'Unlock judge access before upgrading a camera capture.'
+    ),
+    zValidator(
+      'json',
+      lensUpgradeRequestSchema,
+      zodProblemHook({
+        title: 'Invalid lens upgrade request',
+        detail: 'Provide a valid captureId and upgrade mode.',
+      })
+    ),
     async (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before upgrading a camera capture.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-
       const startedAtMs = Date.now();
       const payload = c.req.valid('json');
       const capture = await deps.getCapture(payload.captureId);
@@ -513,6 +458,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           targetMode: payload.mode,
           language: payload.language,
           appLocale: payload.appLocale,
+          labels: payload.labels,
         });
 
         let espressoResult: EspressoGenerateResult;
@@ -525,7 +471,6 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             photo: payload.photo,
             referenceImage: {
               bytes: capture.bytes,
-              mimeType: verifiedMime,
             },
           });
         } else {
