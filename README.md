@@ -295,7 +295,7 @@ Released under the [MIT License](./LICENSE).
 Final Aikido scan of `main` on 29 November 2026: **0 open issues**. The scan covers dependencies, exposed secrets, SAST, infrastructure as code, licenses and malware, plus Aikido's AI code analysis. The first scan of this repository listed 15.
 
 <p align="center">
-  <a href="./docs/images/aikido-security-report.png"><img src="./docs/images/aikido-security-report.png" width="100%" alt="Aikido repository page for fingertip on branch main. The issue counter reads 0 issues, the last scan finished 2 seconds earlier, the type filter is set to all types, and the issue table says No Issues found." /></a>
+  <a href="./docs/images/aikido-security-report.png"><img src="./docs/images/aikido-security-report.png" width="100%" alt="Aikido repository page for fingertip on branch main. The issue counter reads 0 issues, the last scan finished 2 minutes earlier, 17 issues solved today, the type filter is set to all types, and the issue table says No Issues found." /></a>
 </p>
 
 How the list reached zero:
