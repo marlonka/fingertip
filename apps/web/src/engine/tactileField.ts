@@ -1073,9 +1073,11 @@ function computeNextStyle(
 
   const ownEdgeTierRaw = getAttr('data-ft-edge-tier')?.trim().toLowerCase();
   const edgeTier: 'outer' | 'inner' | null =
-    ownEdgeTierRaw === 'outer' || ownEdgeTierRaw === 'inner'
-      ? ownEdgeTierRaw
-      : parent.edgeTier;
+    ownEdgeTierRaw === 'outer'
+      ? 'outer'
+      : ownEdgeTierRaw === 'inner' || ownEdgeTierRaw === 'detail'
+        ? 'inner'
+        : parent.edgeTier;
 
   const ownFill = getAttr('fill');
   const ownStroke = getAttr('stroke');
@@ -1152,7 +1154,13 @@ function tryCreatePrimitive(
     style.candidateRegionIndices.length === 1 ? (style.candidateRegionIndices.at(0) ?? -1) : -1;
 
   const strokeWidth = hasStroke ? (style.strokeWidth ?? 1) : 0;
-  const edgeTierAttr = getAttr('data-ft-edge-tier')?.trim().toLowerCase() ?? style.edgeTier ?? null;
+  const rawEdgeTierAttr = getAttr('data-ft-edge-tier')?.trim().toLowerCase() ?? null;
+  const edgeTierAttr =
+    rawEdgeTierAttr === 'outer'
+      ? 'outer'
+      : rawEdgeTierAttr === 'inner' || rawEdgeTierAttr === 'detail'
+        ? 'inner'
+        : style.edgeTier;
   const dataRole = getAttr('data-role')?.trim().toLowerCase() ?? '';
   const isBrailleDot = dataRole === 'braille-dot';
   const isBrailleSocket = dataRole === 'braille-socket';
@@ -2196,18 +2204,12 @@ export class TactileField {
   }
 
   /**
-   * Maps drawn-ink pixels (`fillMask === 1`) for unmatched semantic regions
-   * (such as `human-heart.json` where 0/67 pathIds match DOM IDs).
-   * Strictly ignores blank paper (`fillMask === 0`) so empty corners stay silent.
+   * Maps unlabeled drawn-ink pixels (`fillMask === 1 && regionIdGrid === -1`) to their
+   * best enclosing (or nearest) semantic region so fine/unlisted strokes still resolve
+   * cleanly while blank paper (`fillMask === 0`) remains strictly silent.
    */
   private assignUnmatchedRegionsToInk(fillMask: Uint8Array, regionIdGrid: Int16Array): void {
-    const unmatched: RegionMetric[] = [];
-    for (const metric of this.regionMetrics) {
-      if ((this.matchedRegionFlags.at(metric.index) ?? 0) === 0) {
-        unmatched.push(metric);
-      }
-    }
-    if (unmatched.length === 0) {
+    if (this.regionMetrics.length === 0) {
       return;
     }
 
@@ -2217,11 +2219,6 @@ export class TactileField {
       regionIdGrid.byteOffset,
       regionIdGrid.byteLength
     );
-    const nearBBoxMargin = Math.max(
-      10,
-      Math.min(this.viewBox.width, this.viewBox.height) * 0.035
-    );
-    const nearBBoxMarginSq = nearBBoxMargin * nearBBoxMargin;
     const gridW = this.gridSize;
     const gridH = this.gridSize;
 
@@ -2241,7 +2238,7 @@ export class TactileField {
         let bestNearIdx = -1;
         let bestNearDist = Number.POSITIVE_INFINITY;
 
-        for (const metric of unmatched) {
+        for (const metric of this.regionMetrics) {
           const { bbox, centroid } = metric.region;
           const inside =
             sx >= bbox.minX && sx <= bbox.maxX && sy >= bbox.minY && sy <= bbox.maxY;
@@ -2250,26 +2247,21 @@ export class TactileField {
             const cdx = sx - centroid.x;
             const cdy = sy - centroid.y;
             const normDist = Math.sqrt(cdx * cdx + cdy * cdy) / Math.max(1, metric.diag);
-            const score = metric.effectiveArea * (0.65 + 0.35 * normDist);
+            const unmatchedBias = (this.matchedRegionFlags.at(metric.index) ?? 0) === 0 ? 0.96 : 1;
+            const score = metric.effectiveArea * unmatchedBias * (0.65 + 0.35 * normDist);
             if (score < bestEnclosingScore) {
               bestEnclosingScore = score;
               bestEnclosingIdx = metric.index;
             }
           } else if (bestEnclosingIdx < 0) {
             const dx = sx < bbox.minX ? bbox.minX - sx : sx > bbox.maxX ? sx - bbox.maxX : 0;
-            if (dx > nearBBoxMargin) {
-              continue;
-            }
             const dy = sy < bbox.minY ? bbox.minY - sy : sy > bbox.maxY ? sy - bbox.maxY : 0;
-            const boxDistSq = dx * dx + dy * dy;
-            if (boxDistSq <= nearBBoxMarginSq) {
-              const cdx = sx - centroid.x;
-              const cdy = sy - centroid.y;
-              const weightedDist = Math.sqrt(boxDistSq) + Math.sqrt(cdx * cdx + cdy * cdy) * 0.05;
-              if (weightedDist < bestNearDist) {
-                bestNearDist = weightedDist;
-                bestNearIdx = metric.index;
-              }
+            const cdx = sx - centroid.x;
+            const cdy = sy - centroid.y;
+            const weightedDist = Math.hypot(dx, dy) + Math.hypot(cdx, cdy) * 0.05;
+            if (weightedDist < bestNearDist) {
+              bestNearDist = weightedDist;
+              bestNearIdx = metric.index;
             }
           }
         }

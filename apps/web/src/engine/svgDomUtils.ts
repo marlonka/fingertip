@@ -562,8 +562,10 @@ export function resolveSvgElementRegionId(
 export interface AutoFrameSvgViewBoxOptions {
   /** Pre-classified primary outer contour elements to frame tightly around. */
   readonly outerElements?: ReadonlySet<Element>;
-  /** Optional rare inner contour elements included so kept inner lines never clip. */
+  /** Optional inner contour elements included so kept inner lines never clip. */
   readonly innerElements?: ReadonlySet<Element>;
+  /** Optional fine detail contour elements included so protruding details never clip. */
+  readonly detailElements?: ReadonlySet<Element>;
   /** Safe margin fraction on each side (defaults to 0.05 = 5%). */
   readonly marginRatio?: number;
   /** Include visible <text> elements in bbox (e.g., for charts/maps). Defaults to false. */
@@ -760,17 +762,24 @@ export function autoFrameSvgViewBox(
       : 0.025;
 
   const targetElements: Element[] = [];
-  if (options.outerElements && options.outerElements.size > 0) {
-    for (const el of options.outerElements) {
-      targetElements.push(el);
-    }
-    if (options.innerElements) {
-      for (const el of options.innerElements) {
-        if (!options.outerElements.has(el)) {
+  if (
+    (options.outerElements && options.outerElements.size > 0) ||
+    (options.innerElements && options.innerElements.size > 0) ||
+    (options.detailElements && options.detailElements.size > 0)
+  ) {
+    const seen = new Set<Element>();
+    const addUnique = (set?: ReadonlySet<Element>): void => {
+      if (!set) return;
+      for (const el of set) {
+        if (!seen.has(el)) {
+          seen.add(el);
           targetElements.push(el);
         }
       }
-    }
+    };
+    addUnique(options.outerElements);
+    addUnique(options.innerElements);
+    addUnique(options.detailElements);
   } else {
     const shapes = Array.from(svgEl.querySelectorAll(TACTILE_GEOMETRY_SELECTOR));
     for (const shape of shapes) {
@@ -1006,6 +1015,7 @@ function resolveFramedContourMinDim(
   svgEl: SVGSVGElement,
   outerSet: ReadonlySet<Element> | undefined,
   innerSet: ReadonlySet<Element> | undefined,
+  detailSet: ReadonlySet<Element> | undefined,
   fallbackContourBBox: SimplifySvgForTactileOptions['fallbackContourBBox'],
   fallbackMinDim: number
 ): number {
@@ -1016,18 +1026,19 @@ function resolveFramedContourMinDim(
   let measuredCount = 0;
 
   const candidates: Element[] = [];
-  if (outerSet && outerSet.size > 0) {
-    for (const el of outerSet) {
-      candidates.push(el);
-    }
-  }
-  if (innerSet && innerSet.size > 0) {
-    for (const el of innerSet) {
-      if (!outerSet?.has(el)) {
+  const seen = new Set<Element>();
+  const addSet = (set?: ReadonlySet<Element>): void => {
+    if (!set) return;
+    for (const el of set) {
+      if (!seen.has(el)) {
+        seen.add(el);
         candidates.push(el);
       }
     }
-  }
+  };
+  addSet(outerSet);
+  addSet(innerSet);
+  addSet(detailSet);
 
   for (const el of candidates) {
     if (isSvgElementNonRendered(el, svgEl)) {
@@ -1145,6 +1156,7 @@ export function simplifySvgForTactileDisplay(
     svgEl,
     outerSet,
     innerSet,
+    detailSet,
     options.fallbackContourBBox,
     minDim
   );
@@ -1199,9 +1211,9 @@ export function simplifySvgForTactileDisplay(
         tier: 'detail',
         targetStrokeWidth: targetDetailSw,
         maxStrokeWidth: maxDetailSw,
-        strokeOpacity: '0.62',
+        strokeOpacity: '0.68',
         preserveFills,
-        hideForLod: true,
+        hideForLod: false,
       });
       cachedEntries.push({ element: el, isDetail: true });
     }
@@ -1215,6 +1227,7 @@ export function simplifySvgForTactileDisplay(
     return autoFrameSvgViewBox(svgEl, {
       outerElements: outerSet,
       innerElements: innerSet,
+      detailElements: detailSet,
       marginRatio: options.frameMarginRatio ?? 0.025,
       includeVisibleText: preserveText,
       fallbackBBox: options.fallbackContourBBox,
@@ -1224,15 +1237,15 @@ export function simplifySvgForTactileDisplay(
 }
 
 /**
- * Applies zoom-adaptive level-of-detail (LOD) to an already simplified tactile `<svg>`:
- * - Reveals `[data-ft-edge-tier="detail"]` contours when `zoomFactor >= 1.6`, hides them `< 1.6`,
- *   and NEVER unhides permanent clutter (`[data-ft-tactile-hidden="true"]`).
+ * Applies zoom-adaptive stroke scaling to a simplified tactile `<svg>`:
+ * - Keeps all real outer, inner, and detail contours visible across 1x-8x while NEVER unhiding
+ *   permanent clutter (`[data-ft-tactile-hidden="true"]`).
  * - Scales contour stroke-widths smoothly inverse to zoom (`baseSw / zoomFactor^0.72`) using a
  *   dedicated `data-ft-lod-base-sw` attribute so it stays cleanly composable with `data-ft-base-sw`.
  */
 export function applyZoomLodToSvg(svgEl: SVGSVGElement, zoomFactor: number): ZoomLodResult {
   const safeZoom = clampTactileZoom(zoomFactor);
-  const detailVisible = safeZoom >= ZOOM_DETAIL_REVEAL_THRESHOLD;
+  const detailVisible = true;
   const strokeDivisor = safeZoom > 1.001 ? Math.pow(safeZoom, ZOOM_STROKE_EXPONENT) : 1;
 
   let revealedCount = 0;
@@ -1249,18 +1262,13 @@ export function applyZoomLodToSvg(svgEl: SVGSVGElement, zoomFactor: number): Zoo
     }
 
     if (isDetail) {
-      if (detailVisible) {
-        if (el.hasAttribute('display')) {
-          el.removeAttribute('display');
-        }
-        if (el.hasAttribute('data-ft-lod-hidden')) {
-          el.removeAttribute('data-ft-lod-hidden');
-        }
-        revealedCount += 1;
-      } else {
-        hideLodDetailElement(el);
-        continue;
+      if (el.hasAttribute('display')) {
+        el.removeAttribute('display');
       }
+      if (el.hasAttribute('data-ft-lod-hidden')) {
+        el.removeAttribute('data-ft-lod-hidden');
+      }
+      revealedCount += 1;
     }
 
     if (safeZoom <= 1.001) {
