@@ -4,6 +4,7 @@ import {
   type LiveTokenResponse,
 } from '@fingertip/shared';
 import { fetchGeminiLiveToken } from '../platform/apiClient';
+import { acquireCaptureAudioSession } from '../platform/audioSession';
 import { isPlainRecord } from '../platform/wsGuards';
 
 export type GeminiLiveState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -425,6 +426,7 @@ export class GeminiLiveClient {
   private micScriptProcessor: ScriptProcessorNode | null = null;
   private micSilentGain: GainNode | null = null;
   private micStartingPromise: Promise<void> | null = null;
+  private releaseCaptureAudioSession: (() => void) | null = null;
 
   // 24 kHz gapless playback pipeline
   private outputAudioCtx: AudioContext | null = null;
@@ -489,6 +491,23 @@ export class GeminiLiveClient {
   primeOutputAudio(): void {
     const ctx = this.ensureOutputAudioContext();
     if (ctx && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
+      void ctx.resume().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Retries resume on an already-created output AudioContext without creating one.
+   * Call from pointerup/click: a touch pointerdown is not a user activation, so a resume
+   * issued there stays pending on iOS Safari until one of these events repeats it.
+   */
+  resumeOutputAudio(): void {
+    const ctx = this.outputAudioCtx;
+    if (
+      ctx &&
+      ctx.state !== 'closed' &&
+      ctx.state !== 'running' &&
+      typeof ctx.resume === 'function'
+    ) {
       void ctx.resume().catch(() => undefined);
     }
   }
@@ -1759,6 +1778,10 @@ export class GeminiLiveClient {
   }
 
   private async startMicCapture(epoch: number): Promise<void> {
+    // WebKit rejects getUserMedia({ audio }) with InvalidStateError, without showing the permission
+    // prompt, while navigator.audioSession.type is 'playback' (set by the tactile engine on touch).
+    this.releaseCaptureAudioSession ??= acquireCaptureAudioSession();
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -1803,6 +1826,10 @@ export class GeminiLiveClient {
     }
 
     this.micStream = stream;
+
+    // Active capture lifts WebKit's autoplay gate, so resume playback now and the opening
+    // greeting is audible even when the original resume ran outside a user activation.
+    this.primeOutputAudio();
 
     // Prefer native 16 kHz AudioContext so Chromium/Android WebView uses its native polyphase
     // sinc resampler when supported; fall back to hardware rate + worklet Butterworth anti-aliasing.
@@ -1997,6 +2024,12 @@ export class GeminiLiveClient {
       if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
         void ctx.close().catch(() => undefined);
       }
+    }
+
+    if (this.releaseCaptureAudioSession) {
+      const release = this.releaseCaptureAudioSession;
+      this.releaseCaptureAudioSession = null;
+      release();
     }
   }
 }
