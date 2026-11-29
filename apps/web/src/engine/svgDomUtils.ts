@@ -173,16 +173,19 @@ export interface ParseAllowlistedSvgOptions {
 }
 
 /**
- * Returns true if `el` or any ancestor (up to `stopAt` or the enclosing `<svg>`)
- * is a non-rendered SVG element or explicitly hidden via `display="none"`,
- * `visibility="hidden"`, or `data-non-rendered="true"`.
+ * Returns true if `el` or any ancestor, up to and including `stopAt` (or the enclosing `<svg>`
+ * when no `stopAt` is given), is a non-rendered SVG element or explicitly hidden via
+ * `display="none"`, `visibility="hidden"`, or `data-non-rendered="true"`.
+ *
+ * `stopAt` itself is inspected: a hidden root hides everything inside it, so skipping it would let
+ * invisible geometry reach the tactile, audio and hit-testing engines.
  */
 export function isSvgElementNonRendered(
   el: Element | null | undefined,
   stopAt?: Element | null
 ): boolean {
   let current: Element | null | undefined = el;
-  while (current && current !== stopAt) {
+  while (current) {
     const tag = current.localName.toLowerCase();
     if (NON_RENDERED_SVG_TAGS.has(tag)) {
       return true;
@@ -198,7 +201,8 @@ export function isSvgElementNonRendered(
     if (current.getAttribute('data-non-rendered') === 'true') {
       return true;
     }
-    if (tag === 'svg') {
+    // With an explicit boundary, keep walking through nested <svg> elements until it is reached
+    if (current === stopAt || (tag === 'svg' && !stopAt)) {
       break;
     }
     current = current.parentElement;
