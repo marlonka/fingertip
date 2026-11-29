@@ -23,6 +23,7 @@ import {
   createConcurrencyLimitMiddleware,
   createRateLimitMiddleware,
 } from '../src/middleware/rateLimit.js';
+import { buildSafeSlug } from '../src/routes/explore.js';
 import { sanitizeSvg } from '../src/security/svgSanitizer.js';
 import { GeminiTriadService } from '../src/services/gemini.js';
 import { GeminiLiveTokenService } from '../src/services/geminiLive.js';
@@ -270,7 +271,10 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     // Once public, a rename or unpublish by slug or id lands on a copy and leaves the original intact
     const rename = await publish({ plateId: plate.slug, title: 'Defaced', isPublic: false }, cookie);
     expect(rename.status).toBe(200);
-    expect(((await rename.json()) as { id: string }).id).not.toBe(plate.id);
+    const renamed = (await rename.json()) as { id: string; slug: string };
+    expect(renamed.id).not.toBe(plate.id);
+    // The private copy's slug is an address too, so it carries the full 64-bit random suffix
+    expect(renamed.slug).toMatch(/-[0-9a-f]{16}$/);
     expect(rt.artifactStore.getPlateById(plate.id)).toMatchObject({
       title: 'Owner title',
       isPublic: true,
@@ -532,6 +536,15 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     } finally {
       await hub.closeAll();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('11. generated plate slugs carry the full id randomness even behind a long title', () => {
+    const id = 'pl_0123456789abcdef';
+    for (const title of ['A lighthouse', 'x'.repeat(200), '!!!']) {
+      const slug = buildSafeSlug(title, id);
+      expect(slug.endsWith('pl0123456789abcdef')).toBe(true);
+      expect(plateSlugSchema.safeParse(slug).success).toBe(true);
     }
   });
 });

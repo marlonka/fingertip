@@ -111,10 +111,10 @@ function buildUniqueCloneSlug(titleOrSlug: string, hexSuffix: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
-  const shortSuffix = hexSuffix.slice(0, 8);
-  const combined = `${base || 'plate'}-${shortSuffix}`.slice(0, 64).replace(/-+$/g, '');
-  return plateSlugSchema.safeParse(combined).success ? combined : `plate-${shortSuffix}`;
+    .slice(0, 46);
+  // Keep the whole random suffix: the slug is as much an address for the copy as its id is.
+  const combined = `${base || 'plate'}-${hexSuffix}`.slice(0, 64).replace(/-+$/g, '');
+  return plateSlugSchema.safeParse(combined).success ? combined : `plate-${hexSuffix}`;
 }
 
 function toArrayBufferView(raw: Uint8Array): Uint8Array<ArrayBuffer> {
