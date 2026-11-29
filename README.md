@@ -15,11 +15,11 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 <p align="center">
   <b>Blind people are usually told what the world looks like. With Fingertip they ask for any shape out loud and feel it under their own finger.</b><br />
   A tactile relief takes a specialist weeks to make. Fingertip draws one in a minute or two: you speak, and your fingertip glides along the real geometry of what you asked for, feeling raised contours, zooming in by voice and hearing each part named under your touch.<br />
-  Built on native SVGs from <b>F13 Espresso</b>, with <b>Gemini 3.8 Live</b>, <b>Gemini 4 Neon</b>, <b>Gradium</b> and <b>Aikido Security</b>.
+  Built on native SVGs from <b>F13 Espresso</b>, with <b>Gemini 3.8 Live</b>, <b>Gemini 4 Neon</b>, <b>Gradium</b>, <b>Tavily</b> and <b>Aikido Security</b>.
 </p>
 
 <p align="center">
-  <img alt="Core Partners: F13, Gemini, Gradium, Aikido" src="https://img.shields.io/badge/Partners-F13%20%C2%B7%20Gemini%20%C2%B7%20Gradium%20%C2%B7%20Aikido-111111?style=flat-square" />
+  <img alt="Core Partners: F13, Gemini, Gradium, Tavily, Aikido" src="https://img.shields.io/badge/Partners-F13%20%C2%B7%20Gemini%20%C2%B7%20Gradium%20%C2%B7%20Tavily%20%C2%B7%20Aikido-111111?style=flat-square" />
   <img alt="F13 Track: Visualize Anything" src="https://img.shields.io/badge/F13%20Track-Visualize%20Anything-FFCF22?style=flat-square" />
   <a href="./SECURITY.md"><img alt="Security: Aikido 0-Vuln Target" src="https://img.shields.io/badge/Security-Aikido%200--Vuln%20Target-555555?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-555555?style=flat-square" /></a>
