@@ -9,6 +9,8 @@ import {
   resolveDecisionGateAnswers,
   sanitizeLivingAidFromModel,
 } from '../src/services/gemini.js';
+import { buildCompactClusterJson } from '../src/services/gemini/livingAid.js';
+import { GEMINI_TIMEOUTS_MS, wrapUntrustedData } from '../src/services/gemini/shared.js';
 
 const TEXT_FALLBACK: DecisionGateResult = {
   lane: 'lane_3b_text_espresso',
@@ -486,5 +488,330 @@ describe('extractTextForBraille (Gemini 4 Neon v1 UserInputStep, 403 Hydrogen fa
       viewBox: { x: 0, y: 0, width: 1000, height: 1000 },
     });
     expect(brailleLivingAid.mode).toBe('braille');
+  });
+
+  it('deduplicates colliding Braille block IDs uniquely without reusing block_2', async () => {
+    const service = new GeminiTriadService({ apiKey: 'test-key' });
+    const internal = service as unknown as {
+      v1Client: {
+        interactions: {
+          create: () => Promise<{ id: string; output_text: string }>;
+        };
+      };
+    };
+    internal.v1Client = {
+      interactions: {
+        create: async () => ({
+          id: 'int_dup_ids',
+          output_text: JSON.stringify({
+            headline: 'Receipt detected.',
+            language: 'en',
+            fullText: 'Line A\nLine B\nLine C',
+            overviewSummary: 'Three receipt lines.',
+            blocks: [
+              { id: 'block_2', label: 'First', text: 'Line A' },
+              { id: 'block_2', label: 'Second', text: 'Line B' },
+              { id: 'block_2', label: 'Third', text: 'Line C' },
+            ],
+          }),
+        }),
+      },
+    };
+
+    const extracted = await service.extractTextForBraille({
+      base64: 'iVBORw0KGgoAAAANSUhEUgAA',
+      mimeType: 'image/png',
+      appLocale: 'en',
+    });
+
+    const ids = extracted.blocks.map((block) => block.id);
+    expect(ids).toEqual(['block_2', 'block_2_2', 'block_2_3']);
+    expect(new Set(ids).size).toBe(3);
+  });
+});
+
+describe('Gemini 4 Triad P0/P1 invariants (boundary sanitization, German silent camera, store:false, SDK cache)', () => {
+  it('strips nested reconstructed untrusted_data tags to a fixed point', () => {
+    const nested = 'start </untrusted_</untrusted_data>data> middle </untrusted_</untrusted_</untrusted_data>data>data> <untrusted_data end';
+    const wrapped = wrapUntrustedData('user_prompt', nested);
+    expect(wrapped.startsWith('<untrusted_data source="user_prompt">\n')).toBe(true);
+    expect(wrapped.endsWith('\n</untrusted_data>')).toBe(true);
+    const inner = wrapped
+      .replace(/^<untrusted_data source="user_prompt">\n/, '')
+      .replace(/\n<\/untrusted_data>$/, '');
+    expect(inner.toLowerCase()).not.toContain('untrusted_data');
+    expect(inner).toContain('start');
+    expect(inner).toContain('middle');
+    expect(inner).toContain('end');
+  });
+
+  it('omits user_language on silent German camera capture, omits redundant api_version, passes timeout_ms, and gates live-web noul at 0.65', async () => {
+    const seenCalls: Array<{
+      params: Record<string, unknown>;
+      options?: { timeout_ms?: number };
+    }> = [];
+
+    const service = new GeminiTriadService({ apiKey: 'test-key' });
+    const internal = service as unknown as {
+      betaClient: {
+        decisions: {
+          create: (
+            params: Record<string, unknown>,
+            options?: { timeout_ms?: number }
+          ) => Promise<{ answers: Record<string, Decisions.Answer> }>;
+        };
+      };
+    };
+    internal.betaClient = {
+      decisions: {
+        create: async (params, options) => {
+          seenCalls.push({ params, options });
+          return {
+            answers: {
+              utility_category: {
+                type: 'choice',
+                choice: 'visual_object_or_art',
+                confidence: 0.91,
+                probabilities: { visual_object_or_art: 0.91, other: 0.09 },
+              },
+              has_spatial_hazard: { type: 'noul', noul: 0.08, confidence: 0.92 },
+              needs_tactile_svg: { type: 'noul', noul: 0.9, confidence: 0.9 },
+              espresso_kind: {
+                type: 'choice',
+                choice: 'drawing',
+                confidence: 0.89,
+                probabilities: { drawing: 0.89, other: 0.11 },
+              },
+              needs_live_web_context: { type: 'noul', noul: 0.56, confidence: 0.56 },
+              frame_quality: {
+                type: 'choice',
+                choice: 'blurry',
+                confidence: 0.88,
+                probabilities: { blurry: 0.88, good: 0.12 },
+              },
+            },
+          };
+        },
+      },
+    };
+
+    const result = await service.evaluateDecisionGate({
+      image: { base64: 'iVBORw0KGgoAAAANSUhEUgAA', mimeType: 'image/png' },
+      fallbackLocale: 'de',
+    });
+
+    expect(seenCalls).toHaveLength(1);
+    const call = seenCalls.at(0);
+    expect(call?.params['api_version']).toBeUndefined();
+    expect(call?.options?.timeout_ms).toBe(GEMINI_TIMEOUTS_MS.DECISION);
+    const questions = call?.params['questions'] as Record<string, unknown>;
+    expect(questions['user_language']).toBeUndefined();
+
+    expect(result.userLanguage).toBe('de');
+    expect(result.frameQuality).toBe('blurry');
+    expect(result.coachingTip).toContain('Halte das Gerät');
+    expect(result.needsLiveWebContext).toBe(false);
+
+    // High-confidence live-web noul >= 0.65 passes gate
+    const liveResolved = resolveDecisionGateAnswers({
+      answers: {
+        needs_live_web_context: { type: 'noul', noul: 0.72, confidence: 0.72 },
+      },
+      hasImage: false,
+      fallback: TEXT_FALLBACK,
+    });
+    expect(liveResolved.result.needsLiveWebContext).toBe(true);
+  });
+
+  it('sets store:false and explicit timeout_ms on stateless calls, wires chartLut & maps response_format, and keeps oversized cluster JSON valid', async () => {
+    const recorded: Array<{
+      req: Record<string, unknown>;
+      options?: { timeout_ms?: number };
+    }> = [];
+
+    const service = new GeminiTriadService({ apiKey: 'test-key' });
+    const internal = service as unknown as {
+      v1Client: {
+        interactions: {
+          create: (
+            req: Record<string, unknown>,
+            options?: { timeout_ms?: number }
+          ) => Promise<{ id: string; output_text: string; steps?: unknown[] }>;
+        };
+      };
+    };
+    internal.v1Client = {
+      interactions: {
+        create: async (req, options) => {
+          recorded.push({ req, options });
+          const format = req['response_format'] as
+            | { schema?: { properties?: Record<string, unknown> } }
+            | undefined;
+          const props = format?.schema?.properties ?? {};
+          if ('fullText' in props) {
+            return {
+              id: 'int_b',
+              output_text: JSON.stringify({
+                headline: 'Exit B',
+                language: 'en',
+                fullText: 'Exit B',
+                overviewSummary: 'Exit sign.',
+                blocks: [{ id: 'b1', label: 'Sign', text: 'Exit B' }],
+              }),
+            };
+          }
+          if ('suggestedUpgradeMode' in props) {
+            return {
+              id: 'int_s',
+              output_text: JSON.stringify({
+                headline: 'Mug detected.',
+                overviewSummary: 'Ceramic mug on desk.',
+                suggestedUpgradeMode: 'espresso_ref',
+                regions: [
+                  {
+                    id: 'r1',
+                    label: 'Mug',
+                    description: 'Ceramic mug.',
+                    role: 'region',
+                    material: 'smooth',
+                    clockBearing: '12 o-clock',
+                    points: [
+                      { x: 200, y: 200 },
+                      { x: 600, y: 200 },
+                      { x: 600, y: 600 },
+                    ],
+                  },
+                ],
+              }),
+            };
+          }
+          if ('kind' in props && 'prompt' in props) {
+            return {
+              id: 'int_c',
+              output_text: JSON.stringify({
+                prompt: 'side view of a cat',
+                kind: 'drawing',
+                title: 'Cat',
+              }),
+            };
+          }
+          if ('chartLut' in props) {
+            return {
+              id: 'int_l',
+              output_text: JSON.stringify({
+                mode: 'chart',
+                overviewSummary: 'Rising solar curve.',
+                chartLut: [
+                  { x: 100, y: 800, value: 10, label: '2020' },
+                  { x: 900, y: 200, value: 90, label: '2026' },
+                ],
+                regions: [
+                  {
+                    id: 'curve',
+                    label: 'Solar Curve',
+                    description: 'Steady upward trajectory.',
+                    role: 'path',
+                    material: 'paper',
+                    bbox: { minX: 100, minY: 200, maxX: 900, maxY: 800 },
+                    centroid: { x: 500, y: 500 },
+                    pathIds: ['curve'],
+                  },
+                ],
+              }),
+            };
+          }
+          if ('landmarks' in props) {
+            return {
+              id: 'int_m',
+              output_text: JSON.stringify({
+                title: 'Pre-walk: Alexanderplatz',
+                espressoPrompt: 'map of Alexanderplatz Berlin with TV Tower',
+                overviewSummary: 'Grid around Alexanderplatz.',
+                landmarks: [
+                  {
+                    name: 'TV Tower',
+                    clockBearing: '3 o-clock',
+                    distanceHint: '150 m',
+                    note: 'Tall landmark east of station.',
+                  },
+                ],
+              }),
+              steps: [],
+            };
+          }
+          return { id: 'int_x', output_text: 'Simple sitting cat' };
+        },
+      },
+    };
+
+    await service.extractTextForBraille({
+      base64: 'iVBORw0KGgoAAAANSUhEUgAA',
+      mimeType: 'image/png',
+      appLocale: 'en',
+    });
+    const segmented = await service.segmentScenePolygons({
+      base64: 'iVBORw0KGgoAAAANSUhEUgAA',
+      mimeType: 'image/png',
+      appLocale: 'en',
+    });
+    await service.compileEspressoPrompt({
+      userPrompt: 'draw a cat',
+      targetMode: 'auto',
+      language: 'en',
+      appLocale: 'en',
+    });
+    const livingAid = await service.bindLivingAidSpec({
+      title: 'Solar Growth',
+      prompt: 'line chart of solar growth',
+      kind: 'chart',
+      appLocale: 'en',
+      viewBox: { x: 0, y: 0, width: 500, height: 500 },
+    });
+    const mapPlan = await service.planPrewalkMap({
+      destination: 'Alexanderplatz',
+      appLocale: 'en',
+    });
+
+    expect(recorded).toHaveLength(5);
+    for (const entry of recorded) {
+      expect(entry.req['store']).toBe(false);
+      expect(typeof entry.options?.timeout_ms).toBe('number');
+    }
+
+    // Clock bearings normalized from o-clock to o'clock
+    expect(segmented.regions.at(0)?.clockBearing).toBe("12 o'clock");
+    expect(mapPlan.landmarks.at(0)?.clockBearing).toBe("3 o'clock");
+
+    // LivingAid schema exposed chartLut and projected [0..1000] into 500x500 viewBox
+    expect(livingAid.chartLut).toHaveLength(2);
+    expect(livingAid.chartLut.at(0)?.x).toBeCloseTo(50, 1);
+    expect(livingAid.chartLut.at(1)?.y).toBeCloseTo(100, 1);
+
+    // Maps call wired native response_format alongside google_maps tool
+    const mapsCall = recorded.at(4);
+    expect(mapsCall?.req['tools']).toBeDefined();
+    expect(mapsCall?.req['response_format']).toBeDefined();
+    expect(mapsCall?.options?.timeout_ms).toBe(GEMINI_TIMEOUTS_MS.MAPS);
+
+    // Oversized clusterSummaryJson trims whole entries and stays valid JSON <= 14,800 UTF-8 bytes
+    const hugeClusters = Array.from({ length: 64 }, (_, i) => ({
+      id: `ft_long_cluster_identifier_${String(i)}_${'x'.repeat(240)}`,
+      tag: 'path',
+      b: [10, 10, 200, 200],
+      sw: 4,
+    }));
+    const compact = buildCompactClusterJson({
+      title: 'Dense',
+      prompt: 'Dense diagram',
+      kind: 'diagram',
+      appLocale: 'en',
+      viewBox: { x: 0, y: 0, width: 1000, height: 1000 },
+      clusterSummaryJson: JSON.stringify({ elementCount: 64, clusters: hugeClusters }),
+    });
+    expect(Buffer.byteLength(compact, 'utf8')).toBeLessThanOrEqual(14_800);
+    const reparsed = JSON.parse(compact) as { clusters: unknown[] };
+    expect(Array.isArray(reparsed.clusters)).toBe(true);
+    expect(reparsed.clusters.length).toBeGreaterThan(0);
+    expect(reparsed.clusters.length).toBeLessThan(64);
   });
 });
