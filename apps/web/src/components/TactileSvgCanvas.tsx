@@ -38,12 +38,22 @@ import {
 import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import {
   SVG_NS,
+  TACTILE_ZOOM_MIN,
+  ZOOM_MIN_SCALED_STROKE_WIDTH,
+  ZOOM_STROKE_EXPONENT,
+  clampTactileZoom,
   createEmptyFallbackSvg,
   parseAndCloneAllowlistedSvg,
 } from '../engine/svgDomUtils';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { resolveAssetUrl } from '../platform/apiClient';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
+import {
+  setTalkBackCanvasRegion,
+  subscribeTalkBackDirectHover,
+  type CanvasRegionBounds,
+  type DirectHoverEvent,
+} from '../platform/talkBackBridge';
 import { useA11yStore, type TactileDepthLayer } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -63,6 +73,10 @@ interface TwoFingerGestureState {
   maxTravelPx: number;
   startCentroidX: number;
   startCentroidY: number;
+  startPinchDist: number;
+  startViewBox: SvgViewBox;
+  startZoom: number;
+  pinchPanMode: boolean;
   scrubFired: boolean;
   tourActiveAtSeqStart: boolean;
   starts: Map<number, PointerPos>;
@@ -74,6 +88,16 @@ const TWO_FINGER_TAP_MAX_TRAVEL_PX = 18;
 const MAGIC_TAP_WINDOW_MS = 520;
 const TWO_FINGER_SCRUB_MIN_DX_PX = 56;
 const TWO_FINGER_SCRUB_MIN_PER_FINGER_DX_PX = 24;
+const THREE_FINGER_TAP_MAX_MS = 320;
+const THREE_FINGER_TAP_MAX_TRAVEL_PX = 24;
+
+const ZOOM_SNAP_ONE_THRESHOLD = 1.06;
+const ZOOM_READOUT_THRESHOLD = 1.05;
+const PINCH_START_DIST_DELTA_PX = 10;
+const PAN_START_MIDPOINT_DELTA_PX = 6;
+const KEYBOARD_ZOOM_STEP = 1.4;
+const WHEEL_SYNC_DEBOUNCE_MS = 120;
+const ZOOM_MILESTONES: readonly number[] = [2, 3, 4, 6, 8];
 
 export interface TactileSvgCanvasProps {
   plate: TactilePlate;
@@ -97,10 +121,100 @@ export interface TactileSvgCanvasProps {
 const OUTER_SILHOUETTE_ID_REGEX = /(?:silhouette|outer|frame|border|outline|axis|axes|grid)/i;
 const DEPTH_ORDER: readonly TactileDepthLayer[] = ['frame', 'regions', 'flow'];
 
+export const INACTIVE_TALKBACK_BOUNDS: CanvasRegionBounds = {
+  active: false,
+  leftFrac: 0,
+  topFrac: 0,
+  rightFrac: 0,
+  bottomFrac: 0,
+};
+
+export interface TalkBackBoundsRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ComputeTalkBackBoundsInput {
+  readonly mode: 'interactive' | 'specimen' | 'dark_instrument';
+  readonly hasOpenDialog: boolean;
+  readonly documentHidden: boolean;
+  readonly threeReliefOpen: boolean;
+  readonly rect: TalkBackBoundsRect | null;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+}
+
+export function computeTalkBackCanvasBounds(
+  input: ComputeTalkBackBoundsInput
+): CanvasRegionBounds {
+  if (
+    input.mode !== 'interactive' ||
+    input.hasOpenDialog ||
+    input.documentHidden ||
+    input.threeReliefOpen ||
+    !input.rect ||
+    !Number.isFinite(input.viewportWidth) ||
+    !Number.isFinite(input.viewportHeight) ||
+    input.viewportWidth <= 0 ||
+    input.viewportHeight <= 0
+  ) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  const { left, top, right, bottom, width, height } = input.rect;
+  if (
+    !Number.isFinite(left) ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(right) ||
+    !Number.isFinite(bottom) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+  const leftFrac = clamp01(left / input.viewportWidth);
+  const topFrac = clamp01(top / input.viewportHeight);
+  const rightFrac = clamp01(right / input.viewportWidth);
+  const bottomFrac = clamp01(bottom / input.viewportHeight);
+
+  if (leftFrac >= rightFrac || topFrac >= bottomFrac) {
+    return INACTIVE_TALKBACK_BOUNDS;
+  }
+
+  return {
+    active: true,
+    leftFrac,
+    topFrac,
+    rightFrac,
+    bottomFrac,
+  };
+}
+
+export function serializeTalkBackBoundsKey(bounds: CanvasRegionBounds): string {
+  if (!bounds.active) {
+    return 'inactive';
+  }
+  return [
+    Math.round(bounds.leftFrac * 1000),
+    Math.round(bounds.topFrac * 1000),
+    Math.round(bounds.rightFrac * 1000),
+    Math.round(bounds.bottomFrac * 1000),
+  ].join(':');
+}
+
 function createTwoFingerState(
   pointerId: number,
   pos: PointerPos,
-  tourActiveAtSeqStart: boolean
+  tourActiveAtSeqStart: boolean,
+  startViewBox: SvgViewBox
 ): TwoFingerGestureState {
   return {
     active: false,
@@ -109,11 +223,115 @@ function createTwoFingerState(
     maxTravelPx: 0,
     startCentroidX: 0,
     startCentroidY: 0,
+    startPinchDist: 0,
+    startViewBox: { ...startViewBox },
+    startZoom: 1,
+    pinchPanMode: false,
     scrubFired: false,
     tourActiveAtSeqStart,
     starts: new Map([[pointerId, pos]]),
     currents: new Map([[pointerId, pos]]),
   };
+}
+
+function computeZoomFromViewBox(baseVb: SvgViewBox, activeVb: SvgViewBox): number {
+  if (!Number.isFinite(baseVb.width) || !Number.isFinite(activeVb.width) || activeVb.width <= 0) {
+    return TACTILE_ZOOM_MIN;
+  }
+  return clampTactileZoom(baseVb.width / activeVb.width);
+}
+
+interface SvgLetterboxMetrics {
+  readonly scale: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly innerOffsetX: number;
+  readonly innerOffsetY: number;
+}
+
+function computeLetterboxMetrics(svgRect: DOMRect, vb: SvgViewBox): SvgLetterboxMetrics {
+  const safeW = Math.max(1e-6, vb.width);
+  const safeH = Math.max(1e-6, vb.height);
+  const scale = Math.min(svgRect.width / safeW, svgRect.height / safeH);
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const renderedWidth = safeW * safeScale;
+  const renderedHeight = safeH * safeScale;
+  const innerOffsetX = (svgRect.width - renderedWidth) / 2;
+  const innerOffsetY = (svgRect.height - renderedHeight) / 2;
+  return {
+    scale: safeScale,
+    originX: svgRect.left + innerOffsetX,
+    originY: svgRect.top + innerOffsetY,
+    innerOffsetX,
+    innerOffsetY,
+  };
+}
+
+function computeAnchoredZoomViewBox(
+  baseVb: SvgViewBox,
+  startVb: SvgViewBox,
+  svgRect: DOMRect | null,
+  anchorClientX: number,
+  anchorClientY: number,
+  targetClientX: number,
+  targetClientY: number,
+  nextZoom: number
+): SvgViewBox {
+  const clampedZoom = clampTactileZoom(nextZoom);
+  if (clampedZoom <= TACTILE_ZOOM_MIN) {
+    return { ...baseVb };
+  }
+
+  const nextWidth = baseVb.width / clampedZoom;
+  const nextHeight = baseVb.height / clampedZoom;
+
+  let nextX: number;
+  let nextY: number;
+
+  if (svgRect && svgRect.width > 0 && svgRect.height > 0) {
+    const startLb = computeLetterboxMetrics(svgRect, startVb);
+    const nextLb = computeLetterboxMetrics(svgRect, {
+      x: baseVb.x,
+      y: baseVb.y,
+      width: nextWidth,
+      height: nextHeight,
+    });
+    const anchorSvgX = startVb.x + (anchorClientX - startLb.originX) / startLb.scale;
+    const anchorSvgY = startVb.y + (anchorClientY - startLb.originY) / startLb.scale;
+    nextX = anchorSvgX - (targetClientX - nextLb.originX) / nextLb.scale;
+    nextY = anchorSvgY - (targetClientY - nextLb.originY) / nextLb.scale;
+  } else {
+    const centerX = startVb.x + startVb.width / 2;
+    const centerY = startVb.y + startVb.height / 2;
+    nextX = centerX - nextWidth / 2;
+    nextY = centerY - nextHeight / 2;
+  }
+
+  const maxX = baseVb.x + baseVb.width - nextWidth;
+  const maxY = baseVb.y + baseVb.height - nextHeight;
+  return {
+    x: Math.min(maxX, Math.max(baseVb.x, nextX)),
+    y: Math.min(maxY, Math.max(baseVb.y, nextY)),
+    width: nextWidth,
+    height: nextHeight,
+  };
+}
+
+function formatZoomNumber(zoom: number, locale: 'en' | 'de'): string {
+  const fixed = zoom.toFixed(1);
+  return locale === 'de' ? fixed.replace('.', ',') : fixed;
+}
+
+function formatZoomBadgeLabel(zoom: number, locale: 'en' | 'de'): string {
+  const num = formatZoomNumber(zoom, locale);
+  return locale === 'de' ? `${num}× · 1×` : `${num}× · Reset`;
+}
+
+function formatZoomResetAriaLabel(zoom: number, locale: 'en' | 'de'): string {
+  const num = formatZoomNumber(zoom, locale);
+  return locale === 'de'
+    ? `Zoom ${num}×. Auf 1× zurücksetzen`
+    : `Zoom ${num}×. Reset to 1×`;
 }
 
 /**
@@ -360,6 +578,7 @@ export function TactileSvgCanvas({
 }: TactileSvgCanvasProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgHostRef = useRef<HTMLDivElement | null>(null);
+  const photoClipRef = useRef<HTMLDivElement | null>(null);
   const photoImgRef = useRef<HTMLImageElement | null>(null);
   const splitDividerRef = useRef<HTMLSpanElement | null>(null);
   const splitHandleRef = useRef<HTMLDivElement | null>(null);
@@ -380,7 +599,11 @@ export function TactileSvgCanvas({
   const beaconRegionIdRef = useRef<string | null>(null);
   const baseViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const currentViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
-  const targetViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
+  const zoomFactorRef = useRef<number>(TACTILE_ZOOM_MIN);
+  const lastAnnouncedZoomTierRef = useRef<number>(TACTILE_ZOOM_MIN);
+  const wheelSyncTimerRef = useRef<number | null>(null);
+  const pendingPinchFrameRef = useRef<{ vb: SvgViewBox; zoom: number } | null>(null);
+  const pinchRafRef = useRef<number | null>(null);
   const flowLayerRef = useRef<SVGGElement | null>(null);
   const latestPointerNormRef = useRef<SvgPoint | null>(null);
   const cachedContainerRectRef = useRef<DOMRect | null>(null);
@@ -404,6 +627,7 @@ export function TactileSvgCanvas({
 
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [syncedViewBox, setSyncedViewBox] = useState<SvgViewBox>(() => ({ ...plate.viewBox }));
+  const [zoomLevel, setZoomLevel] = useState<number>(TACTILE_ZOOM_MIN);
   const [anchors, setAnchors] = useState<AnchorNode[]>([]);
   const [fallbackHighlightRegions, setFallbackHighlightRegions] = useState<
     readonly SemanticRegion[]
@@ -459,6 +683,12 @@ export function TactileSvgCanvas({
   plateRef.current = plate;
   const hapticsOnlyRef = useRef(hapticsOnly);
   hapticsOnlyRef.current = hapticsOnly;
+  const audioUnlockedRef = useRef(audioUnlocked);
+  audioUnlockedRef.current = audioUnlocked;
+  const threeReliefOpenRef = useRef(threeReliefOpen);
+  threeReliefOpenRef.current = threeReliefOpen;
+  const talkBackRegionActiveRef = useRef(false);
+  const syncTalkBackBoundsRef = useRef<(reliefOpen: boolean) => void>(() => {});
 
   const syncCachedLayoutRects = useCallback(() => {
     const containerEl = containerRef.current;
@@ -473,12 +703,6 @@ export function TactileSvgCanvas({
   const syncCachedLayoutRectsRef = useRef(syncCachedLayoutRects);
   syncCachedLayoutRectsRef.current = syncCachedLayoutRects;
 
-  const clearPointerTracking = useCallback(() => {
-    activePointersRef.current.clear();
-    twoFingerStateRef.current = null;
-    singlePointerDragRef.current = null;
-  }, []);
-
   const selectDepthLayer = useCallback(
     (nextDepth: TactileDepthLayer) => {
       setTactileDepth(nextDepth);
@@ -491,7 +715,8 @@ export function TactileSvgCanvas({
             ? copy.depthRegions
             : copy.depthFlow;
       announceToAT(`${copy.depthAnnouncePrefix}: ${depthName}.`, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current,
       });
     },
     [setTactileDepth]
@@ -554,7 +779,8 @@ export function TactileSvgCanvas({
       if (announce && wasActive) {
         const copy = CANVAS_COPY[useA11yStore.getState().locale];
         announceToAT(copy.tourStoppedAnnounce, 'normal', containerRef.current, {
-          allowDuringGradiumSpeech: true,
+          channel: 'canvas',
+          forceFallback: hapticsOnlyRef.current,
         });
       }
     },
@@ -619,7 +845,10 @@ export function TactileSvgCanvas({
       if (!ctrl) {
         useVoiceStore.getState().setLastSpokenText(spoken);
       }
-      announceToAT(spoken, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+      announceToAT(spoken, 'normal', containerRef.current, {
+        channel: 'canvas',
+        forceFallback: true,
+      });
     } else {
       void ctrl.speakText(spoken, loc, 'barge_in');
     }
@@ -632,7 +861,8 @@ export function TactileSvgCanvas({
     if (plateState.isolatedRegionId) {
       setIsolatedRegion(null);
       announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current,
       });
       return;
     }
@@ -645,7 +875,8 @@ export function TactileSvgCanvas({
     setIsolatedRegion(target.id);
     const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
     announceToAT(`${copy.isolatedPrefix}: ${label}.`, 'normal', containerRef.current, {
-      allowDuringGradiumSpeech: true,
+      channel: 'canvas',
+      forceFallback: hapticsOnlyRef.current,
     });
   }, [sortedRegions, setActiveRegion, setIsolatedRegion]);
 
@@ -660,7 +891,8 @@ export function TactileSvgCanvas({
     if (beaconRegionIdRef.current === target.id) {
       handleSilenceAll();
       announceToAT(copy.beaconOffAnnounce, 'normal', containerRef.current, {
-        allowDuringGradiumSpeech: true,
+        channel: 'canvas',
+        forceFallback: hapticsOnlyRef.current || !controllerRef.current,
       });
       return;
     }
@@ -672,20 +904,331 @@ export function TactileSvgCanvas({
     const text = hint ?? (localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`);
     const isVoiceMuted = useVoiceStore.getState().muted;
     if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
-      announceToAT(text, 'normal', containerRef.current, { allowDuringGradiumSpeech: true });
+      announceToAT(text, 'normal', containerRef.current, {
+        channel: 'canvas',
+        forceFallback: true,
+      });
     } else {
       void ctrl.speakText(text, loc, 'barge_in');
     }
   }, [sortedRegions, handleSilenceAll]);
 
+  const clearWheelSyncTimer = useCallback(() => {
+    if (wheelSyncTimerRef.current !== null) {
+      window.clearTimeout(wheelSyncTimerRef.current);
+      wheelSyncTimerRef.current = null;
+    }
+  }, []);
+
+  const syncPhotoLayerTransform = useCallback((vb: SvgViewBox, zoom: number) => {
+    const img = photoImgRef.current;
+    if (!img) {
+      return;
+    }
+    img.style.transformOrigin = '0 0';
+    if (zoom <= 1.001) {
+      img.style.transform = '';
+      return;
+    }
+    const svgRect = cachedSvgRectRef.current;
+    if (!svgRect || svgRect.width <= 0 || svgRect.height <= 0) {
+      img.style.transform = '';
+      return;
+    }
+    const baseVb = baseViewBoxRef.current;
+    const baseLb = computeLetterboxMetrics(svgRect, baseVb);
+    const tx = baseLb.innerOffsetX * (1 - zoom) - (vb.x - baseVb.x) * baseLb.scale * zoom;
+    const ty = baseLb.innerOffsetY * (1 - zoom) - (vb.y - baseVb.y) * baseLb.scale * zoom;
+    img.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${zoom.toFixed(4)})`;
+  }, []);
+
+  const applyZoomViewBoxImperative = useCallback(
+    (
+      nextVb: SvgViewBox,
+      nextZoom: number,
+      options?: {
+        announceMilestones?: boolean;
+        syncReact?: boolean;
+        invalidateRects?: boolean;
+      }
+    ): boolean => {
+      const clampedZoom = clampTactileZoom(nextZoom);
+      const effectiveVb = clampedZoom <= TACTILE_ZOOM_MIN ? { ...baseViewBoxRef.current } : nextVb;
+      const prevZoom = zoomFactorRef.current;
+
+      currentViewBoxRef.current = effectiveVb;
+      zoomFactorRef.current = clampedZoom;
+
+      const vbStr = formatViewBox(effectiveVb);
+      if (mountedSvgRef.current && mountedSvgRef.current.getAttribute('viewBox') !== vbStr) {
+        mountedSvgRef.current.setAttribute('viewBox', vbStr);
+      }
+      if (overlaySvgRef.current && overlaySvgRef.current.getAttribute('viewBox') !== vbStr) {
+        overlaySvgRef.current.setAttribute('viewBox', vbStr);
+      }
+      syncPhotoLayerTransform(effectiveVb, clampedZoom);
+
+      const ctrl = controllerRef.current;
+      ctrl?.setZoomState(clampedZoom, effectiveVb);
+
+      let milestoneAnnounced = false;
+      if (options?.announceMilestones) {
+        if (prevZoom > ZOOM_READOUT_THRESHOLD && clampedZoom <= TACTILE_ZOOM_MIN) {
+          if (lastAnnouncedZoomTierRef.current !== TACTILE_ZOOM_MIN) {
+            lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+            if (ctrl) {
+              ctrl.announceZoomCue(TACTILE_ZOOM_MIN, 'reset');
+              milestoneAnnounced = true;
+            }
+          }
+        } else if (clampedZoom > prevZoom) {
+          let crossedUp: number | null = null;
+          for (const milestone of ZOOM_MILESTONES) {
+            if (prevZoom < milestone && clampedZoom >= milestone) {
+              crossedUp = milestone;
+            }
+          }
+          if (crossedUp !== null && lastAnnouncedZoomTierRef.current !== crossedUp) {
+            lastAnnouncedZoomTierRef.current = crossedUp;
+            if (ctrl) {
+              ctrl.announceZoomCue(crossedUp, 'zoom');
+              milestoneAnnounced = true;
+            }
+          }
+        } else if (clampedZoom < prevZoom) {
+          let crossedDown: number | null = null;
+          for (const milestone of ZOOM_MILESTONES) {
+            if (
+              prevZoom > milestone &&
+              clampedZoom <= milestone &&
+              clampedZoom >= ZOOM_SNAP_ONE_THRESHOLD
+            ) {
+              crossedDown = milestone;
+              break;
+            }
+          }
+          if (crossedDown !== null && lastAnnouncedZoomTierRef.current !== crossedDown) {
+            lastAnnouncedZoomTierRef.current = crossedDown;
+            if (ctrl) {
+              ctrl.announceZoomCue(crossedDown, 'zoom');
+              milestoneAnnounced = true;
+            }
+          }
+        }
+      }
+
+      if (options?.invalidateRects) {
+        layoutRectsDirtyRef.current = true;
+        ctrl?.invalidateLayoutRect();
+      }
+      if (options?.syncReact) {
+        setSyncedViewBox({ ...effectiveVb });
+        setZoomLevel(clampedZoom);
+      }
+      return milestoneAnnounced;
+    },
+    [syncPhotoLayerTransform]
+  );
+
+  const cancelPendingPinchRaf = useCallback(() => {
+    if (pinchRafRef.current !== null) {
+      cancelAnimationFrame(pinchRafRef.current);
+      pinchRafRef.current = null;
+    }
+    pendingPinchFrameRef.current = null;
+  }, []);
+
+  const flushPendingPinchRaf = useCallback(() => {
+    if (pinchRafRef.current !== null) {
+      cancelAnimationFrame(pinchRafRef.current);
+      pinchRafRef.current = null;
+    }
+    const pending = pendingPinchFrameRef.current;
+    pendingPinchFrameRef.current = null;
+    if (pending) {
+      applyZoomViewBoxImperative(pending.vb, pending.zoom, {
+        announceMilestones: true,
+        syncReact: false,
+        invalidateRects: false,
+      });
+    }
+  }, [applyZoomViewBoxImperative]);
+
+  const syncMountedBaseViewBox = useCallback(
+    (
+      svgEl: SVGSVGElement,
+      fallbackVb: SvgViewBox,
+      ctrl?: TactileSessionController | null
+    ): SvgViewBox => {
+      const vb = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), fallbackVb);
+      baseViewBoxRef.current = { ...vb };
+      currentViewBoxRef.current = { ...vb };
+      zoomFactorRef.current = TACTILE_ZOOM_MIN;
+      lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+      overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(vb));
+      syncPhotoLayerTransform(vb, TACTILE_ZOOM_MIN);
+      ctrl?.setZoomState(TACTILE_ZOOM_MIN, vb);
+      setSyncedViewBox({ ...vb });
+      setZoomLevel(TACTILE_ZOOM_MIN);
+      return vb;
+    },
+    [syncPhotoLayerTransform]
+  );
+
+  const syncMountedBaseViewBoxRef = useRef(syncMountedBaseViewBox);
+  syncMountedBaseViewBoxRef.current = syncMountedBaseViewBox;
+
+  const clearPointerTracking = useCallback(
+    (syncInterruptedPinch = false) => {
+      if (syncInterruptedPinch && twoFingerStateRef.current?.pinchPanMode) {
+        flushPendingPinchRaf();
+        if (zoomFactorRef.current < ZOOM_SNAP_ONE_THRESHOLD) {
+          lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+          applyZoomViewBoxImperative({ ...baseViewBoxRef.current }, TACTILE_ZOOM_MIN, {
+            announceMilestones: false,
+            syncReact: true,
+            invalidateRects: true,
+          });
+        } else {
+          layoutRectsDirtyRef.current = true;
+          controllerRef.current?.invalidateLayoutRect();
+          setSyncedViewBox({ ...currentViewBoxRef.current });
+          setZoomLevel(zoomFactorRef.current);
+        }
+      } else {
+        cancelPendingPinchRaf();
+      }
+      activePointersRef.current.clear();
+      twoFingerStateRef.current = null;
+      singlePointerDragRef.current = null;
+      controllerRef.current?.resumeSingleFingerAfterMultiTouch();
+    },
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, flushPendingPinchRaf]
+  );
+
+  const resetZoom = useCallback(
+    (announce = true) => {
+      clearWheelSyncTimer();
+      cancelPendingPinchRaf();
+      const wasZoomed = zoomFactorRef.current > ZOOM_READOUT_THRESHOLD;
+      const baseVb: SvgViewBox = { ...baseViewBoxRef.current };
+      lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+      applyZoomViewBoxImperative(baseVb, TACTILE_ZOOM_MIN, {
+        announceMilestones: false,
+        syncReact: true,
+        invalidateRects: true,
+      });
+      if (announce && wasZoomed) {
+        const ctrl = controllerRef.current;
+        if (ctrl) {
+          ctrl.announceZoomCue(TACTILE_ZOOM_MIN, 'reset');
+        } else {
+          const copy = CANVAS_COPY[useA11yStore.getState().locale];
+          announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+            channel: 'canvas',
+            forceFallback: true,
+          });
+        }
+      }
+    },
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer]
+  );
+
+  const zoomByMultiplier = useCallback(
+    (
+      multiplier: number,
+      anchorClient?: PointerPos,
+      options?: { debounceSync?: boolean; announceAt?: boolean }
+    ) => {
+      cancelPendingPinchRaf();
+      if (layoutRectsDirtyRef.current || !cachedSvgRectRef.current) {
+        syncCachedLayoutRectsRef.current();
+      }
+      const svgRect = cachedSvgRectRef.current;
+      const baseVb = baseViewBoxRef.current;
+      const curVb = currentViewBoxRef.current;
+      const curZoom = zoomFactorRef.current;
+      const rawZoom = curZoom * multiplier;
+      const nextZoom =
+        multiplier < 1 && rawZoom < ZOOM_SNAP_ONE_THRESHOLD
+          ? TACTILE_ZOOM_MIN
+          : clampTactileZoom(rawZoom);
+
+      const anchorX =
+        anchorClient?.x ?? (svgRect ? svgRect.left + svgRect.width / 2 : 0);
+      const anchorY =
+        anchorClient?.y ?? (svgRect ? svgRect.top + svgRect.height / 2 : 0);
+
+      const nextVb = computeAnchoredZoomViewBox(
+        baseVb,
+        curVb,
+        svgRect,
+        anchorX,
+        anchorY,
+        anchorX,
+        anchorY,
+        nextZoom
+      );
+
+      let milestoneAnnounced = false;
+      if (options?.debounceSync) {
+        milestoneAnnounced = applyZoomViewBoxImperative(nextVb, nextZoom, {
+          announceMilestones: true,
+          syncReact: false,
+          invalidateRects: false,
+        });
+        clearWheelSyncTimer();
+        wheelSyncTimerRef.current = window.setTimeout(() => {
+          wheelSyncTimerRef.current = null;
+          layoutRectsDirtyRef.current = true;
+          controllerRef.current?.invalidateLayoutRect();
+          setSyncedViewBox({ ...currentViewBoxRef.current });
+          setZoomLevel(zoomFactorRef.current);
+        }, WHEEL_SYNC_DEBOUNCE_MS);
+      } else {
+        clearWheelSyncTimer();
+        milestoneAnnounced = applyZoomViewBoxImperative(nextVb, nextZoom, {
+          announceMilestones: true,
+          syncReact: true,
+          invalidateRects: true,
+        });
+      }
+
+      if (options?.announceAt) {
+        const ctrl = controllerRef.current;
+        const isVoiceMuted = useVoiceStore.getState().muted;
+        if (!ctrl || (!milestoneAnnounced && (hapticsOnlyRef.current || isVoiceMuted))) {
+          const loc = useA11yStore.getState().locale;
+          const msg =
+            nextZoom <= TACTILE_ZOOM_MIN
+              ? CANVAS_COPY[loc].fullPlateAnnounce
+              : `Zoom ${formatZoomNumber(nextZoom, loc)}×.`;
+          announceToAT(msg, 'normal', containerRef.current, {
+            channel: 'canvas',
+            forceFallback: !ctrl || hapticsOnlyRef.current,
+          });
+        }
+      }
+    },
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer]
+  );
+
   const handleResetPlateView = useCallback(() => {
+    const wasZoomed = zoomFactorRef.current > ZOOM_READOUT_THRESHOLD;
     setIsolatedRegion(null);
     handleStopTour(false);
+    resetZoom(false);
+    const ctrl = controllerRef.current;
+    if (wasZoomed && ctrl) {
+      ctrl.announceZoomCue(TACTILE_ZOOM_MIN, 'reset');
+      return;
+    }
     const copy = CANVAS_COPY[useA11yStore.getState().locale];
     announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
-      allowDuringGradiumSpeech: true,
+      channel: 'canvas',
+      forceFallback: !ctrl || hapticsOnlyRef.current,
     });
-  }, [setIsolatedRegion, handleStopTour]);
+  }, [setIsolatedRegion, handleStopTour, resetZoom]);
 
   // Wire hardware / keyboard sensory shortcuts silently in the background
   useEffect(() => {
@@ -780,6 +1323,7 @@ export function TactileSvgCanvas({
     };
     const handleResize = () => {
       syncCachedLayoutRects();
+      syncPhotoLayerTransform(currentViewBoxRef.current, zoomFactorRef.current);
       controllerRef.current?.invalidateLayoutRect();
       if (latestPointerNormRef.current) {
         drawRaycastFrameRef.current(latestPointerNormRef.current);
@@ -809,7 +1353,40 @@ export function TactileSvgCanvas({
       window.visualViewport?.removeEventListener('resize', invalidate);
       window.visualViewport?.removeEventListener('scroll', invalidate);
     };
-  }, [syncCachedLayoutRects, showRaycast, threeReliefOpen, plate]);
+  }, [syncCachedLayoutRects, syncPhotoLayerTransform, showRaycast, threeReliefOpen, plate]);
+
+  // Native non-passive wheel listener for Ctrl+wheel (and wheel when zoomed)
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    if (!containerEl) {
+      return;
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      if (threeReliefOpen) {
+        return;
+      }
+      const isZoomWheel =
+        event.ctrlKey || event.metaKey || zoomFactorRef.current > ZOOM_READOUT_THRESHOLD;
+      if (!isZoomWheel || event.deltaY === 0) {
+        return;
+      }
+      event.preventDefault();
+      const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
+      const factor = Math.exp(-clampedDelta * 0.0028);
+      zoomByMultiplier(
+        factor,
+        { x: event.clientX, y: event.clientY },
+        { debounceSync: true }
+      );
+    };
+
+    containerEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      containerEl.removeEventListener('wheel', handleWheel);
+      clearWheelSyncTimer();
+    };
+  }, [threeReliefOpen, zoomByMultiplier, clearWheelSyncTimer]);
 
   useEffect(() => {
     drawRaycastFrame(latestPointerNormRef.current);
@@ -925,7 +1502,11 @@ export function TactileSvgCanvas({
                 announceToAT(
                   localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`,
                   'normal',
-                  containerRef.current
+                  containerRef.current,
+                  {
+                    channel: 'canvas',
+                    forceFallback: true,
+                  }
                 );
               }
               if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
@@ -945,7 +1526,11 @@ export function TactileSvgCanvas({
                 announceToAT(
                   `${copy.frameEdgeBump}: ${copy.edges[edge]}.`,
                   'high',
-                  containerRef.current
+                  containerRef.current,
+                  {
+                    channel: 'canvas',
+                    forceFallback: hapticsOnlyRef.current,
+                  }
                 );
               }
             },
@@ -968,15 +1553,11 @@ export function TactileSvgCanvas({
         if (mountedSvgRef.current) {
           controller.attach(mountedSvgRef.current, plateRef.current);
           controller.setIsolatedRegion(usePlateStore.getState().isolatedRegionId);
-          const framedVb = parseSvgViewBoxAttr(
-            mountedSvgRef.current.getAttribute('viewBox'),
-            plateRef.current.viewBox
+          syncMountedBaseViewBoxRef.current(
+            mountedSvgRef.current,
+            plateRef.current.viewBox,
+            controller
           );
-          baseViewBoxRef.current = { ...framedVb };
-          currentViewBoxRef.current = { ...framedVb };
-          targetViewBoxRef.current = { ...framedVb };
-          overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(framedVb));
-          setSyncedViewBox({ ...framedVb });
         }
         controller.setBpm(usePlateStore.getState().activeBpm);
 
@@ -991,6 +1572,11 @@ export function TactileSvgCanvas({
         cancelAnimationFrame(pointerVisualRafRef.current);
         pointerVisualRafRef.current = null;
       }
+      if (pinchRafRef.current !== null) {
+        cancelAnimationFrame(pinchRafRef.current);
+        pinchRafRef.current = null;
+      }
+      pendingPinchFrameRef.current = null;
       pendingPointerTelemetryRef.current = null;
       const controller = controllerRef.current;
       if (controller) {
@@ -1044,8 +1630,8 @@ export function TactileSvgCanvas({
 
   useEffect(() => {
     const clamped = Math.min(100, Math.max(0, vectorPhotoBlend));
-    if (photoImgRef.current) {
-      photoImgRef.current.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
+    if (photoClipRef.current) {
+      photoClipRef.current.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
     }
     if (splitDividerRef.current) {
       splitDividerRef.current.style.left = `${clamped}%`;
@@ -1053,7 +1639,11 @@ export function TactileSvgCanvas({
     if (splitHandleRef.current) {
       splitHandleRef.current.style.left = `clamp(24px, ${clamped}%, calc(100% - 24px))`;
     }
-  }, [vectorPhotoBlend, showPhotoLayer, resolvedPhotoUrl, threeReliefOpen]);
+    if (layoutRectsDirtyRef.current || !cachedSvgRectRef.current) {
+      syncCachedLayoutRectsRef.current();
+    }
+    syncPhotoLayerTransform(currentViewBoxRef.current, zoomFactorRef.current);
+  }, [vectorPhotoBlend, showPhotoLayer, resolvedPhotoUrl, threeReliefOpen, syncPhotoLayerTransform]);
 
   // Mount sanitized SVG via DOMParser allowlist cloner & attach TactileSessionController
   useEffect(() => {
@@ -1075,30 +1665,21 @@ export function TactileSvgCanvas({
     mountedSvgRef.current = svgEl;
     syncCachedLayoutRectsRef.current();
 
-    const effectiveBaseVb = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), plate.viewBox);
-    baseViewBoxRef.current = { ...effectiveBaseVb };
-    currentViewBoxRef.current = { ...effectiveBaseVb };
-    targetViewBoxRef.current = { ...effectiveBaseVb };
-    clearPointerTracking();
+    clearWheelSyncTimer();
+    clearPointerTracking(false);
     syncTourStopped();
     beaconRegionIdRef.current = null;
     overviewSpokenPlateIdRef.current = null;
-    setSyncedViewBox({ ...effectiveBaseVb });
-    overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(effectiveBaseVb));
 
     raycastSegmentsRef.current = showRaycast ? extractRaycastSegmentsFromSvg(svgEl) : [];
     controllerRef.current?.attach(svgEl, plate);
     controllerRef.current?.setIsolatedRegion(usePlateStore.getState().isolatedRegionId);
-    const postAttachVb = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), effectiveBaseVb);
-    baseViewBoxRef.current = { ...postAttachVb };
-    currentViewBoxRef.current = { ...postAttachVb };
-    targetViewBoxRef.current = { ...postAttachVb };
-    setSyncedViewBox({ ...postAttachVb });
-    overlaySvgRef.current?.setAttribute('viewBox', formatViewBox(postAttachVb));
+    syncMountedBaseViewBox(svgEl, plate.viewBox, controllerRef.current);
     drawRaycastFrameRef.current(null);
 
     return () => {
-      clearPointerTracking();
+      clearWheelSyncTimer();
+      clearPointerTracking(false);
       controllerRef.current?.stopGuidedTour();
       controllerRef.current?.detach();
       syncTourStopped();
@@ -1108,7 +1689,7 @@ export function TactileSvgCanvas({
         host.removeChild(host.firstChild);
       }
     };
-  }, [plate, showRaycast, syncTourStopped, clearPointerTracking]);
+  }, [plate, showRaycast, syncTourStopped, clearPointerTracking, clearWheelSyncTimer, syncMountedBaseViewBox]);
 
   // Sync active/highlighted/isolated region styling on SVG DOM
   useEffect(() => {
@@ -1158,6 +1739,10 @@ export function TactileSvgCanvas({
     }
     setFallbackHighlightRegions(unmatchedRegions);
 
+    const activeZoom = zoomFactorRef.current;
+    const strokeZoomDivisor =
+      activeZoom > 1.001 ? Math.pow(activeZoom, ZOOM_STROKE_EXPONENT) : 1;
+
     for (const shape of shapes) {
       const id = shape.getAttribute('id') ?? '';
       const dataRegion = shape.getAttribute('data-region-id') ?? '';
@@ -1177,20 +1762,49 @@ export function TactileSvgCanvas({
         shape.removeAttribute('data-ft-dimmed');
       }
 
+      const isTiered = shape.hasAttribute('data-ft-edge-tier');
+      const existingBaseSw = shape.getAttribute('data-ft-base-sw');
+      const canonicalBaseStr =
+        existingBaseSw ??
+        shape.getAttribute('data-ft-lod-base-sw') ??
+        shape.getAttribute('stroke-width');
+
       if (strokeScale > 1.01) {
-        const baseSw =
-          shape.getAttribute('data-ft-base-sw') ?? shape.getAttribute('stroke-width') ?? '1.5';
-        if (!shape.getAttribute('data-ft-base-sw')) {
-          shape.setAttribute('data-ft-base-sw', baseSw);
+        const resolvedBase = canonicalBaseStr ?? '1.5';
+        if (!existingBaseSw) {
+          shape.setAttribute('data-ft-base-sw', resolvedBase);
         }
-        const parsed = Number.parseFloat(baseSw);
+        const parsed = Number.parseFloat(resolvedBase);
         if (Number.isFinite(parsed) && parsed > 0) {
-          shape.setAttribute('stroke-width', (parsed * strokeScale).toFixed(2));
+          const effectiveBase = parsed * strokeScale;
+          const effectiveBaseStr = Number(effectiveBase.toFixed(2)).toString();
+          if (isTiered) {
+            shape.setAttribute('data-ft-lod-base-sw', effectiveBaseStr);
+          }
+          const finalSw =
+            isTiered && strokeZoomDivisor > 1
+              ? Math.max(ZOOM_MIN_SCALED_STROKE_WIDTH, effectiveBase / strokeZoomDivisor)
+              : effectiveBase;
+          const finalStr = Number(finalSw.toFixed(2)).toString();
+          if (shape.getAttribute('stroke-width') !== finalStr) {
+            shape.setAttribute('stroke-width', finalStr);
+          }
         }
-      } else {
-        const baseSw = shape.getAttribute('data-ft-base-sw');
-        if (baseSw) {
-          shape.setAttribute('stroke-width', baseSw);
+      } else if (existingBaseSw || (isTiered && canonicalBaseStr)) {
+        const parsed = Number.parseFloat(canonicalBaseStr ?? '');
+        if (Number.isFinite(parsed) && parsed > 0) {
+          const effectiveBaseStr = Number(parsed.toFixed(2)).toString();
+          if (isTiered) {
+            shape.setAttribute('data-ft-lod-base-sw', effectiveBaseStr);
+          }
+          const finalSw =
+            isTiered && strokeZoomDivisor > 1
+              ? Math.max(ZOOM_MIN_SCALED_STROKE_WIDTH, parsed / strokeZoomDivisor)
+              : parsed;
+          const finalStr = Number(finalSw.toFixed(2)).toString();
+          if (shape.getAttribute('stroke-width') !== finalStr) {
+            shape.setAttribute('stroke-width', finalStr);
+          }
         }
       }
     }
@@ -1220,25 +1834,18 @@ export function TactileSvgCanvas({
     const svgEl = mountedSvgRef.current;
     if (!svgEl) return;
 
-    const framed = parseSvgViewBoxAttr(svgEl.getAttribute('viewBox'), baseViewBoxRef.current);
-    if (!isolatedRegionId) {
-      baseViewBoxRef.current = { ...framed };
-    }
+    cancelPendingPinchRaf();
     const anchorVb: SvgViewBox = { ...baseViewBoxRef.current };
-    currentViewBoxRef.current = anchorVb;
-    targetViewBoxRef.current = anchorVb;
-    const vbStr = formatViewBox(anchorVb);
-    if (svgEl.getAttribute('viewBox') !== vbStr) {
-      svgEl.setAttribute('viewBox', vbStr);
-    }
-    overlaySvgRef.current?.setAttribute('viewBox', vbStr);
-    layoutRectsDirtyRef.current = true;
-    controllerRef.current?.invalidateLayoutRect();
+    lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+    applyZoomViewBoxImperative(anchorVb, TACTILE_ZOOM_MIN, {
+      announceMilestones: false,
+      syncReact: true,
+      invalidateRects: true,
+    });
     if (latestPointerNormRef.current) {
       drawRaycastFrameRef.current(latestPointerNormRef.current);
     }
-    setSyncedViewBox(anchorVb);
-  }, [plate, isolatedRegionId]);
+  }, [plate, isolatedRegionId, applyZoomViewBoxImperative, cancelPendingPinchRaf]);
 
   useEffect(() => {
     if (!threeReliefOpen && overlaySvgRef.current) {
@@ -1345,10 +1952,163 @@ export function TactileSvgCanvas({
     setAudioUnlocked(true);
   }, [setAudioUnlocked]);
 
+  const handleUnlockAudioRef = useRef(handleUnlockAudio);
+  handleUnlockAudioRef.current = handleUnlockAudio;
+
+  // Wire Android TalkBack Direct-Touch canvas bounds & hover stream strictly in interactive mode.
+  // Automatically deactivates whenever any <dialog> modal opens, 3D relief opens, tab backgrounds,
+  // or bounds are zero/degenerate so TalkBack always stays 100% functional on app chrome & modals.
+  useEffect(() => {
+    if (
+      mode !== 'interactive' ||
+      typeof window === 'undefined' ||
+      typeof document === 'undefined'
+    ) {
+      talkBackRegionActiveRef.current = false;
+      syncTalkBackBoundsRef.current = () => {};
+      return;
+    }
+
+    let lastBoundsKey: string | null = null;
+
+    const pushBounds = (bounds: CanvasRegionBounds): void => {
+      const wasActive = talkBackRegionActiveRef.current;
+      talkBackRegionActiveRef.current = bounds.active;
+      if (wasActive && !bounds.active) {
+        controllerRef.current?.handleExternalHoverPoint('end', 0, 0);
+      }
+      const key = serializeTalkBackBoundsKey(bounds);
+      if (key === lastBoundsKey) {
+        return;
+      }
+      lastBoundsKey = key;
+      void setTalkBackCanvasRegion(bounds);
+    };
+
+    const syncBounds = (reliefOpen = threeReliefOpenRef.current): void => {
+      const containerEl = containerRef.current;
+      const hasOpenDialog = document.querySelector('dialog[open]') !== null;
+      const rect = containerEl ? containerEl.getBoundingClientRect() : null;
+      const next = computeTalkBackCanvasBounds({
+        mode,
+        hasOpenDialog,
+        documentHidden: document.hidden,
+        threeReliefOpen: reliefOpen,
+        rect,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      });
+      pushBounds(next);
+    };
+
+    const handleBoundsSignal = (): void => {
+      syncBounds();
+    };
+
+    syncTalkBackBoundsRef.current = (reliefOpen: boolean) => {
+      syncBounds(reliefOpen);
+    };
+    syncBounds();
+
+    let resizeObserver: ResizeObserver | null = null;
+    const containerEl = containerRef.current;
+    if (containerEl && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleBoundsSignal);
+      resizeObserver.observe(containerEl);
+    }
+
+    let mutationObserver: MutationObserver | null = null;
+    if (document.body && typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(handleBoundsSignal);
+      mutationObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['open'],
+      });
+    }
+
+    window.addEventListener('resize', handleBoundsSignal, { passive: true });
+    window.addEventListener('scroll', handleBoundsSignal, { passive: true, capture: true });
+    window.visualViewport?.addEventListener('resize', handleBoundsSignal, { passive: true });
+    window.visualViewport?.addEventListener('scroll', handleBoundsSignal, { passive: true });
+    document.addEventListener('visibilitychange', handleBoundsSignal);
+
+    const unsubscribeHover = subscribeTalkBackDirectHover((event: DirectHoverEvent) => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const hasViewport = Number.isFinite(vw) && vw > 0 && Number.isFinite(vh) && vh > 0;
+      const clientX = hasViewport ? event.xFrac * vw : 0;
+      const clientY = hasViewport ? event.yFrac * vh : 0;
+
+      if (event.phase === 'end') {
+        lastTouchDragMsRef.current = performance.now();
+        controllerRef.current?.handleExternalHoverPoint('end', clientX, clientY);
+        return;
+      }
+
+      if (!talkBackRegionActiveRef.current) {
+        controllerRef.current?.handleExternalHoverPoint('end', clientX, clientY);
+        return;
+      }
+
+      if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
+        syncCachedLayoutRectsRef.current();
+      }
+      if (bottomDockRefRef.current) {
+        controllerRef.current?.setBottomDockElement(bottomDockRefRef.current.current);
+      }
+
+      if (event.phase === 'start') {
+        if (!audioUnlockedRef.current && !hapticsOnlyRef.current) {
+          void handleUnlockAudioRef.current();
+        }
+      } else {
+        lastTouchDragMsRef.current = performance.now();
+      }
+
+      if (hasViewport) {
+        controllerRef.current?.handleExternalHoverPoint(event.phase, clientX, clientY);
+      }
+    });
+
+    return () => {
+      unsubscribeHover();
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', handleBoundsSignal);
+      window.removeEventListener('scroll', handleBoundsSignal, true);
+      window.visualViewport?.removeEventListener('resize', handleBoundsSignal);
+      window.visualViewport?.removeEventListener('scroll', handleBoundsSignal);
+      document.removeEventListener('visibilitychange', handleBoundsSignal);
+      syncTalkBackBoundsRef.current = () => {};
+      if (talkBackRegionActiveRef.current) {
+        talkBackRegionActiveRef.current = false;
+        controllerRef.current?.handleExternalHoverPoint('end', 0, 0);
+      }
+      void setTalkBackCanvasRegion(INACTIVE_TALKBACK_BOUNDS);
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    syncTalkBackBoundsRef.current(threeReliefOpen);
+  }, [threeReliefOpen]);
+
   const finishTrackedPointer = useCallback(
     (pointerId: number, cancelled: boolean) => {
       if (!activePointersRef.current.has(pointerId)) {
         return;
+      }
+
+      const containerEl = containerRef.current;
+      if (containerEl) {
+        try {
+          if (containerEl.hasPointerCapture(pointerId)) {
+            containerEl.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // Ignore unsupported pointer capture release.
+        }
       }
 
       const gesture = twoFingerStateRef.current;
@@ -1371,22 +2131,63 @@ export function TactileSvgCanvas({
         return;
       }
 
+      const now = performance.now();
+      const wasPinchPan = Boolean(gesture?.pinchPanMode);
+      const isCleanThreeFingerTap = Boolean(
+        gesture &&
+          !cancelled &&
+          gesture.maxPointers === 3 &&
+          !gesture.pinchPanMode &&
+          !gesture.scrubFired &&
+          gesture.startMs > 0 &&
+          now - gesture.startMs <= THREE_FINGER_TAP_MAX_MS &&
+          gesture.maxTravelPx < THREE_FINGER_TAP_MAX_TRAVEL_PX
+      );
       const isCleanTwoFingerTap = Boolean(
         gesture &&
           gesture.active &&
           gesture.maxPointers === 2 &&
+          !gesture.pinchPanMode &&
           !gesture.scrubFired &&
-          performance.now() - gesture.startMs <= TWO_FINGER_TAP_MAX_MS &&
+          now - gesture.startMs <= TWO_FINGER_TAP_MAX_MS &&
           gesture.maxTravelPx < TWO_FINGER_TAP_MAX_TRAVEL_PX
       );
       const tourWasActiveAtSeqStart = gesture?.tourActiveAtSeqStart ?? false;
       twoFingerStateRef.current = null;
+      controllerRef.current?.resumeSingleFingerAfterMultiTouch();
+
+      if (wasPinchPan) {
+        flushPendingPinchRaf();
+        if (zoomFactorRef.current < ZOOM_SNAP_ONE_THRESHOLD) {
+          lastAnnouncedZoomTierRef.current = TACTILE_ZOOM_MIN;
+          applyZoomViewBoxImperative({ ...baseViewBoxRef.current }, TACTILE_ZOOM_MIN, {
+            announceMilestones: false,
+            syncReact: true,
+            invalidateRects: true,
+          });
+        } else {
+          layoutRectsDirtyRef.current = true;
+          controllerRef.current?.invalidateLayoutRect();
+          setSyncedViewBox({ ...currentViewBoxRef.current });
+          setZoomLevel(zoomFactorRef.current);
+        }
+        if (latestPointerNormRef.current) {
+          drawRaycastFrameRef.current(latestPointerNormRef.current);
+        }
+        return;
+      }
+
+      if (isCleanThreeFingerTap) {
+        if (zoomFactorRef.current > ZOOM_READOUT_THRESHOLD) {
+          resetZoom(true);
+        }
+        return;
+      }
 
       if (!isCleanTwoFingerTap) {
         return;
       }
 
-      const now = performance.now();
       if (now - twoFingerLastTapMsRef.current <= MAGIC_TAP_WINDOW_MS) {
         twoFingerLastTapMsRef.current = 0;
         if (
@@ -1405,7 +2206,13 @@ export function TactileSvgCanvas({
         handleSilenceAll();
       }
     },
-    [handleSilenceAll, handleStartTour]
+    [
+      applyZoomViewBoxImperative,
+      flushPendingPinchRaf,
+      handleSilenceAll,
+      handleStartTour,
+      resetZoom,
+    ]
   );
 
   useEffect(() => {
@@ -1413,11 +2220,11 @@ export function TactileSvgCanvas({
       finishTrackedPointer(event.pointerId, event.type === 'pointercancel');
     };
     const handleWindowBlur = () => {
-      clearPointerTracking();
+      clearPointerTracking(true);
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        clearPointerTracking();
+        clearPointerTracking(true);
       }
     };
 
@@ -1434,9 +2241,15 @@ export function TactileSvgCanvas({
     };
   }, [finishTrackedPointer, clearPointerTracking]);
 
+  const handlePointerDownCapture = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.size >= 1 && !activePointersRef.current.has(e.pointerId)) {
+      controllerRef.current?.pauseSingleFingerForMultiTouch();
+    }
+  }, []);
+
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current) {
+      if (layoutRectsDirtyRef.current || !cachedContainerRectRef.current || !cachedSvgRectRef.current) {
         syncCachedLayoutRects();
       }
       if (bottomDockRefRef.current) {
@@ -1463,31 +2276,58 @@ export function TactileSvgCanvas({
         gesture = createTwoFingerState(
           e.pointerId,
           pos,
-          tourActiveRef.current || now - lastTourStoppedAtMsRef.current < 80
+          tourActiveRef.current || now - lastTourStoppedAtMsRef.current < 80,
+          currentViewBoxRef.current
         );
         twoFingerStateRef.current = gesture;
       } else {
         gesture.currents.set(e.pointerId, pos);
         gesture.maxPointers = Math.max(gesture.maxPointers, activePointersRef.current.size);
-        if (activePointersRef.current.size === 2 && !gesture.active) {
+
+        if (activePointersRef.current.size >= 2) {
+          controllerRef.current?.pauseSingleFingerForMultiTouch();
+          fingerDotGroupRef.current?.setAttribute('opacity', '0');
+          fingerRingRef.current?.setAttribute('opacity', '0');
+          if (loupeRef.current) {
+            loupeRef.current.style.opacity = '0';
+          }
+          for (const pid of activePointersRef.current) {
+            try {
+              e.currentTarget.setPointerCapture(pid);
+            } catch {
+              // Ignore unsupported pointer capture.
+            }
+          }
+        }
+
+        if (activePointersRef.current.size === 2 && (!gesture.active || gesture.pinchPanMode)) {
+          const isRepinch = gesture.pinchPanMode;
           gesture.active = true;
-          gesture.startMs = now;
-          gesture.maxTravelPx = 0;
-          gesture.scrubFired = false;
+          if (!isRepinch) {
+            gesture.startMs = now;
+            gesture.maxTravelPx = 0;
+            gesture.scrubFired = false;
+            gesture.pinchPanMode = false;
+          }
+          gesture.startViewBox = { ...currentViewBoxRef.current };
+          gesture.startZoom = computeZoomFromViewBox(
+            baseViewBoxRef.current,
+            currentViewBoxRef.current
+          );
           gesture.starts.clear();
-          let sumX = 0;
-          let sumY = 0;
-          let count = 0;
+          const pts: PointerPos[] = [];
           for (const [pid, pt] of gesture.currents.entries()) {
-            gesture.starts.set(pid, { x: pt.x, y: pt.y });
-            sumX += pt.x;
-            sumY += pt.y;
-            count += 1;
+            const copy = { x: pt.x, y: pt.y };
+            gesture.starts.set(pid, copy);
+            pts.push(copy);
           }
-          if (count > 0) {
-            gesture.startCentroidX = sumX / count;
-            gesture.startCentroidY = sumY / count;
+          if (pts.length === 2 && pts[0] && pts[1]) {
+            gesture.startCentroidX = (pts[0].x + pts[1].x) / 2;
+            gesture.startCentroidY = (pts[0].y + pts[1].y) / 2;
+            gesture.startPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           }
+        } else if (activePointersRef.current.size === 3) {
+          gesture.starts.set(e.pointerId, pos);
         }
       }
 
@@ -1516,10 +2356,6 @@ export function TactileSvgCanvas({
       }
       gesture.currents.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      if (!gesture.active || gesture.maxPointers !== 2 || gesture.scrubFired) {
-        return;
-      }
-
       const startPos = gesture.starts.get(e.pointerId);
       if (startPos) {
         const travel = Math.hypot(e.clientX - startPos.x, e.clientY - startPos.y);
@@ -1528,34 +2364,105 @@ export function TactileSvgCanvas({
         }
       }
 
-      if (gesture.currents.size === 2 && gesture.starts.size === 2) {
-        const entries = Array.from(gesture.currents.entries());
-        const first = entries[0];
-        const second = entries[1];
-        if (first && second) {
-          const start1 = gesture.starts.get(first[0]);
-          const start2 = gesture.starts.get(second[0]);
-          if (start1 && start2) {
-            const dx1 = first[1].x - start1.x;
-            const dx2 = second[1].x - start2.x;
-            const centroidDx = Math.abs((first[1].x + second[1].x) / 2 - gesture.startCentroidX);
-            const centroidDy = Math.abs((first[1].y + second[1].y) / 2 - gesture.startCentroidY);
-            if (
-              dx1 * dx2 > 0 &&
-              Math.abs(dx1) >= TWO_FINGER_SCRUB_MIN_PER_FINGER_DX_PX &&
-              Math.abs(dx2) >= TWO_FINGER_SCRUB_MIN_PER_FINGER_DX_PX &&
-              centroidDx >= TWO_FINGER_SCRUB_MIN_DX_PX &&
-              centroidDx > centroidDy * 1.2
-            ) {
-              gesture.scrubFired = true;
-              twoFingerLastTapMsRef.current = 0;
-              handleResetPlateView();
-            }
+      if (
+        !gesture.active ||
+        gesture.maxPointers !== 2 ||
+        gesture.scrubFired ||
+        gesture.currents.size !== 2 ||
+        gesture.starts.size !== 2
+      ) {
+        return;
+      }
+
+      const [first, second] = Array.from(gesture.currents.entries());
+      if (!first || !second) {
+        return;
+      }
+      const start1 = gesture.starts.get(first[0]);
+      const start2 = gesture.starts.get(second[0]);
+      if (!start1 || !start2) {
+        return;
+      }
+
+      const p1 = first[1];
+      const p2 = second[1];
+      const curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const distDelta = Math.abs(curDist - gesture.startPinchDist);
+      const curMidX = (p1.x + p2.x) / 2;
+      const curMidY = (p1.y + p2.y) / 2;
+      const midShift = Math.hypot(
+        curMidX - gesture.startCentroidX,
+        curMidY - gesture.startCentroidY
+      );
+
+      if (!gesture.pinchPanMode) {
+        const enteredPinchPan =
+          distDelta >= PINCH_START_DIST_DELTA_PX ||
+          (gesture.startZoom > ZOOM_READOUT_THRESHOLD &&
+            midShift >= PAN_START_MIDPOINT_DELTA_PX);
+        if (enteredPinchPan) {
+          gesture.pinchPanMode = true;
+          twoFingerLastTapMsRef.current = 0;
+        } else if (gesture.startZoom <= ZOOM_READOUT_THRESHOLD) {
+          const dx1 = p1.x - start1.x;
+          const dx2 = p2.x - start2.x;
+          const centroidDx = Math.abs(curMidX - gesture.startCentroidX);
+          const centroidDy = Math.abs(curMidY - gesture.startCentroidY);
+          const isHorizontalScrub =
+            dx1 * dx2 > 0 &&
+            Math.abs(dx1) >= TWO_FINGER_SCRUB_MIN_PER_FINGER_DX_PX &&
+            Math.abs(dx2) >= TWO_FINGER_SCRUB_MIN_PER_FINGER_DX_PX &&
+            centroidDx >= TWO_FINGER_SCRUB_MIN_DX_PX &&
+            centroidDx > centroidDy * 1.2;
+          if (isHorizontalScrub) {
+            gesture.scrubFired = true;
+            twoFingerLastTapMsRef.current = 0;
+            handleResetPlateView();
+            return;
           }
         }
       }
+
+      if (!gesture.pinchPanMode || threeReliefOpen) {
+        return;
+      }
+
+      const safeStartDist = Math.max(12, gesture.startPinchDist);
+      const rawZoom = gesture.startZoom * (curDist / safeStartDist);
+      const latestZoom = pendingPinchFrameRef.current?.zoom ?? zoomFactorRef.current;
+      const nextZoom =
+        rawZoom < latestZoom && rawZoom < ZOOM_SNAP_ONE_THRESHOLD
+          ? TACTILE_ZOOM_MIN
+          : clampTactileZoom(rawZoom);
+      const nextVb = computeAnchoredZoomViewBox(
+        baseViewBoxRef.current,
+        gesture.startViewBox,
+        cachedSvgRectRef.current,
+        gesture.startCentroidX,
+        gesture.startCentroidY,
+        curMidX,
+        curMidY,
+        nextZoom
+      );
+
+      pendingPinchFrameRef.current = { vb: nextVb, zoom: nextZoom };
+      if (pinchRafRef.current === null) {
+        pinchRafRef.current = requestAnimationFrame(() => {
+          pinchRafRef.current = null;
+          const latest = pendingPinchFrameRef.current;
+          pendingPinchFrameRef.current = null;
+          if (!latest) {
+            return;
+          }
+          applyZoomViewBoxImperative(latest.vb, latest.zoom, {
+            announceMilestones: true,
+            syncReact: false,
+            invalidateRects: false,
+          });
+        });
+      }
     },
-    [handleResetPlateView]
+    [handleResetPlateView, threeReliefOpen, applyZoomViewBoxImperative]
   );
 
   const handlePointerUpOrCancel = useCallback(
@@ -1613,6 +2520,15 @@ export function TactileSvgCanvas({
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         handleToggleBeaconActiveRegion();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomByMultiplier(KEYBOARD_ZOOM_STEP, undefined, { announceAt: true });
+      } else if (e.key === '-') {
+        e.preventDefault();
+        zoomByMultiplier(1 / KEYBOARD_ZOOM_STEP, undefined, { announceAt: true });
+      } else if (e.key === '0') {
+        e.preventDefault();
+        resetZoom(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         setIsolatedRegion(null);
@@ -1627,6 +2543,8 @@ export function TactileSvgCanvas({
       handleAroundMe,
       handleToggleIsolateActiveRegion,
       handleToggleBeaconActiveRegion,
+      zoomByMultiplier,
+      resetZoom,
       setIsolatedRegion,
       handleSilenceAll,
     ]
@@ -1699,7 +2617,10 @@ export function TactileSvgCanvas({
       const atSummary = localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`;
       const isVoiceMuted = useVoiceStore.getState().muted;
       if (hapticsOnly || isVoiceMuted || !controllerRef.current) {
-        announceToAT(atSummary, 'normal', containerRef.current);
+        announceToAT(atSummary, 'normal', containerRef.current, {
+          channel: 'canvas',
+          forceFallback: true,
+        });
         if (!controllerRef.current) {
           useVoiceStore.getState().setLastSpokenText(spoken);
         }
@@ -1777,6 +2698,7 @@ export function TactileSvgCanvas({
             data-bezel-x={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_X_PX}
             data-bezel-y={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_Y_PX}
             onClick={handleStageClick}
+            onPointerDownCapture={handlePointerDownCapture}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUpOrCancel}
@@ -1808,16 +2730,26 @@ export function TactileSvgCanvas({
               </div>
             ) : null}
 
-            {/* Aligned Espresso photo split layer (subpages only) */}
+            {/* Aligned Espresso photo split layer (subpages only, pixel-synced with zoomed viewBox) */}
             {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 && !threeReliefOpen ? (
-              <img
-                ref={photoImgRef}
-                src={resolvedPhotoUrl}
-                alt=""
+              <div
+                ref={photoClipRef}
                 aria-hidden="true"
-                draggable={false}
-                className="f13-bezel-gutter pointer-events-none absolute inset-0 z-[2] h-full w-full object-contain"
-              />
+                className="pointer-events-none absolute inset-0 z-[2] overflow-hidden"
+              >
+                <div className={`${stagePaddingClass} h-full w-full`}>
+                  <div className="relative h-full w-full overflow-hidden">
+                    <img
+                      ref={photoImgRef}
+                      src={resolvedPhotoUrl}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="block h-full w-full object-contain will-change-transform"
+                    />
+                  </div>
+                </div>
+              </div>
             ) : null}
 
             {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 && !threeReliefOpen ? (
@@ -2018,6 +2950,18 @@ export function TactileSvgCanvas({
           <p id={canvasDescId} className="sr-only">
             {t.atInstructions}
           </p>
+
+          {/* Minimal F13 Zoom Readout & Reset Control (renders NOTHING at 1x) */}
+          {zoomLevel > ZOOM_READOUT_THRESHOLD && !threeReliefOpen ? (
+            <button
+              type="button"
+              onClick={() => resetZoom(true)}
+              aria-label={formatZoomResetAriaLabel(zoomLevel, locale)}
+              className="f13-tnum absolute right-2 top-2 z-[9] min-h-[48px] min-w-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[0.75rem] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+            >
+              {formatZoomBadgeLabel(zoomLevel, locale)}
+            </button>
+          ) : null}
 
           {/* Vector <-> Photo Split Handle (only when photo layer explicitly requested) */}
           {showPhotoLayer && resolvedPhotoUrl && !threeReliefOpen ? (

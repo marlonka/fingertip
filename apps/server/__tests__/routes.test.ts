@@ -26,10 +26,11 @@ import { AppError, unprocessableEntityError } from '../src/lib/errors.js';
 import { EspressoQueue } from '../src/lib/espressoQueue.js';
 import { SafeHttpClient } from '../src/lib/httpClient.js';
 import { resolveClientIp } from '../src/middleware/rateLimit.js';
-import type {
-  EspressoGenerateInput,
-  EspressoGenerateOutput,
+import {
   EspressoService,
+  applyTactileOutlinePromptStyle,
+  type EspressoGenerateInput,
+  type EspressoGenerateOutput,
 } from '../src/services/espresso.js';
 import { GeminiTriadService } from '../src/services/gemini.js';
 import { GradiumService } from '../src/services/gradium.js';
@@ -476,10 +477,12 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(refUpgrade.status).toBe(200);
     const refCall = recordedCalls.at(0);
     expect(refCall?.referenceImage).toBeDefined();
+    expect(refCall?.referenceImage?.mimeType).toBe('image/png');
     expect(Array.from(refCall?.referenceImage?.bytes ?? [])).toEqual(Array.from(VALID_PNG_BYTES));
     // labels: true MUST propagate into compileEspressoPrompt (never emit contradictory "strictly zero text labels")
     expect(refCall?.labels).toBe(true);
     expect(refCall?.prompt?.toLowerCase()).not.toContain('strictly zero text labels');
+    expect(refCall?.prompt).not.toMatch(/4 to [78]|2 to 4/i);
 
     // Lane 3b: espresso_diagram MUST send text-only (referenceImage undefined) and honor labels: true vs false
     const diagramUpgrade = await app.request('http://localhost/api/lens/upgrade', {
@@ -1760,5 +1763,141 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const problem = (await failRes.json()) as ProblemDetails;
     expect(problem.status).toBe(502);
     expect(problem.code).toBe('gemini_braille_extract_failed');
+  });
+
+  it('runs 1-step direct Espresso reference-image drawing on /api/lens/analyze mode=espresso_ref and preserves fine-detail prompt styling without line caps', async () => {
+    const recordedCalls: EspressoGenerateInput[] = [];
+    const unsafePortraitSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">',
+      '  <script>alert(1)</script>',
+      '  <path id="face_outer" d="M 100 60 C 200 20 300 60 300 220" fill="none" stroke="#000000" stroke-width="6" />',
+      '  <circle id="left_eye" cx="155" cy="180" r="14" fill="none" stroke="#000000" stroke-width="2" />',
+      '</svg>',
+    ].join('\n');
+
+    const { app } = createTestRuntime({
+      espressoHandler: async (input) => {
+        recordedCalls.push(input);
+        return {
+          rawSvg: unsafePortraitSvg,
+          photoBytes: VALID_PNG_BYTES,
+          photoWidth: 400,
+          photoHeight: 500,
+          model: 'espresso',
+          durationMs: 24,
+          hasReferenceImage: Boolean(input.referenceImage),
+        };
+      },
+    });
+
+    const res = await app.request('http://localhost/api/lens/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: VALID_PNG_DATA_URL,
+        prompt: 'portrait of grandmother with glasses',
+        language: 'en',
+        appLocale: 'en',
+        mode: 'espresso_ref',
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const analyzed = (await res.json()) as LensAnalyzeResponse;
+    expect(analyzed.captureId.startsWith('cap_')).toBe(true);
+    expect(analyzed.lane).toBe('lane_3a_ref_drawing');
+    expect(analyzed.canUpgradeToEspresso).toBe(false);
+    expect(analyzed.suggestedUpgradeMode).toBe('none');
+    expect(analyzed.plate.kind).toBe('drawing');
+    expect(analyzed.plate.svg).toContain('id="ft_');
+    expect(analyzed.plate.svg).not.toContain('<script');
+    expect(analyzed.plate.photoUrl).toBe(`/api/artifacts/${analyzed.plate.id}/photo`);
+
+    const photoRes = await app.request(`http://localhost${analyzed.plate.photoUrl!}`, {
+      method: 'GET',
+    });
+    expect(photoRes.status).toBe(200);
+    expect(Array.from(new Uint8Array(await photoRes.arrayBuffer()))).toEqual(
+      Array.from(VALID_PNG_BYTES)
+    );
+
+    expect(recordedCalls).toHaveLength(1);
+    const call = recordedCalls.at(0);
+    expect(call?.labels).toBe(false);
+    expect(call?.photo).toBe(true);
+    expect(call?.referenceImage?.mimeType).toBe('image/png');
+    expect(Array.from(call?.referenceImage?.bytes ?? [])).toEqual(Array.from(VALID_PNG_BYTES));
+    expect(call?.prompt).toContain('thick black outer silhouette contour');
+    expect(call?.prompt).toContain('facial contours');
+    expect(call?.prompt).toContain('strictly zero text labels');
+    expect(call?.prompt).not.toMatch(/4 to [78]|2 to 4/i);
+
+    // Wire-level check on real EspressoService: empty prompt + referenceImage still attaches
+    // the fine-detail tactile directive alongside image_url and respects labels=false vs labels=true
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const fetchStub: typeof fetch = async (_url, init) => {
+      capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({
+          model: 'espresso',
+          choices: [{ message: { content: SAMPLE_SVG } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+    const espressoSvc = new EspressoService({
+      baseUrl: 'https://espresso.example/v1',
+      apiKey: 'test-key',
+      httpClient: new SafeHttpClient({
+        allowedHosts: ['espresso.example'],
+        fetchImpl: fetchStub,
+      }),
+    });
+
+    await espressoSvc.generate({
+      prompt: '   ',
+      referenceImage: { bytes: VALID_PNG_BYTES, mimeType: 'image/png' },
+    });
+    await espressoSvc.generate({
+      prompt: '',
+      labels: true,
+      referenceImage: { bytes: VALID_PNG_BYTES, mimeType: 'image/png' },
+    });
+
+    expect(capturedBodies).toHaveLength(2);
+    const unlabeledWire = capturedBodies.at(0)!;
+    expect(unlabeledWire['labels']).toBe(false);
+    const unlabeledContent = (
+      unlabeledWire['messages'] as Array<{
+        content: Array<{ type: string; text?: string; image_url?: { url: string } }>;
+      }>
+    ).at(0)?.content;
+    expect(unlabeledContent).toHaveLength(2);
+    expect(unlabeledContent?.at(0)?.type).toBe('text');
+    expect(unlabeledContent?.at(0)?.text).toContain('thick black outer silhouette contour');
+    expect(unlabeledContent?.at(0)?.text).toContain('strictly zero text labels');
+    expect(unlabeledContent?.at(0)?.text).not.toMatch(/4 to [78]|2 to 4/i);
+    expect(unlabeledContent?.at(1)).toEqual({
+      type: 'image_url',
+      image_url: { url: VALID_PNG_DATA_URL },
+    });
+
+    const labeledWire = capturedBodies.at(1)!;
+    expect(labeledWire['labels']).toBe(true);
+    const labeledText = (
+      labeledWire['messages'] as Array<{ content: Array<{ type: string; text?: string }> }>
+    )
+      .at(0)
+      ?.content.at(0)?.text;
+    expect(labeledText).toContain('thick black outer silhouette contour');
+    expect(labeledText).not.toContain('strictly zero text labels');
+    expect(labeledText).not.toMatch(/4 to [78]|2 to 4/i);
+
+    // Text-only prompt style remains unchanged (retains 9:16 portrait + 3.5x thick-vs-thin hierarchy)
+    const textOnlyStyled = applyTactileOutlinePromptStyle('a cat', { labels: false });
+    expect(textOnlyStyled).toContain('9:16 vertical portrait');
+    expect(textOnlyStyled).toContain('3.5x thicker than interior lines');
+    expect(textOnlyStyled).toContain('4 to 7 crisp noticeably thinner black interior structural lines');
+    expect(textOnlyStyled).toContain('strictly zero text labels');
   });
 });

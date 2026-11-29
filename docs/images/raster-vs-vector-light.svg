@@ -1,0 +1,508 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Raster Image vs. F13 Espresso Native Semantic SVG (light theme)</title>
+  <desc id="svg-desc">Side-by-side comparison proving why native SVG is essential for blind and visually impaired tactile exploration. Left panel shows a flat JPEG/PNG pixel mosaic returning only raw RGB coordinates with flatline haptics and a single static alt-text sentence. Right panel shows F13 Espresso native semantic SVG with crisp Bezier curves, exposed anchor handles on the Aorta path, live boundary haptics, and 55-language region narration.</desc>
+  <defs>
+    <pattern id="rvv_light_BgDots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#d8d5ce" fill-opacity="0.5"/>
+    </pattern>
+    <pattern id="rvv_light_VecGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M 22 0 L 0 0 0 22" fill="none" stroke="#e6e3dc" stroke-width="0.9"/>
+    </pattern>
+    <clipPath id="rvv_light_OuterClip">
+      <rect x="1" y="1" width="1198" height="478" rx="20"/>
+    </clipPath>
+    <clipPath id="rvv_light_RightStageClip">
+      <rect x="642" y="82" width="512" height="224" rx="12"/>
+    </clipPath>
+    <pattern id="rvv_light_HatchLV" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#be123c" stroke-width="1.1" stroke-opacity="0.24"/>
+    </pattern>
+    <pattern id="rvv_light_HatchRV" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="4.5" cy="4.5" r="1.15" fill="#1d4ed8" fill-opacity="0.26"/>
+    </pattern>
+    <radialGradient id="rvv_light_TouchGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d97706" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#d97706" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Canvas Frame -->
+  <g clip-path="url(#rvv_light_OuterClip)">
+    <rect x="0" y="0" width="1200" height="480" fill="#faf9f7"/>
+    <rect x="0" y="0" width="1200" height="480" fill="url(#rvv_light_BgDots)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="478" rx="20" fill="none" stroke="#d8d5ce" stroke-width="1.5"/>
+
+  <!-- ====================================================================== -->
+  <!-- LEFT PANEL: RASTER IMAGE · JPEG / PNG                                  -->
+  <!-- ====================================================================== -->
+  <g id="panel-raster">
+    <rect x="28" y="24" width="548" height="432" rx="16" fill="#ffffff" stroke="#d8d5ce" stroke-width="1.3"/>
+    <!-- Subtle muted-coral top accent strip -->
+    <path d="M 44 24.75 L 560 24.75" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-opacity="0.72"/>
+
+    <!-- Header Row -->
+    <circle cx="52" cy="54" r="4.5" fill="#dc2626"/>
+    <text x="66" y="58" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1" fill="#b91c1c">RASTER IMAGE · JPEG / PNG</text>
+    <rect x="424" y="42" width="130" height="24" rx="12" fill="#fee2e2"/>
+    <text x="489" y="58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#991b1b">FLAT PIXEL GRID</text>
+
+    <!-- Visual Stage: Coarse Pixel Mosaic + Zoomed 5x5 RGB Matrix -->
+    <rect x="46" y="82" width="512" height="224" rx="12" fill="#f2f1ee" stroke="#d8d5ce" stroke-width="1"/>
+
+    <!-- Mathematically Rasterized Heart Pixel Grid -->
+    <g>
+      <rect x="142.0" y="92.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="92.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="92.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="92.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="101.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="101.5" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="101.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="101.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="101.5" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="111.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="111.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="111.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="111.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="111.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="111.0" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="111.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="111.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="120.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="120.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="120.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="120.5" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="120.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="120.5" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="120.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="120.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="120.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="120.5" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="130.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="130.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="130.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="130.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="130.0" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="130.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="130.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="130.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="130.0" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="130.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="130.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="139.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="139.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="139.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="139.5" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="139.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="139.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="139.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="139.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="139.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="139.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="139.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="149.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="149.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="149.0" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="149.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="149.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="149.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="158.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="158.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="158.5" width="9.5" height="9.5" fill="#85a3c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="158.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="158.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="158.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="158.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="158.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="158.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="158.5" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="158.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="158.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="158.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="168.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="168.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="168.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="168.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="168.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="168.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="168.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="168.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="168.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="168.0" width="9.5" height="9.5" fill="#c2433f" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="168.0" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="168.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="168.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="75.5" y="177.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="177.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="177.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="177.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="177.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="177.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="177.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="177.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="177.5" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="177.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="177.5" width="9.5" height="9.5" fill="#cf4c48" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="177.5" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="177.5" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="177.5" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="75.5" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="187.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="187.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="187.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="187.0" width="9.5" height="9.5" fill="#7fa6cf" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="187.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="187.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="187.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="187.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="187.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="187.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="187.0" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="75.5" y="196.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="196.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="196.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="196.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="196.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="196.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="196.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="196.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="196.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="196.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="196.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="196.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="196.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="196.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="196.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="196.5" width="9.5" height="9.5" fill="#d68489" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="75.5" y="206.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="206.0" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="206.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="206.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="206.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="206.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="206.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="206.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="206.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="206.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="206.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="206.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="206.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="206.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="206.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="206.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="75.5" y="215.5" width="9.5" height="9.5" fill="#89a4c7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="215.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="215.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="215.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="215.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="215.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="215.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="215.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="215.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="215.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="215.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="225.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="225.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="225.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="225.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="225.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="225.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="225.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="225.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="225.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="225.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="234.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="234.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="234.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="234.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="234.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="234.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="234.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="234.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="234.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="234.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="234.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="234.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="234.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="234.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="234.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="85.0" y="244.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="244.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="244.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="244.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="244.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="244.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="244.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="244.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="244.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="244.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="244.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="244.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="244.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="244.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="244.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="94.5" y="253.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="253.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="253.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="253.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="253.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="253.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="253.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="253.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="253.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="253.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="253.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="253.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="253.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="218.0" y="253.5" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="104.0" y="263.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="113.5" y="263.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="263.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="263.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="263.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="263.0" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="263.0" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="263.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="263.0" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="263.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="263.0" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="208.5" y="263.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="123.0" y="272.5" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="132.5" y="272.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="142.0" y="272.5" width="9.5" height="9.5" fill="#7f9cc2" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="151.5" y="272.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="272.5" width="9.5" height="9.5" fill="#8ea9cc" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="272.5" width="9.5" height="9.5" fill="#c75d63" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="272.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="189.5" y="272.5" width="9.5" height="9.5" fill="#d46c72" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="199.0" y="272.5" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="161.0" y="282.0" width="9.5" height="9.5" fill="#c6d3e3" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="170.5" y="282.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+      <rect x="180.0" y="282.0" width="9.5" height="9.5" fill="#e5b8b7" stroke="#e6e2da" stroke-width="0.6"/>
+    </g>
+
+    <!-- Zoom Source Highlight Box on Aorta/Pulmonary Pixel Boundary -->
+    <rect x="171" y="129" width="28" height="28" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="3 2"/>
+    <line x1="199" y1="129" x2="344" y2="102" stroke="#dc2626" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <line x1="199" y1="157" x2="344" y2="212" stroke="#dc2626" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+    <!-- Zoomed 5x5 Flat RGB Matrix -->
+    <g>
+      <rect x="344" y="102" width="22" height="22" fill="#ece9e2" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="366" y="102" width="22" height="22" fill="#e5d5d2" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="388" y="102" width="22" height="22" fill="#e5b8b7" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="410" y="102" width="22" height="22" fill="#cf4c48" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="432" y="102" width="22" height="22" fill="#c83e3b" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="344" y="124" width="22" height="22" fill="#ece9e2" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="366" y="124" width="22" height="22" fill="#e5b8b7" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="388" y="124" width="22" height="22" fill="#cf4c48" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="410" y="124" width="22" height="22" fill="#c83e3b" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="432" y="124" width="22" height="22" fill="#cf4c48" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="344" y="146" width="22" height="22" fill="#e5b8b7" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="366" y="146" width="22" height="22" fill="#cf4c48" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="388" y="146" width="22" height="22" fill="#c83e3b" stroke="#101014" stroke-width="1.8"/>
+      <rect x="410" y="146" width="22" height="22" fill="#c2433f" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="432" y="146" width="22" height="22" fill="#d46c72" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="344" y="168" width="22" height="22" fill="#d68489" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="366" y="168" width="22" height="22" fill="#c83e3b" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="388" y="168" width="22" height="22" fill="#c2433f" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="410" y="168" width="22" height="22" fill="#b66872" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="432" y="168" width="22" height="22" fill="#8ea9cc" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="344" y="190" width="22" height="22" fill="#8ea9cc" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="366" y="190" width="22" height="22" fill="#d68489" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="388" y="190" width="22" height="22" fill="#b66872" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="410" y="190" width="22" height="22" fill="#8ea9cc" stroke="#d8d5ce" stroke-width="0.8"/>
+      <rect x="432" y="190" width="22" height="22" fill="#85a3c7" stroke="#d8d5ce" stroke-width="0.8"/>
+      <!-- Muted Pointer Crosshair on center tile (2,2) -->
+      <line x1="399" y1="149" x2="399" y2="165" stroke="#ffffff" stroke-width="1.6"/>
+      <line x1="391" y1="157" x2="407" y2="157" stroke="#ffffff" stroke-width="1.6"/>
+      <circle cx="399" cy="157" r="3" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+    </g>
+
+    <!-- Raw Pixel Readout Card -->
+    <rect x="278" y="226" width="264" height="66" rx="9" fill="#ffffff" stroke="#d8d5ce" stroke-width="1"/>
+    <rect x="292" y="241" width="14" height="14" rx="3" fill="#c83e3b" stroke="#c4bfb4" stroke-width="1"/>
+    <text x="314" y="253" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#101014">pixel(412, 208) = #C83E3B</text>
+    <text x="292" y="276" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#4b5563">NO PATH · NO BOUNDARY · NO LABEL</text>
+
+    <!-- Strip 1: Dead Flatline Haptic Bar -->
+    <rect x="46" y="318" width="512" height="54" rx="10" fill="#f2f1ee" stroke="#d8d5ce" stroke-width="1"/>
+    <text x="62" y="349" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="700" fill="#4b5563">HAPTICS</text>
+    <line x1="126" y1="345" x2="340" y2="345" stroke="#c4bfb4" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="354" y="332" width="190" height="26" rx="13" fill="#fee2e2"/>
+    <text x="449" y="349" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#991b1b">NO CONTOURS DETECTED</text>
+
+    <!-- Strip 2: Muted Screen-Reader Alt-Text Bar -->
+    <rect x="46" y="384" width="512" height="54" rx="10" fill="#f2f1ee" stroke="#d8d5ce" stroke-width="1"/>
+    <!-- Minimal muted speaker glyph -->
+    <g transform="translate(62, 401)" fill="none" stroke="#4b5563" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="0,6 4,6 9,2 9,18 4,14 0,14" fill="#4b5563" fill-opacity="0.25"/>
+      <line x1="14" y1="6" x2="21" y2="14"/>
+      <line x1="21" y1="6" x2="14" y2="14"/>
+    </g>
+    <text x="94" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#4b5563">“Image of a human heart.”</text>
+    <text x="544" y="415" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#525b68">— exploration stops here</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- CENTER VS DIVIDER BADGE                                                -->
+  <!-- ====================================================================== -->
+  <g id="center-vs">
+    <line x1="600" y1="36" x2="600" y2="210" stroke="#d8d5ce" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <line x1="600" y1="270" x2="600" y2="444" stroke="#d8d5ce" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <circle cx="600" cy="240" r="24" fill="#ffffff" stroke="#c4bfb4" stroke-width="1.8"/>
+    <text x="600" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1" fill="#101014">VS</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- RIGHT PANEL: F13 ESPRESSO · NATIVE SEMANTIC SVG                        -->
+  <!-- ====================================================================== -->
+  <g id="panel-vector">
+    <rect x="624" y="24" width="548" height="432" rx="16" fill="#ffffff" stroke="#d8d5ce" stroke-width="1.3"/>
+    <!-- Cobalt-to-Amber top accent strip -->
+    <path d="M 640 24.75 L 910 24.75" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+    <path d="M 910 24.75 L 1156 24.75" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Header Row -->
+    <circle cx="648" cy="54" r="4.5" fill="#2563eb"/>
+    <text x="662" y="58" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1" fill="#1d4ed8">F13 ESPRESSO · NATIVE SEMANTIC SVG</text>
+    <rect x="1028" y="42" width="126" height="24" rx="12" fill="#dbeafe"/>
+    <text x="1091" y="58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#1e3a8a">LIVE VECTOR DOM</text>
+
+    <!-- Visual Stage: Crisp Bezier Heart + Exposed Anchor Nodes + Live Inspector -->
+    <rect x="642" y="82" width="512" height="224" rx="12" fill="#f2f1ee" stroke="#d8d5ce" stroke-width="1"/>
+    <g clip-path="url(#rvv_light_RightStageClip)">
+      <rect x="642" y="82" width="512" height="224" fill="url(#rvv_light_VecGrid)"/>
+
+      <!-- Crisp Vector Human Heart with Bezier Control Handles & Touch Ripple -->
+      <g transform="translate(658, 92) scale(0.70)">
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <!-- 1. Venous back vessels -->
+      <path d="M 76 206 L 76 244 Q 90 249 104 244 L 104 218 Z" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <path d="M 106 89 L 126 88 L 124 107 L 106 106 Q 103 97 106 89 Z" fill="#cfe6fe" stroke="#1d4ed8" stroke-width="1.8"/>
+      <path d="M 76 38 C 78 66, 78 96, 76 124 L 108 124 C 106 96, 106 66, 108 38 Q 92 43 76 38 Z" fill="#dbeafe" stroke="#2563eb" stroke-width="2.1"/>
+      <ellipse cx="92" cy="38" rx="16" ry="4.2" fill="#f2f1ee" stroke="#2563eb" stroke-width="1.8"/>
+
+      <!-- 2. Aortic Arch + Active Tactile Halo (tucks naturally behind foreground chambers & pulmonary trunk) -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="#fca5a5" stroke="#b91c1c" stroke-width="2.3"/>
+      
+      <!-- Active tactile highlight halo on Aorta contour -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#d97706" stroke-width="6.5" stroke-opacity="0.28" stroke-linejoin="round"/>
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#d97706" stroke-width="2.6" stroke-linejoin="round"/>
+
+      <!-- 3. Left & Right Atria -->
+      <path d="M 226 124 L 252 119 Q 255 126 252 132 L 228 136 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="1.8"/>
+      <path d="M 230 142 L 254 140 Q 257 146 254 152 L 228 154 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="1.8"/>
+      <path d="M 184 116 C 212 112, 232 124, 236 146 C 238 162, 226 176, 204 178 C 190 168, 182 146, 184 116 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="2"/>
+      <path d="M 76 116 C 50 128, 42 158, 52 188 C 60 209, 84 216, 114 202 C 122 178, 122 142, 108 116 Z" fill="#e0e7ff" stroke="#2563eb" stroke-width="2.1"/>
+
+      <!-- 4. Anterior Ventricles + Tactile Texture Overlays (cleanly seat over lower atria & IVC) -->
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.2"/>
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="url(#rvv_light_HatchRV)" stroke="none"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="#fecdd3" stroke="#be123c" stroke-width="2.2"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="url(#rvv_light_HatchLV)" stroke="none"/>
+      <!-- Interventricular septum tactile contour -->
+      <path d="M 136 154 C 148 196, 158 242, 166 282" fill="none" stroke="#101014" stroke-opacity="0.38" stroke-width="2" stroke-dasharray="4 3"/>
+
+      <!-- 5. Foreground Pulmonary Artery Trunk (crosses cleanly over ascending Aorta root) -->
+      <path d="M 118 160 C 122 132, 130 108, 148 94 C 162 83, 190 82, 236 86 L 236 109 C 198 106, 174 109, 162 121 C 152 131, 148 145, 148 162 Z" fill="#cfe6fe" stroke="#1d4ed8" stroke-width="2.2"/>
+      <ellipse cx="236" cy="97.5" rx="4.2" ry="11.5" fill="#f2f1ee" stroke="#1d4ed8" stroke-width="1.8"/>
+      
+      <!-- Exposed Bezier anchor nodes & tangent handles on <path id="aorta"> -->
+      <g stroke="#1d4ed8" stroke-width="1.6" fill="none">
+        <line x1="112" y1="68" x2="146" y2="30" stroke-dasharray="3.5 2.5"/>
+        <line x1="176" y1="32" x2="218" y2="74" stroke-dasharray="3.5 2.5"/>
+        <circle cx="112" cy="68" r="3.6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.9"/>
+        <circle cx="146" cy="30" r="3.6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.9"/>
+        <circle cx="176" cy="32" r="3.6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.9"/>
+        <circle cx="218" cy="74" r="3.6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.9"/>
+        <rect x="126.5" y="40.5" width="8" height="8" rx="1.6" fill="#9a3f06" stroke="#f2f1ee" stroke-width="1.4"/>
+        <rect x="195" y="53" width="8" height="8" rx="1.6" fill="#9a3f06" stroke="#f2f1ee" stroke-width="1.4"/>
+      </g>
+      
+      <!-- Concentric fingertip touch-ripple on Aorta boundary -->
+      <g>
+        <circle cx="199" cy="57" r="30" fill="url(#rvv_light_TouchGlow)"/>
+        <circle cx="199" cy="57" r="24" fill="none" stroke="#d97706" stroke-width="1.3" stroke-opacity="0.40"/>
+        <circle cx="199" cy="57" r="15.5" fill="none" stroke="#d97706" stroke-width="1.8" stroke-opacity="0.72"/>
+        <circle cx="199" cy="57" r="7.5" fill="#d97706" fill-opacity="0.95"/>
+        <circle cx="199" cy="57" r="3" fill="#ffffff"/>
+      </g>
+    </g>
+      </g>
+
+      <!-- Leader connector from Aorta Bezier Anchor (658 + 199*0.70 = 797, 92 + 57*0.70 = 132) to Inspector -->
+      <path d="M 812 132 L 886 132" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <circle cx="886" cy="132" r="3.5" fill="#d97706"/>
+
+      <!-- Live Semantic Node Inspector Card -->
+      <rect x="890" y="98" width="248" height="190" rx="10" fill="#ffffff" stroke="#2563eb" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="906" y="121" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.9" fill="#1d4ed8">ACTIVE VECTOR NODE</text>
+
+      <!-- Highlighted DOM tag pill -->
+      <rect x="906" y="131" width="216" height="28" rx="6" fill="#fef3c7" stroke="#d97706" stroke-opacity="0.55" stroke-width="1"/>
+      <text x="916" y="149" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#9a3f06">&lt;path id="aorta"/&gt;</text>
+
+      <!-- Structured semantic metadata rows -->
+      <text x="906" y="182" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Region</text>
+      <text x="1122" y="182" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#101014">Aortic Arch</text>
+      <line x1="906" y1="193" x2="1122" y2="193" stroke="#d8d5ce" stroke-width="0.9"/>
+
+      <text x="906" y="213" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Texture</text>
+      <text x="1122" y="213" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#9a3f06">arterial-pulse</text>
+      <line x1="906" y1="224" x2="1122" y2="224" stroke="#d8d5ce" stroke-width="0.9"/>
+
+      <text x="906" y="244" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Contour</text>
+      <text x="1122" y="244" text-anchor="end" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Cubic Bezier (C)</text>
+      <line x1="906" y1="255" x2="1122" y2="255" stroke="#d8d5ce" stroke-width="0.9"/>
+
+      <text x="906" y="274" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Labels</text>
+      <text x="1122" y="274" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#047857">55 Languages</text>
+    </g>
+
+    <!-- Strip 1: Live Haptic Boundary Spike Bar -->
+    <rect x="642" y="318" width="512" height="54" rx="10" fill="#f2f1ee" stroke="#d97706" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="658" y="349" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="700" fill="#9a3f06">HAPTICS</text>
+    <path d="M 714.0 345.0 L 716.2 347.6 L 718.4 348.1 L 720.6 346.1 L 722.9 343.2 L 725.1 341.8 L 727.3 342.9 L 729.5 345.7 L 731.7 347.9 L 733.9 347.8 L 736.2 345.4 L 738.4 342.7 L 740.6 341.8 L 742.8 343.6 L 745.0 346.4 L 747.2 348.2 L 749.5 347.3 L 751.7 344.6 L 753.9 342.2 L 756.1 342.1 L 758.3 344.3 L 760.5 347.1 L 762.8 348.2 L 765.0 346.8 L 767.2 343.9 L 769.4 341.9 L 771.6 342.4 L 773.8 345.0" fill="none" stroke="#1d4ed8" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M 773.8 345.0 L 778.8 330.0 L 783.8 359.0 L 788.8 337.0 L 793.8 345.0 L 793.8 347.5 L 796.1 342.9 L 798.3 339.2 L 800.5 337.2 L 802.8 337.0 L 805.0 337.4 L 807.3 339.1 L 809.5 342.2 L 811.7 346.4 L 814.0 347.9 L 816.2 348.4 L 818.4 348.7 L 820.7 349.0 L 822.9 349.0 L 825.1 348.9 L 827.4 348.5 L 829.6 348.1 L 831.9 347.6 L 834.1 343.7 L 836.3 339.8 L 838.6 337.4 L 840.8 337.0 L 843.0 337.3 L 845.3 338.6 L 847.5 341.5 L 849.7 345.5 L 852.0 347.8 L 854.2 348.3 L 856.5 348.7 L 858.7 348.9 L 860.9 349.0 L 863.2 348.9 L 865.4 348.6 L 867.6 348.2 L 869.9 347.7 L 872.1 344.7 L 874.3 340.5 L 876.6 337.8 L 878.8 337.0 L 881.1 337.1 L 883.3 338.3 L 885.5 340.8 L 887.8 344.6 L 890.0 347.7" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="902" y="332" width="238" height="26" rx="13" fill="#fef3c7"/>
+    <text x="1021" y="349" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.8" font-weight="700" fill="#92400e">BOUNDARY TICK · DISTINCT TEXTURE</text>
+
+    <!-- Strip 2: Live Multi-Region Narration Bar -->
+    <rect x="642" y="384" width="512" height="54" rx="10" fill="#f2f1ee" stroke="#059669" stroke-opacity="0.50" stroke-width="1"/>
+    <g>
+      <rect x="658" y="407.0" width="4" height="8" rx="2" fill="#047857"/>
+      <rect x="665" y="403.0" width="4" height="16" rx="2" fill="#047857"/>
+      <rect x="672" y="400.0" width="4" height="22" rx="2" fill="#047857"/>
+      <rect x="679" y="405.0" width="4" height="12" rx="2" fill="#047857"/>
+      <rect x="686" y="401.0" width="4" height="20" rx="2" fill="#047857"/>
+      <rect x="693" y="406.0" width="4" height="10" rx="2" fill="#047857"/>
+    </g>
+    <text x="712" y="415" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#101014">“Aorta · Left Ventricle · 55-Language Labels”</text>
+    <rect x="1064" y="398" width="76" height="26" rx="13" fill="#d1fae5"/>
+    <text x="1102" y="415" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#065f46">LIVE TTS</text>
+  </g>
+</svg>
