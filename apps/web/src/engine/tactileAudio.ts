@@ -1,3 +1,4 @@
+import { requestPlaybackAudioSession } from '../platform/audioSession';
 import type { FrameEdge } from './orientationAids';
 
 export type VoiceChimeKind = 'mic_open' | 'confirm' | 'arrival';
@@ -18,22 +19,22 @@ const SPATIAL_BEACON_PENTATONIC_HZ: readonly number[] = [
   880.0,
 ];
 
-interface AudioSessionNavigator extends Navigator {
-  audioSession?: {
-    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
-  };
-}
+// Browsers leave resume() pending (not rejected) until a real user activation arrives, and a touch
+// pointerdown is not one, so callers such as the voice connect path must never block on it.
+const RESUME_WAIT_BUDGET_MS = 250;
 
-function setSafariAudioSessionType(type: 'playback' | 'play-and-record'): void {
-  if (typeof navigator === 'undefined') {
-    return;
-  }
-  const nav = navigator as AudioSessionNavigator;
-  if (nav.audioSession && nav.audioSession.type !== type) {
-    try {
-      nav.audioSession.type = type;
-    } catch {
-      // Ignore unsupported audioSession transitions.
+async function resumeWithinBudget(ctx: AudioContext): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<void>((resolve) => {
+    timer = globalThis.setTimeout(resolve, RESUME_WAIT_BUDGET_MS);
+  });
+  try {
+    await Promise.race([ctx.resume().catch(() => undefined), budget]);
+  } catch {
+    // Resume may still require a direct user gesture.
+  } finally {
+    if (timer !== undefined) {
+      globalThis.clearTimeout(timer);
     }
   }
 }
@@ -150,20 +151,16 @@ export class TactileAudioEngine {
       return null;
     }
 
-    // iOS Safari loudspeaker guard: default to 'playback' on first user tap.
-    setSafariAudioSessionType('playback');
+    // iOS Safari loudspeaker guard: default to 'playback' unless the live microphone holds the session.
+    requestPlaybackAudioSession();
 
     const ctx = this.ensureContext();
     if (!ctx) {
       return null;
     }
 
-    if (ctx.state === 'suspended') {
-      try {
-        await ctx.resume();
-      } catch {
-        // Resume may still require a direct user gesture.
-      }
+    if (ctx.state !== 'running' && ctx.state !== 'closed') {
+      await resumeWithinBudget(ctx);
     }
 
     return this.ctx;
