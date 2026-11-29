@@ -39,7 +39,7 @@ Run the full verification pipeline before opening a pull request or pushing to `
 
 ```bash
 ./scripts/check-env.sh --strict   # Env permissions, forbidden files, and gitleaks scan
-npm run verify                    # tsc -b (TS 7.0.2), eslint --max-warnings=0, Vitest (11 high-signal tests), builds, npm audit
+npm run verify                    # tsc -b (TS 7.0.2), eslint --max-warnings=0, Vitest (14 high-signal tests), builds, npm audit
 npm run test:security             # SVG sanitizer, shared schema, HTTP header/auth, and Live token/explore route suites
 npm run test:e2e                  # Playwright smoke: `/` renders a sanitized plate; built bundles contain no secret names
 ```

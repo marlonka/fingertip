@@ -265,6 +265,12 @@ export function createBackendCoreRuntime(
     }
   }
 
+  if (config.nodeEnv === 'production' && !config.judgePasscode) {
+    logger.warn(
+      'JUDGE_PASSCODE is not set: generation, voice, and publish routes are open to any caller (rate limits only)'
+    );
+  }
+
   const espressoService =
     options.espressoService ??
     new EspressoService({
@@ -477,6 +483,7 @@ export function createBackendCoreRuntime(
               isPublic: input.isPublic,
             }),
           appOrigin: config.appOrigin,
+          isJudgeAuthorized,
           logger,
         });
       }),

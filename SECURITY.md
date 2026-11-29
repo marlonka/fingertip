@@ -50,7 +50,7 @@ Every dynamic SVG (F13 Espresso outputs and seeded plates) passes through `sanit
 - **CI Security Workflows (40-Char SHA-Pinned Actions, `persist-credentials: false`, Minimal Permissions):**
   - `.github/workflows/secret-scan.yml` — SHA-256 verified `gitleaks 8.30.1` across full Git history (`--ignore-gitleaks-allow` plus base-branch `.gitleaks.toml` anti-weakening verification), forbidden secret-file checks, and unsafe symlink blocking.
   - `.github/workflows/security-gates.yml` — Python YAML AST policy audit across all workflows (40-char SHA pinning, least-privilege `permissions:`, explicit `timeout-minutes:`, zero `pull_request_target`/`workflow_run`, zero `${{ ... }}` interpolation in `run:`), dynamic `shellcheck`, SHA-256 verified **Aikido Safe Chain `1.5.30`**, committed-lockfile enforcement, and SHA-256 verified **Google OSV-Scanner `v2.7.1`**.
-  - `.github/workflows/ci.yml` — Full `npm run verify` (`tsc -b`, `eslint --max-warnings=0`, 11 high-signal Vitest tests, production builds, `npm audit`) plus a built-bundle secret grep. The Playwright smoke suite (`npm run test:e2e`) runs locally.
+  - `.github/workflows/ci.yml` — Full `npm run verify` (`tsc -b`, `eslint --max-warnings=0`, 14 high-signal Vitest tests, production builds, `npm audit`) plus a built-bundle secret grep. The Playwright smoke suite (`npm run test:e2e`) runs locally.
 - **Hardened Container Image (`Dockerfile`):** Multi-stage build digest-pinned to `node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5`, runs `apk upgrade --no-cache`, installs production dependencies with `--ignore-scripts`, runs strictly as non-root `USER node`, and configures a `/healthz` `HEALTHCHECK`.
 
 ---
