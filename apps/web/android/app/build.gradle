@@ -50,6 +50,16 @@ android {
     }
 }
 
+// Dependency locking: pins the app's own compile/runtime classpaths (everything that ships in
+// the APK, plus test classpaths) in gradle.lockfile so SCA scans exact resolved versions.
+// After changing a dependency, variables.gradle, or a Capacitor package, regenerate from apps/web/android:
+//   npx --workspace=@fingertip/web cap sync android && ./gradlew :app:dependencies --write-locks
+configurations.configureEach { configuration ->
+    if (configuration.name.endsWith('CompileClasspath') || configuration.name.endsWith('RuntimeClasspath')) {
+        configuration.resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
