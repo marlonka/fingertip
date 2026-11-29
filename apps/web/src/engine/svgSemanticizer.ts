@@ -591,10 +591,6 @@ export class SvgSemanticizer {
     return bestEnclosing ?? bestNear;
   }
 
-  getKeywords(): readonly string[] {
-    return this.keywords;
-  }
-
   hitTest(
     point: SvgPoint,
     edgeRailHalfWidthSvg: number,

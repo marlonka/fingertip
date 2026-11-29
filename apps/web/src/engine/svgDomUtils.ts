@@ -397,29 +397,6 @@ export function parseAndCloneAllowlistedSvg(
   }
 }
 
-/**
- * Runs SVG markup through `parseAndCloneAllowlistedSvg` and re-serializes it via `XMLSerializer`
- * so downstream SVG parsers (e.g. Three.js `SVGLoader.parse`) never encounter `<use>` cycles,
- * XML entities, or disallowed elements/attributes.
- */
-export function serializeAllowlistedSvg(
-  svgMarkup: string,
-  options: ParseAllowlistedSvgOptions = {}
-): string | null {
-  if (typeof XMLSerializer === 'undefined') {
-    return null;
-  }
-  const safeSvg = parseAndCloneAllowlistedSvg(svgMarkup, options);
-  if (!safeSvg) {
-    return null;
-  }
-  try {
-    return new XMLSerializer().serializeToString(safeSvg);
-  } catch {
-    return null;
-  }
-}
-
 export function createEmptyFallbackSvg(
   fallbackViewBox: SvgViewBox,
   targetDoc: Document = document
@@ -477,33 +454,6 @@ export function buildPathIdToRegionMap(
     }
   }
   return map;
-}
-
-/**
- * Collects candidate region/element identifiers from `el` up to `stopAt` / `<svg>`.
- * `data-region-id` attributes are ordered before raw `id` attributes at each level.
- */
-export function collectSvgElementCandidateIds(
-  el: Element | null | undefined,
-  stopAt?: Element | null
-): string[] {
-  const ids: string[] = [];
-  let current: Element | null | undefined = el;
-  while (current && current !== stopAt) {
-    if (current.localName.toLowerCase() === 'svg') {
-      break;
-    }
-    const dataRegion = current.getAttribute('data-region-id')?.trim();
-    if (dataRegion) {
-      ids.push(dataRegion);
-    }
-    const idAttr = current.getAttribute('id')?.trim();
-    if (idAttr) {
-      ids.push(idAttr);
-    }
-    current = current.parentElement;
-  }
-  return ids;
 }
 
 /**
@@ -578,8 +528,6 @@ export interface AutoFrameSvgViewBoxOptions {
     readonly maxY: number;
   } | null;
 }
-
-export const ZOOM_DETAIL_REVEAL_THRESHOLD = 1.6;
 export const TACTILE_ZOOM_MIN = 1;
 export const TACTILE_ZOOM_MAX = 8;
 export const ZOOM_STROKE_EXPONENT = 0.72;

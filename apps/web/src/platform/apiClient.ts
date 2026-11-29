@@ -3,15 +3,9 @@ import {
   type AppLocale,
   type ExploreRequest,
   type ExploreSseEvent,
-  type JudgeUnlockRequest,
-  type JudgeUnlockResponse,
   type LiveTokenRequest,
   type LiveTokenResponse,
-  type PlateCategory,
-  type PlateSummary,
   type ProblemDetails,
-  type PublishArtifactRequest,
-  type PublishArtifactResponse,
   type TactilePlate,
   type VoiceTokenRequest,
   type VoiceTokenResponse,
@@ -22,8 +16,6 @@ export interface VoiceSpeakRequest {
   readonly language: AppLocale;
   readonly speechRate?: number;
 }
-
-export type VoiceTranscribeContentType = 'audio/wav' | 'audio/ogg' | 'audio/webm' | 'audio/pcm';
 
 export class ApiProblemError extends Error {
   readonly problem: ProblemDetails;
@@ -64,22 +56,6 @@ export function getApiBaseUrl(): string {
 
 function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-}
-
-export function getWsUrl(path: '/ws/experience' | '/ws/stage'): string {
-  const base = getApiBaseUrl();
-  if (base.length > 0) {
-    const parsed = new URL(base);
-    const protocol =
-      parsed.protocol === 'https:' || !isLoopbackHost(parsed.hostname) ? 'wss:' : 'ws:';
-    return `${protocol}//${parsed.host}${path}`;
-  }
-  if (typeof window !== 'undefined' && window.location) {
-    const { protocol, host, hostname } = window.location;
-    const wsProtocol = protocol === 'https:' || !isLoopbackHost(hostname) ? 'wss:' : 'ws:';
-    return `${wsProtocol}//${host}${path}`;
-  }
-  return `ws://127.0.0.1:3000${path}`;
 }
 
 const SINGLE_SLASH_PATH_RE = /^\/(?!\/|\\)/;
@@ -149,63 +125,6 @@ function isAllowedOrigin(parsed: URL): boolean {
     return true;
   }
   return false;
-}
-
-export function isSafeHttpsUrl(raw: string): boolean {
-  if (typeof raw !== 'string') {
-    return false;
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || hasControlChars(trimmed)) {
-    return false;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.length > 0 &&
-      parsed.username.length === 0 &&
-      parsed.password.length === 0
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function resolveSafeShareUrl(
-  rawUrl: string | null | undefined,
-  fallbackPath: string
-): string {
-  const fallbackOrigin = getWindowHttpOrigin() ?? 'https://fingertip.app';
-  const trimmedFallback = fallbackPath.trim();
-  const normalizedFallbackPath = trimmedFallback.startsWith('/')
-    ? trimmedFallback
-    : `/${trimmedFallback}`;
-  const safeFallbackPath =
-    !hasControlChars(normalizedFallbackPath) && SINGLE_SLASH_PATH_RE.test(normalizedFallbackPath)
-      ? normalizedFallbackPath
-      : '/';
-  const fallbackUrl = `${fallbackOrigin}${safeFallbackPath}`;
-
-  if (typeof rawUrl !== 'string') {
-    return fallbackUrl;
-  }
-  const trimmed = rawUrl.trim();
-  if (trimmed.length === 0 || hasControlChars(trimmed)) {
-    return fallbackUrl;
-  }
-  if (!/^https?:\/\//i.test(trimmed)) {
-    return fallbackUrl;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (isAllowedOrigin(parsed)) {
-      return parsed.href;
-    }
-  } catch {
-    // Fall through to safe local share URL.
-  }
-  return fallbackUrl;
 }
 
 export function resolveAssetUrl(path: string | null): string | null {
@@ -617,144 +536,4 @@ export async function fetchVoiceAudio(
   } catch (err) {
     throw wrapTransportError(err, url);
   }
-}
-
-export async function transcribeVoiceAudio(
-  audio: Blob | Uint8Array | ArrayBuffer,
-  contentType: VoiceTranscribeContentType,
-  language: AppLocale,
-  signal?: AbortSignal
-): Promise<string> {
-  const url = resolveApiUrl(`/api/voice/transcribe?language=${encodeURIComponent(language)}`);
-  const deadline = createDeadlineSignal(20_000, signal);
-
-  let body: Blob;
-  if (audio instanceof Blob) {
-    body = audio;
-  } else if (audio instanceof Uint8Array) {
-    const copied = new Uint8Array(audio.byteLength);
-    copied.set(audio);
-    body = new Blob([copied.buffer], { type: contentType });
-  } else {
-    body = new Blob([audio], { type: contentType });
-  }
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      credentials: 'include',
-      signal: deadline,
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': contentType,
-      },
-      body,
-    });
-
-    if (!response.ok) {
-      const problem = await parseProblemResponse(response);
-      throw new ApiProblemError(problem);
-    }
-
-    const parsed: unknown = await response.json();
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'transcript' in parsed &&
-      typeof (parsed as { transcript?: unknown }).transcript === 'string'
-    ) {
-      return (parsed as { transcript: string }).transcript.trim();
-    }
-    return '';
-  } catch (err) {
-    throw wrapTransportError(err, url);
-  }
-}
-
-export async function fetchCommons(
-  category?: PlateCategory,
-  signal?: AbortSignal
-): Promise<PlateSummary[]> {
-  const params = new URLSearchParams();
-  if (category) {
-    params.set('category', category);
-  }
-  const suffix = params.toString();
-  const path = suffix.length > 0 ? `/api/commons?${suffix}` : '/api/commons';
-  const raw = await fetchJson<unknown>(path, { method: 'GET' }, 15_000, signal);
-  if (Array.isArray(raw)) {
-    return raw as PlateSummary[];
-  }
-  if (typeof raw === 'object' && raw !== null) {
-    if ('items' in raw && Array.isArray((raw as { items?: unknown }).items)) {
-      return (raw as { items: PlateSummary[] }).items;
-    }
-    if ('plates' in raw && Array.isArray((raw as { plates?: unknown }).plates)) {
-      return (raw as { plates: PlateSummary[] }).plates;
-    }
-  }
-  return [];
-}
-
-export async function fetchPlateBySlug(
-  slugOrId: string,
-  signal?: AbortSignal
-): Promise<TactilePlate> {
-  const clean = encodeURIComponent(slugOrId.trim());
-  try {
-    const raw = await fetchJson<unknown>(
-      `/api/artifacts/${clean}`,
-      { method: 'GET' },
-      15_000,
-      signal
-    );
-    return extractPlate(raw);
-  } catch (apiErr) {
-    if (signal?.aborted) {
-      throw apiErr;
-    }
-    // Fall back to static pre-baked offline plate bundled under /plates/<slug>.json
-    try {
-      const response = await fetch(`/plates/${clean}.json`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        signal: createDeadlineSignal(8_000, signal),
-      });
-      if (response.ok) {
-        const staticData: unknown = await response.json();
-        return extractPlate(staticData);
-      }
-    } catch {
-      // Rethrow primary API error so callers can decide whether to use in-memory fallback.
-    }
-    throw apiErr;
-  }
-}
-
-export async function publishArtifact(
-  req: PublishArtifactRequest
-): Promise<PublishArtifactResponse> {
-  return fetchJson<PublishArtifactResponse>(
-    '/api/artifacts/publish',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    20_000
-  );
-}
-
-export async function getJudgeStatus(): Promise<JudgeUnlockResponse> {
-  return fetchJson<JudgeUnlockResponse>('/api/auth/judge-status', { method: 'GET' }, 10_000);
-}
-
-export async function unlockJudge(req: JudgeUnlockRequest): Promise<JudgeUnlockResponse> {
-  return fetchJson<JudgeUnlockResponse>(
-    '/api/auth/judge-unlock',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    10_000
-  );
 }
