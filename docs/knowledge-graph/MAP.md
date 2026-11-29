@@ -2,7 +2,7 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `7728c0ca22f58ae8` (schema `1.0.0`)
+- **Graph Digest:** `9879234b4e569714` (schema `1.0.0`)
 - **Nodes:** 79 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 27 static assets
 - **Edges:** 467 total · **Diagnostics:** 10 errors, 0 warnings
 
@@ -112,7 +112,7 @@ flowchart LR
 
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `apps/server/__tests__/liveAndExplore.test.ts` | `test` | 357 | 0 | 0 | 13 | 0 |
+| `apps/server/__tests__/liveAndExplore.test.ts` | `test` | 376 | 0 | 0 | 13 | 0 |
 | `apps/server/__tests__/security.test.ts` | `test` | 146 | 0 | 0 | 9 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 257 | 5 | 10 | 3 | 2 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 6 | 0 | 2 |
@@ -140,21 +140,21 @@ flowchart LR
 | `apps/server/src/services/gemini/livingAid.ts` | `server-service` | 972 | 8 | 2 | 4 | 0 |
 | `apps/server/src/services/gemini/shared.ts` | `server-service` | 239 | 12 | 6 | 1 | 0 |
 | `apps/server/src/services/gemini/voiceCompanion.ts` | `server-service` | 232 | 2 | 2 | 4 | 0 |
-| `apps/server/src/services/geminiLive.ts` | `server-service` | 375 | 7 | 5 | 3 | 2 |
+| `apps/server/src/services/geminiLive.ts` | `server-service` | 479 | 8 | 5 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 448 | 6 | 4 | 5 | 2 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 484 | 5 | 4 | 5 | 2 |
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 786 | 5 | 2 | 4 | 0 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
-| `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 89 | 0 | 0 | 0 | 0 |
+| `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 192 | 0 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 56 | 0 | 0 | 0 | 0 |
-| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 497 | 0 | 0 | 8 | 0 |
+| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 536 | 0 | 0 | 8 | 0 |
 | `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 296 | 0 | 0 | 11 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 91 | 2 | 1 | 5 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 104 | 3 | 1 | 1 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 114 | 4 | 2 | 0 | 0 |
 | `apps/web/src/components/TactileGeneratingStage.tsx` | `web-component` | 77 | 3 | 1 | 0 | 0 |
 | `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2922 | 14 | 4 | 19 | 2 |
-| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1650 | 7 | 4 | 4 | 1 |
+| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1826 | 8 | 4 | 4 | 1 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2125 | 4 | 2 | 5 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 559 | 4 | 2 | 6 | 1 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 108 | 8 | 1 | 4 | 0 |
