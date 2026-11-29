@@ -17,6 +17,7 @@ vi.mock('../platform/apiClient', () => ({
 import {
   INACTIVE_TALKBACK_BOUNDS,
   computeTalkBackCanvasBounds,
+  computeVoiceZoomViewBox,
   serializeTalkBackBoundsKey,
   type ComputeTalkBackBoundsInput,
 } from '../components/TactileSvgCanvas';
@@ -297,5 +298,75 @@ describe('TactileSessionController canvas AT fallback channel compliance', () =>
     ctrl.announceZoomCue(4, 'zoom');
 
     expect(ariaNotifySpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('Voice 1x / 3x zoom target geometry (computeVoiceZoomViewBox)', () => {
+  const baseViewBox = { x: 0, y: 0, width: 900, height: 900 };
+  const sampleRegions = createSamplePlate().livingAid.regions;
+
+  it('centers 3x viewBox by precedence: regionId/regionName -> centerNorm -> last pointer on currentViewBox -> center, clamped inside baseViewBox', () => {
+    // (a) regionId takes precedence over regionName & centerNorm -> centers on Left ventricle (520, 530)
+    const byId = computeVoiceZoomViewBox(3, {
+      baseViewBox,
+      currentViewBox: baseViewBox,
+      regions: sampleRegions,
+      target: {
+        regionId: 'LEFT-VENTRICLE',
+        regionName: 'aorta',
+        centerNorm: { x: 0.1, y: 0.1 },
+      },
+      latestPointerNorm: { x: 0.9, y: 0.9 },
+    });
+    expect(byId.focusedRegionLabel).toBe('Left ventricle');
+    expect(byId.viewBox).toEqual({ x: 370, y: 380, width: 300, height: 300 });
+
+    // (b) regionName case-insensitive substring match -> centers on region centroid (290, 260)
+    const byName = computeVoiceZoomViewBox(3, {
+      baseViewBox,
+      currentViewBox: baseViewBox,
+      regions: sampleRegions,
+      target: { regionName: 'aor' },
+      latestPointerNorm: { x: 0.9, y: 0.9 },
+    });
+    expect(byName.focusedRegionLabel).toBe('Aorta');
+    expect(byName.viewBox).toEqual({ x: 140, y: 110, width: 300, height: 300 });
+
+    // (c) centerNorm fallback -> clamped at right/top corner so viewBox never escapes baseViewBox
+    const byNormClamped = computeVoiceZoomViewBox(3, {
+      baseViewBox,
+      currentViewBox: baseViewBox,
+      regions: sampleRegions,
+      target: { centerNorm: { x: 0.99, y: 0.02 } },
+      latestPointerNorm: null,
+    });
+    expect(byNormClamped.focusedRegionLabel).toBeUndefined();
+    expect(byNormClamped.viewBox).toEqual({ x: 600, y: 0, width: 300, height: 300 });
+
+    // (d) latestPointerNorm fallback maps onto currentViewBox (not baseViewBox)
+    const byPointer = computeVoiceZoomViewBox(3, {
+      baseViewBox,
+      currentViewBox: { x: 0, y: 0, width: 300, height: 300 },
+      regions: sampleRegions,
+      latestPointerNorm: { x: 0.5, y: 0.5 },
+    });
+    expect(byPointer.viewBox).toEqual({ x: 0, y: 0, width: 300, height: 300 });
+
+    // (e) no target & no pointer -> center of baseViewBox; factor 1 -> exact baseViewBox reset
+    const byCenter = computeVoiceZoomViewBox(3, {
+      baseViewBox,
+      currentViewBox: baseViewBox,
+      regions: sampleRegions,
+      latestPointerNorm: null,
+    });
+    expect(byCenter.viewBox).toEqual({ x: 300, y: 300, width: 300, height: 300 });
+    expect(
+      computeVoiceZoomViewBox(1, {
+        baseViewBox,
+        currentViewBox: byCenter.viewBox,
+        regions: sampleRegions,
+        latestPointerNorm: { x: 0.1, y: 0.1 },
+      })
+    ).toEqual({ viewBox: baseViewBox });
   });
 });

@@ -95,6 +95,24 @@ const KEYBOARD_ZOOM_STEP = 1.4;
 const WHEEL_SYNC_DEBOUNCE_MS = 120;
 const ZOOM_MILESTONES: readonly number[] = [2, 3, 4, 6, 8];
 
+export interface TactileCanvasZoomTarget {
+  readonly regionName?: string;
+  readonly regionId?: string;
+  readonly centerNorm?: SvgPoint;
+  readonly announce?: boolean;
+}
+
+export interface TactileCanvasZoomResult {
+  readonly zoom: number;
+  readonly focusedRegionLabel?: string;
+}
+
+export interface TactileCanvasZoomApi {
+  zoomTo(factor: 1 | 3, target?: TactileCanvasZoomTarget): TactileCanvasZoomResult;
+  resetZoom(announce?: boolean): void;
+  getZoom(): number;
+}
+
 export interface TactileSvgCanvasProps {
   plate: TactilePlate;
   mode?: 'interactive' | 'specimen' | 'dark_instrument';
@@ -108,6 +126,8 @@ export interface TactileSvgCanvasProps {
   bottomDockRef?: RefObject<HTMLElement | null>;
   onBottomDockHoverChange?: (over: boolean) => void;
   onControllerReady?: (controller: TactileSessionController) => void;
+  onZoomApiReady?: (api: TactileCanvasZoomApi | null) => void;
+  onZoomChange?: (zoom: number) => void;
   onPointerTelemetry?: (telemetry: TactilePointerTelemetry) => void;
   onAskRegionQuestion?: (region: SemanticRegion) => void;
   onFrameBump?: (edge: 'left' | 'right' | 'top' | 'bottom') => void;
@@ -313,21 +333,127 @@ function computeAnchoredZoomViewBox(
   };
 }
 
-function formatZoomNumber(zoom: number, locale: 'en' | 'de'): string {
-  const fixed = zoom.toFixed(1);
-  return locale === 'de' ? fixed.replace('.', ',') : fixed;
+export interface ComputeVoiceZoomInput {
+  readonly baseViewBox: SvgViewBox;
+  readonly currentViewBox: SvgViewBox;
+  readonly regions: readonly SemanticRegion[];
+  readonly target?: TactileCanvasZoomTarget;
+  readonly latestPointerNorm: SvgPoint | null;
 }
 
-function formatZoomBadgeLabel(zoom: number, locale: 'en' | 'de'): string {
-  const num = formatZoomNumber(zoom, locale);
-  return locale === 'de' ? `${num}× · 1×` : `${num}× · Reset`;
+export interface ComputeVoiceZoomOutput {
+  readonly viewBox: SvgViewBox;
+  readonly focusedRegionLabel?: string;
 }
 
-function formatZoomResetAriaLabel(zoom: number, locale: 'en' | 'de'): string {
-  const num = formatZoomNumber(zoom, locale);
-  return locale === 'de'
-    ? `Zoom ${num}×. Auf 1× zurücksetzen`
-    : `Zoom ${num}×. Reset to 1×`;
+function findTargetRegion(
+  regions: readonly SemanticRegion[],
+  target?: TactileCanvasZoomTarget
+): SemanticRegion | null {
+  if (!target || regions.length === 0) {
+    return null;
+  }
+  const targetId = target.regionId?.trim();
+  if (targetId) {
+    const exactId = regions.find((r) => r.id === targetId);
+    if (exactId) {
+      return exactId;
+    }
+    const targetIdLower = targetId.toLowerCase();
+    const ciId = regions.find((r) => r.id.toLowerCase() === targetIdLower);
+    if (ciId) {
+      return ciId;
+    }
+  }
+  const targetName = target.regionName?.trim();
+  if (targetName) {
+    const query = targetName.toLowerCase();
+    const exactMatch = regions.find(
+      (r) => r.label.toLowerCase() === query || r.id.toLowerCase() === query
+    );
+    if (exactMatch) {
+      return exactMatch;
+    }
+    const substringMatch = regions.find(
+      (r) => r.label.toLowerCase().includes(query) || r.id.toLowerCase().includes(query)
+    );
+    if (substringMatch) {
+      return substringMatch;
+    }
+    const reverseMatch = regions.find(
+      (r) => r.label.trim().length >= 2 && query.includes(r.label.toLowerCase())
+    );
+    if (reverseMatch) {
+      return reverseMatch;
+    }
+  }
+  return null;
+}
+
+export function computeVoiceZoomViewBox(
+  factor: 1 | 3,
+  input: ComputeVoiceZoomInput
+): ComputeVoiceZoomOutput {
+  const { baseViewBox: baseVb, currentViewBox: curVb, regions, target, latestPointerNorm } = input;
+  if (factor === 1) {
+    return { viewBox: { ...baseVb } };
+  }
+
+  const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+  let centerX = baseVb.x + baseVb.width / 2;
+  let centerY = baseVb.y + baseVb.height / 2;
+  let focusedRegionLabel: string | undefined;
+
+  const matchedRegion = findTargetRegion(regions, target);
+  if (
+    matchedRegion &&
+    Number.isFinite(matchedRegion.centroid.x) &&
+    Number.isFinite(matchedRegion.centroid.y)
+  ) {
+    centerX = matchedRegion.centroid.x;
+    centerY = matchedRegion.centroid.y;
+    focusedRegionLabel = matchedRegion.label;
+  } else if (
+    target?.centerNorm &&
+    Number.isFinite(target.centerNorm.x) &&
+    Number.isFinite(target.centerNorm.y)
+  ) {
+    centerX = baseVb.x + clamp01(target.centerNorm.x) * baseVb.width;
+    centerY = baseVb.y + clamp01(target.centerNorm.y) * baseVb.height;
+  } else if (
+    latestPointerNorm &&
+    Number.isFinite(latestPointerNorm.x) &&
+    Number.isFinite(latestPointerNorm.y)
+  ) {
+    centerX = curVb.x + clamp01(latestPointerNorm.x) * curVb.width;
+    centerY = curVb.y + clamp01(latestPointerNorm.y) * curVb.height;
+  }
+
+  const nextWidth = baseVb.width / factor;
+  const nextHeight = baseVb.height / factor;
+  const maxX = baseVb.x + baseVb.width - nextWidth;
+  const maxY = baseVb.y + baseVb.height - nextHeight;
+  return {
+    viewBox: {
+      x: Math.min(maxX, Math.max(baseVb.x, centerX - nextWidth / 2)),
+      y: Math.min(maxY, Math.max(baseVb.y, centerY - nextHeight / 2)),
+      width: nextWidth,
+      height: nextHeight,
+    },
+    focusedRegionLabel,
+  };
+}
+
+function formatZoomNumber(zoom: number): string {
+  return zoom.toFixed(1);
+}
+
+function formatZoomBadgeLabel(zoom: number): string {
+  return `${formatZoomNumber(zoom)}× · Reset`;
+}
+
+function formatZoomResetAriaLabel(zoom: number): string {
+  return `Zoom ${formatZoomNumber(zoom)}×. Reset to 1×`;
 }
 
 /**
@@ -496,60 +622,31 @@ function parseSvgViewBoxAttr(raw: string | null, fallback: SvgViewBox): SvgViewB
 }
 
 const CANVAS_COPY = {
-  en: {
-    canvasLabel: 'Tactile vector plate',
-    roleDescription: 'tactile drawing',
-    atInstructions:
-      'Double-tap to hear the overview, then double-tap again to step through each part. To trace the raised lines directly, double-tap and hold until the tone, then slide your finger.',
-    depthFrame: 'Frame',
-    depthRegions: 'Regions',
-    depthFlow: 'Flow',
-    depthAnnouncePrefix: 'Depth',
-    fullPlateAnnounce: 'Full plate.',
-    tourStoppedAnnounce: 'Guided tour stopped.',
-    isolatedPrefix: 'Isolated',
-    beaconOffAnnounce: 'Sonar beacon off.',
-    regionListLabel: 'Accessible regions',
-    noRegions: 'No named regions mapped on this plate.',
-    isolate: 'Isolate',
-    clearIsolate: 'Show all',
-    ask: 'Ask',
-    splitSliderLabel: 'Vector to photo split',
-    frameEdgeBump: 'Plate edge',
-    edges: {
-      left: 'left',
-      right: 'right',
-      top: 'top',
-      bottom: 'bottom',
-    } as Record<FrameEdge, string>,
-  },
-  de: {
-    canvasLabel: 'Taktiles Vektor-Tastblatt',
-    roleDescription: 'Tastgrafik',
-    atInstructions:
-      'Doppeltippen für die Übersicht, danach erneut doppeltippen, um Teil für Teil durchzugehen. Zum direkten Ertasten der Linien doppeltippen, halten bis zum Ton und dann gleiten.',
-    depthFrame: 'Rahmen',
-    depthRegions: 'Bereiche',
-    depthFlow: 'Fluss',
-    depthAnnouncePrefix: 'Tiefe',
-    fullPlateAnnounce: 'Ganzes Tastblatt.',
-    tourStoppedAnnounce: 'Geführte Tour beendet.',
-    isolatedPrefix: 'Isoliert',
-    beaconOffAnnounce: 'Sonar-Signal aus.',
-    regionListLabel: 'Barrierefreie Bereiche',
-    noRegions: 'Keine benannten Bereiche auf diesem Tastblatt.',
-    isolate: 'Isolieren',
-    clearIsolate: 'Alle zeigen',
-    ask: 'Fragen',
-    splitSliderLabel: 'Vektor-zu-Foto-Trenner',
-    frameEdgeBump: 'Blattrand',
-    edges: {
-      left: 'links',
-      right: 'rechts',
-      top: 'oben',
-      bottom: 'unten',
-    } as Record<FrameEdge, string>,
-  },
+  canvasLabel: 'Tactile vector plate',
+  roleDescription: 'tactile drawing',
+  atInstructions:
+    'Double-tap to hear the overview, then double-tap again to step through each part. To trace the raised lines directly, double-tap and hold until the tone, then slide your finger.',
+  depthFrame: 'Frame',
+  depthRegions: 'Regions',
+  depthFlow: 'Flow',
+  depthAnnouncePrefix: 'Depth',
+  fullPlateAnnounce: 'Full plate.',
+  tourStoppedAnnounce: 'Guided tour stopped.',
+  isolatedPrefix: 'Isolated',
+  beaconOffAnnounce: 'Sonar beacon off.',
+  regionListLabel: 'Accessible regions',
+  noRegions: 'No named regions mapped on this plate.',
+  isolate: 'Isolate',
+  clearIsolate: 'Show all',
+  ask: 'Ask',
+  splitSliderLabel: 'Vector to photo split',
+  frameEdgeBump: 'Plate edge',
+  edges: {
+    left: 'left',
+    right: 'right',
+    top: 'top',
+    bottom: 'bottom',
+  } as Record<FrameEdge, string>,
 } as const;
 
 export function TactileSvgCanvas({
@@ -565,6 +662,8 @@ export function TactileSvgCanvas({
   bottomDockRef,
   onBottomDockHoverChange,
   onControllerReady,
+  onZoomApiReady,
+  onZoomChange,
   onPointerTelemetry,
   onAskRegionQuestion,
   onFrameBump,
@@ -626,7 +725,6 @@ export function TactileSvgCanvas({
     readonly SemanticRegion[]
   >([]);
 
-  const locale = useA11yStore((s) => s.locale);
   const speechRate = useA11yStore((s) => s.speechRate);
   const verbosity = useA11yStore((s) => s.verbosity);
   const tactileDepth = useA11yStore((s) => s.tactileDepth);
@@ -649,17 +747,20 @@ export function TactileSvgCanvas({
   const muted = useVoiceStore((s) => s.muted);
 
   const allowKeyboardShortcuts = mode === 'interactive' || (mode === 'specimen' && !hapticsOnly);
-  const t = CANVAS_COPY[locale];
+  const t = CANVAS_COPY;
   const resolvedPhotoUrl = useMemo(() => resolveAssetUrl(plate.photoUrl), [plate.photoUrl]);
   const labelHaloActive = showPhotoLayer && vectorPhotoBlend > 0;
 
   const sortedRegions = useMemo(
-    () => sortRegionsPerceptually(plate, plate.livingAid.regions, locale),
-    [plate, locale]
+    () => sortRegionsPerceptually(plate, plate.livingAid.regions, 'en'),
+    [plate]
   );
 
   const onControllerReadyRef = useRef(onControllerReady);
   onControllerReadyRef.current = onControllerReady;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  const lastNotifiedZoomRef = useRef<number>(TACTILE_ZOOM_MIN);
   const onPointerTelemetryRef = useRef(onPointerTelemetry);
   onPointerTelemetryRef.current = onPointerTelemetry;
   const onFrameBumpRef = useRef(onFrameBump);
@@ -675,6 +776,14 @@ export function TactileSvgCanvas({
   const audioUnlockedRef = useRef(audioUnlocked);
   audioUnlockedRef.current = audioUnlocked;
   const talkBackRegionActiveRef = useRef(false);
+
+  const reportZoomState = useCallback((zoom: number) => {
+    useVoiceStore.getState().setZoomFactor(zoom);
+    if (lastNotifiedZoomRef.current !== zoom) {
+      lastNotifiedZoomRef.current = zoom;
+      onZoomChangeRef.current?.(zoom);
+    }
+  }, []);
 
   const syncCachedLayoutRects = useCallback(() => {
     const containerEl = containerRef.current;
@@ -692,18 +801,21 @@ export function TactileSvgCanvas({
   const selectDepthLayer = useCallback(
     (nextDepth: TactileDepthLayer) => {
       setTactileDepth(nextDepth);
-      const loc = useA11yStore.getState().locale;
-      const copy = CANVAS_COPY[loc];
       const depthName =
         nextDepth === 'frame'
-          ? copy.depthFrame
+          ? CANVAS_COPY.depthFrame
           : nextDepth === 'regions'
-            ? copy.depthRegions
-            : copy.depthFlow;
-      announceToAT(`${copy.depthAnnouncePrefix}: ${depthName}.`, 'normal', containerRef.current, {
-        channel: 'canvas',
-        forceFallback: hapticsOnlyRef.current,
-      });
+            ? CANVAS_COPY.depthRegions
+            : CANVAS_COPY.depthFlow;
+      announceToAT(
+        `${CANVAS_COPY.depthAnnouncePrefix}: ${depthName}.`,
+        'normal',
+        containerRef.current,
+        {
+          channel: 'canvas',
+          forceFallback: hapticsOnlyRef.current,
+        }
+      );
     },
     [setTactileDepth]
   );
@@ -763,8 +875,7 @@ export function TactileSvgCanvas({
       ctrl?.stopGuidedTour();
       syncTourStopped();
       if (announce && wasActive) {
-        const copy = CANVAS_COPY[useA11yStore.getState().locale];
-        announceToAT(copy.tourStoppedAnnounce, 'normal', containerRef.current, {
+        announceToAT(CANVAS_COPY.tourStoppedAnnounce, 'normal', containerRef.current, {
           channel: 'canvas',
           forceFallback: hapticsOnlyRef.current,
         });
@@ -816,13 +927,10 @@ export function TactileSvgCanvas({
       setActiveRegion(region.id);
       usePlateStore.getState().setHighlightedRegions([region.id]);
     }
-    const loc = useA11yStore.getState().locale;
-    const label = loc === 'de' && region.labelDe ? region.labelDe : region.label;
-    const desc = loc === 'de' && region.descriptionDe ? region.descriptionDe : region.description;
     const spoken = formatRegionSpokenText(
-      label,
-      desc,
-      loc,
+      region.label,
+      region.description,
+      'en',
       region.clockBearing ?? region.neighborHint
     );
     const ctrl = controllerRef.current;
@@ -833,17 +941,15 @@ export function TactileSvgCanvas({
         forceFallback: true,
       });
     } else {
-      void ctrl.speakText(spoken, loc, 'barge_in');
+      void ctrl.speakText(spoken, 'en', 'barge_in');
     }
   }, [sortedRegions, handleSpeakOverview, setActiveRegion]);
 
   const handleToggleIsolateActiveRegion = useCallback(() => {
-    const loc = useA11yStore.getState().locale;
-    const copy = CANVAS_COPY[loc];
     const plateState = usePlateStore.getState();
     if (plateState.isolatedRegionId) {
       setIsolatedRegion(null);
-      announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+      announceToAT(CANVAS_COPY.fullPlateAnnounce, 'normal', containerRef.current, {
         channel: 'canvas',
         forceFallback: hapticsOnlyRef.current,
       });
@@ -856,16 +962,13 @@ export function TactileSvgCanvas({
     }
     setActiveRegion(target.id);
     setIsolatedRegion(target.id);
-    const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
-    announceToAT(`${copy.isolatedPrefix}: ${label}.`, 'normal', containerRef.current, {
+    announceToAT(`${CANVAS_COPY.isolatedPrefix}: ${target.label}.`, 'normal', containerRef.current, {
       channel: 'canvas',
       forceFallback: hapticsOnlyRef.current,
     });
   }, [sortedRegions, setActiveRegion, setIsolatedRegion]);
 
   const handleToggleBeaconActiveRegion = useCallback(() => {
-    const loc = useA11yStore.getState().locale;
-    const copy = CANVAS_COPY[loc];
     const activeId = usePlateStore.getState().activeRegionId;
     const target = sortedRegions.find((r) => r.id === activeId) ?? sortedRegions[0] ?? null;
     if (!target) {
@@ -873,7 +976,7 @@ export function TactileSvgCanvas({
     }
     if (beaconRegionIdRef.current === target.id) {
       handleSilenceAll();
-      announceToAT(copy.beaconOffAnnounce, 'normal', containerRef.current, {
+      announceToAT(CANVAS_COPY.beaconOffAnnounce, 'normal', containerRef.current, {
         channel: 'canvas',
         forceFallback: hapticsOnlyRef.current || !controllerRef.current,
       });
@@ -882,9 +985,8 @@ export function TactileSvgCanvas({
     beaconRegionIdRef.current = target.id;
     const ctrl = controllerRef.current;
     const hint = ctrl?.getCompassHint(target.id);
-    const label = loc === 'de' && target.labelDe ? target.labelDe : target.label;
-    const localizedBearing = localizeClockBearing(target.clockBearing, loc);
-    const text = hint ?? (localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`);
+    const localizedBearing = localizeClockBearing(target.clockBearing, 'en');
+    const text = hint ?? (localizedBearing ? `${target.label}, ${localizedBearing}.` : `${target.label}.`);
     const isVoiceMuted = useVoiceStore.getState().muted;
     if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
       announceToAT(text, 'normal', containerRef.current, {
@@ -892,7 +994,7 @@ export function TactileSvgCanvas({
         forceFallback: true,
       });
     } else {
-      void ctrl.speakText(text, loc, 'barge_in');
+      void ctrl.speakText(text, 'en', 'barge_in');
     }
   }, [sortedRegions, handleSilenceAll]);
 
@@ -1007,10 +1109,11 @@ export function TactileSvgCanvas({
       if (options?.syncReact) {
         setSyncedViewBox({ ...effectiveVb });
         setZoomLevel(clampedZoom);
+        reportZoomState(clampedZoom);
       }
       return milestoneAnnounced;
     },
-    [syncPhotoLayerTransform]
+    [syncPhotoLayerTransform, reportZoomState]
   );
 
   const cancelPendingPinchRaf = useCallback(() => {
@@ -1053,9 +1156,10 @@ export function TactileSvgCanvas({
       ctrl?.setZoomState(TACTILE_ZOOM_MIN, vb);
       setSyncedViewBox({ ...vb });
       setZoomLevel(TACTILE_ZOOM_MIN);
+      reportZoomState(TACTILE_ZOOM_MIN);
       return vb;
     },
-    [syncPhotoLayerTransform]
+    [syncPhotoLayerTransform, reportZoomState]
   );
 
   const syncMountedBaseViewBoxRef = useRef(syncMountedBaseViewBox);
@@ -1077,6 +1181,7 @@ export function TactileSvgCanvas({
           controllerRef.current?.invalidateLayoutRect();
           setSyncedViewBox({ ...currentViewBoxRef.current });
           setZoomLevel(zoomFactorRef.current);
+          reportZoomState(zoomFactorRef.current);
         }
       } else {
         cancelPendingPinchRaf();
@@ -1086,7 +1191,7 @@ export function TactileSvgCanvas({
       singlePointerDragRef.current = null;
       controllerRef.current?.resumeSingleFingerAfterMultiTouch();
     },
-    [applyZoomViewBoxImperative, cancelPendingPinchRaf, flushPendingPinchRaf]
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, flushPendingPinchRaf, reportZoomState]
   );
 
   const resetZoom = useCallback(
@@ -1106,8 +1211,7 @@ export function TactileSvgCanvas({
         if (ctrl) {
           ctrl.announceZoomCue(TACTILE_ZOOM_MIN, 'reset');
         } else {
-          const copy = CANVAS_COPY[useA11yStore.getState().locale];
-          announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+          announceToAT(CANVAS_COPY.fullPlateAnnounce, 'normal', containerRef.current, {
             channel: 'canvas',
             forceFallback: true,
           });
@@ -1116,6 +1220,59 @@ export function TactileSvgCanvas({
     },
     [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer]
   );
+
+  const zoomTo = useCallback(
+    (factor: 1 | 3, target?: TactileCanvasZoomTarget): TactileCanvasZoomResult => {
+      if (factor === 1) {
+        resetZoom(target?.announce ?? false);
+        return { zoom: 1 };
+      }
+      clearWheelSyncTimer();
+      cancelPendingPinchRaf();
+      const computed = computeVoiceZoomViewBox(3, {
+        baseViewBox: baseViewBoxRef.current,
+        currentViewBox: currentViewBoxRef.current,
+        regions: plateRef.current.livingAid.regions,
+        target,
+        latestPointerNorm: latestPointerNormRef.current,
+      });
+      lastAnnouncedZoomTierRef.current = 3;
+      applyZoomViewBoxImperative(computed.viewBox, 3, {
+        announceMilestones: false,
+        syncReact: true,
+        invalidateRects: true,
+      });
+      if (target?.announce) {
+        controllerRef.current?.announceZoomCue(3, 'zoom');
+      }
+      return {
+        zoom: 3,
+        focusedRegionLabel: computed.focusedRegionLabel,
+      };
+    },
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer, resetZoom]
+  );
+
+  const zoomToRef = useRef(zoomTo);
+  zoomToRef.current = zoomTo;
+  const resetZoomRef = useRef(resetZoom);
+  resetZoomRef.current = resetZoom;
+
+  const zoomApi = useMemo<TactileCanvasZoomApi>(
+    () => ({
+      zoomTo: (factor, target) => zoomToRef.current(factor, target),
+      resetZoom: (announce) => resetZoomRef.current(announce),
+      getZoom: () => zoomFactorRef.current,
+    }),
+    []
+  );
+
+  useEffect(() => {
+    onZoomApiReady?.(zoomApi);
+    return () => {
+      onZoomApiReady?.(null);
+    };
+  }, [onZoomApiReady, zoomApi]);
 
   const zoomByMultiplier = useCallback(
     (
@@ -1167,6 +1324,7 @@ export function TactileSvgCanvas({
           controllerRef.current?.invalidateLayoutRect();
           setSyncedViewBox({ ...currentViewBoxRef.current });
           setZoomLevel(zoomFactorRef.current);
+          reportZoomState(zoomFactorRef.current);
         }, WHEEL_SYNC_DEBOUNCE_MS);
       } else {
         clearWheelSyncTimer();
@@ -1181,11 +1339,10 @@ export function TactileSvgCanvas({
         const ctrl = controllerRef.current;
         const isVoiceMuted = useVoiceStore.getState().muted;
         if (!ctrl || (!milestoneAnnounced && (hapticsOnlyRef.current || isVoiceMuted))) {
-          const loc = useA11yStore.getState().locale;
           const msg =
             nextZoom <= TACTILE_ZOOM_MIN
-              ? CANVAS_COPY[loc].fullPlateAnnounce
-              : `Zoom ${formatZoomNumber(nextZoom, loc)}×.`;
+              ? CANVAS_COPY.fullPlateAnnounce
+              : `Zoom ${formatZoomNumber(nextZoom)}×.`;
           announceToAT(msg, 'normal', containerRef.current, {
             channel: 'canvas',
             forceFallback: !ctrl || hapticsOnlyRef.current,
@@ -1193,7 +1350,7 @@ export function TactileSvgCanvas({
         }
       }
     },
-    [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer]
+    [applyZoomViewBoxImperative, cancelPendingPinchRaf, clearWheelSyncTimer, reportZoomState]
   );
 
   const handleResetPlateView = useCallback(() => {
@@ -1206,8 +1363,7 @@ export function TactileSvgCanvas({
       ctrl.announceZoomCue(TACTILE_ZOOM_MIN, 'reset');
       return;
     }
-    const copy = CANVAS_COPY[useA11yStore.getState().locale];
-    announceToAT(copy.fullPlateAnnounce, 'normal', containerRef.current, {
+    announceToAT(CANVAS_COPY.fullPlateAnnounce, 'normal', containerRef.current, {
       channel: 'canvas',
       forceFallback: !ctrl || hapticsOnlyRef.current,
     });
@@ -1458,14 +1614,9 @@ export function TactileSvgCanvas({
             },
             onRegionChange: (region) => {
               usePlateStore.getState().setActiveRegion(region ? region.id : null);
-              const loc = useA11yStore.getState().locale;
-              const label = region
-                ? loc === 'de' && region.labelDe
-                  ? region.labelDe
-                  : region.label
-                : '';
+              const label = region ? region.label : '';
               if (label && hapticsOnlyRef.current) {
-                const localizedBearing = localizeClockBearing(region?.clockBearing, loc);
+                const localizedBearing = localizeClockBearing(region?.clockBearing, 'en');
                 announceToAT(
                   localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`,
                   'normal',
@@ -1486,9 +1637,8 @@ export function TactileSvgCanvas({
                 (edge === 'left' || edge === 'right') &&
                 Boolean(onFrameBumpRef.current);
               if (!isBrailleFlowStep) {
-                const copy = CANVAS_COPY[useA11yStore.getState().locale];
                 announceToAT(
-                  `${copy.frameEdgeBump}: ${copy.edges[edge]}.`,
+                  `${CANVAS_COPY.frameEdgeBump}: ${CANVAS_COPY.edges[edge]}.`,
                   'high',
                   containerRef.current,
                   {
@@ -1885,8 +2035,8 @@ export function TactileSvgCanvas({
   handleUnlockAudioRef.current = handleUnlockAudio;
 
   // Wire Android TalkBack Direct-Touch canvas bounds & hover stream strictly in interactive mode.
-  // Automatically deactivates whenever any <dialog> modal opens, 3D relief opens, tab backgrounds,
-  // or bounds are zero/degenerate so TalkBack always stays 100% functional on app chrome & modals.
+  // Automatically deactivates whenever any <dialog> or modal overlay opens, tab backgrounds,
+  // or bounds are zero/degenerate so TalkBack always stays 100% functional on overlays & controls.
   useEffect(() => {
     if (
       mode !== 'interactive' ||
@@ -1915,7 +2065,8 @@ export function TactileSvgCanvas({
 
     const syncBounds = (): void => {
       const containerEl = containerRef.current;
-      const hasOpenDialog = document.querySelector('dialog[open]') !== null;
+      const hasOpenDialog =
+        document.querySelector('dialog[open], [data-ft-modal-overlay="true"]') !== null;
       const rect = containerEl ? containerEl.getBoundingClientRect() : null;
       const next = computeTalkBackCanvasBounds({
         mode,
@@ -1948,7 +2099,7 @@ export function TactileSvgCanvas({
         subtree: true,
         childList: true,
         attributes: true,
-        attributeFilter: ['open'],
+        attributeFilter: ['open', 'data-ft-modal-overlay'],
       });
     }
 
@@ -2089,6 +2240,7 @@ export function TactileSvgCanvas({
           controllerRef.current?.invalidateLayoutRect();
           setSyncedViewBox({ ...currentViewBoxRef.current });
           setZoomLevel(zoomFactorRef.current);
+          reportZoomState(zoomFactorRef.current);
         }
         if (latestPointerNormRef.current) {
           drawRaycastFrameRef.current(latestPointerNormRef.current);
@@ -2130,6 +2282,7 @@ export function TactileSvgCanvas({
       flushPendingPinchRaf,
       handleSilenceAll,
       handleStartTour,
+      reportZoomState,
       resetZoom,
     ]
   );
@@ -2474,7 +2627,10 @@ export function TactileSvgCanvas({
       if (event.defaultPrevented || event.key !== 'Escape') {
         return;
       }
-      if (typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null) {
+      if (
+        typeof document !== 'undefined' &&
+        document.querySelector('dialog[open], [data-ft-modal-overlay="true"]') !== null
+      ) {
         return;
       }
       event.preventDefault();
@@ -2525,12 +2681,10 @@ export function TactileSvgCanvas({
   const handleRegionButtonClick = useCallback(
     (region: SemanticRegion) => {
       setActiveRegion(region.id);
-      const label = locale === 'de' && region.labelDe ? region.labelDe : region.label;
-      const desc = locale === 'de' && region.descriptionDe ? region.descriptionDe : region.description;
       const rawBearing = region.clockBearing ?? region.neighborHint;
-      const localizedBearing = localizeClockBearing(rawBearing, locale);
-      const spoken = formatRegionSpokenText(label, desc, locale, rawBearing);
-      const atSummary = localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`;
+      const localizedBearing = localizeClockBearing(rawBearing, 'en');
+      const spoken = formatRegionSpokenText(region.label, region.description, 'en', rawBearing);
+      const atSummary = localizedBearing ? `${region.label}, ${localizedBearing}.` : `${region.label}.`;
       const isVoiceMuted = useVoiceStore.getState().muted;
       if (hapticsOnly || isVoiceMuted || !controllerRef.current) {
         announceToAT(atSummary, 'normal', containerRef.current, {
@@ -2538,10 +2692,10 @@ export function TactileSvgCanvas({
           forceFallback: true,
         });
       } else {
-        void controllerRef.current.speakText(spoken, locale, 'barge_in');
+        void controllerRef.current.speakText(spoken, 'en', 'barge_in');
       }
     },
-    [locale, hapticsOnly, setActiveRegion]
+    [hapticsOnly, setActiveRegion]
   );
 
   const isSpecimen = mode === 'specimen';
@@ -2605,7 +2759,7 @@ export function TactileSvgCanvas({
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- W3C ARIA 1.2 role="application" surface must be keyboard-focusable for Braille/arrow stepping
             tabIndex={0}
             data-ft-plate-stage="true"
-            aria-label={`${t.canvasLabel}: ${locale === 'de' && plate.titleDe ? plate.titleDe : plate.title}`}
+            aria-label={`${t.canvasLabel}: ${plate.title}`}
             aria-roledescription={t.roleDescription}
             aria-describedby={canvasDescId}
             data-bezel-x={TACTILE_CONSTANTS.BEZEL_DEAD_ZONE_GUTTER_X_PX}
@@ -2829,10 +2983,10 @@ export function TactileSvgCanvas({
             <button
               type="button"
               onClick={() => resetZoom(true)}
-              aria-label={formatZoomResetAriaLabel(zoomLevel, locale)}
+              aria-label={formatZoomResetAriaLabel(zoomLevel)}
               className="f13-tnum absolute right-2 top-2 z-[9] min-h-[48px] min-w-[48px] rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3 text-[0.75rem] font-normal leading-[1.35] tracking-[0.24px] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
             >
-              {formatZoomBadgeLabel(zoomLevel, locale)}
+              {formatZoomBadgeLabel(zoomLevel)}
             </button>
           ) : null}
 
@@ -2891,13 +3045,10 @@ export function TactileSvgCanvas({
           ) : (
             <ul className="m-0 list-none p-0">
               {sortedRegions.map((region, idx) => {
-                const label = locale === 'de' && region.labelDe ? region.labelDe : region.label;
-                const desc =
-                  locale === 'de' && region.descriptionDe
-                    ? region.descriptionDe
-                    : region.description;
-                const localizedBearing = localizeClockBearing(region.clockBearing, locale);
-                const localizedNeighbor = localizeClockBearing(region.neighborHint, locale);
+                const label = region.label;
+                const desc = region.description;
+                const localizedBearing = localizeClockBearing(region.clockBearing, 'en');
+                const localizedNeighbor = localizeClockBearing(region.neighborHint, 'en');
                 const isSelected = activeRegionId === region.id;
                 const isIsolated = isolatedRegionId === region.id;
                 return (
