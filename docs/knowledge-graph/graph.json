@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "7728c0ca22f58ae8",
+  "graphDigest": "9879234b4e569714",
   "counts": {
     "modules": 79,
     "endpoints": 18,
@@ -160,8 +160,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "f2799bba1fc70ef2",
-      "loc": 357,
+      "sha256": "8bd06f0ea628e0bd",
+      "loc": 376,
       "exports": [],
       "externalPackages": [
         "@google/genai",
@@ -1052,11 +1052,15 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "777064e2dca5120d",
-      "loc": 375,
+      "sha256": "87cb333a3aea79d8",
+      "loc": 479,
       "exports": [
         {
           "name": "buildGeminiLiveSystemInstruction",
+          "kind": "function"
+        },
+        {
+          "name": "buildLiveCustomVocabulary",
           "kind": "function"
         },
         {
@@ -1221,8 +1225,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": true,
-      "sha256": "5ebe604af8d4c45a",
-      "loc": 89,
+      "sha256": "e8a9f75a0731fe25",
+      "loc": 192,
       "exports": [],
       "externalPackages": []
     },
@@ -1243,8 +1247,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "0cd2d397727473cd",
-      "loc": 497,
+      "sha256": "36ad8a0ff61987c8",
+      "loc": 536,
       "exports": [],
       "externalPackages": [
         "react",
@@ -1447,8 +1451,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "956701d6d0c77165",
-      "loc": 1650,
+      "sha256": "902373e38f13f74a",
+      "loc": 1826,
       "exports": [
         {
           "name": "GeminiLiveClient",
@@ -1477,6 +1481,10 @@
         {
           "name": "GracefulDisconnectOutcome",
           "kind": "interface"
+        },
+        {
+          "name": "MicPcmResampler",
+          "kind": "class"
         }
       ],
       "externalPackages": []
@@ -3574,7 +3582,7 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "model:espresso",
-      "line": 74
+      "line": 76
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3587,19 +3595,19 @@
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 151
+      "line": 153
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
       "to": "route:POST /api/explore",
       "kind": "CALLS_ROUTE",
-      "line": 353
+      "line": 372
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
       "to": "route:POST /api/live/token",
       "kind": "CALLS_ROUTE",
-      "line": 144
+      "line": 146
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3608,7 +3616,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 17
+      "line": 19
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3617,7 +3625,7 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 18
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3626,7 +3634,7 @@
       "symbols": [
         "SafeHttpClient"
       ],
-      "line": 19
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3637,7 +3645,7 @@
         "TACTILE_SILHOUETTE_DIRECTIVE",
         "applyTactileOutlinePromptStyle"
       ],
-      "line": 20
+      "line": 22
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3646,7 +3654,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 27
+      "line": 29
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3655,7 +3663,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 28
+      "line": 30
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3664,7 +3672,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 32
+      "line": 34
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3673,7 +3681,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 33
+      "line": 35
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3683,7 +3691,7 @@
         "GEMINI_LIVE_CONSTANTS",
         "GEMINI_MODELS"
       ],
-      "line": 10
+      "line": 12
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3692,7 +3700,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 18
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3702,7 +3710,7 @@
         "EspressoGenerateInput",
         "EspressoGenerateOutput"
       ],
-      "line": 20
+      "line": 22
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3711,7 +3719,7 @@
       "symbols": [
         "LiveAuthTokensClient"
       ],
-      "line": 28
+      "line": 30
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -3722,7 +3730,7 @@
         "LiveTokenResponse",
         "ProblemDetails"
       ],
-      "line": 10
+      "line": 12
     },
     {
       "from": "apps/server/__tests__/liveAndExplore.test.ts",
@@ -5585,14 +5593,14 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 260
+      "line": 369
     },
     {
       "from": "apps/server/src/services/geminiLive.ts",
       "to": "table:under",
       "kind": "TOUCHES_TABLE",
       "op": "UPDATE",
-      "line": 180
+      "line": 288
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -5780,7 +5788,7 @@
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
       "detail": "gemini-3.8-live",
-      "line": 249
+      "line": 250
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5800,7 +5808,8 @@
       "to": "apps/web/src/engine/geminiLiveClient.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "GeminiLiveClient"
+        "GeminiLiveClient",
+        "MicPcmResampler"
       ],
       "line": 37
     },
@@ -5814,7 +5823,7 @@
         "matchExplicitVoiceShutdownCommand",
         "resolveExploreHeaderStatus"
       ],
-      "line": 42
+      "line": 43
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5823,7 +5832,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 48
+      "line": 49
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
@@ -5832,7 +5841,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 49
+      "line": 50
     },
     {
       "from": "apps/web/src/__tests__/geminiLiveCore.test.ts",
