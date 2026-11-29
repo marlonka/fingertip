@@ -52,9 +52,11 @@
 <p align="center">
   <a href="#a-new-way-to-experience-the-visual-world">Why It Matters</a> ·
   <a href="#features">Features</a> ·
+  <a href="#who-its-for">Who it's for</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#under-the-hood">Under the hood</a> ·
   <a href="#security">Security</a> ·
+  <a href="#what-comes-next">What comes next</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#resources">Resources</a>
 </p>
@@ -131,6 +133,24 @@ Every screenshot below is captured directly from the live Fingertip app.
 
 <br />
 
+## Who it's for
+
+Fingertip is built blind-first, and it stays that way. But the thing it does — turning any picture into a shape you can feel and question on the phone you already own — matters to far more people than its first users.
+
+| Who | Why it matters to them | What they would do with it |
+| --- | --- | --- |
+| **Blind and low-vision people** | At least 2.2 billion people live with a vision impairment, most of them over 50. A tactile graphic today means a specialist, special paper and a wait. | Ask for anything they are curious about and explore it alone, at home, in seconds. |
+| **Schools, teachers and universities** | Many blind pupils learn in mainstream classrooms next to sighted classmates, and a single transcribed STEM textbook can cost $5,000–$6,000 and take a semester to arrive. | Say *"draw the human heart"* in the middle of a lesson, so a blind pupil explores the same figure at the same moment as the rest of the class. |
+| **Government and the public sector** | Public bodies in the EU must already make their websites and apps accessible (Directive (EU) 2016/2102, BITV 2.0 in Germany), and the UN CRPD commits states to equal access to information. A line of alt text meets the letter of that duty for a map or a chart, but not the point of it. | Make what they publish feelable: station and building floor plans, district and election maps, statistics charts, evacuation routes, forms and signage. |
+| **Publishers** | The European Accessibility Act has applied to new e-books since June 2025, with a transition period for existing offerings until 2030. Dense figures are the expensive part of compliance. | Convert textbook figures into touch-explorable vectors at a cost per figure rather than per specialist-week. |
+| **Museums and cultural sites** | Most of a collection sits behind glass, and a physical tactile station covers one object at a time. | Offer any painting, building or artifact as a tactile plate on the visitor's own phone, with no hardware to install or maintain. |
+| **Transit, hospitals and venues** | Printed tactile maps go out of date the moment a layout changes. | Let people learn a station, campus or clinic layout by touch before they travel there. |
+| **Sighted and neurodivergent learners** | What is built for blind users often helps everyone — the curb-cut effect. Touch and sound can make a figure stick where a flat picture does not. | Trace a shape with a finger while a voice explains it, instead of only looking at it. |
+
+Sources and the full evidence base — demographics, legal scope, competitor pricing and peer-reviewed blind-HCI studies — are in [Market, HCI and Research](./docs/MARKET-HCI-AND-RESEARCH.md).
+
+<br />
+
 ## Architecture
 
 Clients never hold API keys. Conversational voice connects directly to **Gemini 3.8 Live** via single-use server-locked tokens, while **Gemini 4 Neon**, **F13 Espresso**, **Gradium**, and our **saxes** SVG sanitizer run inside our Aikido-hardened Hono proxy on Google Cloud Run.
@@ -176,6 +196,23 @@ Fingertip targets Aikido Security's **Most Secure Build** track — see [SECURIT
 - **6-layer SVG sanitization:** Every generated vector passes a streaming `saxes` XML allowlist re-serializer on the server and mounts via `DOMParser('image/svg+xml')` on the client (zero `dangerouslySetInnerHTML`).
 - **Network & prompt boundaries:** Exact-host SSRF guards, strict CSP/HSTS/CORS, split rate limiters, and `<untrusted_data>` isolation against prompt injection.
 - **Verified gates:** `0` TypeScript errors, `0` ESLint security warnings, `0` `npm audit` vulnerabilities, `0` `gitleaks` leaks, and SHA-40 pinned GitHub Actions with **Aikido Safe Chain** and **OSV-Scanner**.
+
+## What comes next
+
+The first version of Fingertip was built in a single day at the Big Berlin Hackathon. Today it does one thing well: you ask in English for an object, landmark or anatomy figure, and explore the result with one finger on Android or the web. Everything below is the road from there, in the order we would take it.
+
+| Horizon | Step | Why |
+| --- | --- | --- |
+| **First** | Structured testing with blind and low-vision people, together with blind schools and associations | The haptics follow published blind-HCI research. Sustained use by the people it is for is what tells us what to change. |
+| **First** | German and further languages for voice and touch labels | Voice is English-only today, while F13 Espresso can already label drawings in dozens of languages. |
+| **First** | iPhone release with Core Haptics | The Capacitor iOS project and Swift haptics plugin are in the repo; only the Android APK ships. |
+| **Then** | Photo to plate: point the camera at a textbook page, a sign or a child's drawing | Today every plate starts from a spoken request. The world people want to feel is mostly already in front of them. |
+| **Then** | A shared library of plates and tactile postcards | The server can already publish and list plates; the app does not show them yet. |
+| **Then** | Export to swell paper and 3D print | A plate you felt on glass becomes a physical relief a school can hand out. |
+| **Then** | Maps and charts from real data | Floor plans, transit maps and live statistics are what public bodies and venues need most. |
+| **Later** | An API for publishers, public bodies and museums to convert figures in bulk | Turns one person's tool into accessibility infrastructure. |
+| **Later** | Refreshable tactile displays as a second output | The same vector plates could drive the pin-matrix devices some schools already own. |
+| **Later** | Classroom mode, where a teacher guides several phones through one plate | A teacher can bring every pupil to the same part of a figure at once. |
 
 ## Get started
 
