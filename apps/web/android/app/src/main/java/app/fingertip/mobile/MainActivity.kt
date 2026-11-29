@@ -1,6 +1,7 @@
 package app.fingertip.mobile
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Rect
@@ -52,6 +53,7 @@ class MainActivity : BridgeActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyStageAudioMirrorIntent(intent)
         registerPlugin(TactileHapticsPlugin::class.java)
         registerPlugin(TalkBackBridgePlugin::class.java)
         registerPlugin(StageAudioBridgePlugin::class.java)
@@ -129,6 +131,12 @@ class MainActivity : BridgeActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyStageAudioMirrorIntent(intent)
+    }
+
     override fun onPause() {
         talkBackBridgePlugin?.resetHoverState()
         super.onPause()
@@ -203,7 +211,15 @@ class MainActivity : BridgeActivity() {
         mediaPermissionLauncher.launch(missingPermissions.toTypedArray())
     }
 
+    private fun applyStageAudioMirrorIntent(intent: Intent?) {
+        if (intent?.hasExtra(EXTRA_STAGE_AUDIO_MIRROR) == true) {
+            val enabled = intent.getBooleanExtra(EXTRA_STAGE_AUDIO_MIRROR, false)
+            StageAudioBridgePlugin.setExplicitStageMirror(enabled)
+        }
+    }
+
     companion object {
         private const val ALLOWED_WEBVIEW_ORIGIN = "https://localhost"
+        private const val EXTRA_STAGE_AUDIO_MIRROR = "stageAudioMirror"
     }
 }

@@ -533,6 +533,7 @@ export class GeminiLiveClient {
     this.unsubscribeExternalMirror = subscribeExternalAudioMirror((active) => {
       this.handleExternalAudioMirrorChange(active);
     });
+    void refreshExternalAudioMirrorState();
     await this.openSession(false);
   }
 

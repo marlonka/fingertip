@@ -1,11 +1,15 @@
 package app.fingertip.mobile
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -13,8 +17,9 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 
 /**
- * Detects active Android REMOTE_SUBMIX audio mirroring (such as USB-C `scrcpy` stage capture)
- * so the WebView can switch microphone capture out of `MODE_IN_COMMUNICATION` and avoid
+ * Detects active external USB-C / REMOTE_SUBMIX stage audio mirroring (explicitly flagged via
+ * MainActivity's `stageAudioMirror` launch extra from the stage launcher or via Android's
+ * `TYPE_REMOTE_SUBMIX` output device) so the WebView stays in `MODE_NORMAL` and avoids
  * speaker-pinned AAudio MMAP streams while mirroring audio over HDMI to venue speakers.
  */
 @CapacitorPlugin(name = "StageAudioBridge")
@@ -24,6 +29,7 @@ class StageAudioBridgePlugin : Plugin() {
 
     private var audioManager: AudioManager? = null
     private var deviceCallback: AudioDeviceCallback? = null
+    private var powerDisconnectReceiver: BroadcastReceiver? = null
     private var lastReportedExternalMirror: Boolean? = null
     private var destroyed: Boolean = false
 
@@ -32,11 +38,12 @@ class StageAudioBridgePlugin : Plugin() {
         val am = resolveAudioManager()
         audioManager = am
 
-        val initialActive = isRemoteSubmixOutputActive(am)
+        val initialActive = isExternalAudioMirrorActive(am)
         synchronized(stateLock) {
             destroyed = false
             lastReportedExternalMirror = initialActive
         }
+        activeInstance = this
 
         if (am != null) {
             val callback = object : AudioDeviceCallback() {
@@ -53,9 +60,31 @@ class StageAudioBridgePlugin : Plugin() {
                 am.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
             }
         }
+
+        context?.let { ctx ->
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_POWER_DISCONNECTED) {
+                        setExplicitStageMirror(false)
+                    }
+                }
+            }
+            powerDisconnectReceiver = receiver
+            runCatching {
+                ContextCompat.registerReceiver(
+                    ctx,
+                    receiver,
+                    IntentFilter(Intent.ACTION_POWER_DISCONNECTED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }
+        }
     }
 
     override fun handleOnDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         synchronized(stateLock) {
             destroyed = true
             lastReportedExternalMirror = null
@@ -71,12 +100,22 @@ class StageAudioBridgePlugin : Plugin() {
                 am.unregisterAudioDeviceCallback(callback)
             }
         }
+
+        val receiver = powerDisconnectReceiver
+        powerDisconnectReceiver = null
+        if (receiver != null) {
+            context?.let { ctx ->
+                runCatching {
+                    ctx.unregisterReceiver(receiver)
+                }
+            }
+        }
         super.handleOnDestroy()
     }
 
     @PluginMethod
     fun getState(call: PluginCall) {
-        val active = isRemoteSubmixOutputActive()
+        val active = isExternalAudioMirrorActive()
         synchronized(stateLock) {
             if (!destroyed) {
                 lastReportedExternalMirror = active
@@ -85,8 +124,8 @@ class StageAudioBridgePlugin : Plugin() {
         call.resolve(buildStatePayload(active))
     }
 
-    private fun refreshAndEmitIfChanged() {
-        val active = isRemoteSubmixOutputActive()
+    internal fun refreshAndEmitIfChanged() {
+        val active = isExternalAudioMirrorActive()
         var payloadToEmit: JSObject? = null
         synchronized(stateLock) {
             if (!destroyed && active != lastReportedExternalMirror) {
@@ -102,9 +141,12 @@ class StageAudioBridgePlugin : Plugin() {
         return ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
 
-    private fun isRemoteSubmixOutputActive(
+    private fun isExternalAudioMirrorActive(
         am: AudioManager? = audioManager ?: resolveAudioManager(),
     ): Boolean {
+        if (explicitStageMirror) {
+            return true
+        }
         if (am == null) {
             return false
         }
@@ -135,5 +177,16 @@ class StageAudioBridgePlugin : Plugin() {
     companion object {
         const val PLUGIN_NAME = "StageAudioBridge"
         private const val EVENT_MIRROR_STATE_CHANGE = "mirrorStateChange"
+
+        @Volatile
+        private var explicitStageMirror: Boolean = false
+
+        @Volatile
+        private var activeInstance: StageAudioBridgePlugin? = null
+
+        fun setExplicitStageMirror(enabled: Boolean) {
+            explicitStageMirror = enabled
+            activeInstance?.refreshAndEmitIfChanged()
+        }
     }
 }

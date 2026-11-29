@@ -1,5 +1,6 @@
 import {
   getPreferredAudioLatencyHint,
+  refreshExternalAudioMirrorState,
   requestPlaybackAudioSession,
   subscribeExternalAudioMirror,
 } from '../platform/audioSession';
@@ -108,6 +109,7 @@ export class TactileAudioEngine {
           this.recycleContext();
         }
       });
+      void refreshExternalAudioMirrorState();
 
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -10;
