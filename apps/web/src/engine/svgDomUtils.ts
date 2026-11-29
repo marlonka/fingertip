@@ -757,7 +757,7 @@ export function autoFrameSvgViewBox(
   const marginRatio =
     typeof options.marginRatio === 'number' && Number.isFinite(options.marginRatio)
       ? Math.min(0.2, Math.max(0.01, options.marginRatio))
-      : 0.05;
+      : 0.025;
 
   const targetElements: Element[] = [];
   if (options.outerElements && options.outerElements.size > 0) {
@@ -1215,7 +1215,7 @@ export function simplifySvgForTactileDisplay(
     return autoFrameSvgViewBox(svgEl, {
       outerElements: outerSet,
       innerElements: innerSet,
-      marginRatio: options.frameMarginRatio ?? 0.05,
+      marginRatio: options.frameMarginRatio ?? 0.025,
       includeVisibleText: preserveText,
       fallbackBBox: options.fallbackContourBBox,
     });

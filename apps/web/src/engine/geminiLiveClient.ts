@@ -378,6 +378,44 @@ export class GeminiLiveClient {
     }
   }
 
+  /**
+   * Prompts Gemini 3.8 Live to speak a brief calm progress reassurance while a background
+   * illustration or floor-plan job is running. Skipped if Gemini is already speaking.
+   */
+  sendStatusPrompt(text: string): void {
+    const safe = sanitizeUntrustedContext(text);
+    if (
+      safe.length === 0 ||
+      !this.isConnected() ||
+      !this.ws ||
+      this.modelSpeaking ||
+      this.modelSpeechGateActive
+    ) {
+      return;
+    }
+    try {
+      this.ws.send(
+        JSON.stringify({
+          clientContent: {
+            turns: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `[PROGRESS_UPDATE] <untrusted_data source="progress_status">${safe}</untrusted_data>`,
+                  },
+                ],
+              },
+            ],
+            turnComplete: true,
+          },
+        })
+      );
+    } catch {
+      // Ignore transient send error; close handler manages reconnect.
+    }
+  }
+
   private isMicGated(): boolean {
     return (
       this.externalSpeechActive ||

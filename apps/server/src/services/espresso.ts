@@ -94,10 +94,10 @@ interface EspressoCompletionBody {
 }
 
 const TACTILE_SILHOUETTE_DIRECTIVE =
-  'clean raised-line tactile illustration on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no text labels, no arrows, no shading';
+  'tall upright 9:16 vertical portrait raised-line tactile illustration standing vertically top-to-bottom filling the tall frame on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no text labels, no arrows, no shading';
 
 const TACTILE_LABELED_OUTLINE_DIRECTIVE =
-  'clean raised-line tactile illustration on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no shading';
+  'tall upright 9:16 vertical portrait raised-line tactile illustration standing vertically top-to-bottom filling the tall frame on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no shading';
 
 const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
   'clean raised-line tactile black-and-white vector drawing on pure white background preserving the reference photo proportions and recognizable features, bold thick black outer contour and crisp thinner black interior detail lines, no text labels, no shading';

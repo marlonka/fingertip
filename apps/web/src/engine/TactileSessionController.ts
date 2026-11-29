@@ -1418,30 +1418,9 @@ export class TactileSessionController {
       if (!isVisibleAndCurrent()) {
         return;
       }
-      const step = this.progressPulseStep;
       this.progressPulseStep += 1;
+      // Haptic-only progress pulse: never play loudspeaker audio pings into Gemini Live's open mic.
       this.haptics.fireEdgeTick(0.38, 0.55, 18);
-
-      if (this.isAudioSuppressed() || this.externalVoiceActive || useVoiceStore.getState().speaking) {
-        return;
-      }
-      if (this.audio.getContext()?.state === 'running') {
-        this.audio.playProgressPulse(step);
-      } else {
-        void this.unlockAudio()
-          .then(() => {
-            if (
-              isVisibleAndCurrent() &&
-              this.progressPulseTimer !== null &&
-              !this.isAudioSuppressed() &&
-              !this.externalVoiceActive &&
-              !useVoiceStore.getState().speaking
-            ) {
-              this.audio.playProgressPulse(step);
-            }
-          })
-          .catch(() => undefined);
-      }
     };
 
     this.progressPulseTimer = window.setInterval(tick, PROGRESS_PULSE_INTERVAL_MS);

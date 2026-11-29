@@ -160,9 +160,10 @@ export async function compileEspressoPrompt(
           'Always output kind="drawing" and a clear, concise English title.',
         ]
       : [
-          'Compile a crisp, concise English F13 Espresso single-picture prompt (under 240 characters) for blind tactile fingertip exploration.',
-          'Extract the concrete visual subject in 5 to 22 plain words (e.g. "a sitting cat", "the Eiffel Tower", "cross-section diagram of an erupting volcano", "the human heart cross-section", "line chart of solar growth"). Keep it concrete, positive, and uncluttered without requesting text labels.',
-          'Espresso kind rules: prefer "drawing" for physical objects, animals, vehicles, landmarks, and instruments; "diagram" for scientific, anatomical, biological, physics, or educational cross-sections; "chart" only for explicit data charts; "map" only for geographic maps or floor plans.',
+          'Compile a crisp, concise English F13 Espresso single-picture prompt (under 240 characters) for blind tactile fingertip exploration on a tall vertical smartphone screen.',
+          'Extract the concrete visual subject in 6 to 24 plain words (e.g. "SpaceX Starship rocket standing vertically upright nose pointing straight up", "the Eiffel Tower standing tall upright", "cross-section diagram of an erupting volcano", "the human heart cross-section").',
+          'Always specify upright vertical portrait orientation (top or nose pointing straight up to 12 o\'clock, base at 6 o\'clock) for rockets, towers, buildings, anatomy, plants, and vertical subjects so the drawing fills a tall 9:16 phone screen vertically rather than lying sideways.',
+          'Espresso kind rules: prefer "drawing" for physical objects, rockets, vehicles, animals, landmarks, and instruments; "diagram" for scientific, anatomical, biological, physics, or educational cross-sections; "chart" only for explicit data charts; "map" only for geographic maps or floor plans.',
         ];
 
   if (!isFloorPlan && !forceReference) {
@@ -208,6 +209,7 @@ export async function compileEspressoPrompt(
       input: [{ type: 'user_input', content: blocks }],
       systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON only.`,
       responseFormatSchema: COMPILED_PROMPT_JSON_SCHEMA,
+      thinkingLevel: input.image || isFloorPlan ? 'medium' : 'low',
       store: false,
       timeoutMs: GEMINI_TIMEOUTS_MS.VISION,
       signal: input.signal,
