@@ -23,6 +23,7 @@ export const plateCategorySchema = z.enum([
   'charts',
   'postcard',
   'lens',
+  'floorplan',
 ]);
 
 export const semanticRoleSchema = z.enum([
@@ -273,7 +274,9 @@ export const lensAnalyzeRequestSchema = z.object({
   prompt: z.string().trim().max(1_000).optional(),
   language: espressoLanguageSchema.default('en'),
   appLocale: appLocaleSchema.default('en'),
-  mode: z.enum(['auto', 'polygons', 'espresso_ref', 'espresso_diagram', 'braille']).default('auto'),
+  mode: z
+    .enum(['auto', 'polygons', 'espresso_ref', 'espresso_diagram', 'braille', 'floorplan'])
+    .default('floorplan'),
 });
 
 export const lensUpgradeRequestSchema = z.object({
@@ -306,6 +309,12 @@ export const fingerQueryRequestSchema = z.object({
 export const voiceTokenRequestSchema = z.object({
   channel: z.enum(['asr', 'tts']),
   language: appLocaleSchema.default('en'),
+});
+
+export const liveTokenRequestSchema = z.object({
+  plateTitle: z.string().trim().max(180).optional(),
+  plateSummary: z.string().trim().max(500).optional(),
+  mode: z.enum(['education', 'camera']).default('education'),
 });
 
 export const publishArtifactRequestSchema = z.object({
