@@ -25,8 +25,17 @@ export interface ExperienceHubDeps {
   readonly initialBpm?: number;
   readonly maxAudienceSockets?: number;
   readonly maxStageSockets?: number;
+  /** Wrong stage credentials tolerated per client within the window before upgrades are refused. */
+  readonly maxStageAuthFailures?: number;
+  readonly stageAuthFailureWindowMs?: number;
+  /** Proxy-aware client identity for throttling; defaults to the socket's remote address. */
+  readonly resolveClientSubject?: (req: IncomingMessage) => string;
   readonly logger?: AppLogger;
 }
+
+const DEFAULT_MAX_STAGE_AUTH_FAILURES = 10;
+const DEFAULT_STAGE_AUTH_FAILURE_WINDOW_MS = 60_000;
+const MAX_TRACKED_STAGE_AUTH_SUBJECTS = 5_000;
 
 export interface ExperienceHubStats {
   readonly audienceCount: number;
@@ -172,6 +181,53 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
   const allowMissingOrigin = deps.allowMissingOrigin === true;
   const maxAudienceSockets = deps.maxAudienceSockets ?? EXPERIENCE_WS_LIMITS.MAX_AUDIENCE_SOCKETS;
   const maxStageSockets = deps.maxStageSockets ?? EXPERIENCE_WS_LIMITS.MAX_STAGE_SOCKETS;
+  const maxStageAuthFailures = Math.max(
+    1,
+    deps.maxStageAuthFailures ?? DEFAULT_MAX_STAGE_AUTH_FAILURES
+  );
+  const stageAuthFailureWindowMs = Math.max(
+    1_000,
+    deps.stageAuthFailureWindowMs ?? DEFAULT_STAGE_AUTH_FAILURE_WINDOW_MS
+  );
+  const resolveClientSubject =
+    deps.resolveClientSubject ?? ((req: IncomingMessage) => req.socket.remoteAddress ?? 'unknown');
+  // Wrong-credential counts per client, so the stage secret cannot be guessed at connection speed
+  const stageAuthFailures = new Map<string, { count: number; resetAtMs: number }>();
+
+  function isStageAuthThrottled(subject: string): boolean {
+    const entry = stageAuthFailures.get(subject);
+    if (!entry) {
+      return false;
+    }
+    if (entry.resetAtMs <= Date.now()) {
+      stageAuthFailures.delete(subject);
+      return false;
+    }
+    return entry.count >= maxStageAuthFailures;
+  }
+
+  function recordStageAuthFailure(subject: string): void {
+    const nowMs = Date.now();
+    const entry = stageAuthFailures.get(subject);
+    if (entry && entry.resetAtMs > nowMs) {
+      entry.count += 1;
+      return;
+    }
+    if (stageAuthFailures.size >= MAX_TRACKED_STAGE_AUTH_SUBJECTS) {
+      for (const [key, tracked] of stageAuthFailures) {
+        if (tracked.resetAtMs <= nowMs) {
+          stageAuthFailures.delete(key);
+        }
+      }
+      if (stageAuthFailures.size >= MAX_TRACKED_STAGE_AUTH_SUBJECTS) {
+        const oldestKey = stageAuthFailures.keys().next().value;
+        if (oldestKey !== undefined) {
+          stageAuthFailures.delete(oldestKey);
+        }
+      }
+    }
+    stageAuthFailures.set(subject, { count: 1, resetAtMs: nowMs + stageAuthFailureWindowMs });
+  }
 
   let currentPhase: ExperiencePhase = deps.initialPhase ?? 'lobby';
   let currentPlateSlug = deps.initialPlateSlug ?? 'human-heart';
@@ -578,7 +634,7 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
     return false;
   }
 
-  function onStageConnection(ws: WebSocket): void {
+  function onStageConnection(ws: WebSocket, clientSubject: string): void {
     const state: StageClientState = {
       id: randomUUID(),
       authenticated: false,
@@ -641,9 +697,11 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
           !constantTimeEquals(msg.token, expectedStageCredential)
         ) {
           deps.logger?.warn?.({ stageClientId: state.id }, 'Rejected invalid stage WS credentials');
+          recordStageAuthFailure(clientSubject);
           failStageAuth(ws, state, 'Invalid stage host credentials.');
           return;
         }
+        stageAuthFailures.delete(clientSubject);
 
         if (state.authTimer !== null) {
           clearTimeout(state.authTimer);
@@ -777,6 +835,13 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
         return;
       }
 
+      const clientSubject = resolveClientSubject(req);
+      if (isStageAuthThrottled(clientSubject)) {
+        deps.logger?.warn?.({ pathname }, 'Rejected /ws/stage upgrade after repeated bad credentials');
+        rejectUpgrade(socket, 429, 'Too Many Requests');
+        return;
+      }
+
       // Sockets that never authenticated must not be able to hold every slot and lock the real
       // stage host out: when full, drop the oldest pending one before refusing the upgrade.
       if (stageClients.size >= maxStageSockets && !evictOldestPendingStageClient()) {
@@ -785,7 +850,7 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
       }
 
       stageWss.handleUpgrade(req, socket, head, (ws) => {
-        onStageConnection(ws);
+        onStageConnection(ws, clientSubject);
       });
       return;
     }
