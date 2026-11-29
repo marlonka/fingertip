@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   ActivityHandling,
   Behavior,
+  EndSensitivity,
   Modality,
+  StartSensitivity,
   type AuthToken,
   type CreateAuthTokenParameters,
 } from '@google/genai';
@@ -173,7 +175,24 @@ describe('Gemini 3.8 Live token, F13 Espresso tactile outline directive, and edu
     const liveCfg = capturedParams.at(0)?.config?.liveConnectConstraints?.config;
     expect(liveCfg?.responseModalities).toEqual([Modality.AUDIO]);
     expect(liveCfg?.sessionResumption).toEqual({ handle: 'resume_handle_abc123' });
+    expect(liveCfg?.inputAudioTranscription?.languageCodes).toEqual(['en']);
+    expect(liveCfg?.inputAudioTranscription?.customVocabulary).toContain('Fingertip');
+    expect(liveCfg?.inputAudioTranscription?.customVocabulary).toContain('Human');
+    expect(
+      (liveCfg?.inputAudioTranscription?.customVocabulary ?? []).every(
+        (term) => !term.includes('<') && !term.includes('>')
+      )
+    ).toBe(true);
     expect(liveCfg?.realtimeInputConfig?.activityHandling).toBe(ActivityHandling.NO_INTERRUPTION);
+    expect(
+      liveCfg?.realtimeInputConfig?.automaticActivityDetection?.startOfSpeechSensitivity
+    ).toBe(StartSensitivity.START_SENSITIVITY_HIGH);
+    expect(
+      liveCfg?.realtimeInputConfig?.automaticActivityDetection?.endOfSpeechSensitivity
+    ).toBe(EndSensitivity.END_SENSITIVITY_LOW);
+    expect(liveCfg?.realtimeInputConfig?.automaticActivityDetection?.prefixPaddingMs).toBeLessThanOrEqual(
+      100
+    );
     expect(liveCfg).not.toHaveProperty('thinkingConfig');
     expect(liveCfg).not.toHaveProperty('thinkingLevel');
     expect(liveCfg).not.toHaveProperty('proactiveAudio');

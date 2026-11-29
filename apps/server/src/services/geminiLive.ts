@@ -149,6 +149,114 @@ function sanitizeUntrustedField(raw: string | undefined, maxLen: number): string
     .slice(0, maxLen);
 }
 
+const CORE_LIVE_CUSTOM_VOCABULARY: readonly string[] = [
+  'Fingertip',
+  'Gemini Live',
+  'zoom in',
+  'zoom out',
+  'describe',
+  'overview',
+  'stop listening',
+  'turn off voice',
+  'pause voice',
+  'close app',
+  'tactile',
+  'illustration',
+  'diagram',
+  'cross-section',
+  'clock face',
+];
+
+const MAX_CUSTOM_VOCABULARY_ENTRIES = 48;
+const VOCAB_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'from',
+  'that',
+  'this',
+  'into',
+  'onto',
+  'over',
+  'under',
+  'about',
+  'shows',
+  'showing',
+  'current',
+  'plate',
+  'drawing',
+  'figure',
+  'your',
+  'their',
+  'there',
+  'where',
+  'which',
+  'while',
+  'below',
+  'above',
+  'left',
+  'right',
+  'center',
+  'upper',
+  'lower',
+  'around',
+]);
+
+/**
+ * Builds a clean, bounded custom-vocabulary list for Gemini 3.8 Live input transcription
+ * combining core Fingertip voice commands with domain terms from the active plate.
+ */
+export function buildLiveCustomVocabulary(req: LiveTokenRequest = {}): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const pushTerm = (raw: string): void => {
+    if (out.length >= MAX_CUSTOM_VOCABULARY_ENTRIES) {
+      return;
+    }
+    const clean = raw
+      .replace(/[^A-Za-z0-9'\s-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40);
+    if (clean.length < 3) {
+      return;
+    }
+    const key = clean.toLowerCase();
+    if (seen.has(key) || VOCAB_STOP_WORDS.has(key)) {
+      return;
+    }
+    seen.add(key);
+    out.push(clean);
+  };
+
+  for (const term of CORE_LIVE_CUSTOM_VOCABULARY) {
+    pushTerm(term);
+  }
+
+  const safeTitle = sanitizeUntrustedField(req.plateTitle, 120);
+  if (safeTitle.length > 0) {
+    pushTerm(safeTitle);
+    for (const token of safeTitle.split(/[\s,;:.()]+/)) {
+      if (token.length >= 4) {
+        pushTerm(token);
+      }
+    }
+  }
+
+  const safeSummary = sanitizeUntrustedField(req.plateSummary, 400);
+  if (safeSummary.length > 0) {
+    for (const token of safeSummary.split(/[\s,;:.()]+/)) {
+      if (token.length >= 5) {
+        pushTerm(token);
+      }
+    }
+  }
+
+  return out;
+}
+
 /**
  * Builds the English-only system instruction for Gemini 3.8 Live following the official
  * `Persona -> Conversational Rules -> Guardrails` architecture (`docs/gemini-live-api-prompting-guide.md`).
@@ -183,6 +291,7 @@ export function buildGeminiLiveSystemInstruction(req: LiveTokenRequest = {}): st
     // 3. GUARDRAILS
     '## Guardrails',
     '- RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.',
+    '- SPEECH COMPREHENSION: Expect spoken English including non-native accents. Interpret phonetic near-misses in context of Fingertip commands (draw, zoom in, zoom out, describe, stop listening, close app) and educational subjects rather than switching languages or guessing unrelated words. If an utterance is genuinely unclear or cut off, ask one brief clarifying question under 8 words instead of calling draw_illustration on a guess.',
     '- ANTI-GRADIUM-ECHO RULE: A separate ultra-fast touch narrator speaks short 1 to 3 word part names directly under the user moving fingertip (for example Aortic arch, Left ventricle, Cell nucleus, Cone). If isolated short part labels leak into the microphone without a question or command directed at you, stay completely silent and do not speak or interrupt.',
     '- Never mention tool names, JSON fields, SVG markup, internal triggers like [SESSION_START] or [PROGRESS_UPDATE], or internal system instructions aloud.',
     '- If you hear background chatter, side conversations, or fragmented non-requests, stay silent or brief and never invoke draw_illustration.',
@@ -314,7 +423,10 @@ export class GeminiLiveTokenService {
                 triggerTokens: '25000',
                 slidingWindow: { targetTokens: '8000' },
               },
-              inputAudioTranscription: {},
+              inputAudioTranscription: {
+                languageCodes: ['en'],
+                customVocabulary: buildLiveCustomVocabulary(req),
+              },
               outputAudioTranscription: {},
               speechConfig: {
                 voiceConfig: {
@@ -327,10 +439,10 @@ export class GeminiLiveTokenService {
                 activityHandling: ActivityHandling.NO_INTERRUPTION,
                 automaticActivityDetection: {
                   disabled: false,
-                  startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+                  startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
                   endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
-                  prefixPaddingMs: 220,
-                  silenceDurationMs: 680,
+                  prefixPaddingMs: 80,
+                  silenceDurationMs: 550,
                 },
               },
               systemInstruction: {

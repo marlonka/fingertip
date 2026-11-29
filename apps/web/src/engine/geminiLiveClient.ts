@@ -54,18 +54,211 @@ export interface GeminiLiveClientOptions {
 
 const LIVE_WORKLET_URL = '/worklets/live-mic-capture.js';
 const LIVE_WORKLET_NAME = 'live-mic-capture';
-const DEFAULT_HANGOVER_MS = 260;
-const MODEL_SPEECH_HANGOVER_MS = 420;
-const MODEL_TURN_DRAIN_FALLBACK_MS = 1_200;
+const DEFAULT_HANGOVER_MS = 180;
+const MODEL_SPEECH_HANGOVER_MS = 240;
+const MODEL_TURN_DRAIN_FALLBACK_MS = 500;
 const SETUP_TIMEOUT_MS = 12_000;
 const MAX_RECONNECT_ATTEMPTS = 6;
 const RECONNECT_BASE_DELAY_MS = 400;
 const RECONNECT_MAX_DELAY_MS = 10_000;
 const GO_AWAY_RECONNECT_DELAY_MS = 40;
-const FALLBACK_CHUNK_SAMPLES = 800; // 50 ms at 16 kHz
+const FALLBACK_CHUNK_SAMPLES = 480; // 30 ms at 16 kHz (960 bytes)
+const MIC_HIGHPASS_CUTOFF_HZ = 85;
+const MIC_LOWPASS_CUTOFF_HZ = 6_800;
+const MIC_UNMUTE_FADE_SAMPLES = 64; // 4 ms ramp at 16 kHz
+const BUTTERWORTH_6_Q: readonly number[] = [
+  0.5176380902050415,
+  0.7071067811865476,
+  1.9318516525781366,
+];
 const GRACEFUL_IDLE_REPLY_TIMEOUT_MS = 2_200;
 const GRACEFUL_MAX_WAIT_MS = 6_000;
 const GRACEFUL_POST_AUDIO_BUFFER_MS = 220;
+
+interface LowpassBiquadSection {
+  readonly b0: number;
+  readonly b1: number;
+  readonly b2: number;
+  readonly a1: number;
+  readonly a2: number;
+  z1: number;
+  z2: number;
+}
+
+function createLowpassBiquad(inputRate: number, cutoffHz: number, q: number): LowpassBiquadSection {
+  const safeCutoff = Math.min(cutoffHz, inputRate * 0.42);
+  const omega = (2 * Math.PI * safeCutoff) / inputRate;
+  const cosW = Math.cos(omega);
+  const sinW = Math.sin(omega);
+  const alpha = sinW / (2 * q);
+  const a0 = 1 + alpha;
+  const b0 = (1 - cosW) / (2 * a0);
+  return {
+    b0,
+    b1: (1 - cosW) / a0,
+    b2: b0,
+    a1: (-2 * cosW) / a0,
+    a2: (1 - alpha) / a0,
+    z1: 0,
+    z2: 0,
+  };
+}
+
+/**
+ * Anti-aliased 16 kHz Int16 LE microphone resampler mirroring `/worklets/live-mic-capture.js`:
+ * - Mixes multi-channel mic input evenly to mono.
+ * - Applies an 85 Hz 1-pole high-pass filter to strip DC offset and phone-handling/haptic rumble.
+ * - Applies a 6th-order 6.8 kHz Butterworth low-pass filter whenever `inputSampleRate > 16 kHz`
+ *   so high-frequency consonants and clicks never alias back into the 0–8 kHz speech band.
+ * - Emits fixed 30 ms (480-sample) Int16Array chunks with a 4 ms click-free unmute ramp.
+ */
+export class MicPcmResampler {
+  private readonly targetRate: number;
+  private readonly chunkSamples: number;
+  private readonly step: number;
+  private readonly hpAlpha: number;
+  private readonly lpSections: LowpassBiquadSection[];
+  private filtered = new Float32Array(256);
+  private hpPrevIn = 0;
+  private hpPrevOut = 0;
+  private phase = 0;
+  private prevSample = 0;
+  private outBuf: Int16Array;
+  private outOffset = 0;
+  private fadeRemaining = 0;
+
+  constructor(
+    inputSampleRate: number,
+    targetSampleRate = GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ,
+    chunkSamples = FALLBACK_CHUNK_SAMPLES
+  ) {
+    const safeInput =
+      Number.isFinite(inputSampleRate) && inputSampleRate > 0 ? inputSampleRate : targetSampleRate;
+    this.targetRate = targetSampleRate;
+    this.chunkSamples = chunkSamples;
+    this.step = safeInput / this.targetRate;
+    this.hpAlpha = 1 / (1 + (2 * Math.PI * MIC_HIGHPASS_CUTOFF_HZ) / safeInput);
+    this.lpSections =
+      safeInput > this.targetRate
+        ? BUTTERWORTH_6_Q.map((q) => createLowpassBiquad(safeInput, MIC_LOWPASS_CUTOFF_HZ, q))
+        : [];
+    this.outBuf = new Int16Array(this.chunkSamples);
+  }
+
+  reset(armUnmuteFade = false): void {
+    this.outOffset = 0;
+    this.phase = 0;
+    this.prevSample = 0;
+    this.hpPrevIn = 0;
+    this.hpPrevOut = 0;
+    for (const sec of this.lpSections) {
+      sec.z1 = 0;
+      sec.z2 = 0;
+    }
+    this.fadeRemaining = armUnmuteFade ? MIC_UNMUTE_FADE_SAMPLES : 0;
+  }
+
+  armUnmuteFade(): void {
+    this.fadeRemaining = MIC_UNMUTE_FADE_SAMPLES;
+  }
+
+  pushChannels(
+    channels: readonly Float32Array[],
+    onChunk: (pcm16: Int16Array) => void
+  ): void {
+    const ch0 = channels.at(0);
+    if (!ch0 || ch0.length === 0) {
+      return;
+    }
+    const len = ch0.length;
+    if (this.filtered.length < len) {
+      this.filtered = new Float32Array(len);
+    }
+
+    const validChannels = channels.filter((ch) => ch.length >= len);
+    if (validChannels.length === 0) {
+      return;
+    }
+    const invChannels = 1 / validChannels.length;
+
+    let hpPrevIn = this.hpPrevIn;
+    let hpPrevOut = this.hpPrevOut;
+    const hpAlpha = this.hpAlpha;
+    const filtered = this.filtered;
+
+    for (let i = 0; i < len; i += 1) {
+      let x: number;
+      if (validChannels.length === 1) {
+        x = ch0.at(i) ?? 0;
+      } else {
+        let sum = 0;
+        for (const ch of validChannels) {
+          sum += ch.at(i) ?? 0;
+        }
+        x = sum * invChannels;
+      }
+
+      const hpOut = hpAlpha * (hpPrevOut + x - hpPrevIn);
+      hpPrevIn = x;
+      hpPrevOut = hpOut;
+
+      let y = hpOut;
+      for (const sec of this.lpSections) {
+        const out = sec.b0 * y + sec.z1;
+        sec.z1 = sec.b1 * y - sec.a1 * out + sec.z2;
+        sec.z2 = sec.b2 * y - sec.a2 * out;
+        y = out;
+      }
+      filtered.fill(y, i, i + 1);
+    }
+
+    this.hpPrevIn = hpPrevIn;
+    this.hpPrevOut = hpPrevOut;
+
+    let phase = this.phase;
+    while (phase < len) {
+      const i0 = Math.floor(phase);
+      const frac = phase - i0;
+      if (i0 === len - 1 && frac > 0) {
+        break;
+      }
+      let sample: number;
+      if (i0 < 0) {
+        const first = filtered.at(0) ?? 0;
+        sample = this.prevSample + (first - this.prevSample) * frac;
+      } else if (frac === 0 || i0 + 1 >= len) {
+        sample = filtered.at(i0) ?? 0;
+      } else {
+        const s0 = filtered.at(i0) ?? 0;
+        const s1 = filtered.at(i0 + 1) ?? s0;
+        sample = s0 + (s1 - s0) * frac;
+      }
+
+      if (this.fadeRemaining > 0) {
+        const gain =
+          (MIC_UNMUTE_FADE_SAMPLES - this.fadeRemaining + 1) / MIC_UNMUTE_FADE_SAMPLES;
+        sample *= gain;
+        this.fadeRemaining -= 1;
+      }
+
+      const clamped = sample < -1 ? -1 : sample > 1 ? 1 : sample;
+      const pcmSample = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+      this.outBuf.fill(pcmSample, this.outOffset, this.outOffset + 1);
+      this.outOffset += 1;
+
+      if (this.outOffset >= this.chunkSamples) {
+        const ready = this.outBuf;
+        this.outBuf = new Int16Array(this.chunkSamples);
+        this.outOffset = 0;
+        onChunk(ready);
+      }
+      phase += this.step;
+    }
+
+    this.prevSample = filtered.at(len - 1) ?? 0;
+    this.phase = phase - len;
+  }
+}
 
 const WS_OPEN = 1;
 const WS_CONNECTING = 0;
@@ -152,7 +345,7 @@ function buildAuthorizedWsUrl(tokenResp: LiveTokenResponse): string {
   return `${tokenResp.wsUrl}${separator}access_token=${encodeURIComponent(tokenResp.token)}`;
 }
 
-function createBrowserAudioContext(): AudioContext | null {
+function createBrowserAudioContext(preferredSampleRate?: number): AudioContext | null {
   if (typeof window === 'undefined') {
     return null;
   }
@@ -161,6 +354,17 @@ function createBrowserAudioContext(): AudioContext | null {
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) {
     return null;
+  }
+  if (
+    typeof preferredSampleRate === 'number' &&
+    Number.isFinite(preferredSampleRate) &&
+    preferredSampleRate >= 8_000
+  ) {
+    try {
+      return new Ctor({ sampleRate: preferredSampleRate, latencyHint: 'interactive' });
+    } catch {
+      // Fall back to hardware sample rate when the browser rejects explicit sampleRate.
+    }
   }
   try {
     return new Ctor({ latencyHint: 'interactive' });
@@ -640,11 +844,20 @@ export class GeminiLiveClient {
   }
 
   private syncWorkletGate(): void {
+    const gated = this.isMicGated();
+    if (
+      !gated &&
+      this.inputAudioCtx &&
+      this.inputAudioCtx.state === 'suspended' &&
+      typeof this.inputAudioCtx.resume === 'function'
+    ) {
+      void this.inputAudioCtx.resume().catch(() => undefined);
+    }
     if (!this.micWorklet) {
       return;
     }
     try {
-      this.micWorklet.port.postMessage({ type: 'gate', muted: this.isMicGated() });
+      this.micWorklet.port.postMessage({ type: 'gate', muted: gated });
     } catch {
       // Ignore closed worklet port.
     }
@@ -1554,6 +1767,7 @@ export class GeminiLiveClient {
           noiseSuppression: true,
           autoGainControl: true,
           channelCount: 1,
+          sampleRate: { ideal: GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ },
         },
       });
     } catch (primaryErr) {
@@ -1590,9 +1804,11 @@ export class GeminiLiveClient {
 
     this.micStream = stream;
 
+    // Prefer native 16 kHz AudioContext so Chromium/Android WebView uses its native polyphase
+    // sinc resampler when supported; fall back to hardware rate + worklet Butterworth anti-aliasing.
     const ctx = this.options.audioContextFactory
       ? this.options.audioContextFactory()
-      : createBrowserAudioContext();
+      : createBrowserAudioContext(GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ);
     if (!ctx) {
       return;
     }
@@ -1662,57 +1878,32 @@ export class GeminiLiveClient {
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
 
-    const step = ctx.sampleRate > 0 ? ctx.sampleRate / GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ : 1;
-    let phase = 0;
-    let prevSample = 0;
-    let outBuf = new Int16Array(FALLBACK_CHUNK_SAMPLES);
-    let outOffset = 0;
+    const resampler = new MicPcmResampler(
+      ctx.sampleRate,
+      GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ,
+      FALLBACK_CHUNK_SAMPLES
+    );
+    let wasGated = false;
 
     processor.onaudioprocess = (ev: AudioProcessingEvent) => {
       if (this.manualDisconnect || this.isMicGated()) {
-        outOffset = 0;
-        phase = 0;
-        prevSample = 0;
+        if (!wasGated) {
+          resampler.reset(false);
+          wasGated = true;
+        }
         return;
       }
-      const channel = ev.inputBuffer.getChannelData(0);
-      const len = channel.length;
-      if (len === 0) {
-        return;
+      if (wasGated) {
+        wasGated = false;
+        resampler.armUnmuteFade();
       }
-
-      while (phase < len) {
-        const i0 = Math.floor(phase);
-        const frac = phase - i0;
-        if (i0 === len - 1 && frac > 0) {
-          break;
-        }
-        let sample: number;
-        if (i0 < 0) {
-          const first = channel.at(0) ?? 0;
-          sample = prevSample + (first - prevSample) * frac;
-        } else if (frac === 0 || i0 + 1 >= len) {
-          sample = channel.at(i0) ?? 0;
-        } else {
-          const s0 = channel.at(i0) ?? 0;
-          const s1 = channel.at(i0 + 1) ?? s0;
-          sample = s0 + (s1 - s0) * frac;
-        }
-        const clamped = sample < -1 ? -1 : sample > 1 ? 1 : sample;
-        outBuf[outOffset] = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
-        outOffset += 1;
-
-        if (outOffset >= FALLBACK_CHUNK_SAMPLES) {
-          const ready = outBuf;
-          outBuf = new Int16Array(FALLBACK_CHUNK_SAMPLES);
-          outOffset = 0;
-          this.forwardMicPcm16(new Uint8Array(ready.buffer, ready.byteOffset, ready.byteLength));
-        }
-        phase += step;
+      const channels: Float32Array[] = [];
+      for (let c = 0; c < ev.inputBuffer.numberOfChannels; c += 1) {
+        channels.push(ev.inputBuffer.getChannelData(c));
       }
-
-      prevSample = channel.at(len - 1) ?? 0;
-      phase -= len;
+      resampler.pushChannels(channels, (ready) => {
+        this.forwardMicPcm16(new Uint8Array(ready.buffer, ready.byteOffset, ready.byteLength));
+      });
     };
 
     source.connect(processor);

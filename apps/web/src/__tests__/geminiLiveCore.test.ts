@@ -36,6 +36,7 @@ vi.mock('../platform/apiClient', () => ({
 import type { TactileCanvasZoomApi } from '../components/TactileSvgCanvas';
 import {
   GeminiLiveClient,
+  MicPcmResampler,
   type GeminiLiveState,
   type GeminiLiveToolCall,
 } from '../engine/geminiLiveClient';
@@ -268,7 +269,7 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     worklet.emitPcm();
     expect(ws1.sent.some((m) => 'realtimeInput' in m)).toBe(true);
 
-    // Anti-Gradium mic gate: mutes worklet, emits audioStreamEnd, enforces 260 ms hangover
+    // Anti-Gradium mic gate: mutes worklet, emits audioStreamEnd, enforces 180 ms hangover
     const beforeGate = ws1.sent.length;
     client.setExternalSpeechActive(true);
     expect(worklet.port.postMessage).toHaveBeenCalledWith({ type: 'gate', muted: true });
@@ -278,14 +279,14 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     expect(ws1.sent.length).toBe(afterEnd);
 
     client.setExternalSpeechActive(false);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(120);
     worklet.emitPcm();
     expect(ws1.sent.length).toBe(afterEnd);
     await vi.advanceTimersByTimeAsync(80);
     worklet.emitPcm();
     expect(ws1.sent.length).toBeGreaterThan(beforeGate + 1);
 
-    // 24 kHz output playback gates mic against speakerphone self-echo until turnComplete + 420 ms hangover
+    // 24 kHz output playback gates mic against speakerphone self-echo until turnComplete + 240 ms hangover
     const pcmBytes = new Uint8Array(new Int16Array([1000, -1000, 500, -500]).buffer);
     let pcmBinary = '';
     for (let i = 0; i < pcmBytes.length; i += 1) {
@@ -306,13 +307,13 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     worklet.emitPcm();
     expect(ws1.sent.length).toBe(sentWhileModelSpeaks);
 
-    // Completing audio playback + turnComplete holds a 420 ms hangover before reopening mic
+    // Completing audio playback + turnComplete holds a 240 ms hangover before reopening mic
     activeSources.at(0)?.onended?.();
     ws1.emitServer({ serverContent: { turnComplete: true } });
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(180);
     worklet.emitPcm();
     expect(ws1.sent.length).toBe(sentWhileModelSpeaks);
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(80);
     worklet.emitPcm();
     expect(ws1.sent.length).toBeGreaterThan(sentWhileModelSpeaks);
 
@@ -533,5 +534,46 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     expect(matchExplicitVoiceShutdownCommand("Don't close the app")).toBeNull();
     expect(matchExplicitVoiceShutdownCommand('Draw a stop sign')).toBeNull();
     expect(matchExplicitVoiceShutdownCommand('How does the heart valve close?')).toBeNull();
+  });
+
+  it('9. MicPcmResampler preserves 1 kHz speech, crushes 12 kHz Nyquist aliasing and 30 Hz rumble, and mixes stereo mic channels', () => {
+    const measureOutputRms = (freqHz: number, stereoOnSecondChannel = false): number => {
+      const inputRate = 48_000;
+      const resampler = new MicPcmResampler(inputRate, 16_000, 480);
+      const chunks: Int16Array[] = [];
+      const totalSamples = 4_800; // 100 ms at 48 kHz -> 3 chunks of 480 samples
+      const signal = new Float32Array(totalSamples);
+      for (let i = 0; i < totalSamples; i += 1) {
+        signal[i] = 0.8 * Math.sin((2 * Math.PI * freqHz * i) / inputRate);
+      }
+      const silence = new Float32Array(totalSamples);
+      for (let offset = 0; offset < totalSamples; offset += 128) {
+        const end = Math.min(totalSamples, offset + 128);
+        const channels = stereoOnSecondChannel
+          ? [silence.subarray(offset, end), signal.subarray(offset, end)]
+          : [signal.subarray(offset, end)];
+        resampler.pushChannels(channels, (chunk) => chunks.push(chunk));
+      }
+      // Measure steady-state RMS on the last chunk (after filter warmup)
+      const steady = chunks.at(-1)!;
+      expect(steady.length).toBe(480);
+      let sumSq = 0;
+      for (let i = 0; i < steady.length; i += 1) {
+        const norm = (steady.at(i) ?? 0) / 32768;
+        sumSq += norm * norm;
+      }
+      return Math.sqrt(sumSq / steady.length);
+    };
+
+    // Expected sine RMS for amplitude 0.8 is 0.8 / sqrt(2) ≈ 0.5657
+    const speechRms = measureOutputRms(1_000);
+    const aliasRms = measureOutputRms(12_000);
+    const rumbleRms = measureOutputRms(30);
+    const stereoSecondChRms = measureOutputRms(1_000, true);
+
+    expect(speechRms).toBeGreaterThan(0.5);
+    expect(aliasRms / speechRms).toBeLessThan(0.03); // >30 dB anti-aliasing rejection at 12 kHz
+    expect(rumbleRms / speechRms).toBeLessThan(0.45); // attenuates <85 Hz handling/haptic rumble
+    expect(stereoSecondChRms).toBeGreaterThan(0.22); // stereo downmix keeps speech on secondary mic channel
   });
 });
