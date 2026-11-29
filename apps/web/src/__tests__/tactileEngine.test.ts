@@ -31,6 +31,7 @@ import type {
 import {
   applyZoomLodToSvg,
   autoFrameSvgViewBox,
+  isSvgElementNonRendered,
   simplifySvgForTactileDisplay,
 } from '../engine/svgDomUtils';
 import { extractTactileEdgeContours } from '../engine/svgPath2dExtractor';
@@ -378,5 +379,32 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
     expect(frame.width).toBeLessThan(340);
     expect(frame.height).toBeGreaterThanOrEqual(500);
     expect(frame.height).toBeLessThan(560);
+  });
+
+  it('12. geometry inside a hidden root or hidden nested <svg> is never treated as rendered', () => {
+    const node = (localName: string, parent: unknown, attrs: Record<string, string> = {}): Element =>
+      ({
+        localName,
+        parentElement: parent,
+        getAttribute: (name: string) => attrs[name] ?? null,
+      }) as unknown as Element;
+
+    // The root is the boundary every engine passes as `stopAt`; its own hidden state must count
+    const hiddenStates: Record<string, string>[] = [
+      { display: 'none' },
+      { visibility: 'hidden' },
+      { 'data-non-rendered': 'true' },
+    ];
+    for (const hidden of hiddenStates) {
+      const root = node('svg', null, hidden);
+      expect(isSvgElementNonRendered(node('path', root), root)).toBe(true);
+      expect(isSvgElementNonRendered(node('path', node('svg', root)), root)).toBe(true);
+    }
+
+    const visibleRoot = node('svg', null);
+    expect(isSvgElementNonRendered(node('path', visibleRoot), visibleRoot)).toBe(false);
+    expect(
+      isSvgElementNonRendered(node('path', node('g', visibleRoot, { display: 'none' })), visibleRoot)
+    ).toBe(true);
   });
 });
