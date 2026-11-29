@@ -55,12 +55,21 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Geführte Raum-Tour starten oder stoppen, sonst Überblick wiederholen.',
         },
         {
-          trigger: '2-Finger-Wischen horizontal',
-          action: 'Isolationsansicht zurücksetzen und zum ganzen Tastblatt zurückkehren.',
+          trigger: 'Aufziehen / Zuziehen (1×–8×)',
+          action:
+            'Stufenlos zoomen, um feine Details wie Augen, Brillen und Linien zu ertasten.',
         },
         {
-          trigger: '3-Finger-Dreifachtipp',
-          action: 'OLED Screen Curtain (0-Nit-Bildschirmvorhang) umschalten.',
+          trigger: '2-Finger-Verschieben',
+          action: 'Im gezoomten Tastblatt stufenlos verschieben.',
+        },
+        {
+          trigger: '3-Finger-Tipp / Zoom-Anzeige',
+          action: 'Zoom auf 1× zurücksetzen.',
+        },
+        {
+          trigger: '2-Finger-Wischen horizontal',
+          action: 'Isolationsansicht zurücksetzen und zum ganzen Tastblatt zurückkehren.',
         },
         {
           trigger: 'Lautstärke hoch / runter (Schalter)',
@@ -102,16 +111,20 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Sprachausgabe sofort beenden.',
         },
         {
+          trigger: '+ / -',
+          action: 'Tastblatt stufenweise vergrößern oder verkleinern (1×–8×).',
+        },
+        {
+          trigger: '0',
+          action: 'Zoom auf 1× zurücksetzen.',
+        },
+        {
           trigger: '[ / ]',
           action: 'Tast-Tiefe zwischen Rahmen, Bereichen und Fluss wechseln.',
         },
         {
           trigger: 'Alt+L',
           action: 'Barrierefreie Bereichsliste umschalten.',
-        },
-        {
-          trigger: 'Alt+S',
-          action: 'OLED Screen Curtain umschalten.',
         },
         {
           trigger: '?',
@@ -150,12 +163,20 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         action: 'Start or stop Guided Spatial Tour, or repeat overview.',
       },
       {
-        trigger: '2-finger horizontal scrub',
-        action: 'Reset isolation view and return to the full plate.',
+        trigger: 'Pinch to zoom (1×–8×)',
+        action: 'Zoom smoothly to feel fine contours such as eyes, glasses, and small details.',
       },
       {
-        trigger: '3-finger triple-tap',
-        action: 'Toggle OLED Screen Curtain for 0-nit private touch.',
+        trigger: 'Two-finger pan',
+        action: 'Pan smoothly across the zoomed tactile plate.',
+      },
+      {
+        trigger: '3-finger tap / Zoom badge',
+        action: 'Reset zoom to 1×.',
+      },
+      {
+        trigger: '2-finger horizontal scrub',
+        action: 'Reset isolation view and return to the full plate.',
       },
       {
         trigger: 'Volume Up / Down (switch)',
@@ -197,16 +218,20 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
         action: 'Silence speech immediately.',
       },
       {
+        trigger: '+ / -',
+        action: 'Zoom in or out on the tactile plate (1×–8×).',
+      },
+      {
+        trigger: '0',
+        action: 'Reset zoom to 1×.',
+      },
+      {
         trigger: '[ / ]',
         action: 'Step tactile depth across Frame, Regions, and Flow.',
       },
       {
         trigger: 'Alt+L',
         action: 'Toggle Accessible Region List.',
-      },
-      {
-        trigger: 'Alt+S',
-        action: 'Toggle OLED Screen Curtain.',
       },
       {
         trigger: '?',

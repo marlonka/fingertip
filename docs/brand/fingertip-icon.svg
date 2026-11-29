@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Fingertip App Icon</title>
+  <desc id="svg-desc">Fingertip rounded cobalt app icon tile with subtle engraved inner frame, four clean concentric tactile fingerprint ridge arcs, a Bezier vector tangent bar with square control handles, and a luminous warm-amber fingertip touch ripple at the focal crest.</desc>
+  <defs>
+    <linearGradient id="tileBg" x1="16%" y1="6%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="52%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="tileSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="38%" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.20"/>
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ridgeBright" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#f2f1ee"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="innerBorderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.50"/>
+      <stop offset="50%" stop-color="#60a5fa" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#93c5fd" stop-opacity="0.34"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded cobalt app tile -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#tileBg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#tileSheen)"/>
+
+  <!-- Subtle engraved inner frame -->
+  <rect x="20" y="20" width="216" height="216" rx="42" fill="none" stroke="url(#innerBorderGrad)" stroke-width="2"/>
+  <rect x="8.75" y="8.75" width="238.5" height="238.5" rx="51.25" fill="none" stroke="#60a5fa" stroke-opacity="0.32" stroke-width="1.5"/>
+
+  <!-- Subtle precision calibration ticks inside frame -->
+  <g stroke="#93c5fd" stroke-opacity="0.18" stroke-width="1.3">
+    <line x1="128" y1="28" x2="128" y2="40"/>
+    <line x1="128" y1="216" x2="128" y2="228"/>
+    <line x1="28" y1="128" x2="40" y2="128"/>
+    <line x1="216" y1="128" x2="228" y2="128"/>
+  </g>
+
+  <!-- Warm ambient focal glow behind touch point (128, 114) -->
+  <circle cx="128" cy="114" r="58" fill="url(#amberGlow)"/>
+
+  <!-- Clean, Non-Crossing Geometric Tactile Fingerprint Ridges + Bezier Handles -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Outer dome ridge 1 -->
+    <path d="M 54 156 C 46 96, 76 50, 128 50 C 180 50, 210 96, 202 152"
+          stroke="#93c5fd" stroke-width="8" stroke-opacity="0.58"/>
+
+    <!-- Ridge arc 2 -->
+    <path d="M 74 186 C 64 118, 86 72, 128 72 C 170 72, 192 116, 182 178"
+          stroke="url(#ridgeBright)" stroke-width="8.5" stroke-opacity="0.90"/>
+
+    <!-- Ridge arc 3 -->
+    <path d="M 94 202 C 86 142, 98 94, 128 94 C 158 94, 170 138, 162 194"
+          stroke="#f2f1ee" stroke-width="8.5"/>
+
+    <!-- Inner ridge arc 4 (Bezier Focal Crest) -->
+    <path d="M 112 206 C 107 166, 110 114, 128 114 C 146 114, 149 162, 144 202"
+          stroke="#f2f1ee" stroke-width="8.5"/>
+
+    <!-- Center core tactile ridge stem -->
+    <path d="M 128 148 L 128 206" stroke="#dbeafe" stroke-width="8.5" stroke-opacity="0.72"/>
+
+    <!-- Precision Bezier tangent handle across focal crest (128, 114) -->
+    <line x1="66" y1="114" x2="190" y2="114" stroke="#93c5fd" stroke-width="3" stroke-dasharray="5 4"/>
+    <rect x="59" y="107" width="14" height="14" rx="3.2" fill="#0f172a" stroke="#93c5fd" stroke-width="3"/>
+    <rect x="183" y="107" width="14" height="14" rx="3.2" fill="#0f172a" stroke="#93c5fd" stroke-width="3"/>
+
+    <!-- Concentric haptic touch ripples at focal crest -->
+    <circle cx="128" cy="114" r="34" stroke="#fbbf24" stroke-width="2" stroke-opacity="0.34"/>
+    <circle cx="128" cy="114" r="22" stroke="#fbbf24" stroke-width="2.6" stroke-opacity="0.72"/>
+  </g>
+
+  <!-- Luminous warm-amber focal touch node -->
+  <circle cx="128" cy="114" r="12" fill="#fbbf24"/>
+  <circle cx="128" cy="114" r="5" fill="#fef3c7"/>
+</svg>

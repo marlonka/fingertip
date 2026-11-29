@@ -23,6 +23,7 @@ import {
 import { AppShell } from '../components/AppShell';
 import { ALL_BRAILLE_BLOCK_ID, BrailleReaderBar } from '../components/BrailleReaderBar';
 import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
+import { F13FiducialDots } from '../components/F13Icons';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import { localizeClockBearing, type FrameEdge } from '../engine/orientationAids';
 import { TactileSessionController } from '../engine/TactileSessionController';
@@ -33,8 +34,13 @@ import {
   upgradeLens,
 } from '../platform/apiClient';
 import {
+  captureFrameFromVideo,
   captureFromCameraOrFile,
+  isNativeCapacitor,
+  openLiveCameraStream,
   resizeImageFileToDataUrl,
+  stopMediaStream,
+  type CameraFacingMode,
   type CapturedPhoto,
 } from '../platform/cameraBridge';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
@@ -59,6 +65,11 @@ interface PendingBrailleNavCue {
 
 const BRAILLE_FLOW_BUMP_COOLDOWN_MS = 550;
 const EMPTY_BRAILLE_CELLS: readonly BrailleCell[] = [];
+const VIEWFINDER_ACTION_GRID_COLS: Readonly<Record<1 | 2 | 3, string>> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+};
 
 const FRAME_COACHING = {
   en: {
@@ -79,22 +90,32 @@ const FRAME_COACHING = {
 
 const COPY = {
   en: {
-    title: 'Capture a static scene.',
+    title: 'Capture a photo.',
     honestyBanner:
-      'Static scene explorer. Maps tabletop layouts, printed text in Braille and hot hazards — never for moving obstacles.',
+      'Static scene, portrait and Braille explorer. Drafts Espresso raised-line drawings, reads printed text in Braille and maps tabletops — never for moving obstacles.',
     captureBtn: 'Capture',
-    uploadBtn: 'Choose image',
+    uploadBtn: 'Choose photo',
+    cameraBtn: 'Camera',
+    closeCameraBtn: 'Back to plate',
+    flipCameraBtn: 'Flip camera',
+    switchToFrontAria: 'Switch to front camera',
+    switchToRearAria: 'Switch to rear camera',
+    viewfinderLabel: 'Live camera viewfinder',
+    startingCamera: 'Starting camera...',
+    cameraUnavailableTitle: 'Camera ready.',
+    cameraUnavailableBody:
+      'Capture a photo or choose an image from your gallery to draft a tactile drawing.',
     promptLabel: 'Optional focus note',
-    promptPlaceholder: 'Optional note, e.g. read dosage label or map hot objects',
+    promptPlaceholder: 'Optional note, e.g. portrait with glasses, read dosage label or hot mug',
     modeLegend: 'Analysis mode',
     modeAuto: 'Auto',
     modeBraille: 'Braille',
     modePolygons: '1:1 Polygons',
-    modeRef: 'Object drawing',
+    modeRef: 'Photo drawing',
     modeDiagram: 'Textbook diagram',
     analyzing: 'Mapping geometry...',
     analyzingBraille: 'Reading text into Braille...',
-    upgradingEspresso: 'Drafting Espresso vector...',
+    upgradingEspresso: 'Drafting Espresso drawing...',
     upgradingBraille: 'Compiling Braille...',
     announceAnalyzing: 'Analyzing scene',
     announceUpgrading: 'Drawing vectors',
@@ -112,9 +133,6 @@ const COPY = {
     brailleNoText: 'No legible text found in this frame. Hold steady and capture again.',
     hazardsTitle: 'Hazards',
     objectsTitle: 'Mapped objects',
-    noCaptureTitle: 'Camera ready.',
-    noCaptureBody:
-      'Capture a tabletop, sign, packaging label or printed page. Geometry or Braille maps in seconds.',
     errPhoto: 'Unsupported photo. Use a PNG, JPEG or WebP image up to 5 MB.',
     errGeneral: 'Scene analysis did not complete. Capture again or adjust lighting.',
     errJudgeLocked: 'Live camera analysis requires judge unlock. Enter the passcode to continue.',
@@ -122,22 +140,32 @@ const COPY = {
     cautionTag: 'Caution',
   },
   de: {
-    title: 'Statische Szene erfassen.',
+    title: 'Foto erfassen.',
     honestyBanner:
-      'Statische Szenenanalyse. Erfasst Tischlayouts, gedruckten Text in Blindenschrift und Hitzequellen — nicht für bewegte Hindernisse.',
+      'Statische Szenen-, Porträt- und Blindenschrift-Erfassung. Erstellt Espresso-Tastzeichnungen, liest Text in Blindenschrift und erfasst Tischlayouts — nicht für bewegte Hindernisse.',
     captureBtn: 'Aufnehmen',
-    uploadBtn: 'Bild wählen',
+    uploadBtn: 'Foto wählen',
+    cameraBtn: 'Kamera',
+    closeCameraBtn: 'Zum Tastblatt',
+    flipCameraBtn: 'Kamera wechseln',
+    switchToFrontAria: 'Zur Frontkamera wechseln',
+    switchToRearAria: 'Zur Rückkamera wechseln',
+    viewfinderLabel: 'Live-Kamerasucher',
+    startingCamera: 'Kamera startet...',
+    cameraUnavailableTitle: 'Kamera bereit.',
+    cameraUnavailableBody:
+      'Foto aufnehmen oder ein Bild aus der Galerie wählen, um eine Tastzeichnung zu erstellen.',
     promptLabel: 'Optionaler Hinweis',
-    promptPlaceholder: 'Optional, z. B. Dosierung lesen oder heiße Objekte erfassen',
+    promptPlaceholder: 'Optional, z. B. Porträt mit Brille, Dosierung lesen oder heiße Tasse',
     modeLegend: 'Analysemodus',
     modeAuto: 'Automatisch',
     modeBraille: 'Blindenschrift',
     modePolygons: '1:1 Polygone',
-    modeRef: 'Objektzeichnung',
+    modeRef: 'Fotozeichnung',
     modeDiagram: 'Lehrbuch-Diagramm',
     analyzing: 'Geometrie wird erfasst...',
     analyzingBraille: 'Text wird in Blindenschrift gelesen...',
-    upgradingEspresso: 'Espresso-Vektor wird erstellt...',
+    upgradingEspresso: 'Espresso-Zeichnung wird erstellt...',
     upgradingBraille: 'Blindenschrift wird erstellt...',
     announceAnalyzing: 'Analysiere Szene',
     announceUpgrading: 'Zeichne Vektoren',
@@ -155,9 +183,6 @@ const COPY = {
     brailleNoText: 'Kein lesbarer Text in dieser Aufnahme erkannt. Ruhig halten und erneut aufnehmen.',
     hazardsTitle: 'Gefahren',
     objectsTitle: 'Erfasste Objekte',
-    noCaptureTitle: 'Kamera bereit.',
-    noCaptureBody:
-      'Fotografiere einen Tisch, ein Schild, eine Verpackung oder eine Buchseite. Geometrie oder Blindenschrift entsteht in Sekunden.',
     errPhoto: 'Nicht unterstütztes Bild. Nutze PNG, JPEG oder WebP bis 5 MB.',
     errGeneral: 'Analyse nicht abgeschlossen. Bitte erneut aufnehmen.',
     errJudgeLocked: 'Live-Kamera erfordert Freigabe. Passcode eingeben zum Fortfahren.',
@@ -193,18 +218,23 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const errorAlertId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraFallbackInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const liveStreamRef = useRef<MediaStream | null>(null);
+  const liveStreamEpochRef = useRef<number>(0);
   const controllerRef = useRef<TactileSessionController | null>(null);
   const standbyControllerRef = useRef<TactileSessionController | null>(null);
   const pendingSpeechRef = useRef<PendingSpeech | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastFrameBumpMsRef = useRef<number>(0);
   const pendingBrailleCueRef = useRef<PendingBrailleNavCue | null>(null);
+  const mountedRef = useRef<boolean>(true);
+  const capturingRef = useRef<boolean>(false);
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
   const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
 
-  const [mode, setMode] = useState<LensModeOption>('auto');
+  const [mode, setMode] = useState<LensModeOption>('espresso_ref');
   const [note, setNote] = useState<string>('');
   const [photo, setPhoto] = useState<CapturedPhoto | null>(null);
   const [result, setResult] = useState<LensAnalyzeResponse | null>(null);
@@ -212,6 +242,9 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [upgradingTarget, setUpgradingTarget] = useState<'braille' | 'espresso' | null>(null);
   const [runId, setRunId] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [viewfinderOpen, setViewfinderOpen] = useState<boolean>(true);
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('environment');
+  const [cameraState, setCameraState] = useState<'starting' | 'live' | 'unavailable'>('starting');
 
   // Client-side Braille reader state (< 1 ms deterministic re-synthesis, zero extra server calls)
   const [brailleLocale, setBrailleLocale] = useState<BrailleLocale>(locale);
@@ -220,6 +253,69 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const [activeBlockId, setActiveBlockId] = useState<string>(ALL_BRAILLE_BLOCK_ID);
 
   const t = COPY[locale];
+  const showViewfinder = (!result || viewfinderOpen) && busy === 'idle';
+  const showViewfinderRef = useRef<boolean>(showViewfinder);
+  showViewfinderRef.current = showViewfinder;
+  const facingModeRef = useRef<CameraFacingMode>(facingMode);
+  facingModeRef.current = facingMode;
+
+  const stopLiveCamera = useCallback(() => {
+    liveStreamEpochRef.current += 1;
+    stopMediaStream(liveStreamRef.current);
+    liveStreamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const startLiveCamera = useCallback(
+    async (targetFacing: CameraFacingMode) => {
+      stopLiveCamera();
+      const epoch = liveStreamEpochRef.current;
+      if (
+        !mountedRef.current ||
+        (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+      ) {
+        return;
+      }
+
+      setCameraState('starting');
+      try {
+        const stream = await openLiveCameraStream(targetFacing);
+        if (
+          !mountedRef.current ||
+          liveStreamEpochRef.current !== epoch ||
+          (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        ) {
+          stopMediaStream(stream);
+          return;
+        }
+        liveStreamRef.current = stream;
+        const videoEl = videoRef.current;
+        if (!videoEl) {
+          stopMediaStream(stream);
+          liveStreamRef.current = null;
+          setCameraState('unavailable');
+          return;
+        }
+        videoEl.srcObject = stream;
+        await videoEl.play().catch(() => undefined);
+        if (!mountedRef.current || liveStreamEpochRef.current !== epoch) {
+          stopMediaStream(stream);
+          if (liveStreamRef.current === stream) {
+            liveStreamRef.current = null;
+          }
+          return;
+        }
+        setCameraState('live');
+      } catch {
+        if (mountedRef.current && liveStreamEpochRef.current === epoch) {
+          setCameraState('unavailable');
+        }
+      }
+    },
+    [stopLiveCamera]
+  );
 
   const isBraillePlateActive = Boolean(
     result && (result.plate.kind === 'braille' || result.plate.livingAid.mode === 'braille')
@@ -401,7 +497,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     const prevCtrl = controllerRef.current;
     if (prevCtrl && prevCtrl !== ctrl) {
       prevCtrl.stopProgressPulse();
-      prevCtrl.dispose();
     }
 
     controllerRef.current = ctrl;
@@ -416,16 +511,50 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      stopLiveCamera();
       abortRef.current?.abort();
+      abortRef.current = null;
       pendingSpeechRef.current = null;
       pendingBrailleCueRef.current = null;
       controllerRef.current?.stopProgressPulse();
+      controllerRef.current = null;
       standbyControllerRef.current?.stopProgressPulse();
       standbyControllerRef.current?.dispose();
       standbyControllerRef.current = null;
     };
-  }, []);
+  }, [stopLiveCamera]);
+
+  useEffect(() => {
+    if (!showViewfinder) {
+      stopLiveCamera();
+      return;
+    }
+    controllerRef.current?.stopProgressPulse();
+    controllerRef.current = null;
+    void startLiveCamera(facingMode);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stopLiveCamera();
+      } else {
+        void startLiveCamera(facingMode);
+      }
+    };
+    const handlePageHide = () => {
+      stopLiveCamera();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      stopLiveCamera();
+    };
+  }, [showViewfinder, facingMode, startLiveCamera, stopLiveCamera]);
 
   const handleSelectBrailleBlock = useCallback((blockId: string) => {
     pendingBrailleCueRef.current = null;
@@ -607,17 +736,99 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   );
 
   const handleCaptureClick = useCallback(async () => {
+    if (capturingRef.current || busy !== 'idle') {
+      return;
+    }
+
     setError(null);
     const audioCtrl = getAudioController();
     void audioCtrl.unlockAudio();
-    try {
-      const captured = await captureFromCameraOrFile();
-      audioCtrl.playShutterEarcon();
-      await runAnalysis(captured);
-    } catch {
-      cameraFallbackInputRef.current?.click();
+
+    const liveVideo = videoRef.current;
+    if (
+      showViewfinder &&
+      cameraState === 'live' &&
+      liveVideo &&
+      liveVideo.readyState >= 2 &&
+      liveVideo.videoWidth > 0
+    ) {
+      capturingRef.current = true;
+      try {
+        const captured = captureFrameFromVideo(liveVideo, 1024, 0.82);
+        stopLiveCamera();
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
+        await runAnalysis(captured);
+        return;
+      } catch {
+        // Fall through to native/file capture if live frame read fails.
+      } finally {
+        capturingRef.current = false;
+      }
     }
-  }, [getAudioController, runAnalysis]);
+
+    if (!isNativeCapacitor() && cameraState === 'unavailable') {
+      cameraFallbackInputRef.current?.click();
+      return;
+    }
+
+    capturingRef.current = true;
+    stopLiveCamera();
+    try {
+      let captured: CapturedPhoto | null = null;
+      try {
+        captured = await captureFromCameraOrFile();
+      } catch {
+        captured = null;
+      }
+
+      if (!mountedRef.current) {
+        return;
+      }
+
+      if (captured) {
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
+        await runAnalysis(captured);
+        return;
+      }
+
+      capturingRef.current = false;
+      cameraFallbackInputRef.current?.click();
+      if (showViewfinderRef.current && mountedRef.current) {
+        void startLiveCamera(facingModeRef.current);
+      }
+    } finally {
+      capturingRef.current = false;
+    }
+  }, [
+    busy,
+    cameraState,
+    getAudioController,
+    runAnalysis,
+    showViewfinder,
+    startLiveCamera,
+    stopLiveCamera,
+  ]);
+
+  const handleFlipCamera = useCallback(() => {
+    if (capturingRef.current || busy !== 'idle') {
+      return;
+    }
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  }, [busy]);
+
+  const handleOpenViewfinder = useCallback(() => {
+    setError(null);
+    controllerRef.current?.stopProgressPulse();
+    controllerRef.current = null;
+    setViewfinderOpen(true);
+  }, []);
+
+  const handleCloseViewfinder = useCallback(() => {
+    stopLiveCamera();
+    setViewfinderOpen(false);
+  }, [stopLiveCamera]);
 
   // Guided Frame hardware Volume Up / Alt+C triggers hands-free capture
   useEffect(() => {
@@ -631,23 +842,40 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       e.target.value = '';
-      if (!file) return;
+      if (!file || capturingRef.current || busy !== 'idle') return;
       if (file.type === 'image/svg+xml') {
         setError(t.errPhoto);
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
         return;
       }
+      capturingRef.current = true;
+      const shouldRestoreLiveCamera =
+        liveStreamRef.current !== null || cameraState === 'starting';
+      stopLiveCamera();
       const audioCtrl = getAudioController();
-      audioCtrl.playShutterEarcon();
+      void audioCtrl.unlockAudio();
       try {
         const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
+        if (!mountedRef.current) {
+          return;
+        }
+        setViewfinderOpen(false);
+        audioCtrl.playShutterEarcon();
         await runAnalysis(captured);
       } catch {
+        if (!mountedRef.current) {
+          return;
+        }
         setError(t.errPhoto);
         announceToAT(t.errPhoto, 'high', undefined, { allowDuringGradiumSpeech: true });
+        if (showViewfinderRef.current && shouldRestoreLiveCamera) {
+          void startLiveCamera(facingModeRef.current);
+        }
+      } finally {
+        capturingRef.current = false;
       }
     },
-    [getAudioController, runAnalysis, t.errPhoto]
+    [busy, cameraState, getAudioController, runAnalysis, startLiveCamera, stopLiveCamera, t.errPhoto]
   );
 
   const handleUpgrade = useCallback(
@@ -683,7 +911,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
             caption: note.trim() || headline,
             language: locale,
             appLocale: locale,
-            labels: !isBrailleUpgrade,
+            labels: !isBrailleUpgrade && upgradeMode === 'espresso_diagram',
             photo: !isBrailleUpgrade,
           },
           ac.signal
@@ -776,10 +1004,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     ) ?? [];
 
   const modeOptions: ReadonlyArray<{ id: LensModeOption; label: string }> = [
+    { id: 'espresso_ref', label: t.modeRef },
     { id: 'auto', label: t.modeAuto },
     { id: 'braille', label: t.modeBraille },
     { id: 'polygons', label: t.modePolygons },
-    { id: 'espresso_ref', label: t.modeRef },
     { id: 'espresso_diagram', label: t.modeDiagram },
   ];
 
@@ -789,14 +1017,156 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   );
   const canShowBrailleUpgrade = Boolean(result && !isBraillePlateActive);
 
-  const busyLabel =
+  const busyStatusLabel =
     busy === 'analyzing'
       ? mode === 'braille'
         ? t.analyzingBraille
-        : t.analyzing
+        : mode === 'espresso_ref'
+          ? t.upgradingEspresso
+          : t.analyzing
       : upgradingTarget === 'braille'
         ? t.upgradingBraille
         : t.upgradingEspresso;
+  const showFlipCameraAction = cameraState !== 'unavailable';
+  const showCloseViewfinderAction = Boolean(result);
+  const viewfinderActionCount = (1 +
+    (showFlipCameraAction ? 1 : 0) +
+    (showCloseViewfinderAction ? 1 : 0)) as 1 | 2 | 3;
+  const viewfinderGridCols = VIEWFINDER_ACTION_GRID_COLS[viewfinderActionCount];
+
+  const renderStageContent = (): JSX.Element => {
+    if (showViewfinder) {
+      return (
+        <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+          <F13FiducialDots variant="inner" className="z-[6]" />
+          <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--ft-surface-inset)]">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              aria-label={t.viewfinderLabel}
+              className={`block h-full w-full object-cover ${
+                facingMode === 'user' ? 'scale-x-[-1]' : ''
+              } ${cameraState === 'live' ? 'opacity-100' : 'opacity-0'}`}
+            />
+            {cameraState === 'starting' ? (
+              <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                {t.startingCamera}
+              </div>
+            ) : null}
+            {cameraState === 'unavailable' ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+                <h2 className="break-words text-[1rem] font-normal leading-[1.25] text-[var(--ft-fg)]">
+                  {t.cameraUnavailableTitle}
+                </h2>
+                <p className="mt-2 max-w-[36ch] break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+                  {t.cameraUnavailableBody}
+                </p>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
+            <button
+              type="button"
+              onClick={() => void handleCaptureClick()}
+              disabled={busy !== 'idle'}
+              className="flex min-h-[52px] w-full items-center justify-center rounded-none bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] font-medium leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+            >
+              {t.captureBtn}
+            </button>
+            <div
+              className={`grid border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] divide-x-[length:var(--ft-hairline-width)] divide-[var(--ft-hairline)] ${viewfinderGridCols}`}
+            >
+              {showFlipCameraAction ? (
+                <button
+                  type="button"
+                  onClick={handleFlipCamera}
+                  disabled={busy !== 'idle'}
+                  aria-label={
+                    facingMode === 'environment'
+                      ? t.switchToFrontAria
+                      : t.switchToRearAria
+                  }
+                  className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+                >
+                  {t.flipCameraBtn}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy !== 'idle'}
+                className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)]"
+              >
+                {t.uploadBtn}
+              </button>
+              {showCloseViewfinderAction ? (
+                <button
+                  type="button"
+                  onClick={handleCloseViewfinder}
+                  className="min-h-[48px] min-w-0 rounded-none bg-[var(--ft-bg)] px-3 text-[length:var(--ft-min-body-size)] font-normal leading-[1.35] text-[var(--ft-fg)] transition-colors duration-150 hover:bg-[var(--ft-surface-inset)]"
+                >
+                  {t.closeCameraBtn}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (result && activePlate) {
+      return (
+        <div className="w-full max-w-[560px] xl:max-w-[600px]">
+          <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
+          <TactileSvgCanvas
+            plate={activePlate}
+            mode="interactive"
+            showPhotoLayer={!isBraillePlateActive}
+            showRaycast={!isBraillePlateActive}
+            showBezierAnchors={!isBraillePlateActive}
+            onControllerReady={handleControllerReady}
+            onFrameBump={isBraillePlateActive ? handleCanvasFrameBump : undefined}
+          />
+          {isBraillePlateActive && activeBrailleDoc ? (
+            <BrailleReaderBar
+              cells={brailleCells}
+              cursor={safeBrailleCursor}
+              cellsPerFrame={cellsPerFrame}
+              brailleLocale={brailleLocale}
+              uiLocale={locale}
+              blocks={activeBrailleDoc.blocks}
+              activeBlockId={activeBlockId}
+              onCursorChange={handleBrailleBarCursorChange}
+              onCellsPerFrameChange={setCellsPerFrame}
+              onBrailleLocaleChange={setBrailleLocale}
+              onSelectBlock={handleSelectBrailleBlock}
+              onSpeakCurrent={handleSpeakCurrentBraille}
+            />
+          ) : null}
+        </div>
+      );
+    }
+
+    return (
+      <div className="relative w-full max-w-[560px] xl:max-w-[600px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
+        <F13FiducialDots variant="inner" className="z-[6]" />
+        {photo ? (
+          <img
+            src={photo.imageBase64}
+            alt={t.title}
+            className="max-h-[420px] w-full object-contain"
+          />
+        ) : null}
+        <div className="mt-4 flex items-center justify-between gap-2 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">
+          <span>{busyStatusLabel}</span>
+          <ElapsedStopwatch active={busy !== 'idle'} runId={runId} className="f13-tnum" />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <AppShell activeTab="lens" onOpenExport={onOpenExport} onOpenJudgeUnlock={onOpenJudgeUnlock}>
@@ -833,22 +1203,26 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                 onChange={(e) => void handleFileChange(e)}
                 className="sr-only"
               />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={busy !== 'idle'}
-                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
-              >
-                {t.uploadBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCaptureClick()}
-                disabled={busy !== 'idle'}
-                className="min-h-[48px] min-w-0 flex-1 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
-              >
-                {t.captureBtn}
-              </button>
+              {!showViewfinder ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={busy !== 'idle'}
+                    className="min-h-[48px] min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-r-0 border-[var(--ft-hairline)] bg-[var(--ft-bg)] px-3.5 text-[length:var(--ft-min-body-size)] leading-[1.35] hover:bg-[var(--ft-surface-inset)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
+                  >
+                    {t.uploadBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenViewfinder}
+                    disabled={busy !== 'idle'}
+                    className="min-h-[48px] min-w-0 flex-1 rounded-none border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)] disabled:border-[var(--ft-hairline)] disabled:bg-[var(--ft-disabled)] disabled:text-[var(--ft-ink-secondary)] sm:flex-none"
+                  >
+                    {t.cameraBtn}
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
 
@@ -919,7 +1293,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
               role="status"
               className="mt-3 flex flex-wrap items-center justify-between gap-2 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] px-3 py-2 text-[length:var(--ft-min-body-size)] leading-[1.35]"
             >
-              <span>{busyLabel}</span>
+              <span>{busyStatusLabel}</span>
               <ElapsedStopwatch active runId={runId} className="f13-tnum" />
             </div>
           ) : null}
@@ -935,44 +1309,10 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
           ) : null}
         </section>
 
-        {/* Tactile Scene Canvas & Right Telemetry / Upgrade Panel */}
+        {/* Tactile Scene Canvas, Live Camera Viewfinder & Right Telemetry / Upgrade Panel */}
         <div className="f13-workbench-grid grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px]">
           <div className="f13-drafting-grid flex min-w-0 items-center justify-center p-4 sm:p-6">
-            {result && activePlate ? (
-              <div className="w-full max-w-[560px] xl:max-w-[600px]">
-                <h2 className="visually-hidden">{t.capturedPlateTitle}</h2>
-                <TactileSvgCanvas
-                  plate={activePlate}
-                  mode="interactive"
-                  showPhotoLayer={!isBraillePlateActive}
-                  showRaycast={!isBraillePlateActive}
-                  showBezierAnchors={!isBraillePlateActive}
-                  onControllerReady={handleControllerReady}
-                  onFrameBump={isBraillePlateActive ? handleCanvasFrameBump : undefined}
-                />
-                {isBraillePlateActive && activeBrailleDoc ? (
-                  <BrailleReaderBar
-                    cells={brailleCells}
-                    cursor={safeBrailleCursor}
-                    cellsPerFrame={cellsPerFrame}
-                    brailleLocale={brailleLocale}
-                    uiLocale={locale}
-                    blocks={activeBrailleDoc.blocks}
-                    activeBlockId={activeBlockId}
-                    onCursorChange={handleBrailleBarCursorChange}
-                    onCellsPerFrameChange={setCellsPerFrame}
-                    onBrailleLocaleChange={setBrailleLocale}
-                    onSelectBlock={handleSelectBrailleBlock}
-                    onSpeakCurrent={handleSpeakCurrentBraille}
-                  />
-                ) : null}
-              </div>
-            ) : (
-              <div className="max-w-[420px] border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-6">
-                <h2 className="break-words text-[1rem] font-normal leading-[1.25]">{t.noCaptureTitle}</h2>
-                <p className="mt-2 break-words text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]">{t.noCaptureBody}</p>
-              </div>
-            )}
+            {renderStageContent()}
           </div>
 
           <aside className="flex min-w-0 flex-col border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] lg:border-l-[length:var(--ft-hairline-width)] lg:border-t-0">

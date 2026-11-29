@@ -63,6 +63,7 @@ export {
   sanitizeLivingAidFromModel,
   type BrailleExtractResult,
   type ClusterHint,
+  type CompiledEspressoPrompt,
   type VoiceConverseAction,
 };
 

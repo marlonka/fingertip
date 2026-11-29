@@ -47,12 +47,19 @@ export interface TactileEdgeHit {
   readonly contourId: string | null;
   readonly regionId: string | null;
   readonly contourPoints: readonly SvgPoint[] | null;
+  readonly isDetailContour?: boolean;
+}
+
+export interface TactileEdgeHitTestOptions {
+  readonly includeDetailContours?: boolean;
+  readonly detailCorridorSvg?: number;
 }
 
 export interface ExtractedTactileEdges {
   readonly viewBox: SvgViewBox;
   readonly outerContours: readonly TactileEdgeContour[];
   readonly innerContours: readonly TactileEdgeContour[];
+  readonly detailContours: readonly TactileEdgeContour[];
   readonly allKeptContours: readonly TactileEdgeContour[];
   readonly discardedElements: readonly Element[];
 }
@@ -110,11 +117,13 @@ const EXPLICIT_OUTER_REGEX =
 const EXPLICIT_INNER_REGEX = /(?:inner|interior|septum|divider|detail|valve|soundhole|bridge)/i;
 const WHITE_COLORS = new Set(['#fff', '#ffffff', 'white', 'rgb(255,255,255)']);
 
-// Strict 2-tier tactile contour budget (rich enough for real anatomical vessels & chambers)
+// Strict 2-tier tactile contour budget at 1x + zoom-progressive detail contour budget (>= 1.6x)
 const MIN_LENGTH_DIAG_FRACTION = 0.04;
+const MIN_DETAIL_LENGTH_DIAG_FRACTION = 0.008;
 const MAX_OUTER_CONTOURS = 4;
 const MAX_EXPLICIT_OUTER_CONTOURS = 20;
 const MAX_INNER_CONTOURS = 8;
+const MAX_DETAIL_CONTOURS = 64;
 const MAX_SCAN_ELEMENTS = 480;
 const MAX_PATH_COMMANDS = 4_000;
 const MAX_SAMPLED_POINTS_PER_ELEMENT = 128;
@@ -1241,6 +1250,111 @@ function isNearAnyPoint(pt: SvgPoint, targets: readonly SvgPoint[], maxDist: num
   return false;
 }
 
+function isCalloutDotCandidate(
+  cand: CandidateContour,
+  textAnchors: readonly SvgPoint[],
+  discardedLeaderEndpoints: readonly SvgPoint[],
+  viewBoxDiag: number
+): boolean {
+  if (cand.tag !== 'circle') {
+    return false;
+  }
+  const radius = Math.max(cand.bbox.maxX - cand.bbox.minX, cand.bbox.maxY - cand.bbox.minY) / 2;
+  if (radius > viewBoxDiag * 0.015) {
+    return false;
+  }
+  const center: SvgPoint = {
+    x: (cand.bbox.minX + cand.bbox.maxX) / 2,
+    y: (cand.bbox.minY + cand.bbox.maxY) / 2,
+  };
+  if (
+    discardedLeaderEndpoints.length > 0 &&
+    isNearAnyPoint(center, discardedLeaderEndpoints, viewBoxDiag * 0.02)
+  ) {
+    return true;
+  }
+  if (textAnchors.length > 0 && isNearAnyPoint(center, textAnchors, viewBoxDiag * 0.12)) {
+    return true;
+  }
+  if (textAnchors.length > 0 && !cand.hasDarkStroke && radius <= viewBoxDiag * 0.008) {
+    return true;
+  }
+  return false;
+}
+
+function areFillStrokeTwins(a: CandidateContour, b: CandidateContour, viewBoxDiag: number): boolean {
+  const bboxTol = Math.max(1.5, viewBoxDiag * 0.003);
+  const lenTol = Math.max(2, Math.max(a.totalLength, b.totalLength) * 0.08);
+  return (
+    Math.abs(a.bbox.minX - b.bbox.minX) <= bboxTol &&
+    Math.abs(a.bbox.minY - b.bbox.minY) <= bboxTol &&
+    Math.abs(a.bbox.maxX - b.bbox.maxX) <= bboxTol &&
+    Math.abs(a.bbox.maxY - b.bbox.maxY) <= bboxTol &&
+    Math.abs(a.totalLength - b.totalLength) <= lenTol
+  );
+}
+
+function isBetterTwinCandidate(cand: CandidateContour, existing: CandidateContour): boolean {
+  return (
+    cand.strokeWidth > existing.strokeWidth ||
+    (cand.strokeWidth === existing.strokeWidth && cand.hasDarkStroke && !existing.hasDarkStroke) ||
+    (cand.strokeWidth === existing.strokeWidth && cand.explicitOuter && !existing.explicitOuter)
+  );
+}
+
+function toTactileContour(c: CandidateContour, edgeTier: TactileEdgeTier): TactileEdgeContour {
+  return {
+    id: c.id,
+    edgeTier,
+    regionId: c.regionId,
+    points: c.flatPoints,
+    subpaths: c.subpaths,
+    isClosed: c.isClosed,
+    totalLength: c.totalLength,
+    strokeWidth: c.strokeWidth,
+    bbox: c.bbox,
+    element: c.element,
+  };
+}
+
+function rankAndCapDetailCandidates(
+  detailPool: readonly CandidateContour[],
+  maxLength: number,
+  maxStrokeWidth: number,
+  discardedElements: Element[]
+): TactileEdgeContour[] {
+  if (detailPool.length === 0) {
+    return [];
+  }
+  const safeMaxLen = Math.max(1, maxLength);
+  const safeMaxSw = Math.max(1, maxStrokeWidth);
+  const ranked = [...detailPool].sort((a, b) => {
+    const scoreA =
+      (a.totalLength / safeMaxLen) * 2.0 +
+      (a.hasDarkStroke ? 0.4 : 0) +
+      (a.strokeWidth > 0 ? Math.min(1, a.strokeWidth / safeMaxSw) * 0.5 : 0);
+    const scoreB =
+      (b.totalLength / safeMaxLen) * 2.0 +
+      (b.hasDarkStroke ? 0.4 : 0) +
+      (b.strokeWidth > 0 ? Math.min(1, b.strokeWidth / safeMaxSw) * 0.5 : 0);
+    return scoreB - scoreA || b.totalLength - a.totalLength || a.sourceOrder - b.sourceOrder;
+  });
+
+  const kept: TactileEdgeContour[] = [];
+  for (let i = 0; i < ranked.length; i += 1) {
+    const cand = ranked[i];
+    if (!cand) {
+      continue;
+    }
+    if (kept.length < MAX_DETAIL_CONTOURS) {
+      kept.push(toTactileContour(cand, 'inner'));
+    } else {
+      discardedElements.push(cand.element);
+    }
+  }
+  return kept;
+}
+
 function classifyContoursFromRoot(
   root: Element,
   fallbackViewBox?: SvgViewBox,
@@ -1249,11 +1363,14 @@ function classifyContoursFromRoot(
   const viewBox = parseViewBoxFromRoot(root, fallbackViewBox);
   const viewBoxDiag = Math.max(1, Math.hypot(viewBox.width, viewBox.height));
   const minLengthSvg = viewBoxDiag * MIN_LENGTH_DIAG_FRACTION;
+  const minDetailLengthSvg = viewBoxDiag * MIN_DETAIL_LENGTH_DIAG_FRACTION;
   const pathIdToRegionMap = buildPathIdToRegionMap(regions);
   const { textAnchors, calloutDots } = collectTextAnchorsAndCalloutDots(root, viewBoxDiag);
 
   const discardedElements: Element[] = [];
-  const rawCandidates: CandidateContour[] = [];
+  const discardedLeaderEndpoints: SvgPoint[] = [];
+  const rawPrimaryCandidates: CandidateContour[] = [];
+  const rawShortDetailCandidates: CandidateContour[] = [];
 
   const nodes = root.querySelectorAll(GEOMETRY_SELECTOR);
   const scanLimit = Math.min(nodes.length, MAX_SCAN_ELEMENTS);
@@ -1332,8 +1449,8 @@ function classifyContoursFromRoot(
       continue;
     }
 
-    // 2. Discard short decorative micro-paths (< 5% of viewBox diagonal)
-    if (totalLength < minLengthSvg) {
+    // 2. Discard sub-detail micro-dust (< 0.8% of viewBox diagonal)
+    if (totalLength < minDetailLengthSvg) {
       discardedElements.push(node);
       continue;
     }
@@ -1359,6 +1476,8 @@ function classifyContoursFromRoot(
             (endPt && isNearAnyPoint(endPt, calloutDots, viewBoxDiag * 0.02))
         );
       if (hasMarkerArrow || touchesText || touchesCalloutDot) {
+        if (startPt) discardedLeaderEndpoints.push(startPt);
+        if (endPt) discardedLeaderEndpoints.push(endPt);
         discardedElements.push(node);
         continue;
       }
@@ -1383,7 +1502,7 @@ function classifyContoursFromRoot(
     const explicitInner = EXPLICIT_INNER_REGEX.test(idClassChain);
     const explicitOuter = !explicitInner && EXPLICIT_OUTER_REGEX.test(idClassChain);
 
-    rawCandidates.push({
+    const candidate: CandidateContour = {
       id,
       element: node,
       tag,
@@ -1401,20 +1520,35 @@ function classifyContoursFromRoot(
       explicitOuter,
       explicitInner,
       sourceOrder: i,
-    });
-  }
-
-  if (rawCandidates.length === 0) {
-    return {
-      viewBox,
-      outerContours: [],
-      innerContours: [],
-      allKeptContours: [],
-      discardedElements,
     };
+
+    if (totalLength < minLengthSvg) {
+      rawShortDetailCandidates.push(candidate);
+    } else {
+      rawPrimaryCandidates.push(candidate);
+    }
   }
 
-  // Deduplicate overlaid fill+stroke twins (e.g. legacy diagrams emitting identical path twice)
+  // Filter out callout dots (touching discarded leader lines or text labels) into permanent clutter
+  const rawCandidates: CandidateContour[] = [];
+  for (const cand of rawPrimaryCandidates) {
+    if (isCalloutDotCandidate(cand, textAnchors, discardedLeaderEndpoints, viewBoxDiag)) {
+      discardedElements.push(cand.element);
+      continue;
+    }
+    rawCandidates.push(cand);
+  }
+
+  const filteredShortDetails: CandidateContour[] = [];
+  for (const cand of rawShortDetailCandidates) {
+    if (isCalloutDotCandidate(cand, textAnchors, discardedLeaderEndpoints, viewBoxDiag)) {
+      discardedElements.push(cand.element);
+      continue;
+    }
+    filteredShortDetails.push(cand);
+  }
+
+  // Deduplicate overlaid fill+stroke twins on primary 1x candidates (exact 1x behavior)
   const dedupTol = Math.max(2, viewBoxDiag * 0.015);
   const dedupMap = new Map<string, CandidateContour>();
   for (const cand of rawCandidates) {
@@ -1430,11 +1564,7 @@ function classifyContoursFromRoot(
       dedupMap.set(sig, cand);
       continue;
     }
-    const candBetter =
-      cand.strokeWidth > existing.strokeWidth ||
-      (cand.strokeWidth === existing.strokeWidth && cand.hasDarkStroke && !existing.hasDarkStroke) ||
-      (cand.strokeWidth === existing.strokeWidth && cand.explicitOuter && !existing.explicitOuter);
-    if (candBetter) {
+    if (isBetterTwinCandidate(cand, existing)) {
       discardedElements.push(existing.element);
       dedupMap.set(sig, cand);
     } else {
@@ -1443,6 +1573,53 @@ function classifyContoursFromRoot(
   }
 
   const candidates = Array.from(dedupMap.values());
+
+  // Deduplicate overlaid fill+stroke twins on short detail candidates (tight tolerance preserves close eyes/pupils)
+  const shortDetailCandidates: CandidateContour[] = [];
+  for (const cand of filteredShortDetails) {
+    const overlapsPrimaryTwin = candidates.some((kept) => areFillStrokeTwins(cand, kept, viewBoxDiag));
+    if (overlapsPrimaryTwin) {
+      discardedElements.push(cand.element);
+      continue;
+    }
+    const twinIdx = shortDetailCandidates.findIndex((existing) =>
+      areFillStrokeTwins(cand, existing, viewBoxDiag)
+    );
+    if (twinIdx === -1) {
+      shortDetailCandidates.push(cand);
+      continue;
+    }
+    const existing = shortDetailCandidates[twinIdx];
+    if (existing && isBetterTwinCandidate(cand, existing)) {
+      discardedElements.push(existing.element);
+      shortDetailCandidates[twinIdx] = cand;
+    } else {
+      discardedElements.push(cand.element);
+    }
+  }
+
+  if (candidates.length === 0) {
+    let maxDetailLen = 1;
+    let maxDetailSw = 1;
+    for (const c of shortDetailCandidates) {
+      if (c.totalLength > maxDetailLen) maxDetailLen = c.totalLength;
+      if (c.strokeWidth > maxDetailSw) maxDetailSw = c.strokeWidth;
+    }
+    const detailContours = rankAndCapDetailCandidates(
+      shortDetailCandidates,
+      maxDetailLen,
+      maxDetailSw,
+      discardedElements
+    );
+    return {
+      viewBox,
+      outerContours: [],
+      innerContours: [],
+      detailContours,
+      allKeptContours: [],
+      discardedElements,
+    };
+  }
 
   // Compute global drawing metrics for strict 2-tier outer vs inner classification
   let unionMinX = Number.POSITIVE_INFINITY;
@@ -1624,9 +1801,10 @@ function classifyContoursFromRoot(
     .sort((a, b) => b.innerScore - a.innerScore || b.cand.totalLength - a.cand.totalLength);
 
   const innerPicked: CandidateContour[] = [];
+  const detailOverflow: CandidateContour[] = [];
   for (const item of scoredInner) {
     if (innerPicked.length >= MAX_INNER_CONTOURS) {
-      discardedElements.push(item.cand.element);
+      detailOverflow.push(item.cand);
       continue;
     }
     // Avoid picking near-duplicate overlapping clutter siblings when plenty of distinct lines exist
@@ -1640,38 +1818,34 @@ function classifyContoursFromRoot(
     innerPicked.push(item.cand);
   }
 
-  const toContour = (c: CandidateContour, edgeTier: TactileEdgeTier): TactileEdgeContour => ({
-    id: c.id,
-    edgeTier,
-    regionId: c.regionId,
-    points: c.flatPoints,
-    subpaths: c.subpaths,
-    isClosed: c.isClosed,
-    totalLength: c.totalLength,
-    strokeWidth: c.strokeWidth,
-    bbox: c.bbox,
-    element: c.element,
-  });
-
-  const outerContours = outerPicked.map((entry) => toContour(entry.cand, 'outer'));
-  const innerContours = innerPicked.map((c) => toContour(c, 'inner'));
+  const outerContours = outerPicked.map((entry) => toTactileContour(entry.cand, 'outer'));
+  const innerContours = innerPicked.map((c) => toTactileContour(c, 'inner'));
+  const detailContours = rankAndCapDetailCandidates(
+    [...detailOverflow, ...shortDetailCandidates],
+    maxLength,
+    maxStrokeWidth,
+    discardedElements
+  );
   const allKeptContours = [...outerContours, ...innerContours];
 
   return {
     viewBox,
     outerContours,
     innerContours,
+    detailContours,
     allKeptContours,
     discardedElements,
   };
 }
 
 /**
- * Extracts and strictly classifies drawable contours into 2 tactile tiers:
- * - `'outer'`: primary enclosing silhouette boundary (typically 1–2 dominant contours)
- * - `'inner'`: at most 5 longest/most structurally significant interior dividing lines
- * Ignores `<text>`, `<tspan>`, legend boxes, leader lines / callout arrows, backdrop rects,
- * and micro-paths (< 5% of viewBox diagonal).
+ * Extracts and classifies drawable contours into 1x 2-tier tactile contours plus zoom-detail contours:
+ * - `'outer'`: primary enclosing silhouette boundary (typically 1–4 dominant contours)
+ * - `'inner'`: up to 8 longest/most structurally significant interior dividing lines
+ * - `detailContours`: up to 64 finer drawn contours (overflow beyond 8 inner lines or down to
+ *   0.8% of viewBox diagonal) revealed & haptically activated when zoomed >= 1.6x
+ * Permanent clutter (`<text>`, callout dots, leader lines, legend boxes, backdrops, white halos,
+ * and duplicate fill+stroke twins) is routed strictly into `discardedElements`.
  */
 export function extractTactileEdgeContours(
   svgSource: SVGSVGElement | string,
@@ -1685,6 +1859,7 @@ export function extractTactileEdgeContours(
         viewBox: emptyVb,
         outerContours: [],
         innerContours: [],
+        detailContours: [],
         allKeptContours: [],
         discardedElements: [],
       };
@@ -1697,6 +1872,7 @@ export function extractTactileEdgeContours(
           viewBox: emptyVb,
           outerContours: [],
           innerContours: [],
+          detailContours: [],
           allKeptContours: [],
           discardedElements: [],
         };
@@ -1707,6 +1883,7 @@ export function extractTactileEdgeContours(
         viewBox: emptyVb,
         outerContours: [],
         innerContours: [],
+        detailContours: [],
         allKeptContours: [],
         discardedElements: [],
       };
@@ -1744,26 +1921,106 @@ function segmentsIntersect(
   dx: number,
   dy: number
 ): boolean {
+  const eps = 1e-9;
   const ccw = (p1x: number, p1y: number, p2x: number, p2y: number, p3x: number, p3y: number): number =>
     (p3y - p1y) * (p2x - p1x) - (p2y - p1y) * (p3x - p1x);
   const d1 = ccw(ax, ay, cx, cy, dx, dy);
   const d2 = ccw(bx, by, cx, cy, dx, dy);
   const d3 = ccw(ax, ay, bx, by, cx, cy);
   const d4 = ccw(ax, ay, bx, by, dx, dy);
-  return (
-    ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
-  );
+
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+
+  // Catch sweeps passing directly through a polyline vertex strictly between previousPoint (A)
+  // and currentPoint (B) without false-triggering when leaving a line starting on A.
+  const abx = bx - ax;
+  const aby = by - ay;
+  const abLenSq = abx * abx + aby * aby;
+  if (abLenSq <= eps) {
+    return false;
+  }
+  const strictlyInsideAB = (qx: number, qy: number): boolean => {
+    const dot = (qx - ax) * abx + (qy - ay) * aby;
+    return dot > eps * abLenSq && dot < (1 - eps) * abLenSq;
+  };
+  if (Math.abs(d3) <= eps && strictlyInsideAB(cx, cy)) return true;
+  if (Math.abs(d4) <= eps && strictlyInsideAB(dx, dy)) return true;
+  return false;
+}
+
+function buildIndexedSegments(
+  contours: readonly TactileEdgeContour[],
+  tierOverride?: TactileEdgeTier
+): IndexedEdgeSegment[] {
+  const segments: IndexedEdgeSegment[] = [];
+  for (const contour of contours) {
+    const edgeTier = tierOverride ?? contour.edgeTier;
+    for (const sp of contour.subpaths) {
+      for (let i = 1; i < sp.length; i += 1) {
+        const a = sp[i - 1];
+        const b = sp[i];
+        if (!a || !b) {
+          continue;
+        }
+        if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-4) {
+          continue;
+        }
+        segments.push({
+          minX: Math.min(a.x, b.x),
+          minY: Math.min(a.y, b.y),
+          maxX: Math.max(a.x, b.x),
+          maxY: Math.max(a.y, b.y),
+          ax: a.x,
+          ay: a.y,
+          bx: b.x,
+          by: b.y,
+          edgeTier,
+          contourId: contour.id,
+          regionId: contour.regionId,
+          contourPoints: contour.points,
+        });
+      }
+    }
+  }
+  return segments;
+}
+
+function buildSegmentSearchBox(
+  point: SvgPoint,
+  previousPoint: SvgPoint | null | undefined,
+  hasMoveSegment: boolean,
+  pad: number
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  if (hasMoveSegment && previousPoint) {
+    return {
+      minX: Math.min(point.x, previousPoint.x) - pad,
+      minY: Math.min(point.y, previousPoint.y) - pad,
+      maxX: Math.max(point.x, previousPoint.x) + pad,
+      maxY: Math.max(point.y, previousPoint.y) + pad,
+    };
+  }
+  return {
+    minX: point.x - pad,
+    minY: point.y - pad,
+    maxX: point.x + pad,
+    maxY: point.y + pad,
+  };
 }
 
 /**
- * Sub-0.2ms RBush spatial index over strictly classified `'outer'` and `'inner'` contour segments.
+ * Sub-0.2ms RBush spatial index over strictly classified `'outer'`, `'inner'`, and
+ * progressive-zoom `'detail'` contour segments.
  * Supports both tactile corridor proximity AND exact previous->current segment crossing detection
  * so fast finger sweeps never tunnel across thin raised-wire lines.
  */
 export class TactileEdgeIndex {
   private readonly tree = new RBush<IndexedEdgeSegment>();
+  private readonly detailTree = new RBush<IndexedEdgeSegment>();
   private outerContours: readonly TactileEdgeContour[] = [];
   private innerContours: readonly TactileEdgeContour[] = [];
+  private detailContours: readonly TactileEdgeContour[] = [];
 
   build(
     svgSource: SVGSVGElement | string,
@@ -1774,40 +2031,18 @@ export class TactileEdgeIndex {
     const extracted = extractTactileEdgeContours(svgSource, fallbackViewBox, regions);
     this.outerContours = extracted.outerContours;
     this.innerContours = extracted.innerContours;
+    this.detailContours = extracted.detailContours;
 
-    const segments: IndexedEdgeSegment[] = [];
-    for (const contour of extracted.allKeptContours) {
-      for (const sp of contour.subpaths) {
-        for (let i = 1; i < sp.length; i += 1) {
-          const a = sp[i - 1];
-          const b = sp[i];
-          if (!a || !b) {
-            continue;
-          }
-          if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-4) {
-            continue;
-          }
-          segments.push({
-            minX: Math.min(a.x, b.x),
-            minY: Math.min(a.y, b.y),
-            maxX: Math.max(a.x, b.x),
-            maxY: Math.max(a.y, b.y),
-            ax: a.x,
-            ay: a.y,
-            bx: b.x,
-            by: b.y,
-            edgeTier: contour.edgeTier,
-            contourId: contour.id,
-            regionId: contour.regionId,
-            contourPoints: contour.points,
-          });
-        }
-      }
-    }
-
+    const segments = buildIndexedSegments(extracted.allKeptContours);
     if (segments.length > 0) {
       this.tree.load(segments);
     }
+
+    const detailSegments = buildIndexedSegments(extracted.detailContours, 'inner');
+    if (detailSegments.length > 0) {
+      this.detailTree.load(detailSegments);
+    }
+
     return extracted;
   }
 
@@ -1823,13 +2058,21 @@ export class TactileEdgeIndex {
     return this.innerContours;
   }
 
+  getDetailContours(): readonly TactileEdgeContour[] {
+    return this.detailContours;
+  }
+
   hitTest(
     point: SvgPoint,
     outerCorridorSvg: number,
     innerCorridorSvg: number,
-    previousPoint?: SvgPoint | null
+    previousPoint?: SvgPoint | null,
+    options?: TactileEdgeHitTestOptions
   ): TactileEdgeHit {
-    if (!this.hasContours()) {
+    const includeDetail =
+      Boolean(options?.includeDetailContours) && this.detailContours.length > 0;
+
+    if (!this.hasContours() && !includeDetail) {
       return {
         edgeTier: null,
         onOuterEdge: false,
@@ -1851,24 +2094,20 @@ export class TactileEdgeIndex {
       previousPoint !== undefined &&
       Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) > 0.25;
 
-    const searchMinX = hasMoveSegment ? Math.min(point.x, previousPoint.x) - pad : point.x - pad;
-    const searchMinY = hasMoveSegment ? Math.min(point.y, previousPoint.y) - pad : point.y - pad;
-    const searchMaxX = hasMoveSegment ? Math.max(point.x, previousPoint.x) + pad : point.x + pad;
-    const searchMaxY = hasMoveSegment ? Math.max(point.y, previousPoint.y) + pad : point.y + pad;
-
-    const candidates = this.tree.search({
-      minX: searchMinX,
-      minY: searchMinY,
-      maxX: searchMaxX,
-      maxY: searchMaxY,
-    });
+    const candidates = this.hasContours()
+      ? this.tree.search(buildSegmentSearchBox(point, previousPoint, hasMoveSegment, pad))
+      : [];
 
     let outerDistanceSvg = Number.POSITIVE_INFINITY;
-    let innerDistanceSvg = Number.POSITIVE_INFINITY;
+    let regularInnerDistanceSvg = Number.POSITIVE_INFINITY;
     let bestOuter: IndexedEdgeSegment | null = null;
-    let bestInner: IndexedEdgeSegment | null = null;
+    let bestRegularInner: IndexedEdgeSegment | null = null;
     let crossedOuter = false;
-    let crossedInner = false;
+    let crossedOuterDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedOuter: IndexedEdgeSegment | null = null;
+    let crossedRegularInner = false;
+    let crossedRegularInnerDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedRegularInner: IndexedEdgeSegment | null = null;
 
     for (const seg of candidates) {
       const dist = distancePointToSegment(point.x, point.y, seg.ax, seg.ay, seg.bx, seg.by);
@@ -1892,35 +2131,121 @@ export class TactileEdgeIndex {
         }
         if (crossed) {
           crossedOuter = true;
-          if (!bestOuter) {
-            bestOuter = seg;
+          if (dist < crossedOuterDistanceSvg) {
+            crossedOuterDistanceSvg = dist;
+            bestCrossedOuter = seg;
           }
         }
       } else {
-        if (dist < innerDistanceSvg) {
-          innerDistanceSvg = dist;
-          bestInner = seg;
+        if (dist < regularInnerDistanceSvg) {
+          regularInnerDistanceSvg = dist;
+          bestRegularInner = seg;
         }
         if (crossed) {
-          crossedInner = true;
-          if (!bestInner) {
-            bestInner = seg;
+          crossedRegularInner = true;
+          if (dist < crossedRegularInnerDistanceSvg) {
+            crossedRegularInnerDistanceSvg = dist;
+            bestCrossedRegularInner = seg;
+          }
+        }
+      }
+    }
+
+    const detailCorridorSvg = options?.detailCorridorSvg ?? innerCorridorSvg;
+    let detailDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestDetail: IndexedEdgeSegment | null = null;
+    let crossedDetail = false;
+    let crossedDetailDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedDetail: IndexedEdgeSegment | null = null;
+
+    if (includeDetail) {
+      const detailPad = Math.max(1, detailCorridorSvg);
+      const detailCandidates = this.detailTree.search(
+        buildSegmentSearchBox(point, previousPoint, hasMoveSegment, detailPad)
+      );
+
+      for (const seg of detailCandidates) {
+        const dist = distancePointToSegment(point.x, point.y, seg.ax, seg.ay, seg.bx, seg.by);
+        const crossed =
+          hasMoveSegment &&
+          segmentsIntersect(
+            previousPoint.x,
+            previousPoint.y,
+            point.x,
+            point.y,
+            seg.ax,
+            seg.ay,
+            seg.bx,
+            seg.by
+          );
+
+        if (dist < detailDistanceSvg) {
+          detailDistanceSvg = dist;
+          bestDetail = seg;
+        }
+        if (crossed) {
+          crossedDetail = true;
+          if (dist < crossedDetailDistanceSvg) {
+            crossedDetailDistanceSvg = dist;
+            bestCrossedDetail = seg;
           }
         }
       }
     }
 
     const onOuterEdge = outerDistanceSvg <= outerCorridorSvg;
-    const onInnerEdge = !onOuterEdge && innerDistanceSvg <= innerCorridorSvg;
+    const onRegularInner = !onOuterEdge && regularInnerDistanceSvg <= innerCorridorSvg;
+    const onDetailInner = !onOuterEdge && includeDetail && detailDistanceSvg <= detailCorridorSvg;
+    const onInnerEdge = onRegularInner || onDetailInner;
+    const crossedInner = crossedRegularInner || crossedDetail;
+
+    let innerWinner: IndexedEdgeSegment | null = null;
+    let reportedInnerDistanceSvg = Math.min(regularInnerDistanceSvg, detailDistanceSvg);
+    let isDetailContour = false;
+
+    if (onRegularInner && onDetailInner) {
+      if (detailDistanceSvg < regularInnerDistanceSvg) {
+        innerWinner = bestDetail;
+        reportedInnerDistanceSvg = detailDistanceSvg;
+        isDetailContour = true;
+      } else {
+        innerWinner = bestRegularInner;
+        reportedInnerDistanceSvg = regularInnerDistanceSvg;
+      }
+    } else if (onDetailInner) {
+      innerWinner = bestDetail;
+      reportedInnerDistanceSvg = detailDistanceSvg;
+      isDetailContour = true;
+    } else if (onRegularInner) {
+      innerWinner = bestRegularInner;
+      reportedInnerDistanceSvg = regularInnerDistanceSvg;
+    } else if (
+      crossedDetail &&
+      (!crossedRegularInner || crossedDetailDistanceSvg < crossedRegularInnerDistanceSvg)
+    ) {
+      innerWinner = bestCrossedDetail;
+      reportedInnerDistanceSvg = crossedDetailDistanceSvg;
+      isDetailContour = true;
+    } else if (crossedRegularInner) {
+      innerWinner = bestCrossedRegularInner;
+      reportedInnerDistanceSvg = crossedRegularInnerDistanceSvg;
+    }
 
     let edgeTier: TactileEdgeTier | null = null;
     let winner: IndexedEdgeSegment | null = null;
-    if (onOuterEdge || crossedOuter) {
+    let reportedOuterDistanceSvg = outerDistanceSvg;
+    if (onOuterEdge) {
       edgeTier = 'outer';
       winner = bestOuter;
+      isDetailContour = false;
+    } else if (crossedOuter) {
+      edgeTier = 'outer';
+      winner = bestCrossedOuter;
+      reportedOuterDistanceSvg = crossedOuterDistanceSvg;
+      isDetailContour = false;
     } else if (onInnerEdge || crossedInner) {
       edgeTier = 'inner';
-      winner = bestInner;
+      winner = innerWinner;
     }
 
     return {
@@ -1929,19 +2254,22 @@ export class TactileEdgeIndex {
       onInnerEdge,
       crossedOuter,
       crossedInner,
-      distanceSvg: Math.min(outerDistanceSvg, innerDistanceSvg),
-      outerDistanceSvg,
-      innerDistanceSvg,
+      distanceSvg: Math.min(reportedOuterDistanceSvg, reportedInnerDistanceSvg),
+      outerDistanceSvg: reportedOuterDistanceSvg,
+      innerDistanceSvg: reportedInnerDistanceSvg,
       contourId: winner ? winner.contourId : null,
       regionId: winner ? winner.regionId : null,
       contourPoints: winner ? winner.contourPoints : null,
+      ...(isDetailContour ? { isDetailContour: true } : {}),
     };
   }
 
   clear(): void {
     this.tree.clear();
+    this.detailTree.clear();
     this.outerContours = [];
     this.innerContours = [];
+    this.detailContours = [];
   }
 }
 
