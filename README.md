@@ -161,7 +161,7 @@ Sources and the full evidence base — demographics, legal scope, competitor pri
 
 ## Architecture
 
-Clients never hold API keys. Conversational voice connects directly to **Gemini 3.8 Live** via single-use server-locked tokens, while **Gemini 4 Neon**, **F13 Espresso**, **Gradium**, and our **saxes** SVG sanitizer run inside our Aikido-hardened Hono proxy on Google Cloud Run.
+Clients never hold API keys. Conversational voice connects directly to **Gemini 3.8 Live** via single-use server-locked tokens, while **Gemini 4 Neon**, **F13 Espresso**, **Gradium**, **Tavily**, and our **saxes** SVG sanitizer run inside our Aikido-hardened Hono proxy on Google Cloud Run.
 
 ```mermaid
 flowchart LR
@@ -179,6 +179,7 @@ flowchart LR
     API -->|"9:16 Native SVG"| F13["F13 Espresso"]
     F13 --> SAN --> API
     API <-->|"Touch Element Voice"| GRA["Gradium TTS"]
+    API -->|"Live Fact Grounding"| TAV["Tavily"]
 ```
 
 | Partner | Role in Fingertip |
@@ -186,6 +187,7 @@ flowchart LR
 | **F13 Espresso** | Generates native upright 9:16 raised-line SVGs (`labels: false`) with bold outer silhouettes and crisp interior geometry that flat pixel generators cannot deliver. |
 | **Google DeepMind** | **`gemini-3.8-live`** powers natural English dialogue and 6 non-blocking voice commands (draw, zoom in, zoom out, describe, stop, close); **`gemini-4-neon`** runs silently in the background to prompt F13 Espresso and bind geometric regions to spoken descriptions. Engineered end-to-end with **Gemini 4 Neon** in **Google Antigravity**. |
 | **Gradium** | Low-latency English touch voice (`api.gradium.ai`) names and explains elements directly beneath your moving finger via short-lived WebSocket tokens and REST WAV fallback. |
+| **Tavily** | Grounds data- and time-sensitive requests (charts, statistics, current figures) in live web context before **Gemini 4 Neon** writes the F13 Espresso prompt. Optional: without a key the step is skipped and the drawing still completes. |
 | **Aikido Security** | Keeps every secret off the client, sanitizes every upstream SVG through a 6-layer `saxes` XML allowlist, enforces SSRF/CSP guards, and protects the supply chain via **Aikido Safe Chain**, **OSV-Scanner**, and `gitleaks`. |
 
 <br />
@@ -247,7 +249,7 @@ npm run dev                        # API on :3000, Web SPA on :5173
 | `ESPRESSO_API_KEY` | Yes | Server-side credential for F13 Espresso vector generation |
 | `GEMINI_API_KEY` | Yes | Server-side key for `gemini-3.8-live` tokens and `gemini-4-neon` |
 | `GRADIUM_API_KEY` | Yes | Server-side `x-api-key` for `api.gradium.ai` touch narration |
-| `TAVILY_API_KEY` | Yes | Server-side key for Tavily fact grounding of drawing prompts (required by `check-env.sh --strict`) |
+| `TAVILY_API_KEY` | Optional | Server-side key for Tavily fact grounding of chart and current-data drawing prompts; without it grounding is skipped (`check-env.sh --strict` still expects it) |
 | `APP_ORIGIN` | Prod | Primary CORS allowlist (`http://localhost:3000` locally) |
 | `DB_PATH` | Optional | SQLite path (defaults to `./data/fingertip.sqlite`) |
 | `VITE_API_BASE_URL` | APK only | Sole public `VITE_*` var pointing native APK builds to Cloud Run |
