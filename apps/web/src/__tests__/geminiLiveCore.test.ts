@@ -271,7 +271,7 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     worklet.emitPcm();
     expect(ws1.sent.length).toBeGreaterThan(beforeGate + 1);
 
-    // 24 kHz output playback -> instant barge-in flush on interrupted: true
+    // 24 kHz output playback gates mic against speakerphone self-echo until turnComplete + 420 ms hangover
     const pcmBytes = new Uint8Array(new Int16Array([1000, -1000, 500, -500]).buffer);
     let pcmBinary = '';
     for (let i = 0; i < pcmBytes.length; i += 1) {
@@ -287,9 +287,32 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     });
     await vi.advanceTimersByTimeAsync(1);
     expect(speakingEvents.at(-1)).toBe(true);
+    const sentWhileModelSpeaks = ws1.sent.length;
+    worklet.emitPcm();
+    expect(ws1.sent.length).toBe(sentWhileModelSpeaks);
+
+    // Completing audio playback + turnComplete holds a 420 ms hangover before reopening mic
+    activeSources.at(0)?.onended?.();
+    ws1.emitServer({ serverContent: { turnComplete: true } });
+    await vi.advanceTimersByTimeAsync(300);
+    worklet.emitPcm();
+    expect(ws1.sent.length).toBe(sentWhileModelSpeaks);
+    await vi.advanceTimersByTimeAsync(150);
+    worklet.emitPcm();
+    expect(ws1.sent.length).toBeGreaterThan(sentWhileModelSpeaks);
+
+    // Explicit interrupted: true still flushes active output audio cleanly
+    ws1.emitServer({
+      serverContent: {
+        modelTurn: {
+          parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: b64 } }],
+        },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(1);
     ws1.emitServer({ serverContent: { interrupted: true } });
     await vi.advanceTimersByTimeAsync(1);
-    expect(activeSources.at(0)?.stop).toHaveBeenCalled();
+    expect(activeSources.at(-1)?.stop).toHaveBeenCalled();
     expect(speakingEvents.at(-1)).toBe(false);
 
     // OWASP LLM01 context wrapping strips closing tag injection
