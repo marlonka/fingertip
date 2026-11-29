@@ -216,11 +216,6 @@ describe('TactileSessionController canvas AT fallback channel compliance', () =>
     useVoiceStore.setState({
       listening: false,
       speaking: false,
-      transcript: '',
-      lastSpokenText: '',
-      activeWord: '',
-      connectedAsr: false,
-      connectedTts: false,
       muted: false,
       interactionId: null,
     });

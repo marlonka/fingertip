@@ -1,6 +1,7 @@
 import type { BufferGeometry, Shape } from 'three';
 import { compileBrailleCells, TACTILE_CONSTANTS, type TactilePlate } from '@fingertip/shared';
 import { isSvgElementNonRendered, serializeAllowlistedSvg } from '../engine/svgDomUtils';
+import { sanitizeFilenameSlug } from './filenameSlug';
 
 export interface StlExportOptions {
   plaqueWidthMm?: number;
@@ -16,15 +17,6 @@ export interface StlExportResult {
 }
 
 const MAX_STL_RIB_SEGMENTS = 900;
-
-function sanitizeSlug(raw: string): string {
-  const cleaned = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
-  return cleaned.length > 0 ? cleaned : 'fingertip-plaque';
-}
 
 /**
  * Dynamically loads Three.js (`SVGLoader` + `ExtrudeGeometry` + `STLExporter`)
@@ -315,7 +307,7 @@ export async function exportPlateToStl(
     const binaryView = exporter.parse(root, { binary: true });
     const triangleCount = binaryView.byteLength >= 84 ? binaryView.getUint32(80, true) : 0;
     const blob = new Blob([binaryView.buffer], { type: 'model/stl' });
-    const filename = `${sanitizeSlug(plate.slug || plate.title)}-tactile-plaque.stl`;
+    const filename = `${sanitizeFilenameSlug(plate.slug || plate.title, 'fingertip-plaque')}-tactile-plaque.stl`;
 
     return {
       blob,

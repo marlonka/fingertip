@@ -2050,18 +2050,9 @@ export class TactileEdgeIndex {
     return this.outerContours.length > 0 || this.innerContours.length > 0;
   }
 
-  getOuterContours(): readonly TactileEdgeContour[] {
-    return this.outerContours;
-  }
-
-  getInnerContours(): readonly TactileEdgeContour[] {
-    return this.innerContours;
-  }
-
   getDetailContours(): readonly TactileEdgeContour[] {
     return this.detailContours;
   }
-
   hitTest(
     point: SvgPoint,
     outerCorridorSvg: number,

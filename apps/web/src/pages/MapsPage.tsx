@@ -137,7 +137,6 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
   const getFallbackPlate = usePlateStore((s) => s.getFallbackPlate);
-  const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
 
   const [destination, setDestination] = useState<string>(BERLIN_PRESETS[0]);
   const [origin, setOrigin] = useState<string>('');
@@ -231,7 +230,6 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         const summary = formatMapAnnouncement(res.landmarks.length, res.transitAlerts, locale);
         announcedPlateKeyRef.current = `${res.plate.id}:${String(res.landmarks.length)}:${String(res.transitAlerts.length)}:${locale}`;
         const spokenCue = `${res.safetyNotice || t.safetyBanner} ${summary.message}`;
-        setLastSpokenText(spokenCue);
         if (useVoiceStore.getState().muted || !controllerRef.current) {
           announceToAT(
             summary.message,
@@ -274,7 +272,7 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         }
       }
     },
-    [includeAlerts, locale, onOpenJudgeUnlock, origin, setLastSpokenText, setPlate, t]
+    [includeAlerts, locale, onOpenJudgeUnlock, origin, setPlate, t]
   );
 
   const handleSubmit = useCallback(
@@ -524,7 +522,6 @@ export function MapsPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
                             locale,
                             localizedBearing
                           );
-                          setLastSpokenText(spoken);
                           if (useVoiceStore.getState().muted || !controllerRef.current) {
                             announceToAT(spoken, 'normal');
                           }

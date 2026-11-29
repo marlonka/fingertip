@@ -26,7 +26,7 @@ import { ElapsedStopwatch } from '../components/ElapsedStopwatch';
 import { F13FiducialDots } from '../components/F13Icons';
 import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import { localizeClockBearing, type FrameEdge } from '../engine/orientationAids';
-import { TactileSessionController } from '../engine/TactileSessionController';
+import type { TactileSessionController } from '../engine/TactileSessionController';
 import { announceToAT } from '../platform/a11yAnnouncer';
 import {
   ApiProblemError,
@@ -223,6 +223,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
   const liveStreamEpochRef = useRef<number>(0);
   const controllerRef = useRef<TactileSessionController | null>(null);
   const standbyControllerRef = useRef<TactileSessionController | null>(null);
+  const standbyLoadPromiseRef = useRef<Promise<TactileSessionController | null> | null>(null);
   const pendingSpeechRef = useRef<PendingSpeech | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastFrameBumpMsRef = useRef<number>(0);
@@ -232,7 +233,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
   const locale = useA11yStore((s) => s.locale);
   const setPlate = usePlateStore((s) => s.setPlate);
-  const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
 
   const [mode, setMode] = useState<LensModeOption>('espresso_ref');
   const [note, setNote] = useState<string>('');
@@ -449,14 +449,35 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     setActiveBlockId(ALL_BRAILLE_BLOCK_ID);
   }, []);
 
-  const getAudioController = useCallback((): TactileSessionController => {
+  const getAudioController = useCallback(async (): Promise<TactileSessionController | null> => {
     if (controllerRef.current) {
       return controllerRef.current;
     }
-    if (!standbyControllerRef.current) {
-      standbyControllerRef.current = new TactileSessionController();
+    if (standbyControllerRef.current) {
+      return standbyControllerRef.current;
     }
-    return standbyControllerRef.current;
+    if (standbyLoadPromiseRef.current) {
+      return standbyLoadPromiseRef.current;
+    }
+    const promise = import('../engine/TactileSessionController')
+      .then(({ TactileSessionController }) => {
+        if (!mountedRef.current) {
+          return null;
+        }
+        if (controllerRef.current) {
+          return controllerRef.current;
+        }
+        if (!standbyControllerRef.current) {
+          standbyControllerRef.current = new TactileSessionController();
+        }
+        return standbyControllerRef.current;
+      })
+      .catch(() => null)
+      .finally(() => {
+        standbyLoadPromiseRef.current = null;
+      });
+    standbyLoadPromiseRef.current = promise;
+    return promise;
   }, []);
 
   const stopAllProgressPulses = useCallback(() => {
@@ -466,7 +487,6 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
   const speakOrQueue = useCallback(
     (text: string, speechLocale: AppLocale, priority: 'normal' | 'high' = 'normal') => {
-      setLastSpokenText(text);
       const muted = useVoiceStore.getState().muted;
       const activeCtrl = controllerRef.current;
       if (priority === 'high') {
@@ -483,7 +503,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         pendingSpeechRef.current = { text, locale: speechLocale };
       }
     },
-    [setLastSpokenText]
+    []
   );
 
   const handleControllerReady = useCallback((ctrl: TactileSessionController) => {
@@ -638,7 +658,11 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setUpgradingTarget(null);
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse({ speakStart: true, locale });
+      void getAudioController().then((ctrl) => {
+        if (!ac.signal.aborted && abortRef.current === ac) {
+          ctrl?.startProgressPulse({ speakStart: true, locale });
+        }
+      });
       announceToAT(t.announceAnalyzing, 'normal', undefined, { allowDuringGradiumSpeech: true });
 
       try {
@@ -741,8 +765,8 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
     }
 
     setError(null);
-    const audioCtrl = getAudioController();
-    void audioCtrl.unlockAudio();
+    const audioCtrlPromise = getAudioController();
+    void audioCtrlPromise.then((ctrl) => ctrl?.unlockAudio());
 
     const liveVideo = videoRef.current;
     if (
@@ -757,7 +781,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
         const captured = captureFrameFromVideo(liveVideo, 1024, 0.82);
         stopLiveCamera();
         setViewfinderOpen(false);
-        audioCtrl.playShutterEarcon();
+        void audioCtrlPromise.then((ctrl) => ctrl?.playShutterEarcon());
         await runAnalysis(captured);
         return;
       } catch {
@@ -788,7 +812,7 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
 
       if (captured) {
         setViewfinderOpen(false);
-        audioCtrl.playShutterEarcon();
+        void audioCtrlPromise.then((ctrl) => ctrl?.playShutterEarcon());
         await runAnalysis(captured);
         return;
       }
@@ -852,15 +876,15 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       const shouldRestoreLiveCamera =
         liveStreamRef.current !== null || cameraState === 'starting';
       stopLiveCamera();
-      const audioCtrl = getAudioController();
-      void audioCtrl.unlockAudio();
+      const audioCtrlPromise = getAudioController();
+      void audioCtrlPromise.then((ctrl) => ctrl?.unlockAudio());
       try {
         const captured = await resizeImageFileToDataUrl(file, 1024, 0.82);
         if (!mountedRef.current) {
           return;
         }
         setViewfinderOpen(false);
-        audioCtrl.playShutterEarcon();
+        void audioCtrlPromise.then((ctrl) => ctrl?.playShutterEarcon());
         await runAnalysis(captured);
       } catch {
         if (!mountedRef.current) {
@@ -895,7 +919,11 @@ export function LensPage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JS
       setUpgradingTarget(isBrailleUpgrade ? 'braille' : 'espresso');
       setError(null);
       setRunId((n) => n + 1);
-      getAudioController().startProgressPulse({ speakStart: true, locale });
+      void getAudioController().then((ctrl) => {
+        if (!ac.signal.aborted && abortRef.current === ac) {
+          ctrl?.startProgressPulse({ speakStart: true, locale });
+        }
+      });
       announceToAT(
         isBrailleUpgrade ? t.announceUpgradingBraille : t.announceUpgrading,
         'normal',

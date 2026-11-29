@@ -12,9 +12,9 @@ import {
   formatAroundMeCallout,
   formatRegionSpokenText,
   localizeClockBearing,
+  sortRegionsPerceptually,
   type FrameEdge,
 } from '../engine/orientationAids';
-import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 
 const VIEW_BOX: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 

@@ -29,6 +29,7 @@ import {
   formatCompassHint,
   formatRegionSpokenText,
   localizeClockBearing,
+  sortRegionsPerceptually,
   type FrameEdge,
 } from './orientationAids';
 import {
@@ -43,7 +44,6 @@ import {
   SvgSemanticizer,
   clientPointToSvgPoint,
   getActiveSvgViewBox,
-  sortRegionsPerceptually,
   type SpatialHitResult,
 } from './svgSemanticizer';
 import { TactileAudioEngine, type VoiceChimeKind } from './tactileAudio';
