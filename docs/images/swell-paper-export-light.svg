@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Swell-Paper Tactile Export Pipeline (light theme)</title>
+  <desc id="svg-desc">Three-stage transformation from Fingertip interactive full-color mobile SVG on the left, through three automated conversion steps (strip decorative clutter, convert to pure #000000 carbon ink, apply distinct tactile hatch patterns), to a crisp bright-white PIAF and ZyFuse A4 thermal swell-paper sheet with pure black raised contours, distinct chamber patterns, crop marks, and tactile legend on the right.</desc>
+  <defs>
+    <pattern id="swp_light_BgDots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#d8d5ce" fill-opacity="0.5"/>
+    </pattern>
+    <filter id="swp_light_PaperShadow" x="-10%" y="-8%" width="124%" height="122%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+    <linearGradient id="swp_light_FlowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <clipPath id="swp_light_OuterClip">
+      <rect x="1" y="1" width="1198" height="418" rx="20"/>
+    </clipPath>
+    <pattern id="swp_light_HatchLV" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#be123c" stroke-width="1.1" stroke-opacity="0.24"/>
+    </pattern>
+    <pattern id="swp_light_HatchRV" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="4.5" cy="4.5" r="1.15" fill="#1d4ed8" fill-opacity="0.26"/>
+    </pattern>
+    <radialGradient id="swp_light_TouchGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d97706" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#d97706" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="swp_light_pat_DiagLV" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="9" stroke="#000000" stroke-width="2.2"/>
+    </pattern>
+    <pattern id="swp_light_pat_StippleRV" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.9" fill="#000000"/>
+      <circle cx="8" cy="8" r="1.9" fill="#000000"/>
+    </pattern>
+    <pattern id="swp_light_pat_HorizVein" width="10" height="8" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="4" x2="10" y2="4" stroke="#000000" stroke-width="1.4"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer Canvas Frame -->
+  <g clip-path="url(#swp_light_OuterClip)">
+    <rect x="0" y="0" width="1200" height="420" fill="#faf9f7"/>
+    <rect x="0" y="0" width="1200" height="420" fill="url(#swp_light_BgDots)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="418" rx="20" fill="none" stroke="#d8d5ce" stroke-width="1.5"/>
+
+  <!-- ====================================================================== -->
+  <!-- LEFT PANEL: INTERACTIVE MOBILE SVG                                     -->
+  <!-- ====================================================================== -->
+  <g id="panel-mobile-svg">
+    <rect x="28" y="24" width="388" height="372" rx="16" fill="#ffffff" stroke="#d8d5ce" stroke-width="1.3"/>
+    <circle cx="50" cy="50" r="4.5" fill="#2563eb"/>
+    <text x="64" y="54" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.9" fill="#1d4ed8">INTERACTIVE MOBILE SVG</text>
+    <rect x="314" y="38" width="84" height="22" rx="11" fill="#dbeafe"/>
+    <text x="356" y="53" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1e3a8a">FULL COLOR</text>
+
+    <!-- Compact Smartphone Frame -->
+    <rect x="74" y="72" width="296" height="304" rx="28" fill="#1c2028" stroke="#9ca3af" stroke-width="1.8"/>
+    <rect x="86" y="84" width="272" height="280" rx="20" fill="#f2f1ee" stroke="#d8d5ce" stroke-width="1"/>
+    <!-- Dynamic Island -->
+    <rect x="188" y="92" width="68" height="12" rx="6" fill="#101318"/>
+
+    <!-- Full-Color Semantic Vector Heart on Phone Surface -->
+    <g transform="translate(106, 112) scale(0.69)">
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <!-- 1. Venous back vessels -->
+      <path d="M 76 206 L 76 244 Q 90 249 104 244 L 104 218 Z" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+      <path d="M 106 89 L 126 88 L 124 107 L 106 106 Q 103 97 106 89 Z" fill="#cfe6fe" stroke="#1d4ed8" stroke-width="1.8"/>
+      <path d="M 76 38 C 78 66, 78 96, 76 124 L 108 124 C 106 96, 106 66, 108 38 Q 92 43 76 38 Z" fill="#dbeafe" stroke="#2563eb" stroke-width="2.1"/>
+      <ellipse cx="92" cy="38" rx="16" ry="4.2" fill="#f2f1ee" stroke="#2563eb" stroke-width="1.8"/>
+
+      <!-- 2. Aortic Arch + Active Tactile Halo (tucks naturally behind foreground chambers & pulmonary trunk) -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="#fca5a5" stroke="#b91c1c" stroke-width="2.3"/>
+      
+      <!-- Active tactile highlight halo on Aorta contour -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#d97706" stroke-width="6.5" stroke-opacity="0.28" stroke-linejoin="round"/>
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#d97706" stroke-width="2.6" stroke-linejoin="round"/>
+
+      <!-- 3. Left & Right Atria -->
+      <path d="M 226 124 L 252 119 Q 255 126 252 132 L 228 136 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="1.8"/>
+      <path d="M 230 142 L 254 140 Q 257 146 254 152 L 228 154 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="1.8"/>
+      <path d="M 184 116 C 212 112, 232 124, 236 146 C 238 162, 226 176, 204 178 C 190 168, 182 146, 184 116 Z" fill="#ffe4e6" stroke="#dc2626" stroke-width="2"/>
+      <path d="M 76 116 C 50 128, 42 158, 52 188 C 60 209, 84 216, 114 202 C 122 178, 122 142, 108 116 Z" fill="#e0e7ff" stroke="#2563eb" stroke-width="2.1"/>
+
+      <!-- 4. Anterior Ventricles + Tactile Texture Overlays (cleanly seat over lower atria & IVC) -->
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.2"/>
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="url(#swp_light_HatchRV)" stroke="none"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="#fecdd3" stroke="#be123c" stroke-width="2.2"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="url(#swp_light_HatchLV)" stroke="none"/>
+      <!-- Interventricular septum tactile contour -->
+      <path d="M 136 154 C 148 196, 158 242, 166 282" fill="none" stroke="#101014" stroke-opacity="0.38" stroke-width="2" stroke-dasharray="4 3"/>
+
+      <!-- 5. Foreground Pulmonary Artery Trunk (crosses cleanly over ascending Aorta root) -->
+      <path d="M 118 160 C 122 132, 130 108, 148 94 C 162 83, 190 82, 236 86 L 236 109 C 198 106, 174 109, 162 121 C 152 131, 148 145, 148 162 Z" fill="#cfe6fe" stroke="#1d4ed8" stroke-width="2.2"/>
+      <ellipse cx="236" cy="97.5" rx="4.2" ry="11.5" fill="#f2f1ee" stroke="#1d4ed8" stroke-width="1.8"/>
+      
+      
+      <!-- Concentric fingertip touch-ripple on Aorta boundary -->
+      <g>
+        <circle cx="199" cy="57" r="30" fill="url(#swp_light_TouchGlow)"/>
+        <circle cx="199" cy="57" r="24" fill="none" stroke="#d97706" stroke-width="1.3" stroke-opacity="0.40"/>
+        <circle cx="199" cy="57" r="15.5" fill="none" stroke="#d97706" stroke-width="1.8" stroke-opacity="0.72"/>
+        <circle cx="199" cy="57" r="7.5" fill="#d97706" fill-opacity="0.95"/>
+        <circle cx="199" cy="57" r="3" fill="#ffffff"/>
+      </g>
+    </g>
+    </g>
+
+    <!-- Minimal Active Region Pill inside phone (clean clearance from touch ripple) -->
+    <line x1="256" y1="145" x2="268" y2="132" stroke="#d97706" stroke-width="1.3"/>
+    <rect x="266" y="109" width="82" height="22" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+    <text x="307" y="124" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#92400e">AORTA · HIT</text>
+
+    <!-- Phone bottom export button -->
+    <rect x="106" y="324" width="232" height="28" rx="8" fill="#1d4ed8"/>
+    <text x="222" y="342" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">Export Swell-Paper Sheet →</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- CENTER CONNECTOR: 3-STEP TACTILE CONVERSION PIPELINE                   -->
+  <!-- ====================================================================== -->
+  <g id="center-pipeline">
+    <!-- Connecting arrow backbone -->
+    <line x1="416" y1="210" x2="444" y2="210" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="4 3"/>
+    <line x1="736" y1="210" x2="764" y2="210" stroke="url(#swp_light_FlowGrad)" stroke-width="2.6"/>
+    <polygon points="760,203 773,210 760,217" fill="#d97706"/>
+
+    <!-- Pipeline eyebrow -->
+    <text x="590" y="58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#4b5563">1-CLICK TACTILE CONVERSION</text>
+
+    <!-- Pill 1: Strip Decorative Clutter -->
+    <rect x="444" y="80" width="292" height="68" rx="13" fill="#ffffff" stroke="#c4bfb4" stroke-width="1.2"/>
+    <rect x="460" y="99" width="30" height="30" rx="8" fill="#dbeafe"/>
+    <text x="475" y="119" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#1e3a8a">01</text>
+    <text x="504" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#101014">Strip Decorative Clutter</text>
+    <text x="504" y="130" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">BANA rules · zero gradients/blur</text>
+
+    <!-- Connector tick 1 -> 2 -->
+    <line x1="590" y1="148" x2="590" y2="174" stroke="#c4bfb4" stroke-width="1.6" stroke-dasharray="3 3"/>
+
+    <!-- Pill 2: Pure #000000 Carbon Ink -->
+    <rect x="444" y="176" width="292" height="68" rx="13" fill="#ffffff" stroke="#c4bfb4" stroke-width="1.2"/>
+    <rect x="460" y="195" width="30" height="30" rx="8" fill="#000000" stroke="#c4bfb4" stroke-width="1"/>
+    <text x="475" y="215" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#ffffff">02</text>
+    <text x="504" y="206" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#101014">Pure #000000 Carbon Ink</text>
+    <text x="504" y="226" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Max infrared swell absorption</text>
+
+    <!-- Connector tick 2 -> 3 -->
+    <line x1="590" y1="244" x2="590" y2="270" stroke="#c4bfb4" stroke-width="1.6" stroke-dasharray="3 3"/>
+
+    <!-- Pill 3: Tactile Hatch Patterns -->
+    <rect x="444" y="272" width="292" height="68" rx="13" fill="#ffffff" stroke="#c4bfb4" stroke-width="1.2"/>
+    <rect x="460" y="291" width="30" height="30" rx="8" fill="#fef3c7"/>
+    <text x="475" y="311" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#92400e">03</text>
+    <text x="504" y="302" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#101014">Tactile Hatch Patterns</text>
+    <text x="504" y="322" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" fill="#4b5563">Diagonal · stipple · bold ridge</text>
+
+    <!-- Bottom classroom caption pill -->
+    <rect x="464" y="356" width="252" height="28" rx="14" fill="#ece9e2" stroke="#d8d5ce" stroke-width="1"/>
+    <text x="590" y="374" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#4b5563">VECTOR SVG → THERMAL PRINT PDF</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- RIGHT PANEL: PHYSICAL BRIGHT-WHITE SWELL-PAPER SHEET (PIAF/ZYFUSE A4)  -->
+  <!-- ====================================================================== -->
+  <g id="panel-swell-sheet">
+    <rect x="772" y="24" width="400" height="372" rx="16" fill="#ffffff" stroke="#d8d5ce" stroke-width="1.3"/>
+    <circle cx="794" cy="50" r="4.5" fill="#101014"/>
+    <text x="808" y="54" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.8" font-weight="700" letter-spacing="0.8" fill="#101014">SWELL-PAPER SHEET · PIAF / ZYFUSE A4</text>
+
+    <!-- Realistic Bright-White #ffffff Physical Sheet with Soft Drop Shadow -->
+    <g filter="url(#swp_light_PaperShadow)">
+      <rect x="798" y="68" width="348" height="308" rx="3" fill="#ffffff" stroke="#d4d4d8" stroke-width="1"/>
+    </g>
+
+    <!-- Pure #000000 Tactile Artwork Inside A4 Sheet -->
+    <g>
+      <!-- A4 Corner Registration Crop Marks -->
+      <g stroke="#000000" stroke-width="1.4" fill="none">
+        <path d="M 808 86 L 808 78 L 816 78"/>
+        <path d="M 1128 78 L 1136 78 L 1136 86"/>
+        <path d="M 808 358 L 808 366 L 816 366"/>
+        <path d="M 1128 366 L 1136 366 L 1136 358"/>
+      </g>
+
+      <!-- Sheet Plate Title -->
+      <text x="972" y="92" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="1.2" fill="#000000">HUMAN HEART · TACTILE PLATE 01</text>
+      <line x1="820" y1="100" x2="1124" y2="100" stroke="#000000" stroke-width="1.2"/>
+
+      <!-- Pure #000000 Raised-Line Tactile Heart with Distinct SVG <pattern> Fills -->
+      <g transform="translate(876, 108) scale(0.67)">
+    <g stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+      <!-- 1. Venous back vessels -->
+      <path d="M 76 206 L 76 244 Q 90 249 104 244 L 104 218 Z" fill="#ffffff" stroke-width="3"/>
+      <path d="M 76 38 C 78 66, 78 96, 76 124 L 108 124 C 106 96, 106 66, 108 38 Q 92 43 76 38 Z" fill="#ffffff" stroke="none"/>
+      <path d="M 76 38 C 78 66, 78 96, 76 124 L 108 124 C 106 96, 106 66, 108 38 Q 92 43 76 38 Z" fill="url(#swp_light_pat_HorizVein)" stroke-width="3.2"/>
+      <ellipse cx="92" cy="38" rx="16" ry="4.2" fill="#ffffff" stroke-width="2.6"/>
+
+      <!-- 2. Aortic Arch: solid bold outline + crisp clean lumen for maximum raised-line prominence -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="#ffffff" stroke-width="4.6"/>
+
+      <!-- 3. Atria -->
+      <path d="M 184 116 C 212 112, 232 124, 236 146 C 238 162, 226 176, 204 178 C 190 168, 182 146, 184 116 Z" fill="#ffffff" stroke-width="3"/>
+      <path d="M 76 116 C 50 128, 42 158, 52 188 C 60 209, 84 216, 114 202 C 122 178, 122 142, 108 116 Z" fill="#ffffff" stroke-width="3.2"/>
+
+      <!-- 4. Ventricles: opaque white mask + crisp BANA tactile pattern fills -->
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="#ffffff" stroke="none"/>
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="url(#swp_light_pat_StippleRV)" stroke-width="3.4"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="#ffffff" stroke="none"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="url(#swp_light_pat_DiagLV)" stroke-width="3.4"/>
+
+      <!-- Bold raised septum divider -->
+      <path d="M 136 154 C 148 196, 158 242, 166 282" fill="none" stroke-width="4.2"/>
+
+      <!-- 5. Foreground Pulmonary Artery (cleanly crosses ascending Aorta root) -->
+      <path d="M 118 160 C 122 132, 130 108, 148 94 C 162 83, 190 82, 236 86 L 236 109 C 198 106, 174 109, 162 121 C 152 131, 148 145, 148 162 Z" fill="#ffffff" stroke-width="3.4"/>
+      <ellipse cx="236" cy="97.5" rx="4.2" ry="11.5" fill="#000000" stroke-width="2"/>
+    </g>
+      </g>
+
+      <!-- High-Contrast Pure #000000 Tactile Labels & Solid Leader Lines -->
+      <!-- Vena Cava (upper-left) -->
+      <line x1="890" y1="145" x2="928" y2="152" stroke="#000000" stroke-width="1.4"/>
+      <text x="822" y="149" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#000000">VENA CAVA</text>
+
+      <!-- Aorta (upper-right, bold) -->
+      <line x1="1018" y1="145" x2="1056" y2="137" stroke="#000000" stroke-width="1.8"/>
+      <rect x="1058" y="126" width="60" height="20" rx="3" fill="#ffffff" stroke="#000000" stroke-width="1.8"/>
+      <text x="1088" y="139.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#000000">AORTA</text>
+
+      <!-- Right Ventricle (lower-left) -->
+      <line x1="896" y1="274" x2="926" y2="254" stroke="#000000" stroke-width="1.4"/>
+      <text x="822" y="286" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#000000">R. VENTRICLE</text>
+
+      <!-- Left Ventricle (lower-right) -->
+      <line x1="1028" y1="262" x2="1050" y2="274" stroke="#000000" stroke-width="1.4"/>
+      <text x="1054" y="286" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#000000">L. VENTRICLE</text>
+
+      <!-- Tactile Swatch Legend Strip -->
+      <line x1="820" y1="312" x2="1124" y2="312" stroke="#000000" stroke-width="1.2"/>
+
+      <!-- Legend item 1: Bold Outline Aorta -->
+      <rect x="824" y="321" width="16" height="14" fill="#ffffff" stroke="#000000" stroke-width="2.6"/>
+      <text x="846" y="332" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#000000">Aorta (Bold)</text>
+
+      <!-- Legend item 2: Diagonal Left Ventricle -->
+      <rect x="932" y="321" width="16" height="14" fill="url(#swp_light_pat_DiagLV)" stroke="#000000" stroke-width="1.4"/>
+      <text x="954" y="332" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#000000">LV (Stripe)</text>
+
+      <!-- Legend item 3: Stipple Right Ventricle -->
+      <rect x="1032" y="321" width="16" height="14" fill="url(#swp_light_pat_StippleRV)" stroke="#000000" stroke-width="1.4"/>
+      <text x="1054" y="332" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#000000">RV (Stipple)</text>
+
+      <!-- Footer Spec -->
+      <text x="972" y="357" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" letter-spacing="0.4" fill="#000000">A4 · 300 DPI · Thermal Microcapsule Ready</text>
+    </g>
+  </g>
+</svg>
