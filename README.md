@@ -34,6 +34,10 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
   <a href="https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk"><b>Android APK (Pixel 11 Pro LRA)</b></a>
 </p>
 
+<p align="center">
+  <sub>The live app is online for the hackathon jury, so they can try Fingertip and feel it for themselves. We will switch it off after the live demos.</sub>
+</p>
+
 <br />
 
 <table>
@@ -225,6 +229,8 @@ The first version of Fingertip was built in a single day at the Big Berlin Hacka
 | **Later** | Classroom mode, where a teacher guides several phones through one plate | A teacher can bring every pupil to the same part of a figure at once. |
 
 ## Get started
+
+The hosted app and the APK both use our Cloud Run server, which runs on our own partner API credits. It stays online for the jury during judging and will be switched off after the live demos. After that, voice and new drawings need a local server with your own keys; the demo video and the source stay available.
 
 Vibration needs an Android phone: the APK uses the native haptics motor, and Chrome on Android falls back to basic web vibration. Laptop browsers and every browser on iPhone or iPad cannot vibrate, so there a drawing is explored by tone and spoken names only.
 
