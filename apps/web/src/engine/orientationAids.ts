@@ -4,6 +4,7 @@ import {
   type SemanticRegion,
   type SvgPoint,
   type SvgViewBox,
+  type TactilePlate,
 } from '@fingertip/shared';
 
 export interface ClockBearing {
@@ -328,4 +329,283 @@ export function formatRegionSpokenText(
     parts.push(ensureSpokenSentenceEnding(cleanDesc));
   }
   return parts.join(' ');
+}
+
+const CARDIAC_FLOW_RULES: ReadonlyArray<readonly [number, readonly string[]]> = [
+  [0, ['vena cava', 'hohlvene']],
+  [1, ['right atrium', 'rechter vorhof']],
+  [2, ['right ventricle', 'rechte herzkammer', 'rechte kammer']],
+  [3, ['pulmonary', 'lungenarterie', 'lungen']],
+  [4, ['left atrium', 'linker vorhof']],
+  [5, ['left ventricle', 'linke herzkammer', 'linke kammer']],
+  [6, ['aortic valve', 'aortenklappe', 'valve', 'klappe']],
+  [7, ['aorta']],
+  [8, ['septum', 'herzscheidewand', 'scheidewand']],
+];
+
+export function isHazardRegion(region: SemanticRegion): boolean {
+  return (
+    region.role === 'hazard_hot' ||
+    region.role === 'hazard_spill' ||
+    region.hazardLevel === 'hot' ||
+    region.hazardLevel === 'caution'
+  );
+}
+
+function getCardiacFlowRank(region: SemanticRegion): number {
+  const haystack = `${region.id} ${region.label} ${region.labelDe ?? ''}`.toLowerCase();
+  for (const [rank, needles] of CARDIAC_FLOW_RULES) {
+    for (const needle of needles) {
+      if (haystack.includes(needle)) {
+        return rank;
+      }
+    }
+  }
+  return 99;
+}
+
+function clockwiseAngleFrom12(point: SvgPoint, center: SvgPoint): number {
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  // SVG Y grows downward: 12 o'clock (dx=0, dy<0) maps to 0 deg, increasing clockwise.
+  return ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+}
+
+function compareInvalidCentroids(a: SemanticRegion, b: SemanticRegion): number | null {
+  const aValid = isFiniteSvgPoint(a.centroid);
+  const bValid = isFiniteSvgPoint(b.centroid);
+  if (!aValid && !bValid) {
+    return a.id.localeCompare(b.id);
+  }
+  if (!aValid) {
+    return 1;
+  }
+  if (!bValid) {
+    return -1;
+  }
+  return null;
+}
+
+function compareReadingSweep(a: SemanticRegion, b: SemanticRegion, viewBox: SvgViewBox): number {
+  const invalidCmp = compareInvalidCentroids(a, b);
+  if (invalidCmp !== null) {
+    return invalidCmp;
+  }
+  const vbHeight = Number.isFinite(viewBox.height) && viewBox.height > 0 ? viewBox.height : 800;
+  const vbY = Number.isFinite(viewBox.y) ? viewBox.y : 0;
+  const rowBand = Math.max(16, vbHeight / 6);
+  const rowA = Math.floor((a.centroid.y - vbY) / rowBand);
+  const rowB = Math.floor((b.centroid.y - vbY) / rowBand);
+  if (rowA !== rowB) {
+    return rowA - rowB;
+  }
+  if (a.centroid.x !== b.centroid.x) {
+    return a.centroid.x - b.centroid.x;
+  }
+  if (a.centroid.y !== b.centroid.y) {
+    return a.centroid.y - b.centroid.y;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function compareClockwiseFrom12(a: SemanticRegion, b: SemanticRegion, center: SvgPoint): number {
+  const invalidCmp = compareInvalidCentroids(a, b);
+  if (invalidCmp !== null) {
+    return invalidCmp;
+  }
+  const angleA = clockwiseAngleFrom12(a.centroid, center);
+  const angleB = clockwiseAngleFrom12(b.centroid, center);
+  if (Math.abs(angleA - angleB) > 0.5) {
+    return angleA - angleB;
+  }
+  const distA = Math.hypot(a.centroid.x - center.x, a.centroid.y - center.y);
+  const distB = Math.hypot(b.centroid.x - center.x, b.centroid.y - center.y);
+  if (Math.abs(distA - distB) > 0.5) {
+    return distA - distB;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Perceptually congruent semantic tree ordering (Benthic, ACM ASSETS '25).
+ * Orders regions by domain/perceptual structure rather than raw SVG paint order
+ * and enriches missing neighborHint / clockBearing cues from valid centroids.
+ */
+export function sortRegionsPerceptually(
+  plate: TactilePlate,
+  regions?: readonly SemanticRegion[],
+  locale?: AppLocale
+): SemanticRegion[] {
+  const input = (regions ?? plate.livingAid.regions).filter((r) => r.role !== 'non_rendered');
+  if (input.length === 0) {
+    return [];
+  }
+
+  const vb: SvgViewBox = {
+    x: Number.isFinite(plate.viewBox.x) ? plate.viewBox.x : 0,
+    y: Number.isFinite(plate.viewBox.y) ? plate.viewBox.y : 0,
+    width: Number.isFinite(plate.viewBox.width) && plate.viewBox.width > 0 ? plate.viewBox.width : 800,
+    height: Number.isFinite(plate.viewBox.height) && plate.viewBox.height > 0 ? plate.viewBox.height : 800,
+  };
+  const viewBoxCenter: SvgPoint = {
+    x: vb.x + vb.width / 2,
+    y: vb.y + vb.height / 2,
+  };
+
+  const validCentroids = input.map((r) => r.centroid).filter(isFiniteSvgPoint);
+  const plateCentroid: SvgPoint =
+    validCentroids.length > 0
+      ? {
+          x: validCentroids.reduce((sum, pt) => sum + pt.x, 0) / validCentroids.length,
+          y: validCentroids.reduce((sum, pt) => sum + pt.y, 0) / validCentroids.length,
+        }
+      : viewBoxCenter;
+
+  let isLinearVertical = false;
+  if (validCentroids.length >= 2) {
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const pt of validCentroids) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    isLinearVertical =
+      spanX < Math.max(24, vb.width * 0.16) && spanY >= Math.max(24, vb.height * 0.2);
+  }
+
+  const mode = plate.livingAid.mode;
+  const sorted = [...input].sort((a, b) => {
+    switch (mode) {
+      case 'cardiac': {
+        const rankA = getCardiacFlowRank(a);
+        const rankB = getCardiacFlowRank(b);
+        if (rankA !== rankB) {
+          return rankA - rankB;
+        }
+        return compareReadingSweep(a, b, vb);
+      }
+      case 'braille':
+      case 'chart': {
+        const invalidCmp = compareInvalidCentroids(a, b);
+        if (invalidCmp !== null) {
+          return invalidCmp;
+        }
+        if (a.centroid.x !== b.centroid.x) {
+          return a.centroid.x - b.centroid.x;
+        }
+        if (a.centroid.y !== b.centroid.y) {
+          return a.centroid.y - b.centroid.y;
+        }
+        return a.id.localeCompare(b.id);
+      }
+      case 'strings': {
+        const invalidCmp = compareInvalidCentroids(a, b);
+        if (invalidCmp !== null) {
+          return invalidCmp;
+        }
+        if (a.centroid.y !== b.centroid.y) {
+          return a.centroid.y - b.centroid.y;
+        }
+        if (a.centroid.x !== b.centroid.x) {
+          return a.centroid.x - b.centroid.x;
+        }
+        return a.id.localeCompare(b.id);
+      }
+      case 'hazard_scene': {
+        const hazA = isHazardRegion(a) ? 0 : 1;
+        const hazB = isHazardRegion(b) ? 0 : 1;
+        if (hazA !== hazB) {
+          return hazA - hazB;
+        }
+        return compareClockwiseFrom12(a, b, viewBoxCenter);
+      }
+      case 'map':
+      case 'static':
+      default: {
+        if (isLinearVertical) {
+          const invalidCmp = compareInvalidCentroids(a, b);
+          if (invalidCmp !== null) {
+            return invalidCmp;
+          }
+          if (a.centroid.y !== b.centroid.y) {
+            return a.centroid.y - b.centroid.y;
+          }
+          if (a.centroid.x !== b.centroid.x) {
+            return a.centroid.x - b.centroid.x;
+          }
+          return a.id.localeCompare(b.id);
+        }
+        return compareClockwiseFrom12(a, b, plateCentroid);
+      }
+    }
+  });
+
+  const isGerman = (locale ?? (plate.language === 'de' ? 'de' : 'en')) === 'de';
+
+  return sorted.map((region) => {
+    if (!isFiniteSvgPoint(region.centroid)) {
+      return region;
+    }
+
+    const existingHint = region.neighborHint?.trim() ?? '';
+    const existingBearing = region.clockBearing?.trim() ?? '';
+    let nextHint = existingHint;
+    let nextBearing = existingBearing;
+
+    if (nextBearing.length === 0) {
+      const centerBearing = computeClockBearing(viewBoxCenter, region.centroid, vb);
+      nextBearing =
+        centerBearing.distanceNorm < 0.06
+          ? isGerman
+            ? 'Mitte'
+            : 'center'
+          : isGerman
+            ? centerBearing.labelDe
+            : centerBearing.labelEn;
+    }
+
+    if (nextHint.length === 0 && sorted.length >= 2) {
+      let nearestAnchor: SemanticRegion | null = null;
+      let nearestDist = Number.POSITIVE_INFINITY;
+      for (const candidate of sorted) {
+        if (candidate.id === region.id || !isFiniteSvgPoint(candidate.centroid)) {
+          continue;
+        }
+        const dist = Math.hypot(
+          region.centroid.x - candidate.centroid.x,
+          region.centroid.y - candidate.centroid.y
+        );
+        if (dist > 1 && dist < nearestDist) {
+          nearestDist = dist;
+          nearestAnchor = candidate;
+        }
+      }
+
+      if (nearestAnchor) {
+        const anchorLabel = isGerman
+          ? (nearestAnchor.labelDe ?? nearestAnchor.label)
+          : nearestAnchor.label;
+        const rel = computeClockBearing(nearestAnchor.centroid, region.centroid, vb);
+        nextHint = isGerman
+          ? `${rel.labelDe} von ${anchorLabel}`
+          : `${rel.labelEn} of ${anchorLabel}`;
+      }
+    }
+
+    if (nextHint === existingHint && nextBearing === existingBearing) {
+      return region;
+    }
+
+    return {
+      ...region,
+      ...(nextHint.length > 0 ? { neighborHint: nextHint } : {}),
+      ...(nextBearing.length > 0 ? { clockBearing: nextBearing } : {}),
+    };
+  });
 }

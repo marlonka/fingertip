@@ -31,11 +31,6 @@ function resetVoiceStore(): void {
   useVoiceStore.setState({
     listening: false,
     speaking: false,
-    transcript: '',
-    lastSpokenText: '',
-    activeWord: '',
-    connectedAsr: false,
-    connectedTts: false,
     muted: false,
     interactionId: null,
   });

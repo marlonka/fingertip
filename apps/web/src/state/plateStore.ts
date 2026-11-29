@@ -5,14 +5,7 @@ import {
   type HapticTelemetryKind,
   type PlateSummary,
   type TactilePlate,
-  type VerifiedCitation,
 } from '@fingertip/shared';
-
-export interface PipelineStageStatus {
-  stage: 'idle' | 'analyze' | 'ground' | 'espresso' | 'sanitize' | 'bind' | 'done' | 'error';
-  elapsedMs: number;
-  detail: string;
-}
 
 export interface WonderTracePoint {
   tMs: number;
@@ -29,9 +22,6 @@ export interface PlateState {
   highlightedRegionIds: string[];
   isolatedRegionId: string | null;
   activeBpm: number;
-  pipeline: PipelineStageStatus;
-  citations: VerifiedCitation[];
-  lastError: string | null;
   traceLog: WonderTracePoint[];
   audioUnlocked: boolean;
   setPlate(p: TactilePlate | null): void;
@@ -40,17 +30,10 @@ export interface PlateState {
   setHighlightedRegions(ids: string[]): void;
   setIsolatedRegion(id: string | null): void;
   setActiveBpm(bpm: number): void;
-  setPipeline(p: PipelineStageStatus): void;
-  setCitations(c: VerifiedCitation[]): void;
-  setLastError(m: string | null): void;
-  appendTracePoint(pt: WonderTracePoint): void;
-  clearTraceLog(): void;
   setAudioUnlocked(v: boolean): void;
   getFallbackPlate(slug?: string): TactilePlate;
   getFallbackCommons(): PlateSummary[];
 }
-
-const MAX_TRACE_POINTS = 600;
 
 const RENEWABLE_RAW_POINTS = [
   { x: 100, y: 420 },
@@ -732,9 +715,6 @@ export const usePlateStore = create<PlateState>((set, get) => ({
   highlightedRegionIds: [],
   isolatedRegionId: null,
   activeBpm: TACTILE_CONSTANTS.RESTING_BPM,
-  pipeline: { stage: 'idle', elapsedMs: 0, detail: '' },
-  citations: [],
-  lastError: null,
   traceLog: [],
   audioUnlocked: false,
 
@@ -745,8 +725,6 @@ export const usePlateStore = create<PlateState>((set, get) => ({
       highlightedRegionIds: [],
       isolatedRegionId: null,
       activeBpm: p?.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM,
-      citations: p?.citations ?? [],
-      lastError: null,
       traceLog: [],
     });
   },
@@ -775,33 +753,6 @@ export const usePlateStore = create<PlateState>((set, get) => ({
     const safe = Number.isFinite(bpm) ? Math.round(Math.min(220, Math.max(40, bpm))) : TACTILE_CONSTANTS.RESTING_BPM;
     if (get().activeBpm !== safe) {
       set({ activeBpm: safe });
-    }
-  },
-
-  setPipeline(p: PipelineStageStatus) {
-    set({ pipeline: p });
-  },
-
-  setCitations(c: VerifiedCitation[]) {
-    set({ citations: c });
-  },
-
-  setLastError(m: string | null) {
-    set({ lastError: m });
-  },
-
-  appendTracePoint(pt: WonderTracePoint) {
-    const prev = get().traceLog;
-    const next =
-      prev.length >= MAX_TRACE_POINTS
-        ? [...prev.slice(prev.length - MAX_TRACE_POINTS + 1), pt]
-        : [...prev, pt];
-    set({ traceLog: next });
-  },
-
-  clearTraceLog() {
-    if (get().traceLog.length > 0) {
-      set({ traceLog: [] });
     }
   },
 

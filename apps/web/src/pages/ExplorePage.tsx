@@ -22,6 +22,7 @@ import {
   fetchPlateBySlug,
   streamExplore,
 } from '../platform/apiClient';
+import { isNativeCapacitor } from '../platform/capacitorEnv';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
@@ -309,18 +310,6 @@ export function buildPlateArrivalNarration(
   return overviewRemainder ? `${readyLead} ${ensureSentenceEnding(overviewRemainder)}` : readyLead;
 }
 
-function isNativeCapacitorRuntime(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  try {
-    return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform();
-  } catch {
-    return false;
-  }
-}
-
 function hasBrowserUserActivation(): boolean {
   if (typeof navigator === 'undefined') {
     return false;
@@ -343,15 +332,11 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
   const setHighlightedRegions = usePlateStore((s) => s.setHighlightedRegions);
   const setIsolatedRegion = usePlateStore((s) => s.setIsolatedRegion);
   const setActiveBpm = usePlateStore((s) => s.setActiveBpm);
-  const setPipeline = usePlateStore((s) => s.setPipeline);
-  const setCitations = usePlateStore((s) => s.setCitations);
-  const setLastError = usePlateStore((s) => s.setLastError);
   const getFallbackPlate = usePlateStore((s) => s.getFallbackPlate);
 
   const listening = useVoiceStore((s) => s.listening);
   const interactionId = useVoiceStore((s) => s.interactionId);
   const setListening = useVoiceStore((s) => s.setListening);
-  const setLastSpokenText = useVoiceStore((s) => s.setLastSpokenText);
   const setInteractionId = useVoiceStore((s) => s.setInteractionId);
 
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -389,7 +374,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       if (!clean) {
         return;
       }
-      setLastSpokenText(clean);
       const ctrl = controllerRef.current;
       if (useVoiceStore.getState().muted || !ctrl) {
         announceToAT(clean, 'normal', undefined, { allowDuringGradiumSpeech: true });
@@ -401,7 +385,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         announceToAT(clean, 'normal', undefined, { allowDuringGradiumSpeech: true });
       }
     },
-    [setLastSpokenText]
+    []
   );
 
   const speakOnboardingOnce = useCallback(async () => {
@@ -487,7 +471,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       }
       if (
         pendingOnboardingRef.current ||
-        isNativeCapacitorRuntime() ||
+        isNativeCapacitor() ||
         hasBrowserUserActivation() ||
         usePlateStore.getState().audioUnlocked
       ) {
@@ -538,8 +522,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       abortRef.current = ac;
 
       setIsGenerating(true);
-      setLastError(null);
-      setPipeline({ stage: 'analyze', elapsedMs: 0, detail: cleanedPrompt });
 
       // Start progress heartbeat + scheduled reassuring pre-baked voice check-ins (6.5s, 14.5s, 24s+).
       // Speak Gemini's natural personalized confirmation if provided, otherwise play 0ms instant local start cue.
@@ -555,15 +537,7 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
         const langNow = useA11yStore.getState().locale;
         const copyNow = VOICE_COPY[langNow];
 
-        if (event.type === 'stage') {
-          setPipeline({
-            stage: event.stage,
-            elapsedMs: event.elapsedMs,
-            detail: event.detail,
-          });
-        } else if (event.type === 'citations') {
-          setCitations(event.citations);
-        } else if (event.type === 'tier1_preview') {
+        if (event.type === 'tier1_preview') {
           const basePlate = usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
           const previewPlate: TactilePlate = {
             ...basePlate,
@@ -581,7 +555,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           setPlate(previewPlate);
         } else if (event.type === 'voice_answer') {
           controllerRef.current?.stopProgressPulse();
-          setCitations(event.citations);
           playVoiceChime('arrival');
           void speakAloud(event.text, langNow);
         } else if (event.type === 'plate_ready') {
@@ -589,7 +562,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           controllerRef.current?.clearSpatialPin();
           lockedPinRef.current = null;
           setPlate(event.plate);
-          setCitations(event.plate.citations);
           setIsolatedRegion(null);
           setHighlightedRegions([]);
           if (event.plate.livingAid.baseBpm) {
@@ -618,8 +590,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           })();
         } else if (event.type === 'error') {
           controllerRef.current?.stopProgressPulse();
-          setLastError(event.problem.detail);
-          setPipeline({ stage: 'error', elapsedMs: 0, detail: event.problem.detail });
           if (event.problem.detail) {
             void speakAloud(event.problem.detail, langNow);
           } else {
@@ -631,7 +601,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
           }
         } else if (event.type === 'done') {
           controllerRef.current?.stopProgressPulse();
-          setPipeline({ stage: 'done', elapsedMs: event.elapsedMs, detail: 'done' });
         }
       };
 
@@ -644,7 +613,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             labels: false,
             photo: false,
             includeLiveWeb: true,
-            previousInteractionId: interactionId ?? undefined,
           },
           onEvent,
           ac.signal
@@ -671,8 +639,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
             useOfflineErrorCue = false;
           }
         }
-        setLastError(spokenError);
-        setPipeline({ stage: 'error', elapsedMs: 0, detail: 'error' });
         if (useOfflineErrorCue) {
           const playedErr = await controllerRef.current?.playVoiceCue('gen-error', langNow);
           if (!playedErr) {
@@ -689,10 +655,6 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       }
     },
     [
-      interactionId,
-      setLastError,
-      setPipeline,
-      setCitations,
       setPlate,
       setIsolatedRegion,
       setHighlightedRegions,

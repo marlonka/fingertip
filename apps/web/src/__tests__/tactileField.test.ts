@@ -10,7 +10,8 @@ import type {
   EdgeTickOptions,
   TactileHapticsPluginInterface,
 } from '../engine/nativeHapticsTypes';
-import { sortRegionsPerceptually, SvgSemanticizer } from '../engine/svgSemanticizer';
+import { sortRegionsPerceptually } from '../engine/orientationAids';
+import { SvgSemanticizer } from '../engine/svgSemanticizer';
 import { buildTactileField } from '../engine/tactileField';
 
 const PLATE_MODULES = import.meta.glob<{ default: TactilePlate }>(

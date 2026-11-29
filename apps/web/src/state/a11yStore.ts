@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import {
-  F13_BRAND_SEED,
   SUPPORTED_APP_LOCALES,
   TACTILE_CONSTANTS,
   type AppLocale,
@@ -13,11 +12,8 @@ export type TactileDepthLayer = 'frame' | 'regions' | 'flow';
 export interface A11yState {
   theme: ThemeId;
   locale: AppLocale;
-  strokeScale: number;
-  loupeEnabled: boolean;
   regionListMode: boolean;
   vectorPhotoBlend: number;
-  threeReliefOpen: boolean;
   reducedMotion: boolean;
   drawerOpen: boolean;
   judgeUnlocked: boolean;
@@ -26,17 +22,11 @@ export interface A11yState {
   speechRate: number;
   verbosity: SpeechVerbosity;
   tactileDepth: TactileDepthLayer;
-  setTheme(t: ThemeId): void;
-  toggleScreenCurtain(): void;
   setLocale(l: AppLocale): void;
-  setStrokeScale(s: number): void;
-  setLoupeEnabled(v: boolean): void;
   setRegionListMode(v: boolean): void;
   setVectorPhotoBlend(v: number): void;
-  setThreeReliefOpen(v: boolean): void;
   setDrawerOpen(v: boolean): void;
   setJudgeStatus(required: boolean, unlocked: boolean): void;
-  setDeviceShortEdgeMm(mm: number): void;
   setSpeechRate(rate: number): void;
   setVerbosity(v: SpeechVerbosity): void;
   setTactileDepth(depth: TactileDepthLayer): void;
@@ -176,7 +166,6 @@ function resolveInitialReducedMotion(): boolean {
 }
 
 const initialLocale = resolveInitialLocale();
-const initialStrokeScale = F13_BRAND_SEED.themes[LOCKED_THEME].strokeScale;
 
 // Always enforce F13 Signature Contrast light paper regardless of OS dark-mode settings.
 safeStorageSet(A11Y_STORAGE.theme, LOCKED_THEME);
@@ -185,11 +174,8 @@ applyF13SignatureThemeToDocument();
 export const useA11yStore = create<A11yState>((set) => ({
   theme: LOCKED_THEME,
   locale: initialLocale,
-  strokeScale: initialStrokeScale,
-  loupeEnabled: false,
   regionListMode: false,
   vectorPhotoBlend: 0,
-  threeReliefOpen: false,
   reducedMotion: resolveInitialReducedMotion(),
   drawerOpen: false,
   judgeUnlocked: false,
@@ -199,31 +185,9 @@ export const useA11yStore = create<A11yState>((set) => ({
   verbosity: resolveInitialVerbosity(),
   tactileDepth: resolveInitialTactileDepth(),
 
-  setTheme(_t: ThemeId) {
-    safeStorageSet(A11Y_STORAGE.theme, LOCKED_THEME);
-    applyF13SignatureThemeToDocument();
-    set({
-      theme: LOCKED_THEME,
-      strokeScale: initialStrokeScale,
-    });
-  },
-
-  toggleScreenCurtain() {
-    applyF13SignatureThemeToDocument();
-    set({ theme: LOCKED_THEME });
-  },
-
   setLocale(l: AppLocale) {
     safeStorageSet(A11Y_STORAGE.locale, l);
     set({ locale: l });
-  },
-
-  setStrokeScale(s: number) {
-    set({ strokeScale: clampRange(s, 1, 3.5, 1) });
-  },
-
-  setLoupeEnabled(v: boolean) {
-    set({ loupeEnabled: Boolean(v) });
   },
 
   setRegionListMode(v: boolean) {
@@ -234,10 +198,6 @@ export const useA11yStore = create<A11yState>((set) => ({
     set({ vectorPhotoBlend: clampRange(Math.round(v), 0, 100, 0) });
   },
 
-  setThreeReliefOpen(v: boolean) {
-    set({ threeReliefOpen: Boolean(v) });
-  },
-
   setDrawerOpen(v: boolean) {
     set({ drawerOpen: Boolean(v) });
   },
@@ -246,12 +206,6 @@ export const useA11yStore = create<A11yState>((set) => ({
     set({
       judgeRequired: Boolean(required),
       judgeUnlocked: Boolean(unlocked),
-    });
-  },
-
-  setDeviceShortEdgeMm(mm: number) {
-    set({
-      deviceShortEdgeMm: clampRange(mm, 40, 260, TACTILE_CONSTANTS.DEFAULT_MOBILE_SHORT_EDGE_MM),
     });
   },
 

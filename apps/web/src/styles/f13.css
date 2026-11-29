@@ -77,7 +77,6 @@
   --ft-muted: #8c8c8c;
   --ft-ink-secondary: #595959;
   --ft-ink-on-stage: #4d4d4d;
-  --ft-ink-slate: #111111;
   --ft-hairline: #8c8c8c;
   --ft-border-interactive-tinted: #595959;
   --ft-hairline-width: 0.5px;
@@ -96,12 +95,10 @@
   --ft-success-dark: #2ce65c;
   --ft-scrim: rgba(0, 0, 0, 0.3);
   --ft-grid-line: rgba(140, 140, 140, 0.16);
-  --ft-grid-opacity: 1;
   --ft-focus-outer: #111111;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 400;
   --ft-min-body-size: 0.875rem;
-  --ft-stroke-scale: 1;
 
   /* Register B — Lithographic Specimen Trays (/commons, /feel/:id, print) */
   --ft-deck-canvas: #ffffff;
@@ -112,55 +109,14 @@
   --ft-deck-muted: #434843;
   --ft-deck-rule: #d7dad5;
   --ft-deck-prompt-bar: #111111;
-  --ft-deck-accent: #ffcf22;
-  --ft-deck-handle: #ffcf22;
-  --ft-deck-handle-stroke: #111111;
 
-  /* Alias tokens matching f13-website-design.md */
-  --background: var(--ft-bg);
-  --foreground: var(--ft-fg);
-  --muted: var(--ft-muted);
-  --hairline: var(--ft-hairline);
-  --surface-active: var(--ft-surface-stage);
-  --surface-inset: var(--ft-surface-inset);
-  --surface-espresso: var(--ft-surface-espresso);
-  --accent: var(--ft-accent);
-  --accent-hover: var(--ft-accent-hover);
-  --disabled: var(--ft-disabled);
-  --alert: var(--ft-alert-text);
-  --success: var(--ft-success-text);
-  --ink-secondary-aaa: var(--ft-ink-secondary);
   --font-saans: "f13-saans", "f13-inter", "f13-saans-fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
-
-  /* Motion Curves (Strictly Monotonic — Zero Overshoot) */
-  --ease-expo-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-cubic-out: cubic-bezier(0.33, 1, 0.68, 1);
-  --ease-ui: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-instant: 0ms;
-  --dur-fast: 150ms;
-  --dur-base: 300ms;
-  --dur-ticker: 600ms;
-  --dur-accordion: 700ms;
-  --dur-draw: 900ms;
 }
 
 /* ==========================================================================
    3. TAILWIND V4 THEME BINDING
    ========================================================================== */
 @theme inline {
-  --color-background: var(--ft-bg);
-  --color-foreground: var(--ft-fg);
-  --color-muted: var(--ft-muted);
-  --color-hairline: var(--ft-hairline);
-  --color-surface-active: var(--ft-surface-stage);
-  --color-surface-inset: var(--ft-surface-inset);
-  --color-surface-espresso: var(--ft-surface-espresso);
-  --color-accent: var(--ft-accent);
-  --color-accent-hover: var(--ft-accent-hover);
-  --color-disabled: var(--ft-disabled);
-  --color-alert: var(--ft-alert-text);
-  --color-success: var(--ft-success-text);
-  --color-ink-secondary: var(--ft-ink-secondary);
   --radius-none: 0px;
   --font-sans: var(--font-saans);
 }
@@ -265,10 +221,6 @@ dialog::backdrop {
   reading-flow: grid-rows;
 }
 
-.f13-dock-nav {
-  reading-flow: flex-visual;
-}
-
 .f13-drafting-grid {
   background-size: 96px 80px;
   background-image:
@@ -297,20 +249,6 @@ dialog::backdrop {
 
 .f13-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Zero-JS Height Accordion */
-.f13-accordion-body {
-  display: grid;
-  grid-template-rows: 0fr;
-}
-
-.f13-accordion-body[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-
-.f13-accordion-body > div {
-  overflow: hidden;
 }
 
 /* Sanitized SVG viewport styling */
@@ -379,54 +317,6 @@ dialog::backdrop {
   stroke: var(--ft-accent) !important;
 }
 
-/* F13 Verbatim Keyframes (opt-in strictly under prefers-reduced-motion: no-preference) */
-@keyframes cap-pop {
-  0% {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes cap-fade {
-  0% {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes cap-draw {
-  0% {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1px;
-  }
-  to {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 0;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .f13-accordion-body {
-    transition: grid-template-rows var(--dur-accordion) var(--ease-expo-out);
-  }
-
-  .cap-pop {
-    animation-name: cap-pop;
-  }
-
-  .cap-draw {
-    animation-name: cap-draw;
-  }
-
-  .cap-fade {
-    animation-name: cap-fade;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -448,7 +338,6 @@ dialog::backdrop {
     --ft-muted: CanvasText;
     --ft-ink-secondary: CanvasText;
     --ft-ink-on-stage: CanvasText;
-    --ft-ink-slate: CanvasText;
     --ft-hairline: CanvasText;
     --ft-border-interactive-tinted: CanvasText;
     --ft-surface-stage: Canvas;
@@ -472,7 +361,6 @@ dialog::backdrop {
     --ft-deck-muted: CanvasText;
     --ft-deck-rule: CanvasText;
     --ft-deck-prompt-bar: Canvas;
-    --ft-deck-accent: Highlight;
     --ft-focus-outer: Highlight;
     --ft-focus-inner: Canvas;
     forced-color-adjust: auto;

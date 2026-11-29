@@ -957,7 +957,6 @@ export function ThreeReliefCanvas(props: ThreeReliefCanvasProps): React.JSX.Elem
   return (
     <div
       ref={containerRef}
-      data-curtain-hide="true"
       className={`relative h-full w-full overflow-hidden border-[length:var(--ft-hairline-width)] select-none ${containerSurface} ${className}`.trim()}
     >
       {webglUnavailable ? (

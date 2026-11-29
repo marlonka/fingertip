@@ -3,8 +3,6 @@ export type HardwareAction =
   | 'hold_to_ask'
   | 'depth_prev'
   | 'depth_next'
-  | 'toggle_region_list'
-  | 'toggle_curtain'
   | 'speak_overview'
   | 'toggle_tour'
   | 'around_me'
@@ -85,12 +83,6 @@ function resolveKeyboardAction(event: KeyboardEvent): HardwareAction | null {
 
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     const key = event.key.toLowerCase();
-    if (key === 'l' || event.code === 'KeyL') {
-      return 'toggle_region_list';
-    }
-    if (key === 's' || event.code === 'KeyS') {
-      return 'toggle_curtain';
-    }
     if (key === 'h' || event.code === 'KeyH') {
       return 'hold_to_ask';
     }
@@ -225,9 +217,9 @@ function detachWindowListeners(): void {
 
 /**
  * Bridges native Capacitor/WebView Volume hardware keys (`fingertip:volumeUp` /
- * `fingertip:volumeDown`) and eyes-free keyboard shortcuts (`[`, `]`, `Alt+L`,
- * `Alt+S`, `Alt+H`, `Alt+C`, `Alt+O`, `Alt+T`, `Alt+W`, bare `Control`, `?`)
- * through a single shared listener registry.
+ * `fingertip:volumeDown`) and eyes-free keyboard shortcuts (`[`, `]`, `Alt+H`,
+ * `Alt+C`, `Alt+O`, `Alt+T`, `Alt+W`, bare `Control`, `?`) through a single
+ * shared listener registry.
  */
 export function subscribeHardwareActions(handler: HardwareActionHandler): () => void {
   if (typeof window === 'undefined') {

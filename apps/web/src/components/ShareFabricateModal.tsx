@@ -551,7 +551,6 @@ export function ShareFabricateModal({
                   </div>
                   <div
                     ref={previewContainerRef}
-                    data-curtain-hide="true"
                     className="max-h-[220px] overflow-hidden border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-2 text-[#000000]"
                   />
                   <p className="f13-tnum mt-2 break-words text-[0.75rem] leading-[1.35] text-[var(--ft-ink-on-stage)]">
@@ -618,7 +617,6 @@ export function ShareFabricateModal({
                 <div className="mt-4 border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-4">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                     <div
-                      data-curtain-hide="true"
                       className="shrink-0 self-start border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)] p-2"
                     >
                       <SharpQrCode
