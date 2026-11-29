@@ -111,6 +111,14 @@ For blind and visually impaired people, the visual world has always arrived seco
 
 None of this is possible on flat pixel images, which are silent grids that blur the moment you zoom and carry no knowledge of where one structure ends and another begins. Because **Gemini 4 Neon** works invisibly in the background to guide **F13 Espresso**'s native SVG model and bind every region to spoken anatomy, every plate is living vector geometry — crisp at `1x`, `3x`, or `8x` magnification, and secured end-to-end by **Aikido Security**.
 
+<p align="center">
+  <a href="./docs/pitch/stage-infographic-4k.png"><img src="./docs/pitch/stage-infographic-1080p.png" width="100%" alt="16:9 F13 Precision Graphics stage infographic comparing how blind people experience visual information today — screen readers, refreshable Braille displays, and physical swell-paper reliefs illustrated with F13 Espresso SVGs — alongside four unedited Fingertip app screenshots (Eiffel Tower 1x, Human Heart 1x, Aortic Arch 3x voice zoom, and Acoustic Guitar 1x), flat pixel versus native SVG geometry, and the live Gemini 3.8 Live, Gemini 4 Neon, F13 Espresso, Gradium, and Aikido Security pipeline." /></a>
+</p>
+
+<p align="center">
+  <sub>16:9 stage infographic in F13 design style — click for <a href="./docs/pitch/stage-infographic-4k.png">4K PNG</a> or open the interactive full-screen <a href="./docs/pitch/stage-infographic.html">HTML slide</a> (illustrations generated as native SVGs with F13 Espresso).</sub>
+</p>
+
 <br />
 
 ## Features
