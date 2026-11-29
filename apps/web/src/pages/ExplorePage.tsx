@@ -759,8 +759,8 @@ export function ExplorePage(): JSX.Element {
         controllerRef.current?.setExternalVoiceActive(speaking);
       },
       onToolCall: (call) => toolHandlerRef.current(call),
-      onError: () => {
-        // Handled through onStateChange('error') and bottom reconnect control.
+      onError: (err) => {
+        console.error('[Fingertip Live]', err.message);
       },
     });
 

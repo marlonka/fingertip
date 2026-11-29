@@ -1082,12 +1082,29 @@ export class GeminiLiveClient {
           channelCount: 1,
         },
       });
-    } catch (err) {
-      this.handleMicCaptureFailure(
-        err instanceof Error ? err : new Error('Microphone permission denied'),
-        epoch
-      );
-      return;
+    } catch (primaryErr) {
+      const errName = primaryErr instanceof Error ? primaryErr.name : '';
+      const canFallback =
+        errName === 'OverconstrainedError' ||
+        errName === 'NotFoundError' ||
+        errName === 'NotReadableError' ||
+        errName === 'AbortError';
+      if (!canFallback) {
+        this.handleMicCaptureFailure(
+          primaryErr instanceof Error ? primaryErr : new Error('Microphone permission denied'),
+          epoch
+        );
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (fallbackErr) {
+        this.handleMicCaptureFailure(
+          fallbackErr instanceof Error ? fallbackErr : new Error('Microphone capture failed'),
+          epoch
+        );
+        return;
+      }
     }
 
     if (this.manualDisconnect || this.connectionEpoch !== epoch) {

@@ -94,27 +94,54 @@ interface EspressoCompletionBody {
 }
 
 const TACTILE_SILHOUETTE_DIRECTIVE =
-  'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks so outer boundaries and fine inner detail feel immediately distinct by touch, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
+  'clean raised-line tactile illustration on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no text labels, no arrows, no shading';
 
 const TACTILE_LABELED_OUTLINE_DIRECTIVE =
-  'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks, zero hatching, zero shading textures, zero decorative clutter';
+  'clean raised-line tactile illustration on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no shading';
 
 const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
-  'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+  'clean raised-line tactile black-and-white vector drawing on pure white background preserving the reference photo proportions and recognizable features, bold thick black outer contour and crisp thinner black interior detail lines, no text labels, no shading';
 
 const TACTILE_REFERENCE_LABELED_DIRECTIVE =
-  'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+  'clean raised-line tactile black-and-white vector drawing on pure white background preserving the reference photo proportions and recognizable features, bold thick black outer contour and crisp thinner black interior detail lines, no shading';
 
 export const TACTILE_FLOORPLAN_DIRECTIVE =
-  'crisp top-down 2D architectural raised-line floor plan vector on pure #FFFFFF white background, bold unbroken extra-thick black exterior building perimeter walls, crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and emergency exits faithfully matching the reference floor plan layout, strictly zero text labels, zero legend text boxes, zero room numbers, zero callout arrows, zero leader lines, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
+  'clean top-down 2D architectural raised-line floor plan on pure white background, bold thick black exterior building perimeter walls, crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and exits matching the reference photo, no text labels, no numbers, no shading';
 
 const ALREADY_TACTILE_STYLE_RE =
   /raised-line tactile|thick black outer (?:outline|silhouette) contour|architectural raised-line floor plan/i;
 
-const ZERO_LABELS_GUARD_TAIL =
-  'strictly zero text labels, zero legend text boxes, zero room numbers, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise';
+const ZERO_LABELS_GUARD_TAIL = 'no text labels, no numbers, no shading';
 
 const LABEL_WORD_RE = /\b(?:labelled|labeled|with labels)\b/gi;
+
+const TRANSIENT_RETRY_DELAY_MS = 800;
+
+function buildSimplifiedRetryPrompt(
+  rawPrompt: string,
+  styleMode: EspressoStyleMode,
+  hasReferenceImage: boolean
+): string {
+  const base = rawPrompt
+    .split(
+      /,\s*(?:clean raised-line tactile|clean top-down 2D architectural|tall upright|bold unbroken|crisp top-down 2D architectural)/i
+    )
+    .at(0)
+    ?.replace(LABEL_WORD_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (styleMode === 'floorplan') {
+    const subject = base && base.length >= 3 ? base.slice(0, 140) : '2D building floor plan';
+    return `${subject}, clean black line architectural floor plan on white background, no text`;
+  }
+  if (hasReferenceImage) {
+    const subject = base && base.length >= 3 ? base.slice(0, 140) : 'the photographed subject';
+    return `${subject}, clean black line drawing on white background, no text`;
+  }
+  const subject = base && base.length >= 3 ? base.slice(0, 140) : 'a simple outline drawing';
+  return `${subject}, clean black raised-line outline illustration on white background, no text`;
+}
 
 function resolveTactileDirective(
   isReference: boolean,
@@ -381,67 +408,105 @@ export class EspressoService {
       dedupKey,
       (sharedSignal) =>
         this.queue.enqueue(async () => {
-          let userContent:
-            | string
-            | Array<
+          const refDataUrl =
+            refImage && detectedMime
+              ? `data:${detectedMime};base64,${Buffer.from(
+                  refImage.bytes.buffer,
+                  refImage.bytes.byteOffset,
+                  refImage.bytes.byteLength
+                ).toString('base64')}`
+              : null;
+
+          const buildBodyJson = (attemptPrompt: string): string => {
+            let userContent:
+              | string
+              | Array<
+                  | { readonly type: 'text'; readonly text: string }
+                  | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+                >;
+
+            if (refDataUrl) {
+              const parts: Array<
                 | { readonly type: 'text'; readonly text: string }
                 | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-              >;
-
-          if (refImage && detectedMime) {
-            const b64 = Buffer.from(
-              refImage.bytes.buffer,
-              refImage.bytes.byteOffset,
-              refImage.bytes.byteLength
-            ).toString('base64');
-            const dataUrl = `data:${detectedMime};base64,${b64}`;
-            const parts: Array<
-              | { readonly type: 'text'; readonly text: string }
-              | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-            > = [];
-            if (prompt.length > 0) {
-              parts.push({ type: 'text', text: prompt });
+              > = [];
+              if (attemptPrompt.length > 0) {
+                parts.push({ type: 'text', text: attemptPrompt });
+              }
+              parts.push({ type: 'image_url', image_url: { url: refDataUrl } });
+              userContent = parts;
+            } else {
+              userContent = attemptPrompt;
             }
-            parts.push({ type: 'image_url', image_url: { url: dataUrl } });
-            userContent = parts;
-          } else {
-            userContent = prompt;
-          }
 
-          const requestPayload: Record<string, unknown> = {
-            model: ESPRESSO_LIMITS.MODEL,
-            messages: [{ role: 'user', content: userContent }],
-            labels: effectiveLabels,
-            photo: effectivePhoto,
+            // Omit default false flags (labels/photo/language) so Espresso receives minimal canonical payloads.
+            const requestPayload: Record<string, unknown> = {
+              model: ESPRESSO_LIMITS.MODEL,
+              messages: [{ role: 'user', content: userContent }],
+            };
+            if (effectiveLabels) {
+              requestPayload['labels'] = true;
+              if (input.language !== undefined) {
+                requestPayload['language'] = input.language;
+              }
+            }
+            if (effectivePhoto) {
+              requestPayload['photo'] = true;
+            }
+
+            const serialized = JSON.stringify(requestPayload);
+            if (Buffer.byteLength(serialized, 'utf8') > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
+              throw payloadTooLargeError(
+                'Espresso request JSON body exceeds 8 MB limit.',
+                'request_too_large'
+              );
+            }
+            return serialized;
           };
-          if (input.language !== undefined) {
-            requestPayload['language'] = input.language;
-          }
 
-          const bodyJson = JSON.stringify(requestPayload);
-          if (Buffer.byteLength(bodyJson, 'utf8') > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
-            throw payloadTooLargeError(
-              'Espresso request JSON body exceeds 8 MB limit.',
-              'request_too_large'
-            );
-          }
-
-          const startedAtMs = Date.now();
-          // Zero automatic retries (maxRetries: 0), explicit 300s timeout, redirect: 'error'
-          const response = await httpClient.fetchJson<EspressoCompletionBody & EspressoErrorBody>(
-            endpoint,
-            {
+          const sendAttempt = (attemptPrompt: string) =>
+            httpClient.fetchJson<EspressoCompletionBody & EspressoErrorBody>(endpoint, {
               method: 'POST',
               headers: {
                 Authorization: authHeader,
                 'Content-Type': 'application/json',
                 Accept: 'application/json',
               },
-              body: bodyJson,
+              body: buildBodyJson(attemptPrompt),
               timeoutMs: ESPRESSO_LIMITS.TIMEOUT_MS,
               signal: sharedSignal,
+            });
+
+          const startedAtMs = Date.now();
+          let response = await sendAttempt(prompt);
+
+          // Per F13 Espresso API spec: 502 generation_failed / 504 timeout are transient and safe to retry once.
+          if (!response.ok && (response.status === 502 || response.status === 504) && !sharedSignal.aborted) {
+            const firstErr = response.data?.error;
+            this.logger?.warn?.(
+              {
+                status: response.status,
+                upstreamCode: firstErr?.code ?? 'espresso_error',
+                upstreamMsg: firstErr?.message ?? `HTTP ${String(response.status)}`,
+              },
+              'Espresso transient 502/504; retrying once with simplified tactile prompt'
+            );
+            await new Promise<void>((resolve) => {
+              const timer = setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS);
+              sharedSignal.addEventListener(
+                'abort',
+                () => {
+                  clearTimeout(timer);
+                  resolve();
+                },
+                { once: true }
+              );
+            });
+            if (!sharedSignal.aborted) {
+              const retryPrompt = buildSimplifiedRetryPrompt(rawPrompt, styleMode, hasReferenceImage);
+              response = await sendAttempt(retryPrompt);
             }
-          );
+          }
 
           const durationMs = Date.now() - startedAtMs;
 

@@ -7,6 +7,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
@@ -934,8 +935,7 @@ export function TactileSvgCanvas({
     const spoken = formatRegionSpokenText(
       region.label,
       region.description,
-      'en',
-      region.clockBearing ?? region.neighborHint
+      'en'
     );
     const ctrl = controllerRef.current;
     const isVoiceMuted = useVoiceStore.getState().muted;
@@ -988,9 +988,7 @@ export function TactileSvgCanvas({
     }
     beaconRegionIdRef.current = target.id;
     const ctrl = controllerRef.current;
-    const hint = ctrl?.getCompassHint(target.id);
-    const localizedBearing = localizeClockBearing(target.clockBearing, 'en');
-    const text = hint ?? (localizedBearing ? `${target.label}, ${localizedBearing}.` : `${target.label}.`);
+    const text = `${target.label}.`;
     const isVoiceMuted = useVoiceStore.getState().muted;
     if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
       announceToAT(text, 'normal', containerRef.current, {
@@ -1620,9 +1618,8 @@ export function TactileSvgCanvas({
               usePlateStore.getState().setActiveRegion(region ? region.id : null);
               const label = region ? region.label : '';
               if (label && hapticsOnlyRef.current) {
-                const localizedBearing = localizeClockBearing(region?.clockBearing, 'en');
                 announceToAT(
-                  localizedBearing ? `${label}, ${localizedBearing}.` : `${label}.`,
+                  `${label}.`,
                   'normal',
                   containerRef.current,
                   {
@@ -2548,18 +2545,25 @@ export function TactileSvgCanvas({
     [finishTrackedPointer]
   );
 
-  const handleStageClick = useCallback(() => {
-    const now = performance.now();
-    if (singlePointerDragRef.current?.dragged || now - lastTouchDragMsRef.current < 450) {
-      return;
-    }
-    if (overviewSpokenPlateIdRef.current !== plate.id) {
-      overviewSpokenPlateIdRef.current = plate.id;
-      handleSpeakOverview();
-    } else {
-      handleStepRegion(1);
-    }
-  }, [plate.id, handleSpeakOverview, handleStepRegion]);
+  const handleStageClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      const now = performance.now();
+      if (
+        singlePointerDragRef.current?.dragged ||
+        now - lastTouchDragMsRef.current < 450 ||
+        e.detail > 0
+      ) {
+        return;
+      }
+      if (overviewSpokenPlateIdRef.current !== plate.id) {
+        overviewSpokenPlateIdRef.current = plate.id;
+        handleSpeakOverview();
+      } else {
+        handleStepRegion(1);
+      }
+    },
+    [plate.id, handleSpeakOverview, handleStepRegion]
+  );
 
   const handleStageKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -2688,10 +2692,8 @@ export function TactileSvgCanvas({
   const handleRegionButtonClick = useCallback(
     (region: SemanticRegion) => {
       setActiveRegion(region.id);
-      const rawBearing = region.clockBearing ?? region.neighborHint;
-      const localizedBearing = localizeClockBearing(rawBearing, 'en');
-      const spoken = formatRegionSpokenText(region.label, region.description, 'en', rawBearing);
-      const atSummary = localizedBearing ? `${region.label}, ${localizedBearing}.` : `${region.label}.`;
+      const spoken = region.label;
+      const atSummary = `${region.label}.`;
       const isVoiceMuted = useVoiceStore.getState().muted;
       if (hapticsOnly || isVoiceMuted || !controllerRef.current) {
         announceToAT(atSummary, 'normal', containerRef.current, {

@@ -210,7 +210,7 @@ describe('Gemini 3.8 Live token, F13 Espresso floorplan directive, and Neon lege
     expect(((await timeoutRes.json()) as ProblemDetails).code).toBe('live_token_timeout');
   });
 
-  it('5. F13 Espresso floorplan directive forces labels=false on wire and keeps default vs floorplan digests distinct', async () => {
+  it('5. F13 Espresso floorplan omits labels on wire, keeps digests distinct, and retries once on 502 generation_failed', async () => {
     const floorplanPrompt = applyTactileOutlinePromptStyle('labeled campus level 2 map', {
       labels: true,
       hasReferenceImage: true,
@@ -220,13 +220,21 @@ describe('Gemini 3.8 Live token, F13 Espresso floorplan directive, and Neon lege
     expect(floorplanPrompt.toLowerCase()).not.toContain('labeled');
 
     const capturedBodies: Array<Record<string, unknown>> = [];
+    let attempt = 0;
     const espressoSvc = new EspressoService({
       baseUrl: 'https://espresso.example/v1',
       apiKey: 'test-key',
       httpClient: new SafeHttpClient({
         allowedHosts: ['espresso.example'],
         fetchImpl: async (_url, init) => {
+          attempt += 1;
           capturedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+          if (attempt === 1) {
+            return new Response(
+              JSON.stringify({ error: { code: 'generation_failed', message: 'retry once' } }),
+              { status: 502, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
           return new Response(
             JSON.stringify({ model: 'espresso', choices: [{ message: { content: FLOORPLAN_SVG } }] }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -250,11 +258,13 @@ describe('Gemini 3.8 Live token, F13 Espresso floorplan directive, and Neon lege
       }),
     ]);
 
-    expect(capturedBodies).toHaveLength(2);
+    expect(capturedBodies).toHaveLength(3);
     const fpReq = capturedBodies.find((b) =>
       JSON.stringify(b['messages']).includes('exterior building perimeter walls')
     );
-    expect(fpReq?.['labels']).toBe(false);
+    expect(fpReq).toBeDefined();
+    expect(fpReq?.['labels']).toBeUndefined();
+    expect(fpReq?.['photo']).toBeUndefined();
   });
 
   it('6. POST /api/lens/analyze defaults to floorplan Espresso drawing + gemini-4-neon medium legend binding', async () => {
