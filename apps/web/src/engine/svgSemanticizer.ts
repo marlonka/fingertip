@@ -12,7 +12,6 @@ import type {
 import { isHazardRegion, sortRegionsPerceptually } from './orientationAids';
 import { isSvgElementNonRendered } from './svgDomUtils';
 import { buildTactileField, type TactileField } from './tactileField';
-import { useA11yStore } from '../state/a11yStore';
 
 const GEOMETRY_TAGS = new Set([
   'path',
@@ -264,7 +263,7 @@ export class SvgSemanticizer {
   private plateMode: LivingAidSpec['mode'] = 'static';
   private viewBox: SvgViewBox = { x: 0, y: 0, width: 800, height: 800 };
 
-  build(svgEl: SVGSVGElement | null, plate: TactilePlate, locale?: AppLocale): void {
+  build(svgEl: SVGSVGElement | null, plate: TactilePlate, _locale?: AppLocale): void {
     this.clear();
     this.plateMode = plate.livingAid.mode;
     this.viewBox = svgEl ? getActiveSvgViewBox(svgEl, plate.viewBox) : plate.viewBox;
@@ -297,8 +296,7 @@ export class SvgSemanticizer {
 
     const items: IndexedRegionItem[] = [];
     const coveredDomIds = new Set<string>();
-    const effectiveLocale = locale ?? useA11yStore.getState().locale;
-    const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions, effectiveLocale);
+    const sortedRegions = sortRegionsPerceptually(plate, plate.livingAid.regions, 'en');
 
     // Count pathId sharing across regions so shared silhouettes do not expand sub-region bboxes
     const pathIdUsageCount = new Map<string, number>();
@@ -318,7 +316,7 @@ export class SvgSemanticizer {
       }
       this.regionById.set(region.id, region);
 
-      for (const word of `${region.label} ${region.labelDe ?? ''}`.split(/\s+/)) {
+      for (const word of region.label.split(/\s+/)) {
         const clean = word.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9-]/g, '');
         if (clean.length >= 3 && clean.length <= 28) {
           keywordSet.add(clean);

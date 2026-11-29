@@ -89,11 +89,11 @@ function mapSpeechRateToPaddingBonus(speechRate: number): number {
   );
 }
 
-function resolveVoiceId(locale: AppLocale, tokenVoiceId?: string): string {
+function resolveVoiceId(_locale: AppLocale, tokenVoiceId?: string): string {
   if (tokenVoiceId && tokenVoiceId.trim().length > 0) {
     return tokenVoiceId.trim();
   }
-  return locale === 'de' ? GRADIUM_CONSTANTS.VOICES.dePrimary : GRADIUM_CONSTANTS.VOICES.enPrimary;
+  return GRADIUM_CONSTANTS.VOICES.enPrimary;
 }
 
 function negotiateSttPcmFormat(actualSampleRate: number): {
@@ -428,6 +428,7 @@ export class GradiumClient {
   private activePlaybackStartTime = 0;
   private speechRate = DEFAULT_SPEECH_RATE;
   private wordTimers: number[] = [];
+  private isSpeaking = false;
   private muted = false;
   private disposed = false;
 
@@ -616,6 +617,15 @@ export class GradiumClient {
     }
   }
 
+  private notifySpeakingChange(speaking: boolean): void {
+    if (this.isSpeaking === speaking) {
+      return;
+    }
+    this.isSpeaking = speaking;
+    useVoiceStore.getState().setSpeaking(speaking);
+    this.callbacks.onSpeakingChange?.(speaking);
+  }
+
   private stopScheduledAudio(): void {
     this.clearWordTimers();
     if (this.restSpeakAbort) {
@@ -642,8 +652,7 @@ export class GradiumClient {
         // Ignore speech synthesis cancel error.
       }
     }
-    useVoiceStore.getState().setSpeaking(false);
-    this.callbacks.onSpeakingChange?.(false);
+    this.notifySpeakingChange(false);
   }
 
   private schedulePcmChunk(samples: Float32Array, sampleRate: number): boolean {
@@ -675,8 +684,7 @@ export class GradiumClient {
     const startAt = Math.max(now + 0.008, this.scheduledEndTime);
     if (this.activeSources.length === 0) {
       this.activePlaybackStartTime = startAt;
-      useVoiceStore.getState().setSpeaking(true);
-      this.callbacks.onSpeakingChange?.(true);
+      this.notifySpeakingChange(true);
     }
     this.scheduledEndTime = startAt + buffer.duration;
     this.activeSources.push(source);
@@ -685,8 +693,7 @@ export class GradiumClient {
       source.disconnect();
       this.activeSources = this.activeSources.filter((item) => item !== source);
       if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-        useVoiceStore.getState().setSpeaking(false);
-        this.callbacks.onSpeakingChange?.(false);
+        this.notifySpeakingChange(false);
       }
     };
 
@@ -783,7 +790,7 @@ export class GradiumClient {
    * utterance sends its own `setup` + `text` + `end_of_stream` with a unique `client_req_id`
    * (so Gradium matches the logical session cleanly and supports instant voice/rate switching).
    */
-  private async ensureTtsSocket(locale: AppLocale): Promise<boolean> {
+  private async ensureTtsSocket(_locale: AppLocale): Promise<boolean> {
     if (this.disposed) {
       return false;
     }
@@ -808,7 +815,7 @@ export class GradiumClient {
     const connectPromise = (async (): Promise<boolean> => {
       let tokenResp: VoiceTokenResponse;
       try {
-        tokenResp = await fetchVoiceToken({ channel: 'tts', language: locale });
+        tokenResp = await fetchVoiceToken({ channel: 'tts', language: 'en' });
       } catch {
         return false;
       }
@@ -1089,8 +1096,7 @@ export class GradiumClient {
       const startAt = Math.max(now + 0.008, this.scheduledEndTime);
       if (this.activeSources.length === 0) {
         this.activePlaybackStartTime = startAt;
-        useVoiceStore.getState().setSpeaking(true);
-        this.callbacks.onSpeakingChange?.(true);
+        this.notifySpeakingChange(true);
       }
       this.scheduledEndTime = startAt + decodedBuffer.duration;
       this.activeSources.push(source);
@@ -1099,8 +1105,7 @@ export class GradiumClient {
         source.disconnect();
         this.activeSources = this.activeSources.filter((item) => item !== source);
         if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-          useVoiceStore.getState().setSpeaking(false);
-          this.callbacks.onSpeakingChange?.(false);
+          this.notifySpeakingChange(false);
         }
         resolve(true);
       };
@@ -1110,6 +1115,9 @@ export class GradiumClient {
       } catch {
         source.disconnect();
         this.activeSources = this.activeSources.filter((item) => item !== source);
+        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
+          this.notifySpeakingChange(false);
+        }
         resolve(false);
       }
     });
@@ -1157,8 +1165,7 @@ export class GradiumClient {
           }
         }
         if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-          useVoiceStore.getState().setSpeaking(false);
-          this.callbacks.onSpeakingChange?.(false);
+          this.notifySpeakingChange(false);
         }
         resolve(ok);
       };
@@ -1166,8 +1173,7 @@ export class GradiumClient {
       audioEl.onended = () => finish(true);
       audioEl.onerror = () => finish(false);
 
-      useVoiceStore.getState().setSpeaking(true);
-      this.callbacks.onSpeakingChange?.(true);
+      this.notifySpeakingChange(true);
 
       void audioEl.play().catch(() => {
         finish(false);
@@ -1177,7 +1183,7 @@ export class GradiumClient {
 
   private async speakViaServerRestFallback(
     text: string,
-    locale: AppLocale,
+    _locale: AppLocale,
     cancelEpoch: number,
     cacheKey?: string
   ): Promise<boolean> {
@@ -1194,7 +1200,7 @@ export class GradiumClient {
       wavBuffer = await fetchVoiceAudio(
         {
           text: text.slice(0, 600),
-          language: locale,
+          language: 'en',
           speechRate: this.speechRate,
         },
         ac.signal
@@ -1228,7 +1234,7 @@ export class GradiumClient {
 
   private speakViaWebSpeechFallback(
     text: string,
-    locale: AppLocale,
+    _locale: AppLocale,
     priority: 'barge_in' | 'queue'
   ): Promise<void> {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || this.muted) {
@@ -1241,11 +1247,10 @@ export class GradiumClient {
           window.speechSynthesis.cancel();
         }
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = locale === 'de' ? 'de-DE' : 'en-US';
+        utterance.lang = 'en-US';
         utterance.rate = clampSpeechRate(this.speechRate);
         utterance.onstart = () => {
-          useVoiceStore.getState().setSpeaking(true);
-          this.callbacks.onSpeakingChange?.(true);
+          this.notifySpeakingChange(true);
         };
         utterance.onboundary = (event) => {
           const slice = text.slice(event.charIndex).split(/\s+/).at(0)?.trim() ?? '';
@@ -1258,17 +1263,16 @@ export class GradiumClient {
           }
         };
         utterance.onend = () => {
-          useVoiceStore.getState().setSpeaking(false);
-          this.callbacks.onSpeakingChange?.(false);
+          this.notifySpeakingChange(false);
           resolve();
         };
         utterance.onerror = () => {
-          useVoiceStore.getState().setSpeaking(false);
-          this.callbacks.onSpeakingChange?.(false);
+          this.notifySpeakingChange(false);
           resolve();
         };
         window.speechSynthesis.speak(utterance);
       } catch {
+        this.notifySpeakingChange(false);
         resolve();
       }
     });
@@ -1276,9 +1280,10 @@ export class GradiumClient {
 
   async speak(
     rawText: string,
-    locale: AppLocale,
+    _locale: AppLocale,
     priority: 'barge_in' | 'queue' = 'barge_in'
   ): Promise<void> {
+    const locale: AppLocale = 'en';
     const text = rawText.trim();
     if (text.length === 0 || this.muted || this.disposed) {
       return;
@@ -1533,10 +1538,11 @@ export class GradiumClient {
   }
 
   async startHoldToAsk(
-    locale: AppLocale,
+    _locale: AppLocale,
     keywords?: readonly string[],
     options?: { bargeIn?: boolean; autoEndOnSilence?: boolean }
   ): Promise<void> {
+    const locale: AppLocale = 'en';
     if (this.sttActive || this.disposed) {
       return;
     }
@@ -1986,7 +1992,7 @@ export class GradiumClient {
     }
   }
 
-  private startWebSpeechRecognitionFallback(locale: AppLocale): boolean {
+  private startWebSpeechRecognitionFallback(_locale: AppLocale): boolean {
     if (typeof window === 'undefined' || this.disposed || !this.sttActive) {
       return false;
     }
@@ -2001,7 +2007,7 @@ export class GradiumClient {
     try {
       const rec = new Ctor();
       let hadError = false;
-      rec.lang = locale === 'de' ? 'de-DE' : 'en-US';
+      rec.lang = 'en-US';
       rec.continuous = true;
       rec.interimResults = true;
       rec.onresult = (ev) => {

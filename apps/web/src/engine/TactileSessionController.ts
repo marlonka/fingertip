@@ -47,7 +47,7 @@ import {
   type SpatialHitResult,
 } from './svgSemanticizer';
 import { TactileAudioEngine, type VoiceChimeKind } from './tactileAudio';
-import { VoiceCuePlayer, type VoiceCueId } from './voiceCues';
+import type { VoiceCueId } from './voiceCues';
 
 type RidgeZone = 'ridge' | 'shoulder' | 'none';
 
@@ -93,6 +93,7 @@ export interface TactileSessionCallbacks {
   onHapticEvent?: (kind: HapticTelemetryKind, intensity: number) => void;
   onFrameBump?: (edge: 'left' | 'right' | 'top' | 'bottom') => void;
   onBottomDockHoverChange?: (over: boolean) => void;
+  onGradiumSpeakingChange?: (speaking: boolean) => void;
 }
 
 export interface TactileSessionControllerOptions {
@@ -204,29 +205,16 @@ export function computeZoomAdaptiveCorridors(
   };
 }
 
-const MATERIAL_SPEECH_LABELS: Record<AppLocale, Record<SurfaceMaterial, string>> = {
-  en: {
-    smooth: 'smooth surface',
-    paper: 'matte paper',
-    metal: 'metallic surface',
-    organic: 'soft organic tissue',
-    water: 'fluid surface',
-    wood: 'wood grain',
-    stone: 'firm stone',
-    hazard: 'hazard zone',
-    string: 'tensioned string',
-  },
-  de: {
-    smooth: 'glatte Fläche',
-    paper: 'mattes Papier',
-    metal: 'metallische Fläche',
-    organic: 'weiches Gewebe',
-    water: 'flüssige Fläche',
-    wood: 'Holzstruktur',
-    stone: 'fester Stein',
-    hazard: 'Gefahrenzone',
-    string: 'gespannte Saite',
-  },
+const MATERIAL_SPEECH_LABELS: Record<SurfaceMaterial, string> = {
+  smooth: 'smooth surface',
+  paper: 'matte paper',
+  metal: 'metallic surface',
+  organic: 'soft organic tissue',
+  water: 'fluid surface',
+  wood: 'wood grain',
+  stone: 'firm stone',
+  hazard: 'hazard zone',
+  string: 'tensioned string',
 };
 
 function ensureSentenceEnding(text: string): string {
@@ -254,12 +242,12 @@ export class TactileSessionController {
   private readonly audio = new TactileAudioEngine();
   private readonly haptics: HapticScheduler;
   private readonly gradium: GradiumClient;
-  private readonly voiceCues: VoiceCuePlayer;
 
   private svgEl: SVGSVGElement | null = null;
   private plate: TactilePlate | null = null;
   private hapticsOnly: boolean;
   private muted = false;
+  private externalVoiceActive = false;
   private bpm: number = TACTILE_CONSTANTS.RESTING_BPM;
   private deviceShortEdgeMm: number = TACTILE_CONSTANTS.DEFAULT_MOBILE_SHORT_EDGE_MM;
   private hasExplicitDeviceMm = false;
@@ -338,9 +326,6 @@ export class TactileSessionController {
   private progressPulseTimer: number | null = null;
   private progressPulseStep = 0;
   private progressPulseLifecycleBound = false;
-  private progressVoiceTimers: number[] = [];
-  private progressRepeatTimer: number | null = null;
-  private progressStartToggle = false;
   private progressSessionEpoch = 0;
 
   // Imperative WonderLog (flushed to cold Zustand store only on pointerup / detach)
@@ -383,6 +368,7 @@ export class TactileSessionController {
       {
         onSpeakingChange: (speaking) => {
           this.audio.setVoiceDucking(speaking);
+          this.callbacks.onGradiumSpeakingChange?.(speaking);
         },
         onWord: (timing) => {
           this.handleSpokenWordSync(timing);
@@ -393,16 +379,6 @@ export class TactileSessionController {
           } else {
             this.audio.exitMicCaptureMode();
           }
-        },
-      }
-    );
-
-    this.voiceCues = new VoiceCuePlayer(
-      () => this.audio.getContext(),
-      () => this.audio.getMasterOutput(),
-      {
-        onSpeakingChange: (speaking) => {
-          this.audio.setVoiceDucking(speaking);
         },
       }
     );
@@ -464,7 +440,7 @@ export class TactileSessionController {
   }
 
   playVoiceChime(kind: VoiceChimeKind): void {
-    if (this.disposed || this.isSpeechSuppressed()) {
+    if (this.disposed || this.isAudioSuppressed()) {
       return;
     }
     if (this.audio.getContext()?.state === 'running') {
@@ -473,7 +449,7 @@ export class TactileSessionController {
     }
     void this.unlockAudio()
       .then(() => {
-        if (!this.disposed && !this.isSpeechSuppressed()) {
+        if (!this.disposed && !this.isAudioSuppressed()) {
           this.audio.playVoiceChime(kind);
         }
       })
@@ -520,7 +496,6 @@ export class TactileSessionController {
     }
     if (!this.hapticsOnly) {
       await this.audio.unlock();
-      this.voiceCues.preload(this.getCurrentLocale());
     }
     usePlateStore.getState().setAudioUnlocked(true);
   }
@@ -800,7 +775,7 @@ export class TactileSessionController {
 
   /**
    * Fires a crisp haptic detent and brief throttled voice/audio confirmation at zoom milestones
-   * (`"2x"`, `"4x"`, etc.) or 1x reset (`"Full plate"` / `"Ganzes Tastblatt"`).
+   * (`"2x"`, `"4x"`, etc.) or 1x reset (`"Full plate"`).
    */
   announceZoomCue(zoomFactor: number, kind: 'zoom' | 'reset'): void {
     if (this.disposed) {
@@ -811,12 +786,11 @@ export class TactileSessionController {
     const locale = this.getCurrentLocale();
     let spoken: string;
     if (kind === 'reset') {
-      spoken = locale === 'de' ? 'Ganzes Tastblatt' : 'Full plate';
+      spoken = 'Full plate';
     } else if (Math.abs(clamped - Math.round(clamped)) < 0.08) {
       spoken = `${String(Math.round(clamped))}x`;
     } else {
-      const decimal = clamped.toFixed(1);
-      spoken = `${locale === 'de' ? decimal.replace('.', ',') : decimal}x`;
+      spoken = `${clamped.toFixed(1)}x`;
     }
     const cueKey = `${kind}:${spoken}`;
 
@@ -841,12 +815,14 @@ export class TactileSessionController {
       'inner'
     );
 
-    if (this.isSpeechSuppressed()) {
-      announceToAT(spoken, 'normal', undefined, {
-        channel: 'canvas',
-        forceFallback: true,
-        allowDuringGradiumSpeech: true,
-      });
+    if (this.isAudioSuppressed()) {
+      if (!this.externalVoiceActive) {
+        announceToAT(spoken, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+          allowDuringGradiumSpeech: true,
+        });
+      }
       return;
     }
 
@@ -854,7 +830,9 @@ export class TactileSessionController {
     if (this.audio.getContext()?.state === 'running') {
       this.audio.playSpatialBeaconPing(0, pitchYNorm, kind === 'reset');
     }
-    void this.speakText(spoken, locale, 'barge_in');
+    if (!this.externalVoiceActive) {
+      void this.speakText(spoken, locale, 'barge_in');
+    }
   }
 
   /**
@@ -1022,11 +1000,26 @@ export class TactileSessionController {
     this.haptics.fireEdgeTick(0.58, 0.66, 16);
   }
 
+  /**
+   * Coordinates dual-voice output with Gemini 3.8 Live: when `true`, immediately interrupts
+   * active Gradium region narration and suppresses new region TTS while keeping 100% of
+   * tactile haptics, TalkBack direct hover, zoom-LOD, and non-speech earcons active.
+   */
+  setExternalVoiceActive(active: boolean): void {
+    const next = Boolean(active);
+    if (this.externalVoiceActive === next) {
+      return;
+    }
+    this.externalVoiceActive = next;
+    if (next) {
+      this.stopSpeech();
+    }
+  }
+
   setHapticsOnly(v: boolean): void {
     this.hapticsOnly = Boolean(v);
     if (this.hapticsOnly) {
       this.audio.silenceContinuous();
-      this.voiceCues.stop();
       this.gradium.stopSpeech();
     }
   }
@@ -1034,9 +1027,6 @@ export class TactileSessionController {
   setMuted(v: boolean): void {
     this.muted = Boolean(v);
     this.audio.setMuted(this.muted);
-    if (this.muted) {
-      this.voiceCues.stop();
-    }
     this.gradium.setMuted(this.muted);
   }
 
@@ -1050,37 +1040,30 @@ export class TactileSessionController {
     }
   }
 
-  async playVoiceCue(cueId: VoiceCueId, locale?: AppLocale): Promise<boolean> {
-    if (this.isSpeechSuppressed() || this.disposed) {
-      return false;
-    }
-    const lang = locale ?? this.getCurrentLocale();
-    this.cancelDwellTimers();
-    this.gradium.stopSpeech();
-    return this.voiceCues.play(cueId, lang);
+  /**
+   * @deprecated Pre-baked mp3 voice cues are retired in favor of Gemini 3.8 Live + gentle haptics.
+   */
+  async playVoiceCue(_cueId: VoiceCueId, _locale?: AppLocale): Promise<boolean> {
+    return false;
   }
 
   async speakText(
     text: string,
-    locale: AppLocale,
+    _locale: AppLocale,
     priority: 'barge_in' | 'queue' = 'barge_in'
   ): Promise<void> {
     if (this.isSpeechSuppressed() || this.disposed) {
       return;
     }
-    if (priority === 'barge_in') {
-      this.voiceCues.stop();
-    }
     await this.unlockAudio();
     if (this.isSpeechSuppressed() || this.disposed) {
       return;
     }
-    await this.gradium.speak(text, locale, priority);
+    await this.gradium.speak(text, 'en', priority);
   }
 
   stopSpeech(): void {
     this.cancelDwellTimers();
-    this.voiceCues.stop();
     this.gradium.stopSpeech();
   }
 
@@ -1096,36 +1079,32 @@ export class TactileSessionController {
 
     const locale = this.getCurrentLocale();
     const sortedRegions = sortRegionsPerceptually(this.plate, this.plate.livingAid.regions, locale);
-    const rawTitle = locale === 'de' ? (this.plate.titleDe ?? this.plate.title) : this.plate.title;
-    const cleanTitle = rawTitle.replace(/!+/g, '').replace(/\.+$/g, '').trim();
-    const rawOverview =
-      locale === 'de'
-        ? (this.plate.livingAid.overviewSummaryDe ?? this.plate.livingAid.overviewSummary)
-        : this.plate.livingAid.overviewSummary;
-    const cleanOverview = ensureSentenceEnding(rawOverview.replace(/!+/g, '.'));
-    const countPhrase =
-      locale === 'de'
-        ? `${String(sortedRegions.length)} ${sortedRegions.length === 1 ? 'Bereich' : 'Bereiche'}.`
-        : `${String(sortedRegions.length)} ${sortedRegions.length === 1 ? 'region' : 'regions'}.`;
+    const cleanTitle = this.plate.title.replace(/!+/g, '').replace(/\.+$/g, '').trim();
+    const cleanOverview = ensureSentenceEnding(this.plate.livingAid.overviewSummary.replace(/!+/g, '.'));
+    const countPhrase = `${String(sortedRegions.length)} ${sortedRegions.length === 1 ? 'region' : 'regions'}.`;
     const text = [cleanTitle ? `${cleanTitle}.` : '', countPhrase, cleanOverview]
       .filter((part) => part.length > 0)
       .join(' ');
 
-    if (this.isSpeechSuppressed()) {
-      announceToAT(text, 'normal', undefined, {
-        channel: 'canvas',
-        forceFallback: true,
-        allowDuringGradiumSpeech: true,
-      });
+    if (this.isAudioSuppressed()) {
+      if (!this.externalVoiceActive) {
+        announceToAT(text, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+          allowDuringGradiumSpeech: true,
+        });
+      }
       return;
     }
 
     await this.unlockAudio();
-    if (this.disposed || this.isSpeechSuppressed()) {
+    if (this.disposed || this.isAudioSuppressed()) {
       return;
     }
     this.audio.playSpatialBeaconPing(0, 0.5, false);
-    await this.speakText(text, locale, 'barge_in');
+    if (!this.externalVoiceActive) {
+      await this.speakText(text, locale, 'barge_in');
+    }
   }
 
   /**
@@ -1167,22 +1146,26 @@ export class TactileSessionController {
       locale
     );
 
-    if (this.isSpeechSuppressed()) {
-      announceToAT(callout, 'normal', undefined, {
-        channel: 'canvas',
-        forceFallback: true,
-        allowDuringGradiumSpeech: true,
-      });
+    if (this.isAudioSuppressed()) {
+      if (!this.externalVoiceActive) {
+        announceToAT(callout, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+          allowDuringGradiumSpeech: true,
+        });
+      }
       return callout;
     }
 
-    await this.speakText(callout, locale, 'barge_in');
+    if (!this.externalVoiceActive) {
+      await this.speakText(callout, locale, 'barge_in');
+    }
     return callout;
   }
 
   /**
    * Desmos Audio Trace / MAIDR perceptual region stepper with real X/Y spatial beacon,
-   * crisp haptic detent, and concise localized bearing + index announcement.
+   * crisp haptic detent, and concise English bearing + index announcement.
    */
   stepPerceptualRegion(delta: -1 | 1 | 'first' | 'last'): SemanticRegion | null {
     if (this.disposed || !this.plate) {
@@ -1225,18 +1208,17 @@ export class TactileSessionController {
 
     const label = this.getRegionLabel(target, locale).replace(/!+/g, '').replace(/\.+$/g, '').trim();
     const clockBearing = this.getRegionClockBearingLabel(target, vb, locale);
-    const spoken =
-      locale === 'de'
-        ? `${label}, ${clockBearing}, ${String(nextIndex + 1)} von ${String(sorted.length)}`
-        : `${label}, ${clockBearing}, ${String(nextIndex + 1)} of ${String(sorted.length)}`;
+    const spoken = `${label}, ${clockBearing}, ${String(nextIndex + 1)} of ${String(sorted.length)}`;
 
-    if (this.isSpeechSuppressed()) {
-      announceToAT(spoken, 'normal', undefined, {
-        channel: 'canvas',
-        forceFallback: true,
-        allowDuringGradiumSpeech: true,
-      });
-    } else {
+    if (this.isAudioSuppressed()) {
+      if (!this.externalVoiceActive) {
+        announceToAT(spoken, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+          allowDuringGradiumSpeech: true,
+        });
+      }
+    } else if (!this.externalVoiceActive) {
       void this.speakText(spoken, locale, 'barge_in');
     }
 
@@ -1294,13 +1276,15 @@ export class TactileSessionController {
       this.haptics.fireEdgeTick(0.48, 0.72, 10);
 
       const spoken = this.formatGuidedTourStepSpeech(region, vb, stepLocale);
-      if (this.isSpeechSuppressed()) {
-        announceToAT(spoken, 'normal', undefined, {
-          channel: 'canvas',
-          forceFallback: true,
-          allowDuringGradiumSpeech: true,
-        });
-      } else {
+      if (this.isAudioSuppressed()) {
+        if (!this.externalVoiceActive) {
+          announceToAT(spoken, 'normal', undefined, {
+            channel: 'canvas',
+            forceFallback: true,
+            allowDuringGradiumSpeech: true,
+          });
+        }
+      } else if (!this.externalVoiceActive) {
         void this.speakText(spoken, stepLocale, 'barge_in');
       }
 
@@ -1361,7 +1345,6 @@ export class TactileSessionController {
     this.compassTargetId = null;
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
-    this.voiceCues.stop();
     this.gradium.stopSpeech();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -1377,7 +1360,7 @@ export class TactileSessionController {
       this.audio.silenceContinuous();
       this.haptics.stop();
     }
-    if (!this.disposed && !this.isSpeechSuppressed()) {
+    if (!this.disposed && !this.isAudioSuppressed()) {
       this.audio.playSilenceAck();
     }
   }
@@ -1386,7 +1369,7 @@ export class TactileSessionController {
    * Seeing AI mechanical camera shutter earcon for instant blind capture confirmation.
    */
   playShutterEarcon(): void {
-    if (this.disposed || this.isSpeechSuppressed()) {
+    if (this.disposed || this.isAudioSuppressed()) {
       return;
     }
     if (this.audio.getContext()?.state === 'running') {
@@ -1395,7 +1378,7 @@ export class TactileSessionController {
     }
     void this.unlockAudio()
       .then(() => {
-        if (!this.disposed && !this.isSpeechSuppressed()) {
+        if (!this.disposed && !this.isAudioSuppressed()) {
           this.audio.playShutterClick();
         }
       })
@@ -1434,84 +1417,47 @@ export class TactileSessionController {
 
   /**
    * Blind-first generation indicator:
-   * - Optional 0ms local Gradium start voice cue (`gen-start-1` / `gen-start-2`)
-   * - Gentle 4.5s sonar heartbeat (automatically skipped while voice cues are speaking)
-   * - Scheduled reassuring pre-baked Gradium voice check-ins at 6.5s, 14.5s, and 24s (+15s repeat)
-   *   so blind users always know background Espresso rendering is alive and progressing.
+   * gentle haptic progress pulse (plus optional non-speech sonar pulse when idle)
+   * during background Espresso rendering without pre-baked mp3 voice interruptions.
    */
-  startProgressPulse(options?: { readonly speakStart?: boolean; readonly locale?: AppLocale }): void {
+  startProgressPulse(_options?: { readonly speakStart?: boolean; readonly locale?: AppLocale }): void {
     if (this.disposed || typeof window === 'undefined') {
       return;
     }
     this.stopProgressPulse();
     this.progressPulseStep = 0;
     const epoch = ++this.progressSessionEpoch;
-    const cueLocale = options?.locale ?? this.getCurrentLocale();
 
-    const canSpeakProgress = (): boolean =>
+    const isVisibleAndCurrent = (): boolean =>
       !this.disposed &&
       this.progressSessionEpoch === epoch &&
-      !this.hapticsOnly &&
-      !this.muted &&
-      !useVoiceStore.getState().muted &&
       (typeof document === 'undefined' || document.visibilityState === 'visible');
 
-    const fireProgressVoiceCue = (cueId: VoiceCueId): void => {
-      if (!canSpeakProgress()) {
-        return;
-      }
-      this.haptics.fireEdgeTick(0.42, 0.55, 22);
-      void this.voiceCues.play(cueId, cueLocale);
-    };
-
-    if (options?.speakStart) {
-      const startCue: VoiceCueId = this.progressStartToggle ? 'gen-start-2' : 'gen-start-1';
-      this.progressStartToggle = !this.progressStartToggle;
-      if (canSpeakProgress()) {
-        this.gradium.stopSpeech();
-        this.haptics.fireEdgeTick(0.65, 0.72, 26);
-        void this.voiceCues.play(startCue, cueLocale);
-      }
-    }
-
-    const checkInSchedule: ReadonlyArray<{ readonly delayMs: number; readonly cueId: VoiceCueId }> = [
-      { delayMs: 6_500, cueId: 'gen-progress-1' },
-      { delayMs: 14_500, cueId: 'gen-progress-2' },
-      { delayMs: 24_000, cueId: 'gen-progress-3' },
-    ];
-
-    for (const item of checkInSchedule) {
-      const timerId = window.setTimeout(() => {
-        if (!canSpeakProgress()) {
-          return;
-        }
-        fireProgressVoiceCue(item.cueId);
-        if (item.cueId === 'gen-progress-3' && this.progressRepeatTimer === null) {
-          this.progressRepeatTimer = window.setInterval(() => {
-            fireProgressVoiceCue('gen-progress-3');
-          }, 15_000);
-        }
-      }, item.delayMs);
-      this.progressVoiceTimers.push(timerId);
+    if (isVisibleAndCurrent()) {
+      this.haptics.fireEdgeTick(0.45, 0.65, 20);
     }
 
     const tick = (): void => {
-      if (
-        !canSpeakProgress() ||
-        useVoiceStore.getState().speaking
-      ) {
+      if (!isVisibleAndCurrent()) {
         return;
       }
       const step = this.progressPulseStep;
       this.progressPulseStep += 1;
+      this.haptics.fireEdgeTick(0.38, 0.55, 18);
+
+      if (this.isAudioSuppressed() || this.externalVoiceActive || useVoiceStore.getState().speaking) {
+        return;
+      }
       if (this.audio.getContext()?.state === 'running') {
         this.audio.playProgressPulse(step);
       } else {
         void this.unlockAudio()
           .then(() => {
             if (
-              canSpeakProgress() &&
+              isVisibleAndCurrent() &&
               this.progressPulseTimer !== null &&
+              !this.isAudioSuppressed() &&
+              !this.externalVoiceActive &&
               !useVoiceStore.getState().speaking
             ) {
               this.audio.playProgressPulse(step);
@@ -1535,17 +1481,6 @@ export class TactileSessionController {
       window.clearInterval(this.progressPulseTimer);
       this.progressPulseTimer = null;
     }
-    if (this.progressRepeatTimer !== null && typeof window !== 'undefined') {
-      window.clearInterval(this.progressRepeatTimer);
-      this.progressRepeatTimer = null;
-    }
-    if (this.progressVoiceTimers.length > 0 && typeof window !== 'undefined') {
-      for (const timerId of this.progressVoiceTimers) {
-        window.clearTimeout(timerId);
-      }
-      this.progressVoiceTimers = [];
-    }
-    this.voiceCues.stopIfProgressCue();
     if (this.progressPulseLifecycleBound) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', this.handleProgressPulseVisibilityBound);
@@ -1559,10 +1494,10 @@ export class TactileSessionController {
   }
 
   /**
-   * 0ms completion cue for blind users: cancels progress timers, fires a celebratory double
-   * haptic pulse on Pixel/Android LRA, and immediately speaks the pre-baked `gen-ready` voice file.
+   * Completion haptic cue for blind users: cancels progress pulse and fires a crisp
+   * double haptic pulse on Pixel/Android LRA (no pre-baked mp3 voice playback).
    */
-  async announceGenerationComplete(locale?: AppLocale): Promise<boolean> {
+  async announceGenerationComplete(_locale?: AppLocale): Promise<boolean> {
     this.stopProgressPulse();
     if (this.disposed) {
       return false;
@@ -1575,13 +1510,7 @@ export class TactileSessionController {
         }
       }, 140);
     }
-    if (this.isSpeechSuppressed()) {
-      return false;
-    }
-    const lang = locale ?? this.getCurrentLocale();
-    this.cancelDwellTimers();
-    this.gradium.stopSpeech();
-    return this.voiceCues.play('gen-ready', lang);
+    return false;
   }
 
   setAutoVoiceTurnHandler(handler: (() => void) | null): void {
@@ -1589,7 +1518,7 @@ export class TactileSessionController {
   }
 
   async startHoldToAsk(
-    locale: AppLocale,
+    _locale: AppLocale,
     keywords?: string[],
     options?: { bargeIn?: boolean; autoEndOnSilence?: boolean }
   ): Promise<void> {
@@ -1600,7 +1529,6 @@ export class TactileSessionController {
       this.stopGuidedTour();
       // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
       this.cancelDwellTimers();
-      this.voiceCues.stop();
       this.gradium.stopSpeech();
     }
     const seq = ++this.holdToAskSeq;
@@ -1610,7 +1538,7 @@ export class TactileSessionController {
     }
     const plateKeywords = this.semanticizer.getKeywords();
     const merged = keywords && keywords.length > 0 ? [...keywords, ...plateKeywords] : [...plateKeywords];
-    await this.gradium.startHoldToAsk(locale, merged, options);
+    await this.gradium.startHoldToAsk('en', merged, options);
   }
 
   async stopHoldToAsk(): Promise<string> {
@@ -1619,10 +1547,9 @@ export class TactileSessionController {
   }
 
   getCompassHint(targetRegionId: string, currentPoint?: SvgPoint): string {
-    const locale = useA11yStore.getState().locale;
     const region = this.semanticizer.getRegionById(targetRegionId);
     if (!region || !this.plate) {
-      return locale === 'de' ? 'Bereich nicht gefunden.' : 'Region not found.';
+      return 'Region not found.';
     }
     this.compassTargetId = region.id;
     const vb = this.svgEl
@@ -1633,7 +1560,7 @@ export class TactileSessionController {
         x: vb.x + vb.width / 2,
         y: vb.y + vb.height / 2,
       };
-    return formatCompassHint(region, origin, vb, locale);
+    return formatCompassHint(region, origin, vb, 'en');
   }
 
   /**
@@ -1690,7 +1617,6 @@ export class TactileSessionController {
     this.stopProgressPulse();
     this.detach();
     this.bottomDockEl = null;
-    this.voiceCues.dispose();
     this.gradium.dispose();
     this.audio.dispose();
   }
@@ -1745,8 +1671,12 @@ export class TactileSessionController {
     return this.formatRegionDetailSpeech(region, locale, false);
   }
 
-  private isSpeechSuppressed(): boolean {
+  private isAudioSuppressed(): boolean {
     return this.hapticsOnly || this.muted || useVoiceStore.getState().muted;
+  }
+
+  private isSpeechSuppressed(): boolean {
+    return this.externalVoiceActive || this.isAudioSuppressed();
   }
 
   private resolveActiveViewBox(): SvgViewBox {
@@ -1805,7 +1735,7 @@ export class TactileSessionController {
   }
 
   private triggerSpatialBeacon(pan: number, yNorm: number, isAccent: boolean): void {
-    if (this.disposed || this.isSpeechSuppressed()) {
+    if (this.disposed || this.isAudioSuppressed()) {
       return;
     }
     if (this.audio.getContext()?.state === 'running') {
@@ -1814,7 +1744,7 @@ export class TactileSessionController {
     }
     void this.unlockAudio()
       .then(() => {
-        if (!this.disposed && !this.isSpeechSuppressed()) {
+        if (!this.disposed && !this.isAudioSuppressed()) {
           this.audio.playSpatialBeaconPing(pan, yNorm, isAccent);
         }
       })
@@ -1824,7 +1754,7 @@ export class TactileSessionController {
   private getRegionClockBearingLabel(
     region: SemanticRegion,
     vb: SvgViewBox,
-    locale: AppLocale
+    _locale: AppLocale
   ): string {
     if (Number.isFinite(region.centroid.x) && Number.isFinite(region.centroid.y)) {
       const center: SvgPoint = {
@@ -1833,13 +1763,11 @@ export class TactileSessionController {
       };
       const bearing = computeClockBearing(center, region.centroid, vb);
       if (bearing.distanceNorm < 0.06) {
-        return locale === 'de' ? 'Mitte' : 'center';
+        return 'center';
       }
-      return locale === 'de' ? bearing.labelDe : bearing.labelEn;
+      return bearing.labelEn;
     }
-    return (
-      localizeClockBearing(region.clockBearing, locale) ?? (locale === 'de' ? 'Mitte' : 'center')
-    );
+    return localizeClockBearing(region.clockBearing, 'en') ?? 'center';
   }
 
   private formatGuidedTourStepSpeech(
@@ -1872,15 +1800,15 @@ export class TactileSessionController {
   }
 
   private getCurrentLocale(): AppLocale {
-    return useA11yStore.getState().locale;
+    return 'en';
   }
 
-  private getRegionLabel(region: SemanticRegion, locale: AppLocale): string {
-    return locale === 'de' ? (region.labelDe ?? region.label) : region.label;
+  private getRegionLabel(region: SemanticRegion, _locale: AppLocale): string {
+    return region.label;
   }
 
-  private getRegionDescription(region: SemanticRegion, locale: AppLocale): string {
-    return locale === 'de' ? (region.descriptionDe ?? region.description) : region.description;
+  private getRegionDescription(region: SemanticRegion, _locale: AppLocale): string {
+    return region.description;
   }
 
   private formatRegionDetailSpeech(
@@ -1920,11 +1848,9 @@ export class TactileSessionController {
       parts.push(ensureSentenceEnding(neighbor));
     }
 
-    const materialLabel = MATERIAL_SPEECH_LABELS[locale][region.material];
+    const materialLabel = MATERIAL_SPEECH_LABELS[region.material];
     if (materialLabel && !primaryLower.includes(materialLabel.toLowerCase())) {
-      parts.push(
-        locale === 'de' ? `Oberfläche: ${materialLabel}.` : `Surface: ${materialLabel}.`
-      );
+      parts.push(`Surface: ${materialLabel}.`);
     }
 
     return parts.join(' ');
@@ -2098,7 +2024,12 @@ export class TactileSessionController {
         } else {
           this.audio.silenceContinuous();
         }
-        if (!this.overBottomDock && this.tactileDepth !== 'frame' && this.currentRegion) {
+        if (
+          !this.overBottomDock &&
+          this.tactileDepth !== 'frame' &&
+          this.currentRegion &&
+          !this.externalVoiceActive
+        ) {
           this.scheduleRegionDwellSpeech(this.currentRegion, 0);
         }
       }
@@ -2133,14 +2064,12 @@ export class TactileSessionController {
     if (!this.plate) {
       return;
     }
-    const cleanWord = timing.word.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+    const cleanWord = timing.word.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (cleanWord.length < 3) {
       return;
     }
     for (const region of this.plate.livingAid.regions) {
-      const labelEn = region.label.toLowerCase();
-      const labelDe = (region.labelDe ?? '').toLowerCase();
-      if (labelEn.includes(cleanWord) || labelDe.includes(cleanWord)) {
+      if (region.label.toLowerCase().includes(cleanWord)) {
         usePlateStore.getState().setHighlightedRegions([region.id]);
         break;
       }
@@ -2802,7 +2731,7 @@ export class TactileSessionController {
         usePlateStore.getState().setActiveRegion(null);
         this.callbacks.onRegionChange?.(null);
       }
-      if (isBrailleMode && triggerDoubleTapDetail && !this.hapticsOnly && !this.muted) {
+      if (isBrailleMode && triggerDoubleTapDetail && !this.isSpeechSuppressed()) {
         const doubleTapRegion = hit.region ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb);
         if (doubleTapRegion) {
           this.cancelDwellTimers();
@@ -2909,7 +2838,7 @@ export class TactileSessionController {
         ? (hit.region ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb))
         : hit.region;
 
-      if (triggerDoubleTapDetail && doubleTapRegion && !this.hapticsOnly && !this.muted) {
+      if (triggerDoubleTapDetail && doubleTapRegion && !this.isSpeechSuppressed()) {
         this.cancelDwellTimers();
         this.lastSpokenLabelRegionId = doubleTapRegion.id;
         this.lastSpokenDetailRegionId = doubleTapRegion.id;
@@ -2921,7 +2850,7 @@ export class TactileSessionController {
           : this.formatRegionDetailSpeech(doubleTapRegion, locale);
         this.callbacks.onRegionSpeak?.(doubleTapRegion, 'detail');
         void this.gradium.speak(detail, locale, 'barge_in');
-      } else if (hit.region && !this.hapticsOnly && !this.muted) {
+      } else if (hit.region && !this.isSpeechSuppressed()) {
         if (isBrailleMode) {
           // Anti-spoiler Braille gate: cancel dwell on any sweep; only allow calm 900 ms stationary dwell.
           if (velocity > BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC) {
@@ -3084,6 +3013,9 @@ export class TactileSessionController {
   }
 
   private scheduleRegionDwellSpeech(region: SemanticRegion, currentVelocityPxPerSec: number): void {
+    if (this.isSpeechSuppressed()) {
+      return;
+    }
     const regionId = region.id;
     // Skip generic auto-indexed fallback regions so voice announcements stay calm and meaningful.
     const isExplicitLandmark =
@@ -3104,8 +3036,7 @@ export class TactileSessionController {
           this.tier3Timer = null;
           if (
             this.disposed ||
-            this.hapticsOnly ||
-            this.muted ||
+            this.isSpeechSuppressed() ||
             this.tactileDepth === 'frame' ||
             this.activePointerId === null ||
             this.currentRegion?.id !== regionId ||
@@ -3141,8 +3072,7 @@ export class TactileSessionController {
         const nowMs = performance.now();
         if (
           this.disposed ||
-          this.hapticsOnly ||
-          this.muted ||
+          this.isSpeechSuppressed() ||
           this.tactileDepth === 'frame' ||
           !this.isContactActive() ||
           this.currentRegion?.id !== regionId ||
@@ -3172,8 +3102,7 @@ export class TactileSessionController {
         this.tier3Timer = null;
         if (
           this.disposed ||
-          this.hapticsOnly ||
-          this.muted ||
+          this.isSpeechSuppressed() ||
           this.tactileDepth === 'frame' ||
           !this.isContactActive() ||
           this.currentRegion?.id !== regionId ||
