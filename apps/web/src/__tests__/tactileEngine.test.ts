@@ -28,7 +28,11 @@ import type {
   HapticCapabilities,
   TactileHapticsPluginInterface,
 } from '../engine/nativeHapticsTypes';
-import { applyZoomLodToSvg, simplifySvgForTactileDisplay } from '../engine/svgDomUtils';
+import {
+  applyZoomLodToSvg,
+  autoFrameSvgViewBox,
+  simplifySvgForTactileDisplay,
+} from '../engine/svgDomUtils';
 import { extractTactileEdgeContours } from '../engine/svgPath2dExtractor';
 import { SvgSemanticizer } from '../engine/svgSemanticizer';
 import { buildTactileField } from '../engine/tactileField';
@@ -312,5 +316,67 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
         configurable: true,
       });
     }
+  });
+
+  it('11. Auto-framing stays in root user space when the outermost <svg> getCTM() is identity (Firefox)', () => {
+    // Axis-aligned affine matrix exposing the SVGMatrix surface the engine reads.
+    interface Mat {
+      a: number;
+      b: number;
+      c: number;
+      d: number;
+      e: number;
+      f: number;
+      inverse: () => Mat;
+      multiply: (other: Mat) => Mat;
+    }
+    const mat = (scale: number, e: number, f: number): Mat => ({
+      a: scale,
+      b: 0,
+      c: 0,
+      d: scale,
+      e,
+      f,
+      inverse: () => mat(1 / scale, -e / scale, -f / scale),
+      multiply: (other) => mat(scale * other.a, scale * other.e + e, scale * other.f + f),
+    });
+
+    // viewBox "-200 -300 400 600" drawn at 2x, with the <svg> at client offset (500, 40).
+    // Gecko: outermost getCTM() is identity while descendants include the viewBox transform.
+    const attrs = new Map<string, string>([['viewBox', '-200 -300 400 600']]);
+    const svg = {
+      localName: 'svg',
+      parentElement: null,
+      getAttribute: (name: string) => attrs.get(name) ?? null,
+      setAttribute: (name: string, value: string) => {
+        attrs.set(name, value);
+      },
+      getCTM: () => mat(1, 0, 0),
+      getScreenCTM: () => mat(2, 900, 640),
+    };
+    const outline = {
+      localName: 'path',
+      parentElement: svg,
+      getAttribute: () => null,
+      getBBox: () => ({ x: -150, y: -250, width: 300, height: 500 }),
+      getCTM: () => mat(2, 400, 600),
+      getScreenCTM: () => mat(2, 900, 640),
+    };
+
+    const framed = autoFrameSvgViewBox(svg as unknown as SVGSVGElement, {
+      outerElements: new Set([outline as unknown as Element]),
+    });
+
+    expect(framed).not.toBeNull();
+    const frame = framed!;
+    // The frame must wrap the outline's user-space box, not its 2x pixel-space projection.
+    expect(frame.x).toBeLessThanOrEqual(-150);
+    expect(frame.x).toBeGreaterThan(-200);
+    expect(frame.y).toBeLessThanOrEqual(-250);
+    expect(frame.y).toBeGreaterThan(-300);
+    expect(frame.width).toBeGreaterThanOrEqual(300);
+    expect(frame.width).toBeLessThan(340);
+    expect(frame.height).toBeGreaterThanOrEqual(500);
+    expect(frame.height).toBeLessThan(560);
   });
 });

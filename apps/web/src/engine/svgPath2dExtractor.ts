@@ -4,6 +4,7 @@ import type { TactileEdgeTier } from './nativeHapticsTypes';
 import {
   buildPathIdToRegionMap,
   isSvgElementNonRendered,
+  resolveElementToRootSvgMatrix,
   resolveSvgElementRegionId,
 } from './svgDomUtils';
 
@@ -361,32 +362,12 @@ function parseSingleTransform(raw: string): AffineMatrix2D {
 }
 
 function resolveRelativeMatrix(el: Element, root: Element): AffineMatrix2D {
-  try {
-    const rootGraphic = root as Partial<SVGGraphicsElement>;
-    const elGraphic = el as Partial<SVGGraphicsElement>;
-    if (typeof rootGraphic.getCTM === 'function' && typeof elGraphic.getCTM === 'function') {
-      const rootCtm = rootGraphic.getCTM();
-      const elCtm = elGraphic.getCTM();
-      if (rootCtm && elCtm) {
-        const rel = rootCtm.inverse().multiply(elCtm);
-        if (
-          [rel.a, rel.b, rel.c, rel.d, rel.e, rel.f].every(Number.isFinite) &&
-          (Math.abs(rel.a - 1) > 1e-4 ||
-            Math.abs(rel.b) > 1e-4 ||
-            Math.abs(rel.c) > 1e-4 ||
-            Math.abs(rel.d - 1) > 1e-4 ||
-            Math.abs(rel.e) > 1e-4 ||
-            Math.abs(rel.f) > 1e-4)
-        ) {
-          return { a: rel.a, b: rel.b, c: rel.c, d: rel.d, e: rel.e, f: rel.f };
-        }
-        return IDENTITY_MATRIX;
-      }
-    }
-  } catch {
-    // Fall back to attribute-based transform parsing.
+  const rel = resolveElementToRootSvgMatrix(el, root);
+  if (rel) {
+    return isIdentityMatrix(rel) ? IDENTITY_MATRIX : rel;
   }
 
+  // Fall back to attribute-based transform parsing when CTMs are unavailable.
   const chain: Element[] = [];
   let current: Element | null = el;
   while (current && current !== root) {

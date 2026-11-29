@@ -1,5 +1,5 @@
 import { F13_BRAND_SEED, type SvgPoint, type SvgViewBox } from '@fingertip/shared';
-import { isSvgElementNonRendered } from './svgDomUtils';
+import { isSvgElementNonRendered, resolveElementToRootSvgMatrix } from './svgDomUtils';
 
 export interface RaycastSegment {
   readonly x1: number;
@@ -40,26 +40,8 @@ function applyMatrix(m: Matrix2D, x: number, y: number): SvgPoint {
 }
 
 function getElementToRootMatrix(el: SVGGraphicsElement, svgEl: SVGSVGElement): Matrix2D {
-  try {
-    const rootCtm = svgEl.getCTM();
-    const elCtm = el.getCTM();
-    if (rootCtm && elCtm) {
-      const rel = rootCtm.inverse().multiply(elCtm);
-      if (
-        Number.isFinite(rel.a) &&
-        Number.isFinite(rel.b) &&
-        Number.isFinite(rel.c) &&
-        Number.isFinite(rel.d) &&
-        Number.isFinite(rel.e) &&
-        Number.isFinite(rel.f)
-      ) {
-        return { a: rel.a, b: rel.b, c: rel.c, d: rel.d, e: rel.e, f: rel.f };
-      }
-    }
-  } catch {
-    // Non-invertible or detached SVG CTM falls back to identity coordinates.
-  }
-  return IDENTITY_MATRIX;
+  // Non-invertible or detached SVG CTM falls back to identity coordinates.
+  return resolveElementToRootSvgMatrix(el, svgEl) ?? IDENTITY_MATRIX;
 }
 
 function resolveRegionId(el: Element, root: SVGSVGElement): string | undefined {
