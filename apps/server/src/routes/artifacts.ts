@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import {
   detectImageMagicBytes,
   plateIdSchema,
@@ -13,7 +13,7 @@ import type { StoredPhotoAsset } from '../db/artifactStore.js';
 import { AppError } from '../lib/errors.js';
 import type { AppLogger } from '../lib/logger.js';
 import { validateSafeRouteIdentifier } from '../lib/pathGuards.js';
-import { boundedBodyLimit, zodProblemHook } from '../lib/routeHelpers.js';
+import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
 
 export interface PublishArtifactInput {
   readonly plateId: string;
@@ -33,6 +33,7 @@ export interface ArtifactsRouteDeps {
     input: PublishArtifactInput
   ) => Promise<TactilePlate | null> | TactilePlate | null;
   readonly appOrigin?: string;
+  readonly isJudgeAuthorized?: (c: Context) => boolean;
   readonly logger?: AppLogger;
 }
 
@@ -125,6 +126,8 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
   app.post(
     '/api/artifacts/publish',
     boundedBodyLimit(PUBLISH_MAX_BODY_BYTES, 'Publish payload exceeds the 16 KB limit.'),
+    // The only state-mutating artifact route: gate it like the other judge-locked POSTs.
+    requireJudgeUnlock(deps.isJudgeAuthorized, 'Unlock judge access before publishing plates.'),
     zValidator(
       'json',
       publishArtifactRequestSchema,
