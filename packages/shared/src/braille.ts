@@ -13,7 +13,6 @@ export type BrailleCellKind = 'char' | 'space' | 'number_sign' | 'capital_sign';
  */
 const NUMBER_SIGN_MASK = 0b111100; // dots 3-4-5-6
 const CAPITAL_SIGN_MASK_EN = 0b100000; // dot 6
-const CAPITAL_SIGN_MASK_DE = 0b101000; // dots 4-6 (DIN 32976 Basisschrift)
 
 const BASE_CHAR_ENTRIES: ReadonlyArray<readonly [string, number]> = [
   [' ', 0b000000],
@@ -68,12 +67,6 @@ const CHAR_TO_MASK_EN = new Map<string, number>([
   ...BASE_CHAR_ENTRIES,
   ['.', 0b110010], // dots 2-5-6
   ['?', 0b100110], // dots 2-3-6
-]);
-
-const CHAR_TO_MASK_DE = new Map<string, number>([
-  ...BASE_CHAR_ENTRIES,
-  ['.', 0b000100], // dot 3 (DIN 32976 Basisschrift)
-  ['?', 0b100010], // dots 2-6 (DIN 32976 Basisschrift)
 ]);
 
 const TYPOGRAPHY_NORMALIZATION = new Map<string, string>([
@@ -166,9 +159,9 @@ export interface BrailleLayoutOptions {
   readonly originYMm?: number;
   /** Optional wrap width in cells per line. */
   readonly maxCellsPerLine?: number;
-  /** Emit uppercase prefix (dot 6 in EN, dots 4-6 in DE) before capital letters. */
+  /** Emit uppercase prefix (dot 6) before capital letters. */
   readonly includeCapitalSign?: boolean;
-  /** Braille character/punctuation table locale ('en' | 'de'). Defaults to 'en'. */
+  /** Braille character/punctuation table locale ('en'). Defaults to 'en'. */
   readonly locale?: BrailleLocale;
 }
 
@@ -213,12 +206,11 @@ function normalizeBrailleChar(rawCh: string): string {
 
 function encodeLineToTokens(
   line: string,
-  includeCapitalSign: boolean,
-  locale: BrailleLocale
+  includeCapitalSign: boolean
 ): EncodedBrailleToken[] {
   const tokens: EncodedBrailleToken[] = [];
-  const charMap = locale === 'de' ? CHAR_TO_MASK_DE : CHAR_TO_MASK_EN;
-  const capitalSignMask = locale === 'de' ? CAPITAL_SIGN_MASK_DE : CAPITAL_SIGN_MASK_EN;
+  const charMap = CHAR_TO_MASK_EN;
+  const capitalSignMask = CAPITAL_SIGN_MASK_EN;
   let inNumberMode = false;
 
   for (const rawCh of line) {
@@ -270,13 +262,12 @@ export function compileBrailleCells(
       ? Math.floor(options.maxCellsPerLine)
       : Number.POSITIVE_INFINITY;
   const includeCapitalSign = options.includeCapitalSign ?? false;
-  const locale: BrailleLocale = options.locale ?? 'en';
 
   const rawLines = text.replace(/\r\n/g, '\n').split('\n');
   const wrappedLines: EncodedBrailleToken[][] = [];
 
   for (const rawLine of rawLines) {
-    const tokens = encodeLineToTokens(rawLine, includeCapitalSign, locale);
+    const tokens = encodeLineToTokens(rawLine, includeCapitalSign);
     if (tokens.length === 0) {
       wrappedLines.push([]);
       continue;

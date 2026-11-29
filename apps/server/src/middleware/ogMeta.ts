@@ -150,7 +150,6 @@ function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: stri
   const shareUrl = `${origin}/feel/${encodeURIComponent(identifier)}`;
   const previewImageUrl = `${origin}/og-tactile-plate.png`;
 
-  const isGerman = plate.dedication?.language === 'de' || plate.language === 'de';
   const rawSender = plate.dedication?.senderName
     ? sanitizeInlineCopy(plate.dedication.senderName, 64)
     : '';
@@ -160,25 +159,15 @@ function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: stri
 
   const ogTitle =
     rawSender.length > 0
-      ? isGerman
-        ? `${rawSender} hat dir eine Tastgrafik gesendet — Fingertip`
-        : `${rawSender} sent you a tactile plate — Fingertip`
-      : isGerman
-        ? 'Eine Tastgrafik zum Ertasten — Fingertip'
-        : 'A tactile plate to feel with your eyes closed — Fingertip';
+      ? `${rawSender} sent you a tactile plate — Fingertip`
+      : 'A tactile plate to feel with your eyes closed — Fingertip';
 
   const ogDescription =
     rawDedication.length > 0
-      ? isGerman
-        ? `"${rawDedication}" Schließe 15 Sekunden die Augen und ertaste die Linien vor der Enthüllung.`
-        : `"${rawDedication}" Close your eyes for 15 seconds and feel the edges before the reveal.`
-      : isGerman
-        ? 'Schließe 15 Sekunden die Augen. Lege einen Finger auf die Fläche und folge den Linien vor der Enthüllung.'
-        : 'Close your eyes for 15 seconds. Rest one finger on the plate and follow the edges before the reveal.';
+      ? `"${rawDedication}" Close your eyes for 15 seconds and feel the edges before the reveal.`
+      : 'Close your eyes for 15 seconds. Rest one finger on the plate and follow the edges before the reveal.';
 
-  const ogImageAlt = isGerman
-    ? 'Fingertip Tastgrafik bereit zum Ertasten mit geschlossenen Augen.'
-    : 'Fingertip tactile specimen plate ready for eyes-closed exploration.';
+  const ogImageAlt = 'Fingertip tactile specimen plate ready for eyes-closed exploration.';
 
   const escapedTitle = escapeHtml(ogTitle);
   const escapedDescription = escapeHtml(ogDescription);
@@ -208,7 +197,7 @@ function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: stri
     return `${cleanedHtml.slice(0, headCloseIndex)}    ${metaBlock}\n  ${cleanedHtml.slice(headCloseIndex)}`;
   }
 
-  return `<!doctype html>\n<html lang="${isGerman ? 'de' : 'en'}">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    ${metaBlock}\n  </head>\n  <body>\n${cleanedHtml}\n  </body>\n</html>`;
+  return `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    ${metaBlock}\n  </head>\n  <body>\n${cleanedHtml}\n  </body>\n</html>`;
 }
 
 function buildFallbackIndexHtml(appOrigin: string): string {

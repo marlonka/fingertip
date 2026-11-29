@@ -128,6 +128,7 @@ export interface TactileSvgCanvasProps {
   onControllerReady?: (controller: TactileSessionController) => void;
   onZoomApiReady?: (api: TactileCanvasZoomApi | null) => void;
   onZoomChange?: (zoom: number) => void;
+  onGradiumSpeakingChange?: (speaking: boolean) => void;
   onPointerTelemetry?: (telemetry: TactilePointerTelemetry) => void;
   onAskRegionQuestion?: (region: SemanticRegion) => void;
   onFrameBump?: (edge: 'left' | 'right' | 'top' | 'bottom') => void;
@@ -664,6 +665,7 @@ export function TactileSvgCanvas({
   onControllerReady,
   onZoomApiReady,
   onZoomChange,
+  onGradiumSpeakingChange,
   onPointerTelemetry,
   onAskRegionQuestion,
   onFrameBump,
@@ -760,6 +762,8 @@ export function TactileSvgCanvas({
   onControllerReadyRef.current = onControllerReady;
   const onZoomChangeRef = useRef(onZoomChange);
   onZoomChangeRef.current = onZoomChange;
+  const onGradiumSpeakingChangeRef = useRef(onGradiumSpeakingChange);
+  onGradiumSpeakingChangeRef.current = onGradiumSpeakingChange;
   const lastNotifiedZoomRef = useRef<number>(TACTILE_ZOOM_MIN);
   const onPointerTelemetryRef = useRef(onPointerTelemetry);
   onPointerTelemetryRef.current = onPointerTelemetry;
@@ -1650,6 +1654,9 @@ export function TactileSvgCanvas({
             },
             onBottomDockHoverChange: (over) => {
               onBottomDockHoverChangeRef.current?.(over);
+            },
+            onGradiumSpeakingChange: (speaking) => {
+              onGradiumSpeakingChangeRef.current?.(speaking);
             },
           },
         });

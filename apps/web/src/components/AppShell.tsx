@@ -6,18 +6,11 @@ import {
 } from 'react';
 import { FingertipMark } from './F13Icons';
 
-export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
-
 export interface AppShellProps {
   children: ReactNode;
-  activeTab?: AppPrimaryTab;
   hideChrome?: boolean;
   fullViewport?: boolean;
   statusText?: string;
-  onOpenExport?: () => void;
-  onOpenJudgeUnlock?: () => void;
-  onSubmitPrompt?: (prompt: string) => void;
-  promptBusy?: boolean;
 }
 
 export function AppShell({

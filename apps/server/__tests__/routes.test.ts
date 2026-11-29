@@ -317,7 +317,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const unauthRes = await app.request('http://localhost/api/voice/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: 'tts', language: 'de' }),
+      body: JSON.stringify({ channel: 'tts', language: 'en' }),
     });
     expect(unauthRes.status).toBe(401);
     const unauthProblem = (await unauthRes.json()) as ProblemDetails;
@@ -352,7 +352,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         'Content-Type': 'application/json',
         Cookie: cookiePair,
       },
-      body: JSON.stringify({ channel: 'tts', language: 'de' }),
+      body: JSON.stringify({ channel: 'tts', language: 'en' }),
     });
     expect(tokenRes.status).toBe(200);
     expect(tokenRes.headers.get('cache-control')).toBe('no-store');
@@ -1426,7 +1426,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         prompt: 'Picture to Braille',
         kind: 'braille',
         category: 'lens',
-        language: 'de',
+        language: 'en',
         svg: SAMPLE_SVG,
         viewBox: { x: 0, y: 0, width: 1000, height: 1000 },
         photoUrl: null,
@@ -1437,11 +1437,11 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
           chartLut: [],
           comparisonMarkers: [],
           regions: [],
-          overviewSummary: 'German street sign in Braille.',
+          overviewSummary: 'Street sign in Braille.',
         },
         brailleDocument: {
           fullText: 'Friedrichstraße 12',
-          language: 'de',
+          language: 'en',
           blocks: [
             {
               id: 'street_1',

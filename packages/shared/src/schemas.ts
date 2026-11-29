@@ -289,14 +289,6 @@ export const lensUpgradeRequestSchema = z.object({
   photo: z.boolean().default(true),
 });
 
-export const mapsPrewalkRequestSchema = z.object({
-  destination: z.string().trim().min(2).max(300),
-  origin: z.string().trim().max(300).optional(),
-  language: espressoLanguageSchema.default('en'),
-  appLocale: appLocaleSchema.default('en'),
-  includeLiveAlerts: z.boolean().default(true),
-});
-
 export const fingerQueryRequestSchema = z.object({
   plateId: plateIdSchema,
   question: z.string().trim().min(2).max(1_000),

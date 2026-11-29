@@ -272,7 +272,7 @@ describe('TactileField + SvgSemanticizer true-ink geometry', () => {
 
     // Acoustic Guitar: shared outer_silhouette + open inner lines resolve all distinct parts & blank margins beside neck
     const guitarSem = new SvgSemanticizer();
-    guitarSem.build(null, acousticGuitar, 'de');
+    guitarSem.build(null, acousticGuitar, 'en');
 
     const blankBesideNeck = guitarSem.hitTest({ x: 60, y: 180 }, edgeRailSvg);
     expect(blankBesideNeck.insideDrawing).toBe(false);

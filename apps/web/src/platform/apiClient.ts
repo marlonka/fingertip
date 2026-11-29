@@ -10,8 +10,6 @@ import {
   type LensUpgradeRequest,
   type LiveTokenRequest,
   type LiveTokenResponse,
-  type MapsPrewalkRequest,
-  type MapsPrewalkResponse,
   type PlateCategory,
   type PlateSummary,
   type ProblemDetails,
@@ -26,42 +24,6 @@ export interface VoiceSpeakRequest {
   readonly text: string;
   readonly language: AppLocale;
   readonly speechRate?: number;
-}
-
-export type VoiceConverseAction =
-  | 'chat'
-  | 'draw'
-  | 'describe'
-  | 'tour'
-  | 'around_me'
-  | 'switch_language'
-  | 'ignore_ambient';
-
-export interface VoiceConverseRequest {
-  readonly transcript: string;
-  readonly language: AppLocale;
-  readonly plateTitle?: string;
-  readonly plateSummary?: string;
-  readonly regions?: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly description?: string;
-    readonly clockBearing?: string;
-  }[];
-  readonly activeRegionId?: string;
-  readonly pointerNorm?: { readonly x: number; readonly y: number };
-  readonly previousInteractionId?: string;
-}
-
-export interface VoiceConverseResponse {
-  readonly action: VoiceConverseAction;
-  readonly spokenReply: string;
-  readonly drawSubject?: string;
-  readonly drawPrompt?: string;
-  readonly targetLocale?: AppLocale;
-  readonly highlightRegionIds?: string[];
-  readonly bpmOverride?: number;
-  readonly interactionId?: string;
 }
 
 export type VoiceTranscribeContentType = 'audio/wav' | 'audio/ogg' | 'audio/webm' | 'audio/pcm';
@@ -632,24 +594,6 @@ export async function upgradeLens(
   return extractPlate(raw);
 }
 
-/**
- * @deprecated Retained temporarily during Wave 2 migration; removed once MapsPage is deleted.
- */
-export async function fetchMapsPrewalk(
-  req: MapsPrewalkRequest,
-  signal?: AbortSignal
-): Promise<MapsPrewalkResponse> {
-  return fetchJson<MapsPrewalkResponse>(
-    '/api/maps/prewalk',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    ESPRESSO_TIMEOUT_MS,
-    signal
-  );
-}
-
 export function resolveApiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${getApiBaseUrl()}${normalizedPath}`;
@@ -765,24 +709,6 @@ export async function transcribeVoiceAudio(
   } catch (err) {
     throw wrapTransportError(err, url);
   }
-}
-
-/**
- * @deprecated Retained temporarily during Wave 2 migration; replaced by Gemini 3.8 Live voice sessions.
- */
-export async function converseVoice(
-  req: VoiceConverseRequest,
-  signal?: AbortSignal
-): Promise<VoiceConverseResponse> {
-  return fetchJson<VoiceConverseResponse>(
-    '/api/voice/converse',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    18_000,
-    signal
-  );
 }
 
 export async function fetchCommons(

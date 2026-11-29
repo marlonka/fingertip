@@ -107,7 +107,7 @@ const rawBrailleTextBlockSchema = z.object({
 
 const rawBrailleExtractResponseSchema = z.object({
   headline: z.string().trim().min(1).max(180),
-  language: z.enum(['en', 'de']).default('en'),
+  language: z.string().trim().optional(),
   fullText: z.string().max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
   overviewSummary: z.string().trim().min(1).max(800),
   blocks: z.array(rawBrailleTextBlockSchema).max(32).default([]),
@@ -573,7 +573,7 @@ export async function extractTextForBraille(
 
     const validatedDoc = brailleDocumentSchema.safeParse({
       fullText,
-      language: parsed.data.language,
+      language: 'en',
       blocks: normalizedBlocks,
     });
     if (!validatedDoc.success) {

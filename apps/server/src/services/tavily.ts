@@ -347,10 +347,7 @@ export class TavilyService {
     return this.searchFlight.run(
       cacheKey,
       async (sharedSignal) => {
-        const secondaryQuery =
-          lang === 'de'
-            ? `${cleanTopic} aktuelle Zahlen Daten Fakten`
-            : `${cleanTopic} verified statistics key facts`;
+        const secondaryQuery = `${cleanTopic} verified statistics key facts`;
 
         const settled = await Promise.allSettled([
           this.runSearchQuery(cleanTopic, {
