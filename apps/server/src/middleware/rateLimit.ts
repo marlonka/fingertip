@@ -220,6 +220,18 @@ function extractValidIp(raw: string | undefined): string | null {
   return isIP(normalized) !== 0 ? normalized : null;
 }
 
+/**
+ * Collapses an IPv6 client to its /64 so one subscriber cannot dodge every limiter by rotating
+ * through the 2^64 addresses of their own prefix. IPv4 addresses are returned unchanged.
+ */
+function toRateLimitSubject(clientIp: string): string {
+  if (isIP(clientIp) !== 6) {
+    return clientIp;
+  }
+  const value = parseIpv6ToBigInt(clientIp);
+  return value === null ? clientIp : `${(value >> 64n).toString(16)}::/64`;
+}
+
 function defaultTrustFlyClientIp(): boolean {
   return Boolean(process.env['FLY_APP_NAME'] && process.env['FLY_APP_NAME'].trim().length > 0);
 }
@@ -335,7 +347,7 @@ export function createRateLimitMiddleware(options: RateLimitOptions): Middleware
       remoteAddress,
       trustFlyClientIp
     );
-    const bucketKey = `${keyPrefix}:${clientIp}`;
+    const bucketKey = `${keyPrefix}:${toRateLimitSubject(clientIp)}`;
 
     let bucket = buckets.get(bucketKey);
     if (!bucket || bucket.resetAtMs <= currentMs) {

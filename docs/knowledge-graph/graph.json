@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "9879234b4e569714",
+  "graphDigest": "e00a6e78f50c748c",
   "counts": {
     "modules": 79,
     "endpoints": 18,
@@ -9,7 +9,7 @@
     "partners": 4,
     "dbTables": 3,
     "assets": 27,
-    "edges": 467,
+    "edges": 476,
     "errors": 10,
     "warnings": 0
   },
@@ -175,13 +175,17 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "6324798a422d3d04",
-      "loc": 146,
+      "sha256": "70e1f29cbc4fd9dc",
+      "loc": 311,
       "exports": [],
       "externalPackages": [
+        "hono",
         "node:crypto",
+        "node:http",
+        "node:net",
         "saxes",
-        "vitest"
+        "vitest",
+        "ws"
       ]
     },
     {
@@ -190,8 +194,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "fedf246cab7cec90",
-      "loc": 257,
+      "sha256": "32450c6630469e26",
+      "loc": 272,
       "exports": [
         {
           "name": "constantTimeEquals",
@@ -216,6 +220,7 @@
       ],
       "externalPackages": [
         "hono",
+        "hono/body-limit",
         "hono/cors",
         "hono/secure-headers",
         "node:crypto"
@@ -261,8 +266,8 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "3b981796a99017bb",
-      "loc": 437,
+      "sha256": "717e153dfd3887bd",
+      "loc": 438,
       "exports": [
         {
           "name": "ArtifactStore",
@@ -320,8 +325,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "7ee7434ec7ac03ca",
-      "loc": 606,
+      "sha256": "91806bd439ba270b",
+      "loc": 612,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -597,8 +602,8 @@
       "workspace": "server",
       "layer": "server-middleware",
       "isEntrypoint": false,
-      "sha256": "abe2f575bbff0c6f",
-      "loc": 332,
+      "sha256": "b552f70b3c9a9969",
+      "loc": 343,
       "exports": [
         {
           "name": "createRateLimitMiddleware",
@@ -632,8 +637,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "29dd275114ccf93f",
-      "loc": 168,
+      "sha256": "334d07afe8efed44",
+      "loc": 171,
       "exports": [
         {
           "name": "ArtifactsRouteDeps",
@@ -761,8 +766,8 @@
       "workspace": "server",
       "layer": "server-security",
       "isEntrypoint": false,
-      "sha256": "946fb356829e0900",
-      "loc": 1753,
+      "sha256": "2905560fb2f9ed25",
+      "loc": 1766,
       "exports": [
         {
           "name": "SanitizedSvgResult",
@@ -1170,8 +1175,8 @@
       "workspace": "server",
       "layer": "server-ws",
       "isEntrypoint": false,
-      "sha256": "2830518167e9a004",
-      "loc": 786,
+      "sha256": "f773eefb0305929b",
+      "loc": 804,
       "exports": [
         {
           "name": "createExperienceHub",
@@ -3796,13 +3801,31 @@
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:GET /healthz",
       "kind": "CALLS_ROUTE",
-      "line": 117
+      "line": 144
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "route:POST /api/artifacts/publish",
+      "kind": "CALLS_ROUTE",
+      "line": 237
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 129
+      "line": 156
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "ws:/ws/experience",
+      "kind": "HANDLES_WS",
+      "line": 25
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "ws:/ws/stage",
+      "kind": "HANDLES_WS",
+      "line": 305
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3811,7 +3834,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 12
+      "line": 17
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3820,7 +3843,16 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 13
+      "line": 18
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createRateLimitMiddleware"
+      ],
+      "line": 19
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3829,7 +3861,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 14
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3838,7 +3870,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 15
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3847,7 +3879,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 16
+      "line": 22
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3856,7 +3888,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 17
+      "line": 23
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3865,7 +3897,16 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 18
+      "line": 24
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createExperienceHub"
+      ],
+      "line": 25
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3879,7 +3920,7 @@
         "liveTokenRequestSchema",
         "plateSlugSchema"
       ],
-      "line": 4
+      "line": 8
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3888,7 +3929,16 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 13
+      "line": 18
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactilePlate"
+      ],
+      "line": 8
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3907,6 +3957,16 @@
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/middleware/rateLimit.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/routes/artifacts.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
       "to": "apps/server/src/security/svgSanitizer.ts",
       "kind": "TESTS"
     },
@@ -3932,6 +3992,11 @@
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/ws/experienceHub.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
@@ -3943,7 +4008,7 @@
         "clampErrorStatus",
         "toProblemDetails"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/server/src/app.ts",
@@ -3952,7 +4017,7 @@
       "symbols": [
         "judgeUnlockRequestSchema"
       ],
-      "line": 5
+      "line": 6
     },
     {
       "from": "apps/server/src/app.ts",
@@ -3964,38 +4029,38 @@
         "ProblemDetails",
         "ReadyzResponse"
       ],
-      "line": 5
+      "line": 6
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "env:NODE_ENV",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 129
+      "line": 131
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "REGISTERS_ROUTE",
-      "line": 202
+      "line": 204
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /healthz",
       "kind": "REGISTERS_ROUTE",
-      "line": 175
+      "line": 177
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:GET /readyz",
       "kind": "REGISTERS_ROUTE",
-      "line": 183
+      "line": 185
     },
     {
       "from": "apps/server/src/app.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "REGISTERS_ROUTE",
-      "line": 209
+      "line": 225
     },
     {
       "from": "apps/server/src/config.ts",
@@ -4753,7 +4818,7 @@
       "to": "env:FLY_APP_NAME",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 224
+      "line": 236
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
@@ -4788,6 +4853,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "boundedBodyLimit",
+        "requireJudgeUnlock",
         "zodProblemHook"
       ],
       "line": 16
@@ -4836,19 +4902,19 @@
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 95
+      "line": 96
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:GET /api/artifacts/:param/photo",
       "kind": "REGISTERS_ROUTE",
-      "line": 49
+      "line": 50
     },
     {
       "from": "apps/server/src/routes/artifacts.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "REGISTERS_ROUTE",
-      "line": 125
+      "line": 126
     },
     {
       "from": "apps/server/src/routes/commons.ts",
@@ -5732,13 +5798,13 @@
       "from": "apps/server/src/ws/experienceHub.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 732
+      "line": 749
     },
     {
       "from": "apps/server/src/ws/experienceHub.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 732
+      "line": 749
     },
     {
       "from": "apps/server/src/ws/experienceHub.ts",
@@ -7701,24 +7767,8 @@
     {
       "severity": "INFO",
       "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/routes/artifacts.ts",
-      "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
       "nodeId": "apps/server/src/routes/commons.ts",
       "message": "Security/core node (server-route) has 0 incoming TESTS edges.",
-      "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
-      "relatedIds": []
-    },
-    {
-      "severity": "INFO",
-      "code": "UNTESTED_CRITICAL_NODE",
-      "nodeId": "apps/server/src/ws/experienceHub.ts",
-      "message": "Security/core node (server-ws) has 0 incoming TESTS edges.",
       "fixHint": "Consult .agents/skills/test-audit/SKILL.md and add high-signal boundary tests for real invariants.",
       "relatedIds": []
     }

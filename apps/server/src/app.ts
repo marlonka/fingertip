@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import {
@@ -38,6 +39,7 @@ const DEFAULT_ORIGINS: readonly string[] = [
 ];
 
 const JUDGE_COOKIE_NAME = 'ft_judge';
+const JUDGE_UNLOCK_MAX_BODY_BYTES = 4 * 1024;
 
 function sha256Buffer(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
@@ -206,7 +208,21 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
     return c.json(payload, 200);
   });
 
-  app.post('/api/auth/judge-unlock', async (c) => {
+  // Unauthenticated endpoint: cap the body before c.req.json() buffers it into memory.
+  const judgeUnlockBodyLimit = bodyLimit({
+    maxSize: JUDGE_UNLOCK_MAX_BODY_BYTES,
+    onError: (c) =>
+      problemResponse(c, {
+        type: 'https://fingertip.app/problems/payload-too-large',
+        title: 'Payload Too Large',
+        status: 413,
+        detail: 'Passcode payload exceeds the 4 KB limit.',
+        instance: c.req.path,
+        code: 'payload_too_large',
+      }),
+  });
+
+  app.post('/api/auth/judge-unlock', judgeUnlockBodyLimit, async (c) => {
     const passcode = deps.judgePasscode?.trim();
     if (!passcode) {
       const payload: JudgeUnlockResponse = { unlocked: true, required: false };

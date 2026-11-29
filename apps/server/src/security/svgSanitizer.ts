@@ -76,6 +76,11 @@ const BASE_ALLOWED_ELEMENTS = new Set<string>([
 
 const TEXT_CONTAINER_ELEMENTS = new Set<string>(['text', 'tspan', 'title', 'desc']);
 
+// Content of these elements is re-rendered once per reference. Letting that content reference
+// further masks or clip paths makes render cost exponential in a few dozen elements.
+const REFERENCED_CONTENT_ELEMENTS = new Set<string>(['mask', 'clipPath', 'pattern', 'marker']);
+const NESTED_REFERENCE_PROPS = new Set<string>(['mask', 'clip-path']);
+
 const NON_RENDERED_ELEMENTS = new Set<string>([
   'defs',
   'clipPath',
@@ -342,8 +347,15 @@ function stripCssComments(css: string): string {
   return out;
 }
 
+const IMPORTANT_SUFFIX = '!important';
+
 function sanitizePresentationValue(prop: string, rawValue: string): string | null {
-  const withoutImportant = rawValue.replace(/\s*!important\s*$/i, '').trim();
+  // Plain string ops only: a `\s*!important\s*$` regex backtracks quadratically on long
+  // whitespace runs, and this runs on untrusted values before the length check below.
+  let withoutImportant = rawValue.trim();
+  if (withoutImportant.toLowerCase().endsWith(IMPORTANT_SUFFIX)) {
+    withoutImportant = withoutImportant.slice(0, -IMPORTANT_SUFFIX.length).trimEnd();
+  }
   if (withoutImportant.length === 0 || withoutImportant.length > 256) {
     return null;
   }
@@ -1321,9 +1333,8 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
 
   const parser = new SaxesParser({ xmlns: false, position: false });
 
-  const parseState: { rootNode: AstNode | null; parseXmlError: Error | null } = {
+  const parseState: { rootNode: AstNode | null } = {
     rootNode: null,
-    parseXmlError: null,
   };
   const nodeStack: AstNode[] = [];
   let totalElements = 0;
@@ -1351,10 +1362,10 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
     }
   });
 
-  parser.on('error', (err) => {
-    if (!parseState.parseXmlError) {
-      parseState.parseXmlError = err;
-    }
+  // Abort on the first well-formedness error: saxes otherwise keeps going and builds one Error
+  // per bad character, which takes seconds on a payload near the byte cap.
+  parser.on('error', () => {
+    throw unprocessableEntityError('SVG payload is not well-formed XML.', 'invalid_svg_xml');
   });
 
   parser.on('opentag', (tag) => {
@@ -1551,9 +1562,6 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
 
   parser.write(trimmed).close();
 
-  if (parseState.parseXmlError) {
-    throw unprocessableEntityError('SVG payload is not well-formed XML.', 'invalid_svg_xml');
-  }
   const rootNode = parseState.rootNode;
   if (!rootNode) {
     throw unprocessableEntityError('No valid <svg> root element found.', 'invalid_svg_root');
@@ -1616,7 +1624,7 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
   };
 
   // Pass 2c: Resolve CSS cascade (inline > #id > .class > tag > xml-attr) & rewrite IDs/refs
-  const applyCascadeAndPrefix = (node: AstNode): void => {
+  const applyCascadeAndPrefix = (node: AstNode, insideReferencedContent = false): void => {
     const resolved = new Map<string, { value: string; specificity: number; order: number }>();
 
     // Specificity 0: Existing XML presentation attributes
@@ -1666,6 +1674,10 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
 
     // Write resolved presentation props into node.attrs, prefixing internal url(#ref)
     for (const [prop, entry] of resolved) {
+      if (insideReferencedContent && NESTED_REFERENCE_PROPS.has(prop)) {
+        strippedAttributes += 1;
+        continue;
+      }
       if (URL_REF_PROPS.has(prop)) {
         const urlMatch = SAFE_URL_HASH_RE.exec(entry.value);
         const refId = urlMatch?.at(1);
@@ -1710,7 +1722,10 @@ export function sanitizeSvg(rawSvg: string, options: SanitizeSvgOptions = {}): S
 
     for (const child of node.children) {
       if (typeof child !== 'string') {
-        applyCascadeAndPrefix(child);
+        applyCascadeAndPrefix(
+          child,
+          insideReferencedContent || REFERENCED_CONTENT_ELEMENTS.has(node.tag)
+        );
       }
     }
   };

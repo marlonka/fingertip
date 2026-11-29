@@ -1,4 +1,6 @@
 # Secrets & local environment
+# Docker matches these patterns against the context root only, so every entry needs a
+# `**/` form as well: the Dockerfile copies apps/ and packages/ wholesale into the build stage.
 .env
 .env*
 *.env
@@ -14,6 +16,20 @@ secrets/
 *.keystore
 *.crt
 *.cer
+**/.env*
+**/*.env
+**/*.env.*
+**/.secrets
+**/secrets/
+**/*.pem
+**/*.key
+**/*.p8
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+**/*.crt
+**/*.cer
 
 # VCS & CI metadata
 .git
@@ -52,5 +68,8 @@ data
 *.sqlite*
 *.db
 *.log
+**/*.sqlite*
+**/*.db
+**/*.log
 .DS_Store
 Thumbs.db
