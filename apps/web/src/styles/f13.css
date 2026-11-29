@@ -94,7 +94,6 @@
   --ft-success-text: #05661e;
   --ft-success-dark: #2ce65c;
   --ft-scrim: rgba(0, 0, 0, 0.3);
-  --ft-grid-line: rgba(140, 140, 140, 0.16);
   --ft-focus-outer: #111111;
   --ft-focus-inner: #ffcf22;
   --ft-font-weight-default: 400;
@@ -217,17 +216,6 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-.f13-workbench-grid {
-  reading-flow: grid-rows;
-}
-
-.f13-drafting-grid {
-  background-size: 96px 80px;
-  background-image:
-    linear-gradient(to right, var(--ft-grid-line) 0.5px, transparent 0.5px),
-    linear-gradient(to bottom, var(--ft-grid-line) 0.5px, transparent 0.5px);
-}
-
 /* Mobile-hardened tactile touch surface */
 .f13-tactile-surface {
   touch-action: none;
@@ -275,12 +263,6 @@ dialog::backdrop {
 .f13-svg-host svg [data-ft-edge-tier="inner"],
 .f13-svg-host svg [data-ft-edge-tier="detail"] {
   vector-effect: none;
-}
-
-/* Crisp F13 visual feedback when finger slides from drawing onto the bottom Talk bar */
-[data-voice-agent-bar="true"][data-finger-over="true"] {
-  border-top-width: 3px;
-  background-color: #ffdc5e;
 }
 
 /* High-contrast inner fiducial dot override for dark instrument stage (#111111) */

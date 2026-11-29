@@ -17,7 +17,6 @@ const SPATIAL_BEACON_PENTATONIC_HZ: readonly number[] = [
   739.99,
   880.0,
 ];
-const PROGRESS_PULSE_CYCLE_HZ: readonly number[] = [392, 440, 494];
 
 interface AudioSessionNavigator extends Navigator {
   audioSession?: {
@@ -168,14 +167,6 @@ export class TactileAudioEngine {
     }
 
     return this.ctx;
-  }
-
-  enterMicCaptureMode(): void {
-    setSafariAudioSessionType('play-and-record');
-  }
-
-  exitMicCaptureMode(): void {
-    setSafariAudioSessionType('playback');
   }
 
   setMuted(muted: boolean): void {
@@ -1061,66 +1052,6 @@ export class TactileAudioEngine {
   }
 
   /**
-   * Agent-initiated earcon: crisp two-note ascending marimba interval (523 Hz -> 659 Hz, 70 ms)
-   * confirming a locked Select -> Confirm -> Ask -> Verify spatial pin.
-   */
-  playPinConfirmChime(pan = 0): void {
-    if (!this.ctx || !this.synthBus || this.muted) {
-      return;
-    }
-    const ctx = this.ctx;
-    const synthBus = this.synthBus;
-    const now = ctx.currentTime;
-    const notes: ReadonlyArray<{ hz: number; offset: number; dur: number }> = [
-      { hz: 523.25, offset: 0, dur: 0.07 },
-      { hz: 659.25, offset: 0.07, dur: 0.095 },
-    ];
-
-    for (const note of notes) {
-      const start = now + note.offset;
-      const bodyOsc = ctx.createOscillator();
-      const bodyGain = ctx.createGain();
-      const malletOsc = ctx.createOscillator();
-      const malletGain = ctx.createGain();
-
-      bodyOsc.type = 'sine';
-      bodyOsc.frequency.setValueAtTime(note.hz, start);
-      bodyGain.gain.setValueAtTime(0.0001, start);
-      bodyGain.gain.linearRampToValueAtTime(0.16, start + 0.004);
-      bodyGain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
-
-      // Marimba 4th-harmonic wooden mallet transient (strictly harmonic, distinct from dry woodblock tick)
-      malletOsc.type = 'triangle';
-      malletOsc.frequency.setValueAtTime(note.hz * 4, start);
-      malletGain.gain.setValueAtTime(0.0001, start);
-      malletGain.gain.linearRampToValueAtTime(0.032, start + 0.002);
-      malletGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.018);
-
-      const dest = this.createPannedDest(ctx, synthBus, pan, start);
-
-      bodyOsc.connect(bodyGain);
-      bodyGain.connect(dest);
-      malletOsc.connect(malletGain);
-      malletGain.connect(dest);
-
-      bodyOsc.onended = () => {
-        bodyOsc.disconnect();
-        bodyGain.disconnect();
-        malletOsc.disconnect();
-        malletGain.disconnect();
-        if (dest !== synthBus) {
-          dest.disconnect();
-        }
-      };
-
-      malletOsc.start(start);
-      malletOsc.stop(start + 0.022);
-      bodyOsc.start(start);
-      bodyOsc.stop(start + note.dur + 0.012);
-    }
-  }
-
-  /**
    * Agent-initiated earcon: warm resonant harmonic bell ping (440 Hz + 880 Hz, 120 ms)
    * guiding the blind user to verify an AI-highlighted region.
    */
@@ -1360,49 +1291,6 @@ export class TactileAudioEngine {
 
       osc.start(now);
       osc.stop(now + 0.034);
-    } catch {
-      // Ignore unavailable or interrupted Web Audio context.
-    }
-  }
-
-  /**
-   * Quiet, non-startling 70ms sonar heartbeat (392 / 440 / 494 Hz cycle, gain 0.055)
-   * confirming ongoing Espresso compilation without silence anxiety.
-   */
-  playProgressPulse(stepIndex = 0): void {
-    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
-      return;
-    }
-    try {
-      const ctx = this.ctx;
-      const now = ctx.currentTime;
-      const safeIndex = Number.isFinite(stepIndex) ? Math.abs(Math.trunc(stepIndex)) : 0;
-      const freqHz = PROGRESS_PULSE_CYCLE_HZ[safeIndex % PROGRESS_PULSE_CYCLE_HZ.length] ?? 392;
-
-      const osc = ctx.createOscillator();
-      const lp = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freqHz, now);
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(900, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.055, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
-
-      osc.connect(lp);
-      lp.connect(gain);
-      gain.connect(this.synthBus);
-      osc.onended = () => {
-        osc.disconnect();
-        lp.disconnect();
-        gain.disconnect();
-      };
-
-      osc.start(now);
-      osc.stop(now + 0.08);
     } catch {
       // Ignore unavailable or interrupted Web Audio context.
     }

@@ -703,7 +703,7 @@ export function ExplorePage(): JSX.Element {
   const shutdownHandledInTurnRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
 
-  const fallbackHeartPlate = useMemo(() => getFallbackPlate('human-heart'), [getFallbackPlate]);
+  const fallbackHeartPlate = useMemo(() => getFallbackPlate(), [getFallbackPlate]);
   const activePlate = currentPlate ?? fallbackHeartPlate;
 
   const cancelActiveDraw = useCallback(() => {
@@ -819,7 +819,7 @@ export function ExplorePage(): JSX.Element {
   const toolHandler = useMemo(
     () =>
       createExploreToolHandler({
-        getPlate: () => usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart'),
+        getPlate: () => usePlateStore.getState().currentPlate ?? getFallbackPlate(),
         getZoomFactor: () => useVoiceStore.getState().zoomFactor,
         setPlate,
         setZoomFactor: (zoom) => {
@@ -890,7 +890,7 @@ export function ExplorePage(): JSX.Element {
   // Ensure the bundled F13 Espresso human-heart plate is active in store with zero network flash/remount
   useEffect(() => {
     if (!usePlateStore.getState().currentPlate) {
-      setPlate(getFallbackPlate('human-heart'));
+      setPlate(getFallbackPlate());
     }
   }, [getFallbackPlate, setPlate]);
 
@@ -900,7 +900,7 @@ export function ExplorePage(): JSX.Element {
     const client = new GeminiLiveClient({
       tokenRequest: () => {
         const plateNow =
-          usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
+          usePlateStore.getState().currentPlate ?? getFallbackPlate();
         return {
           plateTitle: plateNow.title,
           plateSummary: plateNow.livingAid.overviewSummary,
@@ -938,7 +938,7 @@ export function ExplorePage(): JSX.Element {
           return;
         }
         const plateNow =
-          usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
+          usePlateStore.getState().currentPlate ?? getFallbackPlate();
         const plateContext =
           lastSyncedPlateIdRef.current !== plateNow.id
             ? formatPlateContextUpdate(plateNow, useVoiceStore.getState().zoomFactor)
@@ -1051,7 +1051,6 @@ export function ExplorePage(): JSX.Element {
 
   const handleControllerReady = useCallback((ctrl: TactileSessionController) => {
     controllerRef.current = ctrl;
-    ctrl.setAutoVoiceTurnHandler(null);
     ctrl.setExternalVoiceActive(liveSpeakingRef.current);
   }, []);
 
