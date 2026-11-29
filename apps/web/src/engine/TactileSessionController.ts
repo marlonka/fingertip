@@ -47,7 +47,6 @@ import {
   type SpatialHitResult,
 } from './svgSemanticizer';
 import { TactileAudioEngine, type VoiceChimeKind } from './tactileAudio';
-import type { VoiceCueId } from './voiceCues';
 
 type RidgeZone = 'ridge' | 'shoulder' | 'none';
 
@@ -1038,13 +1037,6 @@ export class TactileSessionController {
         mm !== TACTILE_CONSTANTS.DEFAULT_TABLET_SHORT_EDGE_MM;
       this.cachedPxPerMm = computePxPerMm(this.deviceShortEdgeMm);
     }
-  }
-
-  /**
-   * @deprecated Pre-baked mp3 voice cues are retired in favor of Gemini 3.8 Live + gentle haptics.
-   */
-  async playVoiceCue(_cueId: VoiceCueId, _locale?: AppLocale): Promise<boolean> {
-    return false;
   }
 
   async speakText(

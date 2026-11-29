@@ -50,7 +50,7 @@ function makeRegion(
 function makePlate(
   mode: LivingAidSpec['mode'],
   regions: readonly SemanticRegion[],
-  language: 'en' | 'de' = 'en'
+  language: AppLocale = 'en'
 ): TactilePlate {
   return {
     id: `plate-${mode}`,
@@ -162,15 +162,12 @@ describe('localizeClockBearing', () => {
     { input: '11 o-clock', locale: 'en', expected: "11 o'clock" },
     { input: '11 Uhr', locale: 'en', expected: "11 o'clock" },
     { input: 'center', locale: 'en', expected: 'center' },
+    { input: 'centre', locale: 'en', expected: 'center' },
     { input: 'Mitte', locale: 'en', expected: 'center' },
-    { input: "11 o'clock", locale: 'de', expected: "11 o'clock" },
-    { input: '11 o clock', locale: 'de', expected: "11 o'clock" },
-    { input: 'center', locale: 'de', expected: 'center' },
-    { input: 'centre', locale: 'de', expected: 'center' },
     { input: '2 o clock of aorta', locale: 'en', expected: "2 o'clock of aorta" },
     { input: undefined, locale: 'en', expected: undefined },
-    { input: '   ', locale: 'de', expected: undefined },
-  ])('normalizes $input for $locale to English ($expected)', ({ input, locale, expected }) => {
+    { input: '   ', locale: 'en', expected: undefined },
+  ])('normalizes $input to English ($expected)', ({ input, locale, expected }) => {
     expect(localizeClockBearing(input, locale)).toBe(expected);
   });
 });
@@ -200,7 +197,7 @@ describe('formatRegionSpokenText', () => {
     {
       label: 'Aorta',
       desc: 'Aorta — Upper arch curving left!',
-      locale: 'de',
+      locale: 'en',
       bearingCue: "11 o'clock",
       expected: "Aorta. 11 o'clock. Upper arch curving left.",
     },
@@ -218,7 +215,7 @@ describe('formatRegionSpokenText', () => {
       expected: 'Aortic valve. Aortic arch leads upward.',
     },
   ])(
-    'formats "$label" ($locale) without label stutter or exclamation marks',
+    'formats "$label" without label stutter or exclamation marks',
     ({ label, desc, locale, bearingCue, expected }) => {
       expect(formatRegionSpokenText(label, desc, locale, bearingCue)).toBe(expected);
     }
@@ -261,17 +258,17 @@ describe('sortRegionsPerceptually', () => {
     ]);
   });
 
-  it('applies cardiac flow order, prioritizes hazards, and enriches English bearings even if de is passed', () => {
+  it('applies cardiac flow order, prioritizes hazards, and enriches English bearings', () => {
     const cardiacRegions: readonly SemanticRegion[] = [
-      makeRegion('aorta', 'Aorta', 400, 140, { labelDe: 'Aorta' }),
-      makeRegion('left-ventricle', 'Left ventricle', 500, 560, { labelDe: 'Linke Kammer' }),
-      makeRegion('vena-cava', 'Vena cava', 240, 220, { labelDe: 'Hohlvene' }),
-      makeRegion('right-atrium', 'Right atrium', 260, 400, { labelDe: 'Rechter Vorhof' }),
+      makeRegion('aorta', 'Aorta', 400, 140),
+      makeRegion('left-ventricle', 'Left ventricle', 500, 560),
+      makeRegion('vena-cava', 'Vena cava', 240, 220),
+      makeRegion('right-atrium', 'Right atrium', 260, 400),
     ];
     const sortedCardiac = sortRegionsPerceptually(
-      makePlate('cardiac', cardiacRegions, 'de'),
+      makePlate('cardiac', cardiacRegions, 'en'),
       cardiacRegions,
-      'de'
+      'en'
     );
     expect(sortedCardiac.map((r) => r.id)).toEqual([
       'vena-cava',
@@ -308,41 +305,35 @@ describe('formatAroundMeCallout (VoiceVista spatial orientation)', () => {
     makeRegion('right-atrium', 'Right atrium', 220, 340, { labelDe: 'Rechter Vorhof' }), // farthest 5th region
   ];
 
-  it('excludes activeRegion and speaks exact EN clock bearings for the 3 nearest neighbors (ignoring de locale)', () => {
+  it('excludes activeRegion and speaks exact EN clock bearings for the 3 nearest neighbors', () => {
     const active = heartRegions[0]!;
     const expected =
       "On Left ventricle. 11 o'clock: Aortic valve. 9 o'clock: Septum. 12 o'clock: Left atrium.";
     expect(formatAroundMeCallout(heartRegions, active, active.centroid, VIEW_BOX, 'en')).toBe(
       expected
     );
-    expect(formatAroundMeCallout(heartRegions, active, active.centroid, VIEW_BOX, 'de')).toBe(
-      expected
-    );
   });
 
-  it.each<AppLocale>(['en', 'de'])(
-    'formats open-canvas callout cleanly in English without an active region (%s)',
-    (locale) => {
-      const openCanvasRegions: readonly SemanticRegion[] = [
-        makeRegion('pulmonary-artery', 'Pulmonary artery', 530, 325, { labelDe: 'Lungenarterie' }), // ~2 o'clock, dist ~150
-        makeRegion('right-atrium', 'Right atrium', 200, 400, { labelDe: 'Rechter Vorhof' }), // 9 o'clock, dist 200
-        makeRegion('aorta', 'Aorta', 340, 296, { labelDe: 'Aorta' }), // ~11 o'clock, dist ~120
-        makeRegion('far-apex', 'Apex', 400, 760, { labelDe: 'Herzspitze' }), // 6 o'clock, dist 360 (excluded by top-3 cap)
-      ];
+  it('formats open-canvas callout cleanly in English without an active region', () => {
+    const openCanvasRegions: readonly SemanticRegion[] = [
+      makeRegion('pulmonary-artery', 'Pulmonary artery', 530, 325), // ~2 o'clock, dist ~150
+      makeRegion('right-atrium', 'Right atrium', 200, 400), // 9 o'clock, dist 200
+      makeRegion('aorta', 'Aorta', 340, 296), // ~11 o'clock, dist ~120
+      makeRegion('far-apex', 'Apex', 400, 760), // 6 o'clock, dist 360 (excluded by top-3 cap)
+    ];
 
-      const callout = formatAroundMeCallout(
-        openCanvasRegions,
-        null,
-        { x: 400, y: 400 },
-        VIEW_BOX,
-        locale
-      );
+    const callout = formatAroundMeCallout(
+      openCanvasRegions,
+      null,
+      { x: 400, y: 400 },
+      VIEW_BOX,
+      'en'
+    );
 
-      expect(callout).toBe(
-        "Open canvas. 11 o'clock: Aorta. 2 o'clock: Pulmonary artery. 9 o'clock: Right atrium."
-      );
-    }
-  );
+    expect(callout).toBe(
+      "Open canvas. 11 o'clock: Aorta. 2 o'clock: Pulmonary artery. 9 o'clock: Right atrium."
+    );
+  });
 
   it('sorts strictly by ascending Euclidean distance and deduplicates repeated region IDs', () => {
     const regions: readonly SemanticRegion[] = [
@@ -381,31 +372,25 @@ describe('formatAroundMeCallout (VoiceVista spatial orientation)', () => {
     expect(callout).toBe("Open canvas. 12 o'clock: North gate. 3 o'clock: East plaza.");
   });
 
-  it.each<AppLocale>(['en', 'de'])(
-    'returns clean English empty-plate guidance when regions are empty or unmappable (%s)',
-    (locale) => {
-      const expected = 'No named regions mapped on this plate.';
-      expect(formatAroundMeCallout([], null, { x: 400, y: 400 }, VIEW_BOX, locale)).toBe(expected);
-      expect(
-        formatAroundMeCallout(
-          [makeRegion('invalid', 'Invalid', Number.NaN, Number.NaN)],
-          null,
-          { x: 400, y: 400 },
-          VIEW_BOX,
-          locale
-        )
-      ).toBe(expected);
-    }
-  );
+  it('returns clean English empty-plate guidance when regions are empty or unmappable', () => {
+    const expected = 'No named regions mapped on this plate.';
+    expect(formatAroundMeCallout([], null, { x: 400, y: 400 }, VIEW_BOX, 'en')).toBe(expected);
+    expect(
+      formatAroundMeCallout(
+        [makeRegion('invalid', 'Invalid', Number.NaN, Number.NaN)],
+        null,
+        { x: 400, y: 400 },
+        VIEW_BOX,
+        'en'
+      )
+    ).toBe(expected);
+  });
 
   it('handles a single active region with no neighbors and strips trailing punctuation or exclamations', () => {
-    const soleRegion = makeRegion('sole', 'Aortic arch!.', 400, 200, { labelDe: 'Aortenbogen!' });
+    const soleRegion = makeRegion('sole', 'Aortic arch!.', 400, 200);
 
     expect(
       formatAroundMeCallout([soleRegion], soleRegion, soleRegion.centroid, VIEW_BOX, 'en')
-    ).toBe('On Aortic arch.');
-    expect(
-      formatAroundMeCallout([soleRegion], soleRegion, soleRegion.centroid, VIEW_BOX, 'de')
     ).toBe('On Aortic arch.');
   });
 });

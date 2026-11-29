@@ -87,7 +87,7 @@ export const ESPRESSO_LANGUAGES = [
 
 export type EspressoLanguage = (typeof ESPRESSO_LANGUAGES)[number];
 
-export const SUPPORTED_APP_LOCALES = ['en', 'de'] as const;
+export const SUPPORTED_APP_LOCALES = ['en'] as const;
 export type AppLocale = (typeof SUPPORTED_APP_LOCALES)[number];
 
 export const ESPRESSO_LIMITS = {
@@ -119,17 +119,13 @@ export const GRADIUM_CONSTANTS = {
   VAD_INACTIVITY_THRESHOLD: 0.72,
   DEFAULT_PADDING_BONUS: -0.8,
   VOICES: {
-    dePrimary: 'aBNlTApBeOlVKa23', // Lorena
-    deAlt: '3ZKKapPOvuWFcw9f', // Anton
     enPrimary: '4SZHfMpw-p46Ywgs', // Harper
     enAlt: 'POBHtemksfWQbng0', // Garrett
   },
 } as const;
 
 export const GEMINI_MODELS = {
-  DECISION: 'gemini-decision-1',
   NEON: 'gemini-4-neon',
-  HYDROGEN: 'gemini-4-hydrogen',
   LIVE: 'gemini-3.8-live',
 } as const;
 

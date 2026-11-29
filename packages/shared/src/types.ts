@@ -204,16 +204,6 @@ export interface PlateSummary {
   createdAt: string;
 }
 
-export interface DecisionGateResult {
-  lane: RoutingLane;
-  needsTactileSvg: boolean;
-  espressoKind: 'drawing' | 'diagram' | 'chart' | 'map' | 'none';
-  needsLiveWebContext: boolean;
-  userLanguage: AppLocale;
-  frameQuality?: 'good' | 'blurry' | 'too_close' | 'too_dark' | 'off_center';
-  coachingTip?: string;
-}
-
 export interface ExploreRequest {
   prompt: string;
   language: EspressoLanguage;
@@ -230,10 +220,6 @@ export type ExploreSseEvent =
       stage: 'analyze' | 'ground' | 'espresso' | 'sanitize' | 'bind';
       elapsedMs: number;
       detail: string;
-    }
-  | {
-      type: 'decision';
-      decision: DecisionGateResult;
     }
   | {
       type: 'tier1_preview';
@@ -293,34 +279,6 @@ export interface LensUpgradeRequest {
   appLocale: AppLocale;
   labels: boolean;
   photo: boolean;
-}
-
-export interface MapsPrewalkRequest {
-  destination: string;
-  origin?: string;
-  language: EspressoLanguage;
-  appLocale: AppLocale;
-  includeLiveAlerts?: boolean;
-}
-
-export interface MapsGroundingChunk {
-  title: string;
-  uri: string;
-  placeId?: string;
-}
-
-export interface MapsPrewalkResponse {
-  safetyNotice: string;
-  plate: TactilePlate;
-  landmarks: Array<{
-    name: string;
-    clockBearing: string;
-    distanceHint: string;
-    note: string;
-  }>;
-  transitAlerts: TransitAlert[];
-  citations: VerifiedCitation[];
-  mapsGroundingChunks: MapsGroundingChunk[];
 }
 
 export interface FingerQueryRequest {

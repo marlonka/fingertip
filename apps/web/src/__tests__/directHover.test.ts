@@ -12,7 +12,6 @@ vi.mock('../platform/apiClient', () => ({
   }),
   fetchVoiceAudio: vi.fn(async () => new ArrayBuffer(0)),
   transcribeVoiceAudio: vi.fn(async () => ''),
-  converseVoice: vi.fn(),
   fetchPlateBySlug: vi.fn(),
   streamExplore: vi.fn(),
   ApiProblemError: class ApiProblemError extends Error {},

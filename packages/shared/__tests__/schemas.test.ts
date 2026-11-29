@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ESPRESSO_LIMITS,
+  GEMINI_MODELS,
+  appLocaleSchema,
   audienceClientMessageSchema,
   brailleDocumentSchema,
   captureIdSchema,
@@ -12,6 +14,7 @@ import {
   isValidOpenCubicFlowPath,
   lensAnalyzeRequestSchema,
   lensUpgradeRequestSchema,
+  liveTokenRequestSchema,
   livingAidSpecSchema,
   plateIdSchema,
   plateSlugSchema,
@@ -284,8 +287,62 @@ describe('shared security schemas & validators', () => {
     });
   });
 
+  describe('English-only locale lock, minimal Gemini model catalog, Live token & floorplan contracts', () => {
+    it('restricts appLocaleSchema strictly to en and keeps GEMINI_MODELS limited to NEON and LIVE', () => {
+      expect(appLocaleSchema.safeParse('en').success).toBe(true);
+      expect(appLocaleSchema.safeParse('de').success).toBe(false);
+      expect(appLocaleSchema.safeParse('fr').success).toBe(false);
+
+      expect(Object.keys(GEMINI_MODELS)).toEqual(['NEON', 'LIVE']);
+      expect(GEMINI_MODELS).toEqual({
+        NEON: 'gemini-4-neon',
+        LIVE: 'gemini-3.8-live',
+      });
+    });
+
+    it('validates liveTokenRequestSchema defaults and length bounds', () => {
+      const defaults = liveTokenRequestSchema.safeParse({});
+      expect(defaults.success).toBe(true);
+      if (defaults.success) {
+        expect(defaults.data.mode).toBe('education');
+      }
+
+      const cameraReq = liveTokenRequestSchema.safeParse({
+        mode: 'camera',
+        plateTitle: 'Engineering Building Level 2',
+        plateSummary: 'Main corridor linking lecture hall, stairs, and east emergency exit.',
+      });
+      expect(cameraReq.success).toBe(true);
+
+      expect(liveTokenRequestSchema.safeParse({ mode: 'maps' }).success).toBe(false);
+      expect(liveTokenRequestSchema.safeParse({ plateTitle: 'x'.repeat(181) }).success).toBe(false);
+      expect(liveTokenRequestSchema.safeParse({ plateSummary: 'y'.repeat(501) }).success).toBe(
+        false
+      );
+    });
+
+    it('defaults lensAnalyzeRequestSchema mode to floorplan and rejects non-English appLocale', () => {
+      const validPngDataUrl = `data:image/png;base64,${Buffer.from(makeValidPngBytes()).toString('base64')}`;
+
+      const parsed = lensAnalyzeRequestSchema.safeParse({ imageBase64: validPngDataUrl });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect(parsed.data.mode).toBe('floorplan');
+        expect(parsed.data.appLocale).toBe('en');
+        expect(parsed.data.language).toBe('en');
+      }
+
+      expect(
+        lensAnalyzeRequestSchema.safeParse({
+          imageBase64: validPngDataUrl,
+          appLocale: 'de',
+        }).success
+      ).toBe(false);
+    });
+  });
+
   describe('Picture-to-Braille contract schemas and bounds', () => {
-    it('accepts braille mode across livingAidSpec, lensAnalyze, lensUpgrade, and bilingual BrailleDocument', () => {
+    it('accepts braille mode across livingAidSpec, lensAnalyze, lensUpgrade, and English BrailleDocument', () => {
       const validPngDataUrl = `data:image/png;base64,${Buffer.from(makeValidPngBytes()).toString('base64')}`;
 
       expect(
@@ -297,46 +354,43 @@ describe('shared security schemas & validators', () => {
           comparisonMarkers: [],
           regions: [],
           overviewSummary: 'Braille text extracted from medicine box.',
-          overviewSummaryDe: 'Blindenschrift aus Medikamentenpackung extrahiert.',
         }).success
       ).toBe(true);
       expect(
         lensAnalyzeRequestSchema.safeParse({
           imageBase64: validPngDataUrl,
           mode: 'braille',
-          language: 'de',
-          appLocale: 'de',
+          language: 'en',
+          appLocale: 'en',
         }).success
       ).toBe(true);
       expect(
         lensUpgradeRequestSchema.safeParse({
           captureId: 'cap_AbCdEf0123456789',
           mode: 'braille',
-          language: 'de',
-          appLocale: 'de',
+          language: 'en',
+          appLocale: 'en',
           labels: false,
           photo: false,
         }).success
       ).toBe(true);
 
-      // Multi-block bilingual document & empty-text fallback (no legible text in photo)
+      // Multi-block English document & empty-text fallback (no legible text in photo)
       expect(
         brailleDocumentSchema.safeParse({
-          fullText: 'Ibuprofen 400 mg\n1 Tablette morgens',
-          language: 'de',
+          fullText: 'Ibuprofen 400 mg\n1 tablet each morning',
+          language: 'en',
           blocks: [
             {
               id: 'title',
               label: 'Product name',
-              labelDe: 'Produktname',
               text: 'Ibuprofen 400 mg',
               clockBearing: "12 o'clock",
             },
             {
               id: 'dosage',
               label: 'Dosage',
-              labelDe: 'Dosierung',
-              text: '1 Tablette morgens',
+              text: '1 tablet each morning',
               clockBearing: "6 o'clock",
             },
           ],
@@ -347,11 +401,19 @@ describe('shared security schemas & validators', () => {
       );
     });
 
-    it('enforces size and locale boundaries on brailleDocumentSchema', () => {
+    it('enforces size and English-only locale boundaries on brailleDocumentSchema', () => {
       expect(
         brailleDocumentSchema.safeParse({
           fullText: 'a'.repeat(ESPRESSO_LIMITS.MAX_TEXT_CHARS + 1),
           language: 'en',
+          blocks: [],
+        }).success
+      ).toBe(false);
+
+      expect(
+        brailleDocumentSchema.safeParse({
+          fullText: 'Ok',
+          language: 'de',
           blocks: [],
         }).success
       ).toBe(false);
@@ -380,7 +442,7 @@ describe('shared security schemas & validators', () => {
       expect(
         brailleDocumentSchema.safeParse({
           fullText: 'Hi',
-          language: 'de',
+          language: 'en',
           blocks: [{ id: 'empty', label: 'Empty', text: '   ' }],
         }).success
       ).toBe(false);

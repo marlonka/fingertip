@@ -97,32 +97,29 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
     expect(crlf.dots).toEqual(lf.dots);
   });
 
-  it('applies German DIN 32976 Basisschrift capital/punctuation rules, normalizes curly typography, and tags cell metadata', () => {
+  it('applies English Grade-1 capital/punctuation rules, normalizes curly typography, and tags cell metadata', () => {
     const en = compileBrailleCells('A.?', { includeCapitalSign: true, locale: 'en' });
-    const de = compileBrailleCells('A.?', { includeCapitalSign: true, locale: 'de' });
 
     // EN: dot-6 cap (0b100000), a, '.' = 2-5-6 (0b110010), '?' = 2-3-6 (0b100110)
     expect(en.cells.map((c) => c.mask)).toEqual([0b100000, 0b000001, 0b110010, 0b100110]);
-    // DE: dots 4-6 cap (0b101000), a, '.' = dot 3 (0b000100), '?' = 2-6 (0b100010)
-    expect(de.cells.map((c) => c.mask)).toEqual([0b101000, 0b000001, 0b000100, 0b100010]);
-    expect(de.cells.map((c) => ({ kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
+    expect(en.cells.map((c) => ({ kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
       { kind: 'capital_sign', sourceChar: undefined },
       { kind: 'char', sourceChar: 'A' },
       { kind: 'char', sourceChar: '.' },
       { kind: 'char', sourceChar: '?' },
     ]);
 
-    // Full DIN 32976 punctuation + curly quotes/dashes/apostrophes + digits
-    const deFull = compileBrailleCells('„Hi“ – it’s !,;:()/', {
+    // Punctuation + curly quotes/dashes/apostrophes
+    const enFull = compileBrailleCells('“Hi” – it’s !,;:()/', {
       includeCapitalSign: true,
-      locale: 'de',
+      locale: 'en',
     });
-    expect(deFull.cells.map((c) => c.mask)).toEqual([
-      0b100110, // „ -> "
-      0b101000, // DE capital sign
+    expect(enFull.cells.map((c) => c.mask)).toEqual([
+      0b100110, // “ -> "
+      0b100000, // EN capital sign (dot 6)
       0b010011, // H
       0b001010, // i
-      0b100110, // “ -> "
+      0b100110, // ” -> "
       0b000000, // space
       0b100100, // – -> -
       0b000000, // space
@@ -139,13 +136,13 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
       0b110110, // )
       0b001100, // /
     ]);
-    expect(deFull.cells.at(0)?.sourceChar).toBe('"');
-    expect(deFull.cells.at(6)?.sourceChar).toBe('-');
-    expect(deFull.cells.at(10)?.sourceChar).toBe("'");
-    expect(deFull.cells.at(5)?.kind).toBe('space');
+    expect(enFull.cells.at(0)?.sourceChar).toBe('"');
+    expect(enFull.cells.at(6)?.sourceChar).toBe('-');
+    expect(enFull.cells.at(10)?.sourceChar).toBe("'");
+    expect(enFull.cells.at(5)?.kind).toBe('space');
 
-    const deNum = compileBrailleCells('42', { locale: 'de' });
-    expect(deNum.cells.map((c) => ({ mask: c.mask, kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
+    const enNum = compileBrailleCells('42', { locale: 'en' });
+    expect(enNum.cells.map((c) => ({ mask: c.mask, kind: c.kind, sourceChar: c.sourceChar }))).toEqual([
       { mask: 0b111100, kind: 'number_sign', sourceChar: undefined },
       { mask: 0b011001, kind: 'char', sourceChar: '4' },
       { mask: 0b000011, kind: 'char', sourceChar: '2' },
@@ -162,7 +159,7 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
   });
 
   it('renders allowlist-safe 1-cell and 2-cell macro Braille SVGs aligned 1:1 with semantic regions', () => {
-    const hCells = compileBrailleCells('H', { includeCapitalSign: true, locale: 'de' }).cells;
+    const hCells = compileBrailleCells('H', { includeCapitalSign: true, locale: 'en' }).cells;
     const hCell = hCells.at(1);
     expect(hCell).toBeDefined();
     if (!hCell) {
@@ -205,7 +202,7 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
     expect(svgNoSockets).not.toContain('data-role="braille-socket"');
 
     // 2-cell layout with divider + space cell
-    const twoCells = compileBrailleCells('H ', { includeCapitalSign: false, locale: 'de' }).cells;
+    const twoCells = compileBrailleCells('H ', { includeCapitalSign: false, locale: 'en' }).cells;
     const svg2 = renderMacroBraillePlateSvg(twoCells, { cellsPerFrame: 2 });
     expect(svg2).toContain(
       '<line id="braille_divider" data-role="braille-divider" x1="500" y1="90" x2="500" y2="910" stroke="#8C8C8C" stroke-width="2" />'
@@ -219,7 +216,7 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
     expect(svg2.match(/data-role="braille-socket"/g)).toHaveLength(9);
 
     // Verify 1:1 semantic region alignment and Zod validity
-    const regions = buildBraillePlateRegions(twoCells, { cellsPerFrame: 2, locale: 'de' });
+    const regions = buildBraillePlateRegions(twoCells, { cellsPerFrame: 2, locale: 'en' });
     expect(regions).toHaveLength(2);
     expect(regions.at(0)?.id).toBe('braille_cell_0');
     expect(regions.at(0)?.role).toBe('region');

@@ -1,425 +1,673 @@
 import {
   useCallback,
   useEffect,
-  useId,
+  useMemo,
   useRef,
   useState,
   type JSX,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react';
-import type { AppLocale, ExploreSseEvent, TactilePlate } from '@fingertip/shared';
-import { AppShell } from '../components/AppShell';
-import { TactileSvgCanvas } from '../components/TactileSvgCanvas';
 import type {
-  TactileSessionController,
-  TactileSpatialPin,
-} from '../engine/TactileSessionController';
-import { announceToAT, clearPendingLiveRegions } from '../platform/a11yAnnouncer';
+  ExploreRequest,
+  ExploreSseEvent,
+  LensAnalyzeRequest,
+  LensAnalyzeResponse,
+  TactilePlate,
+} from '@fingertip/shared';
+import { AppShell } from '../components/AppShell';
 import {
-  ApiProblemError,
-  converseVoice,
+  FloorPlanCameraOverlay,
+  type FloorPlanCameraApi,
+} from '../components/FloorPlanCameraOverlay';
+import {
+  TactileSvgCanvas,
+  type TactileCanvasZoomApi,
+} from '../components/TactileSvgCanvas';
+import type { TactileSessionController } from '../engine/TactileSessionController';
+import {
+  GeminiLiveClient,
+  type GeminiLiveState,
+  type GeminiLiveToolCall,
+  type GeminiLiveToolResult,
+} from '../engine/geminiLiveClient';
+import {
+  analyzeLens,
   fetchPlateBySlug,
   streamExplore,
 } from '../platform/apiClient';
+import type { CapturedPhoto } from '../platform/cameraBridge';
 import { isNativeCapacitor } from '../platform/capacitorEnv';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
-import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 
-export interface CorePageProps {
-  onOpenExport?: () => void;
-  onOpenJudgeUnlock?: () => void;
+const CAMERA_READY_WAIT_MS = 3_000;
+const MAX_TOOL_REGIONS = 24;
+const MAX_DRAW_PARTS = 16;
+
+type ExploreControllerHandle = Pick<
+  TactileSessionController,
+  'startProgressPulse' | 'stopProgressPulse' | 'playVoiceChime' | 'playShutterEarcon'
+>;
+
+export interface ExploreHeaderStatusInput {
+  readonly liveState: GeminiLiveState;
+  readonly liveSpeaking: boolean;
+  readonly micPaused: boolean;
+  readonly isDrawing: boolean;
+  readonly isCapturingFloorPlan: boolean;
+  readonly cameraOpen: boolean;
+  readonly zoomFactor: number;
 }
 
-const HOLD_TO_SPEAK_THRESHOLD_MS = 380;
-const TAP_LISTEN_MAX_MS = 60_000;
-const VOICE_CAPTURE_MIN_STOP_MS = 350;
-const VOICE_POINTER_CLICK_DEDUP_MS = 500;
-
-export type VoiceListenMode = 'hold' | 'tap';
-
-export interface VoiceButtonGestureState {
-  activePointerId: number | null;
-  pressStartMs: number;
-  startedOnDown: boolean;
-  tapMode: boolean;
-  lastPointerEventMs: number;
-  pointerGestureHandled: boolean;
-  captureStartedAtMs: number;
+export function resolveExploreHeaderStatus(input: ExploreHeaderStatusInput): string | undefined {
+  if (input.isCapturingFloorPlan) {
+    return 'Reading floor plan';
+  }
+  if (input.cameraOpen) {
+    return 'Camera';
+  }
+  if (input.isDrawing) {
+    return 'Drawing';
+  }
+  if (input.zoomFactor >= 1.05) {
+    const rounded = Math.round(input.zoomFactor);
+    const formatted =
+      Math.abs(input.zoomFactor - rounded) < 0.08
+        ? String(rounded)
+        : input.zoomFactor.toFixed(1);
+    return `Zoom ${formatted}×`;
+  }
+  if (input.liveSpeaking) {
+    return 'Speaking';
+  }
+  if (input.liveState === 'connected') {
+    return input.micPaused ? 'Mic paused' : 'Live';
+  }
+  if (input.liveState === 'connecting') {
+    return 'Connecting';
+  }
+  if (input.liveState === 'reconnecting') {
+    return 'Reconnecting';
+  }
+  if (input.liveState === 'error') {
+    return 'Voice offline';
+  }
+  return undefined;
 }
 
-export type VoiceButtonAction =
-  | { readonly kind: 'noop' }
-  | { readonly kind: 'start'; readonly mode: VoiceListenMode; readonly armTapTimeout: boolean }
-  | { readonly kind: 'promote_tap' }
-  | { readonly kind: 'stop' };
+export function resolveVoiceHairlineClass(input: {
+  readonly liveState: GeminiLiveState;
+  readonly liveSpeaking: boolean;
+  readonly micPaused: boolean;
+  readonly isDrawing: boolean;
+  readonly isCapturingFloorPlan: boolean;
+}): string {
+  if (
+    input.liveState === 'connecting' ||
+    input.liveState === 'reconnecting' ||
+    input.micPaused
+  ) {
+    return 'bg-[#D9D9D9]';
+  }
+  if (input.liveSpeaking || input.isDrawing || input.isCapturingFloorPlan) {
+    return 'bg-[#222222]';
+  }
+  return 'bg-[#FFCF22]';
+}
 
-export function createVoiceButtonGestureState(): VoiceButtonGestureState {
-  return {
-    activePointerId: null,
-    pressStartMs: 0,
-    startedOnDown: false,
-    tapMode: false,
-    lastPointerEventMs: Number.NEGATIVE_INFINITY,
-    pointerGestureHandled: false,
-    captureStartedAtMs: Number.NEGATIVE_INFINITY,
+function getOptionalStringArg(args: Record<string, unknown>, key: string): string | undefined {
+  const raw = args[key];
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function formatRegionListEntry(label: string, clockBearing?: string): string {
+  const cleanLabel = label.replace(/!+/g, '').trim();
+  const cleanBearing = clockBearing?.replace(/!+/g, '').trim();
+  if (cleanBearing && cleanBearing.length > 0) {
+    return `${cleanLabel} (${cleanBearing})`;
+  }
+  return cleanLabel;
+}
+
+export function formatPlateContextUpdate(plate: TactilePlate, zoomFactor: number): string {
+  const safeZoom = Number.isFinite(zoomFactor) && zoomFactor >= 1 ? zoomFactor : 1;
+  const rounded = Math.round(safeZoom);
+  const zoomText =
+    Math.abs(safeZoom - rounded) < 0.08 ? `${String(rounded)}x` : `${safeZoom.toFixed(1)}x`;
+  const cleanTitle = plate.title.replace(/!+/g, '.').trim();
+  const cleanOverview = plate.livingAid.overviewSummary
+    .replace(/!+/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const labels = plate.livingAid.regions
+    .slice(0, 16)
+    .map((r) => formatRegionListEntry(r.label, r.clockBearing))
+    .filter((entry) => entry.length > 0);
+
+  const segments = [`Current plate: ${cleanTitle} (${plate.kind}, zoom ${zoomText}).`];
+  if (cleanOverview.length > 0) {
+    segments.push(cleanOverview);
+  }
+  if (labels.length > 0) {
+    segments.push(`Regions: ${labels.join(', ')}.`);
+  }
+  return segments.join(' ');
+}
+
+export interface FloorPlanAnalyzerDeps {
+  readonly analyzeLensFn?: (
+    req: LensAnalyzeRequest,
+    signal?: AbortSignal
+  ) => Promise<LensAnalyzeResponse>;
+  readonly getController: () => ExploreControllerHandle | null;
+  readonly getZoomApi: () => TactileCanvasZoomApi | null;
+  readonly setCameraOpen: (open: boolean) => void;
+  readonly setZoomFactor: (zoom: number) => void;
+  readonly setPlate: (plate: TactilePlate) => void;
+  readonly setCapturingState: (busy: boolean, statusText?: string) => void;
+  readonly beginAbort: () => AbortController;
+  readonly isCurrentAbort: (ac: AbortController) => boolean;
+  readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
+  readonly sendContextUpdate?: (text: string) => void;
+}
+
+export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
+  const analyzeFn = deps.analyzeLensFn ?? analyzeLens;
+
+  return async (
+    photo: CapturedPhoto,
+    focusNote?: string,
+    options?: { readonly syncContext?: boolean }
+  ): Promise<TactilePlate> => {
+    const ac = deps.beginAbort();
+    const ctrl = deps.getController();
+    ctrl?.playShutterEarcon();
+    deps.setCapturingState(true, 'Reading floor plan');
+    ctrl?.startProgressPulse({ speakStart: false, locale: 'en' });
+
+    try {
+      const response = await analyzeFn(
+        {
+          imageBase64: photo.imageBase64,
+          ...(focusNote ? { prompt: focusNote } : {}),
+          language: 'en',
+          appLocale: 'en',
+          mode: 'floorplan',
+        },
+        ac.signal
+      );
+
+      if (ac.signal.aborted || !deps.isCurrentAbort(ac)) {
+        throw new Error('Floor plan analysis was superseded.');
+      }
+
+      deps.setCameraOpen(false);
+      deps.getZoomApi()?.zoomTo(1, { announce: false });
+      deps.setZoomFactor(1);
+      deps.onPlateReadyBeforeStore?.(response.plate);
+      deps.setPlate(response.plate);
+      deps.getController()?.stopProgressPulse();
+      deps.getController()?.playVoiceChime('arrival');
+
+      if (options?.syncContext) {
+        deps.sendContextUpdate?.(formatPlateContextUpdate(response.plate, 1));
+      }
+
+      return response.plate;
+    } finally {
+      if (deps.isCurrentAbort(ac)) {
+        deps.getController()?.stopProgressPulse();
+        deps.setCapturingState(false, undefined);
+      }
+    }
   };
 }
 
-export function reduceVoiceBarPointerDown(
-  state: VoiceButtonGestureState,
-  input: {
-    readonly pointerId: number;
-    readonly pointerType: string;
-    readonly button: number;
-    readonly now: number;
-    readonly listening: boolean;
-  }
-): VoiceButtonAction {
-  if (input.pointerType === 'mouse' && input.button !== 0) {
-    return { kind: 'noop' };
-  }
-  state.activePointerId = input.pointerId;
-  state.pressStartMs = input.now;
-  state.lastPointerEventMs = input.now;
-  state.pointerGestureHandled = true;
-
-  if (input.listening) {
-    state.startedOnDown = false;
-    return { kind: 'noop' };
-  }
-
-  state.startedOnDown = true;
-  state.tapMode = false;
-  return { kind: 'start', mode: 'hold', armTapTimeout: false };
+export interface ExploreToolHandlerDeps {
+  readonly getPlate: () => TactilePlate | null;
+  readonly getZoomFactor: () => number;
+  readonly setPlate: (plate: TactilePlate) => void;
+  readonly setZoomFactor: (zoom: number) => void;
+  readonly setCameraOpen: (open: boolean) => void;
+  readonly getCameraOpen: () => boolean;
+  readonly getCameraApi: () => FloorPlanCameraApi | null;
+  readonly waitForCameraApi: (timeoutMs?: number) => Promise<FloorPlanCameraApi | null>;
+  readonly getZoomApi: () => TactileCanvasZoomApi | null;
+  readonly getController: () => ExploreControllerHandle | null;
+  readonly analyzeFloorPlanPhoto: (
+    photo: CapturedPhoto,
+    focusNote?: string,
+    options?: { readonly syncContext?: boolean }
+  ) => Promise<TactilePlate>;
+  readonly streamExploreFn?: (
+    req: ExploreRequest,
+    onEvent: (event: ExploreSseEvent) => void,
+    signal?: AbortSignal
+  ) => Promise<void>;
+  readonly beginDrawAbort?: () => AbortController;
+  readonly isCurrentDrawAbort?: (ac: AbortController) => boolean;
+  readonly onDrawingChange?: (drawing: boolean) => void;
+  readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
 }
 
-export function reduceVoiceBarPointerUp(
-  state: VoiceButtonGestureState,
-  input: {
-    readonly pointerId: number;
-    readonly now: number;
-    readonly listening: boolean;
-  }
-): VoiceButtonAction {
-  if (state.activePointerId !== input.pointerId) {
-    return { kind: 'noop' };
-  }
-  state.activePointerId = null;
-  state.lastPointerEventMs = input.now;
+export function createExploreToolHandler(
+  deps: ExploreToolHandlerDeps
+): (call: GeminiLiveToolCall) => Promise<GeminiLiveToolResult> {
+  const streamFn = deps.streamExploreFn ?? streamExplore;
 
-  if (!state.startedOnDown) {
-    // Second tap while already listening -> stop only after anti-double-trigger guard.
-    if (input.listening && input.now - state.captureStartedAtMs >= VOICE_CAPTURE_MIN_STOP_MS) {
-      return { kind: 'stop' };
-    }
-    return { kind: 'noop' };
-  }
+  return async (call: GeminiLiveToolCall): Promise<GeminiLiveToolResult> => {
+    switch (call.name) {
+      case 'draw_illustration': {
+        const subject = getOptionalStringArg(call.args, 'subject');
+        const prompt = getOptionalStringArg(call.args, 'prompt');
+        const effectivePrompt = prompt ?? subject;
+        const effectiveSubject = subject ?? prompt ?? 'illustration';
 
-  if (!input.listening) {
-    return { kind: 'noop' };
-  }
+        if (!effectivePrompt) {
+          return {
+            result: { ok: false, error: 'Missing illustration subject or prompt.' },
+            scheduling: 'WHEN_IDLE',
+          };
+        }
 
-  const holdMs = input.now - state.pressStartMs;
-  if (holdMs >= HOLD_TO_SPEAK_THRESHOLD_MS) {
-    // Hold-to-talk release -> stop and send full spoken prompt.
-    return { kind: 'stop' };
-  }
+        const ac = deps.beginDrawAbort ? deps.beginDrawAbort() : new AbortController();
+        const isCurrent = (): boolean =>
+          deps.isCurrentDrawAbort ? deps.isCurrentDrawAbort(ac) : true;
 
-  // Quick tap (< 380ms) or VoiceOver synthetic down+up -> stay listening in Tap-to-Talk.
-  state.tapMode = true;
-  return { kind: 'promote_tap' };
-}
+        deps.onDrawingChange?.(true);
+        deps.getController()?.startProgressPulse({ speakStart: false, locale: 'en' });
 
-export function reduceVoiceBarPointerCancel(
-  state: VoiceButtonGestureState,
-  input: {
-    readonly pointerId: number;
-    readonly now: number;
-    readonly listening: boolean;
-  }
-): VoiceButtonAction {
-  if (state.activePointerId !== input.pointerId) {
-    return { kind: 'noop' };
-  }
-  state.activePointerId = null;
-  state.lastPointerEventMs = input.now;
-  state.pointerGestureHandled = false;
+        let readyPlate: TactilePlate | null = null;
+        let streamError: string | null = null;
 
-  if (state.startedOnDown && input.listening) {
-    const holdMs = input.now - state.pressStartMs;
-    if (holdMs >= HOLD_TO_SPEAK_THRESHOLD_MS) {
-      return { kind: 'stop' };
-    }
-    // Promote cleanly to Tap-to-Talk so the microphone is never orphaned on gesture cancel.
-    state.tapMode = true;
-    return { kind: 'promote_tap' };
-  }
+        try {
+          await streamFn(
+            {
+              prompt: effectivePrompt,
+              language: 'en',
+              appLocale: 'en',
+              labels: false,
+              photo: false,
+              includeLiveWeb: true,
+            },
+            (event) => {
+              if (ac.signal.aborted || !isCurrent()) {
+                return;
+              }
+              if (event.type === 'plate_ready') {
+                readyPlate = event.plate;
+                deps.getZoomApi()?.zoomTo(1, { announce: false });
+                deps.setZoomFactor(1);
+                deps.onPlateReadyBeforeStore?.(event.plate);
+                deps.setPlate(event.plate);
+                deps.getController()?.stopProgressPulse();
+                deps.getController()?.playVoiceChime('arrival');
+              } else if (event.type === 'error') {
+                streamError = event.problem.detail || 'Could not generate tactile illustration.';
+                deps.getController()?.stopProgressPulse();
+              } else if (event.type === 'done') {
+                deps.getController()?.stopProgressPulse();
+              }
+            },
+            ac.signal
+          );
 
-  return { kind: 'noop' };
-}
+          if (readyPlate !== null) {
+            const plate: TactilePlate = readyPlate;
+            const parts = plate.livingAid.regions
+              .slice(0, MAX_DRAW_PARTS)
+              .map((region) => formatRegionListEntry(region.label, region.clockBearing));
+            return {
+              result: {
+                ok: true,
+                title: plate.title,
+                overview: plate.livingAid.overviewSummary,
+                parts,
+              },
+              scheduling: 'WHEN_IDLE',
+            };
+          }
 
-export function reduceVoiceBarClick(
-  state: VoiceButtonGestureState,
-  input: {
-    readonly now: number;
-    readonly listening: boolean;
-  }
-): VoiceButtonAction {
-  // Monotonic pointer-sequence dedup: suppresses compatibility clicks (including iOS VoiceOver
-  // `detail === 0` clicks after synthetic pointerdown/pointerup) without leaking a stale
-  // `pointerGestureHandled` flag if a previous pointerup never produced a click.
-  const withinPointerWindow =
-    input.now - state.lastPointerEventMs < VOICE_POINTER_CLICK_DEDUP_MS;
-  if (withinPointerWindow || (state.pointerGestureHandled && state.activePointerId !== null)) {
-    state.pointerGestureHandled = false;
-    return { kind: 'noop' };
-  }
-  state.pointerGestureHandled = false;
-
-  // Pure keyboard Enter/Space or pure AT click-only activation toggles Tap-to-Talk cleanly.
-  if (input.listening) {
-    if (input.now - state.captureStartedAtMs >= VOICE_CAPTURE_MIN_STOP_MS) {
-      return { kind: 'stop' };
-    }
-    return { kind: 'noop' };
-  }
-
-  state.tapMode = true;
-  return { kind: 'start', mode: 'tap', armTapTimeout: true };
-}
-
-// Session-scoped guard so onboarding plays once per app launch without repeating on tab revisit.
-let hasSpokenSessionOnboarding = false;
-
-const VOICE_COPY = {
-  en: {
-    pageHeading: 'Fingertip tactile canvas',
-    readyLabel: 'Hold or tap to talk',
-    listeningHoldLabel: 'Listening — release to send',
-    listeningTapLabel: 'Listening — tap again to send',
-    voiceBarHint:
-      'Tap once to start speaking and tap again to send, or press and hold while you talk and release to send. With VoiceOver or TalkBack, double-tap once to speak and double-tap again to send.',
-    thinkingLabel: 'Thinking…',
-    drawingLabel: 'Drawing…',
-    onboardingGreeting:
-      'Welcome to Fingertip. Slide one finger across the middle of the screen to feel the human heart. The outer wall vibrates strongly and interior walls gently. Whenever you want to talk to me or feel something new, tap the wide button at the bottom once to speak and tap again to send, or hold it down while you talk.',
-    plateReady: (subject: string) =>
-      `Your ${subject} is ready to feel. Slide one finger across the screen to find the outer outline.`,
-    didNotCatch:
-      'I did not catch that. Tap the wide button at the bottom once to speak and tap again to send, or hold it down while you talk.',
-    micUnavailable:
-      'Microphone is unavailable. Allow microphone access or open Menu to type what you want to feel.',
-    errJudgeLocked:
-      'Live drawing requires access unlock. Open Menu to enter the passcode.',
-    errRateLimit: 'The drawing queue is busy. Wait a few seconds and try again.',
-    errBadInput:
-      'I could not turn that into a tactile outline. Name a concrete object, animal, or landmark.',
-    errGeneric:
-      'I could not finish that drawing right now. Keep feeling this plate, or press the bottom button to ask again.',
-    talkButtonFirstCue: 'Talk button. Lift and tap once to talk, or press and hold.',
-    talkButtonShortCue: 'Talk button.',
-  },
-  de: {
-    pageHeading: 'Fingertip Tastfläche',
-    readyLabel: 'Halten oder tippen zum Sprechen',
-    listeningHoldLabel: 'Ich höre zu — loslassen zum Senden',
-    listeningTapLabel: 'Ich höre zu — erneut tippen zum Senden',
-    voiceBarHint:
-      'Einmal tippen zum Sprechen und erneut tippen zum Senden, oder beim Sprechen gedrückt halten und loslassen. Mit VoiceOver oder TalkBack einmal doppeltippen zum Sprechen und erneut doppeltippen zum Senden.',
-    thinkingLabel: 'Denke nach…',
-    drawingLabel: 'Erstelle Tastbild…',
-    onboardingGreeting:
-      'Willkommen bei Fingertip. Gleite mit einem Finger über die Mitte des Bildschirms, um das Herz zu ertasten. Die Außenwand vibriert stark und Innenlinien sanft. Wenn du mit mir sprechen oder etwas Neues fühlen möchtest, tippe die breite Taste ganz unten einmal an zum Sprechen und erneut zum Senden, oder halte sie beim Sprechen gedrückt.',
-    plateReady: (subject: string) =>
-      `Dein Tastbild ${subject} ist bereit. Gleite mit einem Finger über den Bildschirm, um die Außenlinie zu finden.`,
-    didNotCatch:
-      'Das habe ich nicht verstanden. Tippe die breite Taste ganz unten einmal an zum Sprechen und erneut zum Senden, oder halte sie beim Sprechen gedrückt.',
-    micUnavailable:
-      'Kein Mikrofon verfügbar. Bitte erlaube den Mikrofonzugriff oder öffne das Menü zur Texteingabe.',
-    errJudgeLocked:
-      'Für neue Zeichnungen ist der Freigabe-Code erforderlich. Öffne das Menü zur Eingabe.',
-    errRateLimit: 'Die Warteschlange ist gerade voll. Bitte versuche es in wenigen Sekunden erneut.',
-    errBadInput:
-      'Das ließ sich nicht als Tastbild zeichnen. Nenne ein konkretes Objekt, Tier oder Bauwerk.',
-    errGeneric:
-      'Die Zeichnung hat gerade nicht geklappt. Du kannst dieses Bild weiter ertasten oder es über die untere Taste noch einmal versuchen.',
-    talkButtonFirstCue: 'Sprechen-Taste. Finger heben, dann einmal tippen oder gedrückt halten.',
-    talkButtonShortCue: 'Sprechen-Taste.',
-  },
-} as const;
-
-function ensureSentenceEnding(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return '';
-  }
-  return /[.?:]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-}
-
-function startsWithTitleBoundary(overview: string, title: string): boolean {
-  if (!title || !overview) {
-    return false;
-  }
-  if (!overview.toLowerCase().startsWith(title.toLowerCase())) {
-    return false;
-  }
-  const remainder = overview.slice(title.length);
-  return remainder.length === 0 || /^[\s.,:;—–-]/.test(remainder);
-}
-
-/**
- * Builds the immediate spoken explanation when a freshly generated plate arrives,
- * pairing the localized title with `overviewSummary` without duplicating a leading title.
- */
-export function buildPlateArrivalNarration(
-  plate: TactilePlate,
-  fallbackSubject: string,
-  locale: AppLocale,
-  playedReadyCue: boolean
-): string {
-  const rawTitle =
-    locale === 'de' && plate.titleDe ? plate.titleDe : plate.title || fallbackSubject;
-  const cleanTitle = rawTitle.replace(/!+/g, '').replace(/\.+$/g, '').trim();
-  const rawOverview =
-    locale === 'de' && plate.livingAid.overviewSummaryDe
-      ? plate.livingAid.overviewSummaryDe
-      : plate.livingAid.overviewSummary;
-  const cleanOverview = rawOverview.replace(/!+/g, '.').replace(/\s+/g, ' ').trim();
-  const hasLeadingTitle = startsWithTitleBoundary(cleanOverview, cleanTitle);
-
-  if (playedReadyCue) {
-    if (cleanOverview) {
-      if (!cleanTitle || hasLeadingTitle) {
-        return ensureSentenceEnding(cleanOverview);
+          return {
+            result: {
+              ok: false,
+              error: streamError ?? `Could not draw ${effectiveSubject}.`,
+            },
+            scheduling: 'WHEN_IDLE',
+          };
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error && err.message.trim().length > 0
+              ? err.message
+              : `Could not draw ${effectiveSubject}.`;
+          return {
+            result: { ok: false, error: message },
+            scheduling: 'WHEN_IDLE',
+          };
+        } finally {
+          if (isCurrent()) {
+            deps.getController()?.stopProgressPulse();
+            deps.onDrawingChange?.(false);
+          }
+        }
       }
-      return `${cleanTitle}. ${ensureSentenceEnding(cleanOverview)}`;
+
+      case 'open_camera': {
+        deps.setCameraOpen(true);
+        return {
+          result: {
+            ok: true,
+            cameraOpen: true,
+            guidance:
+              'Live camera viewfinder is open. Hold the phone flat above the 2D floor plan and say capture when ready.',
+          },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      case 'capture_floor_plan': {
+        const focusNote = getOptionalStringArg(call.args, 'focusNote');
+        let cameraApi = deps.getCameraApi();
+        if (!deps.getCameraOpen() || !cameraApi) {
+          deps.setCameraOpen(true);
+          cameraApi = await deps.waitForCameraApi(CAMERA_READY_WAIT_MS);
+        }
+
+        if (!cameraApi) {
+          return {
+            result: {
+              ok: false,
+              error: 'Camera viewfinder is not ready yet. Point at the floor plan or tap Choose photo.',
+            },
+            scheduling: 'WHEN_IDLE',
+          };
+        }
+
+        try {
+          const photo = await cameraApi.captureFrame();
+          const plate = await deps.analyzeFloorPlanPhoto(photo, focusNote, { syncContext: false });
+          const roomsAndLandmarks = plate.livingAid.regions
+            .slice(0, MAX_TOOL_REGIONS)
+            .map((region) => formatRegionListEntry(region.label, region.clockBearing));
+          return {
+            result: {
+              ok: true,
+              title: plate.title,
+              overview: plate.livingAid.overviewSummary,
+              roomsAndLandmarks,
+            },
+            scheduling: 'WHEN_IDLE',
+          };
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error && err.message.trim().length > 0
+              ? err.message
+              : 'Could not capture and read the floor plan.';
+          return {
+            result: { ok: false, error: message },
+            scheduling: 'WHEN_IDLE',
+          };
+        }
+      }
+
+      case 'close_camera': {
+        deps.setCameraOpen(false);
+        return {
+          result: { ok: true, cameraOpen: false },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      case 'zoom_in': {
+        const regionName = getOptionalStringArg(call.args, 'regionName');
+        const zoomResult = deps.getZoomApi()?.zoomTo(3, {
+          ...(regionName ? { regionName } : {}),
+          announce: false,
+        });
+        deps.setZoomFactor(3);
+        deps.getController()?.playVoiceChime('confirm');
+        return {
+          result: {
+            ok: true,
+            zoom: 3,
+            focusedRegion: zoomResult?.focusedRegionLabel ?? 'center',
+          },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      case 'zoom_out': {
+        deps.getZoomApi()?.zoomTo(1, { announce: false });
+        deps.setZoomFactor(1);
+        deps.getController()?.playVoiceChime('confirm');
+        return {
+          result: { ok: true, zoom: 1 },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      case 'describe_current_plate': {
+        const plate = deps.getPlate();
+        const zoom = deps.getZoomFactor();
+        if (!plate) {
+          return {
+            result: { ok: false, error: 'No tactile plate is loaded yet.' },
+            scheduling: 'WHEN_IDLE',
+          };
+        }
+        const regions = plate.livingAid.regions.slice(0, MAX_TOOL_REGIONS).map((region) => ({
+          id: region.id,
+          label: region.label,
+          ...(region.clockBearing ? { clockBearing: region.clockBearing } : {}),
+          description: region.description,
+        }));
+        return {
+          result: {
+            ok: true,
+            title: plate.title,
+            kind: plate.kind,
+            category: plate.category,
+            zoom,
+            overview: plate.livingAid.overviewSummary,
+            regions,
+          },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      default:
+        return {
+          result: { ok: false, error: `Unknown tool: ${call.name}` },
+          scheduling: 'WHEN_IDLE',
+        };
     }
-    return cleanTitle ? `${cleanTitle}.` : '';
-  }
-
-  const readyLead = VOICE_COPY[locale].plateReady(cleanTitle || fallbackSubject.trim());
-  if (!cleanOverview) {
-    return readyLead;
-  }
-  const overviewRemainder = hasLeadingTitle
-    ? cleanOverview.slice(cleanTitle.length).replace(/^[\s.,:;—–-]+/, '').trim()
-    : cleanOverview;
-  return overviewRemainder ? `${readyLead} ${ensureSentenceEnding(overviewRemainder)}` : readyLead;
+  };
 }
 
-function hasBrowserUserActivation(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
-  const nav = navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } };
-  return Boolean(nav.userActivation?.hasBeenActive);
-}
-
-function cleanSubjectPhrase(raw: string): string {
-  return raw.trim().replace(/[.?!]+$/g, '').trim() || raw.trim();
-}
-
-export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps): JSX.Element {
-  const locale = useA11yStore((s) => s.locale);
-  const setLocale = useA11yStore((s) => s.setLocale);
-
+export function ExplorePage(): JSX.Element {
   const currentPlate = usePlateStore((s) => s.currentPlate);
-  const activeRegionId = usePlateStore((s) => s.activeRegionId);
   const setPlate = usePlateStore((s) => s.setPlate);
-  const setHighlightedRegions = usePlateStore((s) => s.setHighlightedRegions);
-  const setIsolatedRegion = usePlateStore((s) => s.setIsolatedRegion);
-  const setActiveBpm = usePlateStore((s) => s.setActiveBpm);
   const getFallbackPlate = usePlateStore((s) => s.getFallbackPlate);
 
-  const listening = useVoiceStore((s) => s.listening);
-  const interactionId = useVoiceStore((s) => s.interactionId);
-  const setListening = useVoiceStore((s) => s.setListening);
-  const setInteractionId = useVoiceStore((s) => s.setInteractionId);
+  const liveState = useVoiceStore((s) => s.liveState);
+  const cameraOpen = useVoiceStore((s) => s.cameraOpen);
+  const zoomFactor = useVoiceStore((s) => s.zoomFactor);
+  const setLiveState = useVoiceStore((s) => s.setLiveState);
+  const setCameraOpenStore = useVoiceStore((s) => s.setCameraOpen);
+  const setZoomFactorStore = useVoiceStore((s) => s.setZoomFactor);
 
-  const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [isThinking, setIsThinking] = useState<boolean>(false);
-  const [listenMode, setListenMode] = useState<VoiceListenMode>('hold');
-  const voiceBarHintId = useId();
+  const [liveSpeaking, setLiveSpeaking] = useState<boolean>(false);
+  const [micPaused, setMicPaused] = useState<boolean>(false);
+  const [isDrawing, setIsDrawing] = useState<boolean>(false);
+  const [isCapturingFloorPlan, setIsCapturingFloorPlan] = useState<boolean>(false);
+  const [cameraStatusText, setCameraStatusText] = useState<string | undefined>(undefined);
 
   const controllerRef = useRef<TactileSessionController | null>(null);
-  const voiceBarRef = useRef<HTMLButtonElement | null>(null);
-  const isGeneratingRef = useRef<boolean>(false);
-  isGeneratingRef.current = isGenerating;
-  const lastDockAnnounceMsRef = useRef<number>(Number.NEGATIVE_INFINITY);
-  const hasAnnouncedDockFullRef = useRef<boolean>(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const converseAbortRef = useRef<AbortController | null>(null);
+  const zoomApiRef = useRef<TactileCanvasZoomApi | null>(null);
+  const cameraApiRef = useRef<FloorPlanCameraApi | null>(null);
+  const cameraApiWaitersRef = useRef<Set<(api: FloorPlanCameraApi | null) => void>>(new Set());
+  const liveClientRef = useRef<GeminiLiveClient | null>(null);
+  const drawAbortRef = useRef<AbortController | null>(null);
+  const floorPlanAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
-  const pendingOnboardingRef = useRef<boolean>(false);
+  const connectingRef = useRef<boolean>(false);
+  const autoConnectAttemptedRef = useRef<boolean>(false);
+  const liveSpeakingRef = useRef<boolean>(false);
+  const gradiumSpeakingRef = useRef<boolean>(false);
+  const micPausedRef = useRef<boolean>(false);
+  const lastSyncedPlateIdRef = useRef<string | null>(null);
 
-  // Hybrid Hold-to-Talk + Tap-to-Start / Tap-to-Stop gesture state
-  const voiceGestureRef = useRef<VoiceButtonGestureState>(createVoiceButtonGestureState());
-  const tapListenTimeoutRef = useRef<number | null>(null);
-  const processingTurnRef = useRef<boolean>(false);
-  const lockedPinRef = useRef<TactileSpatialPin | null>(null);
+  const fallbackHeartPlate = useMemo(() => getFallbackPlate('human-heart'), [getFallbackPlate]);
+  const activePlate = currentPlate ?? fallbackHeartPlate;
 
-  const t = VOICE_COPY[locale];
+  const setCameraOpen = useCallback(
+    (open: boolean) => {
+      setCameraOpenStore(open);
+    },
+    [setCameraOpenStore]
+  );
 
-  const playVoiceChime = useCallback((kind: 'mic_open' | 'confirm' | 'arrival') => {
-    controllerRef.current?.playVoiceChime(kind);
+  const handleCameraApiReady = useCallback((api: FloorPlanCameraApi | null) => {
+    cameraApiRef.current = api;
+    if (api && cameraApiWaitersRef.current.size > 0) {
+      const waiters = [...cameraApiWaitersRef.current];
+      cameraApiWaitersRef.current.clear();
+      for (const resolve of waiters) {
+        resolve(api);
+      }
+    }
   }, []);
 
-  const speakAloud = useCallback(
-    async (text: string, targetLocale?: AppLocale): Promise<void> => {
-      const lang = targetLocale ?? useA11yStore.getState().locale;
-      const clean = text.replace(/!+/g, '.').trim();
-      if (!clean) {
-        return;
+  const waitForCameraApi = useCallback(
+    (timeoutMs = CAMERA_READY_WAIT_MS): Promise<FloorPlanCameraApi | null> => {
+      if (cameraApiRef.current) {
+        return Promise.resolve(cameraApiRef.current);
       }
-      const ctrl = controllerRef.current;
-      if (useVoiceStore.getState().muted || !ctrl) {
-        announceToAT(clean, 'normal', undefined, {
-          channel: 'canvas',
-          forceFallback: true,
-        });
-        return;
-      }
-      try {
-        await ctrl.speakText(clean, lang, 'barge_in');
-      } catch {
-        announceToAT(clean, 'normal', undefined, {
-          channel: 'canvas',
-          forceFallback: true,
-        });
-      }
+      return new Promise<FloorPlanCameraApi | null>((resolve) => {
+        let settled = false;
+        const finish = (api: FloorPlanCameraApi | null) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          window.clearTimeout(timer);
+          cameraApiWaitersRef.current.delete(finish);
+          resolve(api);
+        };
+        const timer = window.setTimeout(() => {
+          finish(cameraApiRef.current);
+        }, timeoutMs);
+        cameraApiWaitersRef.current.add(finish);
+      });
     },
     []
   );
 
-  const speakOnboardingOnce = useCallback(async () => {
-    if (hasSpokenSessionOnboarding || useVoiceStore.getState().listening) {
+  const analyzeFloorPlanPhoto = useMemo(
+    () =>
+      createFloorPlanAnalyzer({
+        getController: () => controllerRef.current,
+        getZoomApi: () => zoomApiRef.current,
+        setCameraOpen,
+        setZoomFactor: (zoom) => {
+          setZoomFactorStore(zoom);
+        },
+        setPlate,
+        setCapturingState: (busy, status) => {
+          setIsCapturingFloorPlan(busy);
+          setCameraStatusText(status);
+        },
+        beginAbort: () => {
+          floorPlanAbortRef.current?.abort();
+          const ac = new AbortController();
+          floorPlanAbortRef.current = ac;
+          return ac;
+        },
+        isCurrentAbort: (ac) => floorPlanAbortRef.current === ac,
+        onPlateReadyBeforeStore: (plate) => {
+          lastSyncedPlateIdRef.current = plate.id;
+        },
+        sendContextUpdate: (text) => {
+          liveClientRef.current?.sendContextUpdate(text);
+        },
+      }),
+    [setCameraOpen, setPlate, setZoomFactorStore]
+  );
+
+  const toolHandler = useMemo(
+    () =>
+      createExploreToolHandler({
+        getPlate: () => usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart'),
+        getZoomFactor: () => useVoiceStore.getState().zoomFactor,
+        setPlate,
+        setZoomFactor: (zoom) => {
+          setZoomFactorStore(zoom);
+        },
+        setCameraOpen,
+        getCameraOpen: () => useVoiceStore.getState().cameraOpen,
+        getCameraApi: () => cameraApiRef.current,
+        waitForCameraApi,
+        getZoomApi: () => zoomApiRef.current,
+        getController: () => controllerRef.current,
+        analyzeFloorPlanPhoto,
+        beginDrawAbort: () => {
+          drawAbortRef.current?.abort();
+          const ac = new AbortController();
+          drawAbortRef.current = ac;
+          return ac;
+        },
+        isCurrentDrawAbort: (ac) => drawAbortRef.current === ac,
+        onDrawingChange: setIsDrawing,
+        onPlateReadyBeforeStore: (plate) => {
+          lastSyncedPlateIdRef.current = plate.id;
+        },
+      }),
+    [
+      analyzeFloorPlanPhoto,
+      getFallbackPlate,
+      setCameraOpen,
+      setPlate,
+      setZoomFactorStore,
+      waitForCameraApi,
+    ]
+  );
+
+  const toolHandlerRef = useRef(toolHandler);
+  toolHandlerRef.current = toolHandler;
+
+  const startLiveSession = useCallback(async () => {
+    if (connectingRef.current) {
       return;
     }
-    const ctrl = controllerRef.current;
-    if (!ctrl) {
-      pendingOnboardingRef.current = true;
+    const client = liveClientRef.current;
+    if (!client) {
       return;
     }
-    hasSpokenSessionOnboarding = true;
-    pendingOnboardingRef.current = false;
-    const lang = useA11yStore.getState().locale;
+    const state = client.getState();
+    if (state === 'connecting' || state === 'connected' || state === 'reconnecting') {
+      return;
+    }
+    connectingRef.current = true;
+    autoConnectAttemptedRef.current = true;
     try {
-      await ctrl.unlockAudio();
+      await controllerRef.current?.unlockAudio().catch(() => undefined);
+      await client.connect();
     } catch {
-      // Continue cleanly; speakAloud handles muted/AT fallback.
+      // GeminiLiveClient reports failure via onStateChange('error').
+    } finally {
+      connectingRef.current = false;
     }
-    const playedCue = await ctrl.playVoiceCue('welcome', lang);
-    if (!playedCue) {
-      await speakAloud(VOICE_COPY[lang].onboardingGreeting, lang);
-    }
-  }, [speakAloud]);
+  }, []);
 
   // Hydrate initial anatomical F13 Espresso human-heart plate (fallback immediately, then live plate upgrade)
   useEffect(() => {
-    if (hydratedRef.current) return;
+    if (hydratedRef.current) {
+      return;
+    }
     const existing = usePlateStore.getState().currentPlate;
     const fallback = getFallbackPlate('human-heart');
     if (existing && existing.id !== fallback.id) {
@@ -452,669 +700,233 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
     };
   }, [getFallbackPlate, setPlate]);
 
-  // Abort in-flight work and clear timers on unmount
+  // Instantiate Gemini 3.8 Live client, wire bidirectional audio gates, auto-connect on native, clean teardown
   useEffect(() => {
+    const client = new GeminiLiveClient({
+      tokenRequest: () => {
+        const plateNow =
+          usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
+        return {
+          plateTitle: plateNow.title,
+          plateSummary: plateNow.livingAid.overviewSummary,
+          mode: useVoiceStore.getState().cameraOpen ? 'camera' : 'education',
+        };
+      },
+      onStateChange: (next) => {
+        setLiveState(next);
+        if (next === 'connected') {
+          if (gradiumSpeakingRef.current) {
+            client.setExternalSpeechActive(true);
+          }
+          return;
+        }
+        if (next === 'idle' || next === 'error') {
+          liveSpeakingRef.current = false;
+          setLiveSpeaking(false);
+          micPausedRef.current = false;
+          setMicPaused(false);
+          controllerRef.current?.setExternalVoiceActive(false);
+          lastSyncedPlateIdRef.current = null;
+        }
+      },
+      onModelSpeakingChange: (speaking) => {
+        liveSpeakingRef.current = speaking;
+        setLiveSpeaking(speaking);
+        controllerRef.current?.setExternalVoiceActive(speaking);
+      },
+      onToolCall: (call) => toolHandlerRef.current(call),
+      onError: () => {
+        // Handled through onStateChange('error') and bottom reconnect control.
+      },
+    });
+
+    liveClientRef.current = client;
+
+    if (isNativeCapacitor()) {
+      void startLiveSession();
+    }
+
+    const waitersRef = cameraApiWaitersRef;
     return () => {
-      abortRef.current?.abort();
-      converseAbortRef.current?.abort();
+      drawAbortRef.current?.abort();
+      floorPlanAbortRef.current?.abort();
       controllerRef.current?.stopProgressPulse();
-      controllerRef.current?.setAutoVoiceTurnHandler(null);
-      if (tapListenTimeoutRef.current !== null) {
-        window.clearTimeout(tapListenTimeoutRef.current);
-        tapListenTimeoutRef.current = null;
+      controllerRef.current?.setExternalVoiceActive(false);
+      client.disconnect();
+      liveClientRef.current = null;
+      setCameraOpenStore(false);
+      setZoomFactorStore(1);
+      if (waitersRef.current.size > 0) {
+        const pending = [...waitersRef.current];
+        waitersRef.current.clear();
+        for (const resolve of pending) {
+          resolve(null);
+        }
       }
     };
-  }, []);
+  }, [getFallbackPlate, setCameraOpenStore, setLiveState, setZoomFactorStore, startLiveSession]);
 
-  const handleControllerReady = useCallback(
-    (ctrl: TactileSessionController) => {
-      controllerRef.current = ctrl;
-      // Disable semantic-VAD auto-cutoff: Tap-to-Talk stays open until the user taps again
-      // (or presses Volume Down / Alt+H), and Hold-to-Talk sends on release.
-      ctrl.setAutoVoiceTurnHandler(null);
-      if (hasSpokenSessionOnboarding) {
-        return;
-      }
-      if (
-        pendingOnboardingRef.current ||
-        isNativeCapacitor() ||
-        hasBrowserUserActivation() ||
-        usePlateStore.getState().audioUnlocked
-      ) {
-        void speakOnboardingOnce();
-      }
-    },
-    [speakOnboardingOnce]
-  );
-
-  const handleFirstUserGesture = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement> | ReactMouseEvent<HTMLDivElement>) => {
-      if (hasSpokenSessionOnboarding) {
-        return;
-      }
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      // If user's very first touch is directly on the Voice Bar, skip onboarding so we never talk over their mic.
-      if (target.closest('[data-voice-agent-bar="true"]')) {
-        hasSpokenSessionOnboarding = true;
-        pendingOnboardingRef.current = false;
-        return;
-      }
-      // Only trigger onboarding when the first touch lands inside the tactile plate stage
-      // (never over header/Menu/Talk bar so VoiceOver does not double-speak).
-      if (!target.closest('[data-ft-plate-stage="true"]')) {
-        return;
-      }
-      void speakOnboardingOnce();
-    },
-    [speakOnboardingOnce]
-  );
-
-  const runVoiceDraw = useCallback(
-    async (subjectLabel: string, promptText: string, introReply?: string) => {
-      const cleanedPrompt = promptText.trim();
-      const displaySubject = subjectLabel.trim() || cleanedPrompt;
-      if (!cleanedPrompt) {
-        return;
-      }
-
-      const activeLocale = useA11yStore.getState().locale;
-
-      abortRef.current?.abort();
-      controllerRef.current?.stopProgressPulse();
-      const ac = new AbortController();
-      abortRef.current = ac;
-
-      setIsGenerating(true);
-
-      // Start progress heartbeat + scheduled reassuring pre-baked voice check-ins (6.5s, 14.5s, 24s+).
-      // Speak Gemini's natural personalized confirmation if provided, otherwise play 0ms instant local start cue.
-      if (introReply && introReply.trim().length > 0) {
-        controllerRef.current?.startProgressPulse({ speakStart: false, locale: activeLocale });
-        void speakAloud(introReply, activeLocale);
-      } else {
-        controllerRef.current?.startProgressPulse({ speakStart: true, locale: activeLocale });
-      }
-
-      const onEvent = (event: ExploreSseEvent) => {
-        if (ac.signal.aborted || abortRef.current !== ac) return;
-        const langNow = useA11yStore.getState().locale;
-        const copyNow = VOICE_COPY[langNow];
-
-        if (event.type === 'tier1_preview') {
-          const basePlate = usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
-          const previewPlate: TactilePlate = {
-            ...basePlate,
-            id: `preview-${Date.now()}`,
-            title: event.headline || displaySubject,
-            prompt: cleanedPrompt,
-            svg: event.svg,
-            photoUrl: null,
-            livingAid: {
-              ...basePlate.livingAid,
-              regions: event.regions,
-              overviewSummary: event.headline,
-            },
-          };
-          setPlate(previewPlate);
-        } else if (event.type === 'voice_answer') {
-          controllerRef.current?.stopProgressPulse();
-          playVoiceChime('arrival');
-          void speakAloud(event.text, langNow);
-        } else if (event.type === 'plate_ready') {
-          controllerRef.current?.stopProgressPulse();
-          controllerRef.current?.clearSpatialPin();
-          lockedPinRef.current = null;
-          setPlate(event.plate);
-          setIsolatedRegion(null);
-          setHighlightedRegions([]);
-          if (event.plate.livingAid.baseBpm) {
-            setActiveBpm(event.plate.livingAid.baseBpm);
-          }
-          playVoiceChime('arrival');
-          // 0ms instant local completion voice + celebratory double haptic burst, followed immediately
-          // by the localized title and tactile overview summary so the user knows what arrived.
-          void (async () => {
-            const ctrlNow = controllerRef.current;
-            const playedReadyCue = ctrlNow
-              ? await ctrlNow.announceGenerationComplete(langNow)
-              : false;
-            if (ac.signal.aborted || abortRef.current !== ac) {
-              return;
-            }
-            const arrivalNarration = buildPlateArrivalNarration(
-              event.plate,
-              displaySubject,
-              langNow,
-              playedReadyCue
-            );
-            if (arrivalNarration.length > 0) {
-              await speakAloud(arrivalNarration, langNow);
-            }
-          })();
-        } else if (event.type === 'error') {
-          controllerRef.current?.stopProgressPulse();
-          if (event.problem.detail) {
-            void speakAloud(event.problem.detail, langNow);
-          } else {
-            void controllerRef.current?.playVoiceCue('gen-error', langNow).then((played) => {
-              if (!played) {
-                void speakAloud(copyNow.errGeneric, langNow);
-              }
-            });
-          }
-        } else if (event.type === 'done') {
-          controllerRef.current?.stopProgressPulse();
-        }
-      };
-
-      try {
-        await streamExplore(
-          {
-            prompt: cleanedPrompt,
-            language: activeLocale,
-            appLocale: activeLocale,
-            labels: false,
-            photo: false,
-            includeLiveWeb: true,
-          },
-          onEvent,
-          ac.signal
-        );
-      } catch (err: unknown) {
-        if (ac.signal.aborted || abortRef.current !== ac) return;
-        const langNow = useA11yStore.getState().locale;
-        const copyNow = VOICE_COPY[langNow];
-        let spokenError: string = copyNow.errGeneric;
-        let useOfflineErrorCue = true;
-        if (err instanceof ApiProblemError) {
-          if (err.problem.status === 401) {
-            spokenError = copyNow.errJudgeLocked;
-            useOfflineErrorCue = false;
-            onOpenJudgeUnlock?.();
-          } else if (err.problem.status === 429) {
-            spokenError = copyNow.errRateLimit;
-            useOfflineErrorCue = false;
-          } else if (err.problem.status === 400 || err.problem.status === 422) {
-            spokenError = copyNow.errBadInput;
-            useOfflineErrorCue = false;
-          } else if (err.problem.detail) {
-            spokenError = err.problem.detail;
-            useOfflineErrorCue = false;
-          }
-        }
-        if (useOfflineErrorCue) {
-          const playedErr = await controllerRef.current?.playVoiceCue('gen-error', langNow);
-          if (!playedErr) {
-            void speakAloud(spokenError, langNow);
-          }
-        } else {
-          void speakAloud(spokenError, langNow);
-        }
-      } finally {
-        if (abortRef.current === ac) {
-          controllerRef.current?.stopProgressPulse();
-          setIsGenerating(false);
-        }
-      }
-    },
-    [
-      setPlate,
-      setIsolatedRegion,
-      setHighlightedRegions,
-      setActiveBpm,
-      getFallbackPlate,
-      onOpenJudgeUnlock,
-      playVoiceChime,
-      speakAloud,
-    ]
-  );
-
-  const clearTapListenTimeout = useCallback(() => {
-    if (tapListenTimeoutRef.current !== null) {
-      window.clearTimeout(tapListenTimeoutRef.current);
-      tapListenTimeoutRef.current = null;
-    }
-  }, []);
-
-  const stopVoiceCaptureAndHandle = useCallback(async () => {
-    clearTapListenTimeout();
-    voiceGestureRef.current.tapMode = false;
-    setListenMode('hold');
-
-    if (processingTurnRef.current) {
+  // Silent [CONTEXT] sync whenever the active plate changes while Gemini Live is connected
+  useEffect(() => {
+    if (liveState !== 'connected' || !currentPlate) {
       return;
     }
-
-    const controller = controllerRef.current;
-    if (!controller || !useVoiceStore.getState().listening) {
+    if (lastSyncedPlateIdRef.current === currentPlate.id) {
       return;
     }
-
-    processingTurnRef.current = true;
-    setListening(false);
-    const activeLocale = useA11yStore.getState().locale;
-    const copy = VOICE_COPY[activeLocale];
-
-    try {
-      let transcript = '';
-      try {
-        transcript = (await controller.stopHoldToAsk()).trim();
-      } catch {
-        transcript = '';
-      }
-
-      controller.stopSpeech();
-      if (transcript.length < 2) {
-        await speakAloud(copy.didNotCatch, activeLocale);
-        return;
-      }
-
-      playVoiceChime('confirm');
-
-      // Hand the natural spoken utterance to our Gemini 4 conversational companion so it
-      // genuinely understands dialogue, side-talk, questions, and concrete draw requests.
-      converseAbortRef.current?.abort();
-      const ac = new AbortController();
-      converseAbortRef.current = ac;
-      setIsThinking(true);
-
-      // Play 0ms local thinking cue if Gemini takes longer than 750ms so there is never dead air.
-      const thinkingCueTimer = window.setTimeout(() => {
-        if (!ac.signal.aborted && converseAbortRef.current === ac) {
-          void controller.playVoiceCue('thinking', activeLocale);
-        }
-      }, 750);
-
-      try {
-        const plateNow = usePlateStore.getState().currentPlate;
-        const activePin = lockedPinRef.current ?? controller.getSpatialPin() ?? null;
-        const effectiveRegionId = activePin?.regionId ?? activeRegionId ?? undefined;
-        const regionsForBrain = plateNow?.livingAid.regions.slice(0, 16).map((r) => ({
-          id: r.id,
-          label: activeLocale === 'de' && r.labelDe ? r.labelDe : r.label,
-          description:
-            activeLocale === 'de' && r.descriptionDe ? r.descriptionDe : r.description,
-          clockBearing: r.clockBearing,
-        }));
-
-        const turn = await converseVoice(
-          {
-            transcript,
-            language: activeLocale,
-            plateTitle:
-              plateNow
-                ? activeLocale === 'de' && plateNow.titleDe
-                  ? plateNow.titleDe
-                  : plateNow.title
-                : undefined,
-            plateSummary:
-              plateNow
-                ? activeLocale === 'de' && plateNow.livingAid.overviewSummaryDe
-                  ? plateNow.livingAid.overviewSummaryDe
-                  : plateNow.livingAid.overviewSummary
-                : undefined,
-            regions: regionsForBrain,
-            activeRegionId: effectiveRegionId,
-            pointerNorm: activePin ? { x: activePin.xNorm, y: activePin.yNorm } : undefined,
-            previousInteractionId: interactionId ?? undefined,
-          },
-          ac.signal
-        );
-
-        window.clearTimeout(thinkingCueTimer);
-        if (ac.signal.aborted || converseAbortRef.current !== ac) {
-          return;
-        }
-        if (turn.interactionId) {
-          setInteractionId(turn.interactionId);
-        }
-        if (turn.highlightRegionIds && turn.highlightRegionIds.length > 0) {
-          setHighlightedRegions(turn.highlightRegionIds);
-          controller.announceVerification(turn.highlightRegionIds);
-        }
-        if (turn.bpmOverride) {
-          setActiveBpm(turn.bpmOverride);
-        }
-
-        if (turn.action === 'switch_language' && turn.targetLocale) {
-          setLocale(turn.targetLocale);
-          await speakAloud(turn.spokenReply, turn.targetLocale);
-          return;
-        }
-
-        if (turn.action === 'describe') {
-          const replyWords = turn.spokenReply.trim().split(/\s+/).filter(Boolean).length;
-          if (replyWords > 8) {
-            await speakAloud(turn.spokenReply, activeLocale);
-          } else {
-            await controller.speakOverview();
-          }
-          return;
-        }
-
-        if (turn.action === 'tour') {
-          if (plateNow && plateNow.livingAid.regions.length > 0) {
-            controller.startGuidedTour();
-          } else {
-            await controller.speakOverview();
-          }
-          return;
-        }
-
-        if (turn.action === 'around_me') {
-          await controller.announceAroundMe();
-          return;
-        }
-
-        if (turn.action === 'draw' && turn.drawPrompt) {
-          await runVoiceDraw(
-            turn.drawSubject || turn.drawPrompt,
-            turn.drawPrompt,
-            turn.spokenReply
-          );
-          return;
-        }
-
-        // Natural dialogue (`chat`) or polite room side-talk acknowledgement (`ignore_ambient`) — zero unwanted drawings!
-        await speakAloud(turn.spokenReply, activeLocale);
-      } catch (err: unknown) {
-        window.clearTimeout(thinkingCueTimer);
-        if (ac.signal.aborted || converseAbortRef.current !== ac) {
-          return;
-        }
-        if (err instanceof ApiProblemError && err.problem.status === 401) {
-          onOpenJudgeUnlock?.();
-          await speakAloud(copy.errJudgeLocked, activeLocale);
-          return;
-        }
-        await speakAloud(copy.errGeneric, activeLocale);
-      } finally {
-        if (converseAbortRef.current === ac) {
-          setIsThinking(false);
-        }
-      }
-    } finally {
-      processingTurnRef.current = false;
-    }
-  }, [
-    clearTapListenTimeout,
-    setListening,
-    speakAloud,
-    activeRegionId,
-    interactionId,
-    setInteractionId,
-    setHighlightedRegions,
-    setActiveBpm,
-    setLocale,
-    runVoiceDraw,
-    onOpenJudgeUnlock,
-    playVoiceChime,
-  ]);
-
-  const startVoiceCapture = useCallback(async () => {
-    hasSpokenSessionOnboarding = true;
-    pendingOnboardingRef.current = false;
-
-    const controller = controllerRef.current;
-    if (!controller || useVoiceStore.getState().listening || processingTurnRef.current) {
+    const client = liveClientRef.current;
+    if (!client?.isConnected()) {
       return;
     }
-
-    const activeLocale = useA11yStore.getState().locale;
-    const copy = VOICE_COPY[activeLocale];
-
-    // Cancel any queued AT live-region announcements, speech, or guided tour before opening mic.
-    clearPendingLiveRegions();
-    controller.stopGuidedTour();
-    controller.stopSpeech();
-    lockedPinRef.current = controller.lockSpatialPin();
-
-    const plateNow = usePlateStore.getState().currentPlate;
-    const keywords = plateNow?.livingAid.regions.map((r) =>
-      activeLocale === 'de' && r.labelDe ? r.labelDe : r.label
+    lastSyncedPlateIdRef.current = currentPlate.id;
+    client.sendContextUpdate(
+      formatPlateContextUpdate(currentPlate, useVoiceStore.getState().zoomFactor)
     );
+  }, [currentPlate, liveState]);
 
-    // Immediate non-verbal earcon so the blind user knows the mic is hot without AT voice bleed.
-    playVoiceChime('mic_open');
-    voiceGestureRef.current.captureStartedAtMs = performance.now();
-    setListening(true);
-
-    try {
-      await controller.startHoldToAsk(activeLocale, keywords, {
-        bargeIn: true,
-        autoEndOnSilence: false,
-      });
-      if (!useVoiceStore.getState().listening) {
-        voiceGestureRef.current.tapMode = false;
-        setListenMode('hold');
-        clearTapListenTimeout();
-        await speakAloud(copy.micUnavailable, activeLocale);
-      }
-    } catch {
-      setListening(false);
-      voiceGestureRef.current.tapMode = false;
-      setListenMode('hold');
-      clearTapListenTimeout();
-      await speakAloud(copy.micUnavailable, activeLocale);
-    }
-  }, [setListening, clearTapListenTimeout, playVoiceChime, speakAloud]);
-
-  const armTapListenTimeout = useCallback(() => {
-    clearTapListenTimeout();
-    tapListenTimeoutRef.current = window.setTimeout(() => {
-      tapListenTimeoutRef.current = null;
-      if (useVoiceStore.getState().listening) {
-        void stopVoiceCaptureAndHandle();
-      }
-    }, TAP_LISTEN_MAX_MS);
-  }, [clearTapListenTimeout, stopVoiceCaptureAndHandle]);
-
-  const executeVoiceBarAction = useCallback(
-    (action: VoiceButtonAction) => {
-      if (action.kind === 'start') {
-        setListenMode(action.mode);
-        void startVoiceCapture();
-        if (action.armTapTimeout) {
-          armTapListenTimeout();
-        }
-      } else if (action.kind === 'promote_tap') {
-        setListenMode('tap');
-        armTapListenTimeout();
-      } else if (action.kind === 'stop') {
-        void stopVoiceCaptureAndHandle();
-      }
-    },
-    [startVoiceCapture, armTapListenTimeout, stopVoiceCaptureAndHandle]
-  );
-
-  const handleDockHoverChange = useCallback(
-    (over: boolean) => {
-      voiceBarRef.current?.setAttribute('data-finger-over', over ? 'true' : 'false');
-      if (!over || useVoiceStore.getState().listening || isGeneratingRef.current) {
-        return;
-      }
-      const now = performance.now();
-      if (now - lastDockAnnounceMsRef.current < 2_000) {
-        return;
-      }
-      lastDockAnnounceMsRef.current = now;
-      const activeLocale = useA11yStore.getState().locale;
-      const copy = VOICE_COPY[activeLocale];
-      const cueText = hasAnnouncedDockFullRef.current
-        ? copy.talkButtonShortCue
-        : copy.talkButtonFirstCue;
-      hasAnnouncedDockFullRef.current = true;
-      void speakAloud(cueText, activeLocale);
-    },
-    [speakAloud]
-  );
-
-  const handleVoiceBarPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLButtonElement>) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) {
-        return;
-      }
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore unsupported pointer capture environments.
-      }
-      controllerRef.current?.triggerTalkButtonPress();
-      const action = reduceVoiceBarPointerDown(voiceGestureRef.current, {
-        pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        button: e.button,
-        now: performance.now(),
-        listening: useVoiceStore.getState().listening,
-      });
-      executeVoiceBarAction(action);
-    },
-    [executeVoiceBarAction]
-  );
-
-  const handleVoiceBarFocus = useCallback(() => {
-    if (voiceGestureRef.current.activePointerId !== null || useVoiceStore.getState().listening) {
-      return;
-    }
-    // Non-verbal tactile confirmation only — never call speakAloud onFocus so VoiceOver does not double-speak.
-    controllerRef.current?.triggerTalkButtonPress();
-  }, []);
-
-  const handleVoiceBarPointerUp = useCallback(
-    (e: ReactPointerEvent<HTMLButtonElement>) => {
-      const action = reduceVoiceBarPointerUp(voiceGestureRef.current, {
-        pointerId: e.pointerId,
-        now: performance.now(),
-        listening: useVoiceStore.getState().listening,
-      });
-      executeVoiceBarAction(action);
-    },
-    [executeVoiceBarAction]
-  );
-
-  const handleVoiceBarPointerCancel = useCallback(
-    (e: ReactPointerEvent<HTMLButtonElement>) => {
-      const action = reduceVoiceBarPointerCancel(voiceGestureRef.current, {
-        pointerId: e.pointerId,
-        now: performance.now(),
-        listening: useVoiceStore.getState().listening,
-      });
-      executeVoiceBarAction(action);
-    },
-    [executeVoiceBarAction]
-  );
-
-  const handleVoiceBarClick = useCallback(() => {
-    const action = reduceVoiceBarClick(voiceGestureRef.current, {
-      now: performance.now(),
-      listening: useVoiceStore.getState().listening,
-    });
-    executeVoiceBarAction(action);
-  }, [executeVoiceBarAction]);
-
-  // Hardware Volume Down / Alt+H hands-free voice toggle
+  // Hardware Volume Down / Alt+H toggles live mic pause/resume (or connects when idle/error)
   useEffect(() => {
     return subscribeHardwareActions((action) => {
-      if (action !== 'hold_to_ask') return;
-      if (useVoiceStore.getState().listening) {
-        void stopVoiceCaptureAndHandle();
-      } else {
-        voiceGestureRef.current.tapMode = true;
-        setListenMode('tap');
-        void startVoiceCapture();
-        armTapListenTimeout();
+      if (action !== 'hold_to_ask') {
+        return;
+      }
+      const client = liveClientRef.current;
+      if (!client) {
+        return;
+      }
+      const state = client.getState();
+      if (state === 'idle' || state === 'error') {
+        void startLiveSession();
+        return;
+      }
+      if (state === 'connected') {
+        const nextPaused = !micPausedRef.current;
+        micPausedRef.current = nextPaused;
+        setMicPaused(nextPaused);
+        client.setMicPaused(nextPaused);
+        controllerRef.current?.playVoiceChime(nextPaused ? 'confirm' : 'mic_open');
       }
     });
-  }, [stopVoiceCaptureAndHandle, startVoiceCapture, armTapListenTimeout]);
+  }, [startLiveSession]);
 
-  // Menu drawer typed fallback for noisy hackathon rooms
-  const handleTypedPrompt = useCallback(
-    (rawPrompt: string) => {
-      hasSpokenSessionOnboarding = true;
-      pendingOnboardingRef.current = false;
-      const subject = cleanSubjectPhrase(rawPrompt);
-      void runVoiceDraw(subject, rawPrompt);
+  const handleControllerReady = useCallback((ctrl: TactileSessionController) => {
+    controllerRef.current = ctrl;
+    ctrl.setAutoVoiceTurnHandler(null);
+    ctrl.setExternalVoiceActive(liveSpeakingRef.current);
+  }, []);
+
+  const handleZoomApiReady = useCallback((api: TactileCanvasZoomApi | null) => {
+    zoomApiRef.current = api;
+  }, []);
+
+  const handleZoomChange = useCallback(
+    (zoom: number) => {
+      setZoomFactorStore(zoom);
     },
-    [runVoiceDraw]
+    [setZoomFactorStore]
   );
 
-  const activePlate = currentPlate ?? getFallbackPlate('human-heart');
-  const isBusy = isGenerating || isThinking;
+  // Strict Anti-Gradium-Trick gate: Gradium speaking immediately mutes Gemini Live mic + sends audioStreamEnd
+  const handleGradiumSpeakingChange = useCallback((speaking: boolean) => {
+    gradiumSpeakingRef.current = speaking;
+    liveClientRef.current?.setExternalSpeechActive(speaking);
+  }, []);
 
-  const voiceBarLabel = listening
-    ? listenMode === 'tap'
-      ? t.listeningTapLabel
-      : t.listeningHoldLabel
-    : isGenerating
-      ? t.drawingLabel
-      : isThinking
-        ? t.thinkingLabel
-        : t.readyLabel;
+  const handleFirstWorkspaceGesture = useCallback(() => {
+    if (isNativeCapacitor() || autoConnectAttemptedRef.current) {
+      return;
+    }
+    if (useVoiceStore.getState().liveState !== 'idle') {
+      return;
+    }
+    void startLiveSession();
+  }, [startLiveSession]);
 
-  const voiceBarStyleClass = listening
-    ? 'bg-[#111111] text-[#FFCF22]'
-    : isBusy
-      ? 'bg-[#FFFFFF] text-[#111111]'
-      : 'bg-[#FFCF22] text-[#111111] hover:bg-[#FFDC5E]';
+  const handleFloorPlanPhotoCaptured = useCallback(
+    (photo: CapturedPhoto) => {
+      void analyzeFloorPlanPhoto(photo, undefined, { syncContext: true }).catch((err: unknown) => {
+        const msg =
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : 'Could not read floor plan. Try again.';
+        setCameraStatusText(msg);
+      });
+    },
+    [analyzeFloorPlanPhoto]
+  );
+
+  const handleCloseCamera = useCallback(() => {
+    setCameraOpen(false);
+    setCameraStatusText(undefined);
+  }, [setCameraOpen]);
+
+  const headerStatus = resolveExploreHeaderStatus({
+    liveState,
+    liveSpeaking,
+    micPaused,
+    isDrawing,
+    isCapturingFloorPlan,
+    cameraOpen,
+    zoomFactor,
+  });
+
+  const showConnectButton = liveState === 'idle' || liveState === 'error';
+  const hairlineBgClass = resolveVoiceHairlineClass({
+    liveState,
+    liveSpeaking,
+    micPaused,
+    isDrawing,
+    isCapturingFloorPlan,
+  });
 
   return (
-    <AppShell
-      activeTab="explore"
-      fullViewport
-      onOpenExport={onOpenExport}
-      onOpenJudgeUnlock={onOpenJudgeUnlock}
-      onSubmitPrompt={handleTypedPrompt}
-      promptBusy={isGenerating}
-    >
+    <AppShell fullViewport statusText={headerStatus}>
       <div
-        onPointerDownCapture={handleFirstUserGesture}
-        onClickCapture={handleFirstUserGesture}
-        className="flex min-h-0 flex-1 flex-col bg-[var(--ft-bg)]"
+        onPointerDownCapture={handleFirstWorkspaceGesture}
+        onClickCapture={handleFirstWorkspaceGesture}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--ft-bg)]"
       >
-        <h1 className="sr-only">{t.pageHeading}</h1>
+        <h1 className="sr-only">Fingertip tactile canvas</h1>
 
-        {/* ~86% Pure, Open, Edge-to-Edge Tactile SVG Canvas on F13 Signature White */}
-        <section className="flex min-h-0 flex-1 flex-col bg-[var(--ft-bg)]">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <TactileSvgCanvas
             plate={activePlate}
-            mode="interactive"
             fillHeight
             showControls={false}
-            showPhotoLayer={false}
-            showRaycast={false}
-            showBezierAnchors={false}
-            spatialPin={null}
-            bottomDockRef={voiceBarRef}
-            onBottomDockHoverChange={handleDockHoverChange}
             onControllerReady={handleControllerReady}
+            onZoomApiReady={handleZoomApiReady}
+            onZoomChange={handleZoomChange}
+            onGradiumSpeakingChange={handleGradiumSpeakingChange}
           />
-        </section>
+        </div>
 
-        {/* Wide Bottom Push-to-Talk / Tap-to-Talk Voice Companion Button */}
-        <button
-          ref={voiceBarRef}
-          type="button"
-          data-voice-agent-bar="true"
-          aria-pressed={listening}
-          aria-busy={isBusy}
-          aria-label={voiceBarLabel}
-          aria-describedby={voiceBarHintId}
-          onPointerDown={handleVoiceBarPointerDown}
-          onPointerUp={handleVoiceBarPointerUp}
-          onPointerCancel={handleVoiceBarPointerCancel}
-          onFocus={handleVoiceBarFocus}
-          onClick={handleVoiceBarClick}
-          className={`f13-safe-bottom flex min-h-[82px] w-full shrink-0 touch-manipulation select-none items-center justify-center rounded-none border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] px-6 text-[1.0625rem] font-medium leading-[1.3] tracking-[0.24px] transition-colors duration-150 ${voiceBarStyleClass}`}
-        >
-          <span>{voiceBarLabel}</span>
-        </button>
-        <span id={voiceBarHintId} className="sr-only">
-          {t.voiceBarHint}
-        </span>
+        {showConnectButton ? (
+          <button
+            type="button"
+            data-voice-connect-button="true"
+            onClick={() => void startLiveSession()}
+            className="flex h-[48px] w-full shrink-0 items-center justify-center rounded-none border-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[0.875rem] font-medium leading-none tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+          >
+            {liveState === 'error' ? 'Tap to reconnect voice' : 'Tap to start voice'}
+          </button>
+        ) : (
+          <div
+            aria-hidden="true"
+            data-voice-agent-indicator="true"
+            data-live-state={liveState}
+            className={`h-[4px] w-full shrink-0 transition-colors duration-150 ${hairlineBgClass}`}
+          />
+        )}
       </div>
+
+      <FloorPlanCameraOverlay
+        open={cameraOpen}
+        busy={isCapturingFloorPlan}
+        statusText={cameraStatusText}
+        onCaptured={handleFloorPlanPhotoCaptured}
+        onClose={handleCloseCamera}
+        onCaptureApiReady={handleCameraApiReady}
+      />
     </AppShell>
   );
 }
