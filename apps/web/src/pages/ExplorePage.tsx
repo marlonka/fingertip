@@ -24,8 +24,15 @@ import {
   type GeminiLiveToolCall,
   type GeminiLiveToolResult,
 } from '../engine/geminiLiveClient';
+import { announceToAT } from '../platform/a11yAnnouncer';
 import { streamExplore } from '../platform/apiClient';
-import { isNativeCapacitor } from '../platform/capacitorEnv';
+import {
+  canExitNativeApp,
+  exitNativeApp,
+  getCapacitorPlatform,
+  isNativeCapacitor,
+  type CapacitorPlatform,
+} from '../platform/capacitorEnv';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -38,7 +45,186 @@ const MAX_DRAW_PARTS = 16;
 type ExploreControllerHandle = Pick<
   TactileSessionController,
   'startProgressPulse' | 'stopProgressPulse' | 'playVoiceChime'
->;
+> & {
+  readonly stopSpeech?: () => void;
+};
+
+export type VoiceShutdownCommand = 'stop_voice' | 'close_app';
+
+const SHUTDOWN_NEGATION_RE = /\b(?:don't|dont|do not|never|not|cannot|can't|cant|won't|wont)\b/;
+const SHUTDOWN_PREFIX_WORDS = new Set([
+  'hey',
+  'ok',
+  'okay',
+  'please',
+  'alright',
+  'thanks',
+  'fingertip',
+]);
+const SHUTDOWN_SUFFIX_WORDS = new Set(['please', 'now', 'thanks']);
+
+const EXPLICIT_CLOSE_APP_PHRASES = new Set([
+  'close app',
+  'close the app',
+  'close this app',
+  'close application',
+  'close the application',
+  'close fingertip',
+  'exit app',
+  'exit the app',
+  'exit this app',
+  'exit application',
+  'exit the application',
+  'exit fingertip',
+  'quit app',
+  'quit the app',
+  'quit this app',
+  'quit application',
+  'quit the application',
+  'quit fingertip',
+  'shut down app',
+  'shut down the app',
+  'shut down fingertip',
+  'turn off app',
+  'turn off the app',
+  'turn off fingertip',
+  'leave app',
+  'leave the app',
+  'leave fingertip',
+]);
+
+const EXPLICIT_STOP_VOICE_PHRASES = new Set([
+  'stop listening',
+  'stop talking',
+  'stop speaking',
+  'stop voice',
+  'stop the voice',
+  'stop voice mode',
+  'stop voice assistant',
+  'stop the voice assistant',
+  'stop voice guide',
+  'stop the voice guide',
+  'stop voice session',
+  'stop live voice',
+  'stop live api',
+  'stop the live api',
+  'stop gemini',
+  'stop gemini live',
+  'stop microphone',
+  'stop the microphone',
+  'stop mic',
+  'end voice',
+  'end voice session',
+  'end the voice session',
+  'end live session',
+  'end gemini live',
+  'pause voice',
+  'pause listening',
+  'pause gemini',
+  'pause gemini live',
+  'turn off voice',
+  'turn off the voice',
+  'turn off voice mode',
+  'turn off voice assistant',
+  'turn off gemini',
+  'turn off gemini live',
+  'turn off microphone',
+  'turn off the microphone',
+  'turn off mic',
+  'turn off the mic',
+  'shut off voice',
+  'shut off microphone',
+  'shut off the microphone',
+  'disable voice',
+  'disable microphone',
+  'disconnect voice',
+  'disconnect gemini',
+  'disconnect gemini live',
+  'mute voice',
+  'mute microphone',
+  'mute the microphone',
+  'mute mic',
+  'mute the mic',
+  'silence voice',
+  'be quiet',
+  'go quiet',
+  'stay quiet',
+  'quiet mode',
+  'voice off',
+  'mic off',
+  'microphone off',
+]);
+
+/**
+ * Strict whole-utterance safety net for explicit blind-accessibility voice shutdown commands.
+ * Runs only at turn completion when Gemini Live fails to invoke `stop_voice_session` or `close_app`,
+ * rejecting negations and educational prompts to guarantee zero false positives.
+ */
+export function matchExplicitVoiceShutdownCommand(transcript: string): VoiceShutdownCommand | null {
+  const lowered = transcript.toLowerCase().replace(/’/g, "'").trim();
+  if (lowered.length === 0 || SHUTDOWN_NEGATION_RE.test(lowered)) {
+    return null;
+  }
+
+  const normalized = lowered
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\bfinger tip\b/g, 'fingertip')
+    .replace(/\bthank you\b/g, 'thanks')
+    .replace(/\ball right\b/g, 'alright');
+
+  if (normalized.length === 0) {
+    return null;
+  }
+
+  const words = normalized.split(' ');
+  if (words.length > 10) {
+    return null;
+  }
+
+  let start = 0;
+  let end = words.length;
+
+  for (let i = 0; i < 3 && start < end; i += 1) {
+    const first = words[start];
+    if (first && SHUTDOWN_PREFIX_WORDS.has(first)) {
+      start += 1;
+    } else {
+      break;
+    }
+  }
+
+  for (let i = 0; i < 3 && end > start; i += 1) {
+    const last = words[end - 1];
+    if (last && SHUTDOWN_SUFFIX_WORDS.has(last)) {
+      end -= 1;
+    } else {
+      break;
+    }
+  }
+
+  if (start >= end) {
+    return null;
+  }
+
+  const trimmedPhrase = words.slice(start, end).join(' ');
+  if (EXPLICIT_CLOSE_APP_PHRASES.has(trimmedPhrase)) {
+    return 'close_app';
+  }
+  if (EXPLICIT_STOP_VOICE_PHRASES.has(trimmedPhrase)) {
+    return 'stop_voice';
+  }
+
+  if (words[end - 1] === 'fingertip' && end - 1 > start) {
+    const withoutTrailingBrand = words.slice(start, end - 1).join(' ');
+    if (EXPLICIT_STOP_VOICE_PHRASES.has(withoutTrailingBrand)) {
+      return 'stop_voice';
+    }
+  }
+
+  return null;
+}
 
 export interface ExploreHeaderStatusInput {
   readonly liveState: GeminiLiveState;
@@ -46,6 +232,7 @@ export interface ExploreHeaderStatusInput {
   readonly micPaused: boolean;
   readonly isDrawing: boolean;
   readonly zoomFactor: number;
+  readonly voiceStopped?: boolean;
 }
 
 export function resolveExploreHeaderStatus(input: ExploreHeaderStatusInput): string | undefined {
@@ -74,6 +261,9 @@ export function resolveExploreHeaderStatus(input: ExploreHeaderStatusInput): str
   }
   if (input.liveState === 'error') {
     return 'Voice offline';
+  }
+  if (input.liveState === 'idle' && input.voiceStopped) {
+    return 'Voice off';
   }
   return undefined;
 }
@@ -205,6 +395,14 @@ export interface ExploreToolHandlerDeps {
   readonly onDrawingStageChange?: (stageLabel: string) => void;
   readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
   readonly sendStatusPrompt?: (text: string) => void;
+  readonly cancelActiveDraw?: () => void;
+  readonly canExitApp?: () => boolean;
+  readonly getPlatform?: () => CapacitorPlatform;
+  readonly requestStopVoice?: (options: { readonly waitForReply: boolean }) => void;
+  readonly requestCloseApp?: (options: {
+    readonly waitForReply: boolean;
+    readonly canExit: boolean;
+  }) => void;
 }
 
 export function createExploreToolHandler(
@@ -427,6 +625,42 @@ export function createExploreToolHandler(
         };
       }
 
+      case 'stop_voice_session': {
+        deps.cancelActiveDraw?.();
+        deps.requestStopVoice?.({ waitForReply: true });
+        return {
+          result: {
+            ok: true,
+            status: 'stopping_voice',
+            canResumeByTap: true,
+          },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
+      case 'close_app': {
+        deps.cancelActiveDraw?.();
+        const canExit = deps.canExitApp ? deps.canExitApp() : canExitNativeApp();
+        const platform = deps.getPlatform ? deps.getPlatform() : getCapacitorPlatform();
+        deps.requestCloseApp?.({ waitForReply: true, canExit });
+        return {
+          result: canExit
+            ? {
+                ok: true,
+                status: 'closing_app',
+                appWillExit: true,
+                platform,
+              }
+            : {
+                ok: true,
+                status: 'voice_stopped_manual_close_required',
+                appWillExit: false,
+                platform,
+              },
+          scheduling: 'WHEN_IDLE',
+        };
+      }
+
       default:
         return {
           result: { ok: false, error: `Unknown tool: ${call.name}` },
@@ -448,6 +682,7 @@ export function ExplorePage(): JSX.Element {
 
   const [liveSpeaking, setLiveSpeaking] = useState<boolean>(false);
   const [micPaused, setMicPaused] = useState<boolean>(false);
+  const [voiceStoppedByUser, setVoiceStoppedByUser] = useState<boolean>(false);
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
   const [drawingSubject, setDrawingSubject] = useState<string | null>(null);
   const [drawingStageLabel, setDrawingStageLabel] = useState<string>('Shaping raised outlines');
@@ -463,9 +698,123 @@ export function ExplorePage(): JSX.Element {
   const micPausedRef = useRef<boolean>(false);
   const activeDrawSubjectRef = useRef<string | null>(null);
   const lastSyncedPlateIdRef = useRef<string | null>(null);
+  const openingGreetingSentRef = useRef<boolean>(false);
+  const turnUserTranscriptRef = useRef<string>('');
+  const shutdownHandledInTurnRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
 
   const fallbackHeartPlate = useMemo(() => getFallbackPlate('human-heart'), [getFallbackPlate]);
   const activePlate = currentPlate ?? fallbackHeartPlate;
+
+  const cancelActiveDraw = useCallback(() => {
+    drawAbortRef.current?.abort();
+    drawAbortRef.current = null;
+    activeDrawSubjectRef.current = null;
+    setDrawingSubject(null);
+    setIsDrawing(false);
+    controllerRef.current?.stopProgressPulse();
+  }, []);
+
+  const requestStopVoice = useCallback(
+    ({ waitForReply }: { readonly waitForReply: boolean }) => {
+      shutdownHandledInTurnRef.current = true;
+      turnUserTranscriptRef.current = '';
+      micPausedRef.current = true;
+      setMicPaused(true);
+      cancelActiveDraw();
+
+      const finalizeStop = (spokeReply: boolean): void => {
+        if (!isMountedRef.current) {
+          return;
+        }
+        setVoiceStoppedByUser(true);
+        controllerRef.current?.playVoiceChime('confirm');
+        if (!spokeReply) {
+          announceToAT(
+            'Voice off. Tap the bottom of the screen to start voice again.',
+            'high',
+            undefined,
+            { channel: 'chrome' }
+          );
+        }
+      };
+
+      const client = liveClientRef.current;
+      if (!client || client.getState() === 'idle') {
+        finalizeStop(false);
+        return;
+      }
+
+      client.requestGracefulDisconnect({
+        waitForReply,
+        onComplete: ({ spokeReply }) => {
+          finalizeStop(spokeReply);
+        },
+      });
+    },
+    [cancelActiveDraw]
+  );
+
+  const requestCloseApp = useCallback(
+    ({ waitForReply, canExit }: { readonly waitForReply: boolean; readonly canExit: boolean }) => {
+      shutdownHandledInTurnRef.current = true;
+      turnUserTranscriptRef.current = '';
+      micPausedRef.current = true;
+      setMicPaused(true);
+      cancelActiveDraw();
+
+      const announceManualClose = (spokeReply: boolean): void => {
+        controllerRef.current?.playVoiceChime('confirm');
+        if (!spokeReply) {
+          const platform = getCapacitorPlatform();
+          announceToAT(
+            platform === 'ios'
+              ? 'Voice off. Use your home gesture to close Fingertip.'
+              : 'Voice off. You can close this tab now.',
+            'high',
+            undefined,
+            { channel: 'chrome' }
+          );
+        }
+      };
+
+      const finalizeClose = (spokeReply: boolean): void => {
+        if (!isMountedRef.current) {
+          return;
+        }
+        setVoiceStoppedByUser(true);
+        if (canExit) {
+          controllerRef.current?.stopSpeech();
+          void exitNativeApp().then((exited) => {
+            if (!exited && isMountedRef.current) {
+              announceManualClose(spokeReply);
+            }
+          });
+          return;
+        }
+        announceManualClose(spokeReply);
+      };
+
+      const client = liveClientRef.current;
+      if (!client || client.getState() === 'idle') {
+        finalizeClose(false);
+        return;
+      }
+
+      client.requestGracefulDisconnect({
+        waitForReply,
+        onComplete: ({ spokeReply }) => {
+          finalizeClose(spokeReply);
+        },
+      });
+    },
+    [cancelActiveDraw]
+  );
+
+  const requestStopVoiceRef = useRef(requestStopVoice);
+  requestStopVoiceRef.current = requestStopVoice;
+  const requestCloseAppRef = useRef(requestCloseApp);
+  requestCloseAppRef.current = requestCloseApp;
 
   const toolHandler = useMemo(
     () =>
@@ -498,8 +847,13 @@ export function ExplorePage(): JSX.Element {
         sendStatusPrompt: (text) => {
           liveClientRef.current?.sendStatusPrompt(text);
         },
+        cancelActiveDraw,
+        canExitApp: canExitNativeApp,
+        getPlatform: getCapacitorPlatform,
+        requestStopVoice,
+        requestCloseApp,
       }),
-    [getFallbackPlate, setPlate, setZoomFactorStore]
+    [cancelActiveDraw, getFallbackPlate, requestCloseApp, requestStopVoice, setPlate, setZoomFactorStore]
   );
 
   const toolHandlerRef = useRef(toolHandler);
@@ -517,6 +871,9 @@ export function ExplorePage(): JSX.Element {
     if (state === 'connecting' || state === 'connected' || state === 'reconnecting') {
       return;
     }
+    setVoiceStoppedByUser(false);
+    turnUserTranscriptRef.current = '';
+    shutdownHandledInTurnRef.current = false;
     client.primeOutputAudio();
     connectingRef.current = true;
     autoConnectAttemptedRef.current = true;
@@ -539,6 +896,7 @@ export function ExplorePage(): JSX.Element {
 
   // Instantiate Gemini 3.8 Live client, wire bidirectional audio gates, auto-connect on native, clean teardown
   useEffect(() => {
+    isMountedRef.current = true;
     const client = new GeminiLiveClient({
       tokenRequest: () => {
         const plateNow =
@@ -550,7 +908,14 @@ export function ExplorePage(): JSX.Element {
       },
       onStateChange: (next) => {
         setLiveState(next);
+        if (next === 'connecting') {
+          setVoiceStoppedByUser(false);
+          return;
+        }
         if (next === 'connected') {
+          setVoiceStoppedByUser(false);
+          turnUserTranscriptRef.current = '';
+          shutdownHandledInTurnRef.current = false;
           if (gradiumSpeakingRef.current) {
             client.setExternalSpeechActive(true);
           }
@@ -564,12 +929,56 @@ export function ExplorePage(): JSX.Element {
           liveClientRef.current?.setMicPaused(false);
           controllerRef.current?.setExternalVoiceActive(false);
           lastSyncedPlateIdRef.current = null;
+          turnUserTranscriptRef.current = '';
+          shutdownHandledInTurnRef.current = false;
+        }
+      },
+      onMicReady: () => {
+        if (openingGreetingSentRef.current || client.isDisconnecting()) {
+          return;
+        }
+        const plateNow =
+          usePlateStore.getState().currentPlate ?? getFallbackPlate('human-heart');
+        const plateContext =
+          lastSyncedPlateIdRef.current !== plateNow.id
+            ? formatPlateContextUpdate(plateNow, useVoiceStore.getState().zoomFactor)
+            : undefined;
+        if (client.sendSessionStart(plateContext)) {
+          openingGreetingSentRef.current = true;
+          if (plateContext !== undefined) {
+            lastSyncedPlateIdRef.current = plateNow.id;
+          }
         }
       },
       onModelSpeakingChange: (speaking) => {
         liveSpeakingRef.current = speaking;
         setLiveSpeaking(speaking);
         controllerRef.current?.setExternalVoiceActive(speaking);
+      },
+      onUserTranscript: (chunk) => {
+        if (shutdownHandledInTurnRef.current) {
+          return;
+        }
+        const combined = turnUserTranscriptRef.current + chunk;
+        turnUserTranscriptRef.current = combined.length > 240 ? combined.slice(-240) : combined;
+      },
+      onTurnComplete: () => {
+        const utterance = turnUserTranscriptRef.current;
+        const alreadyHandled = shutdownHandledInTurnRef.current;
+        turnUserTranscriptRef.current = '';
+        shutdownHandledInTurnRef.current = false;
+        if (alreadyHandled || utterance.trim().length === 0) {
+          return;
+        }
+        const fallbackCmd = matchExplicitVoiceShutdownCommand(utterance);
+        if (fallbackCmd === 'stop_voice') {
+          requestStopVoiceRef.current({ waitForReply: false });
+        } else if (fallbackCmd === 'close_app') {
+          requestCloseAppRef.current({
+            waitForReply: false,
+            canExit: canExitNativeApp(),
+          });
+        }
       },
       onToolCall: (call) => toolHandlerRef.current(call),
       onError: (err) => {
@@ -584,6 +993,7 @@ export function ExplorePage(): JSX.Element {
     }
 
     return () => {
+      isMountedRef.current = false;
       drawAbortRef.current?.abort();
       controllerRef.current?.stopProgressPulse();
       controllerRef.current?.setExternalVoiceActive(false);
@@ -595,7 +1005,7 @@ export function ExplorePage(): JSX.Element {
 
   // Silent [CONTEXT] sync whenever the active plate changes while Gemini Live is connected
   useEffect(() => {
-    if (liveState !== 'connected' || !currentPlate) {
+    if (liveState !== 'connected' || !currentPlate || !openingGreetingSentRef.current) {
       return;
     }
     if (lastSyncedPlateIdRef.current === currentPlate.id) {
@@ -627,6 +1037,9 @@ export function ExplorePage(): JSX.Element {
         return;
       }
       if (state === 'connected') {
+        if (client.isDisconnecting()) {
+          return;
+        }
         const nextPaused = !micPausedRef.current;
         micPausedRef.current = nextPaused;
         setMicPaused(nextPaused);
@@ -675,13 +1088,17 @@ export function ExplorePage(): JSX.Element {
     micPaused,
     isDrawing,
     zoomFactor,
+    voiceStopped: voiceStoppedByUser,
   });
 
   // On native Capacitor we auto-connect immediately on mount, so never flash the 48px
-  // "Tap to start voice" button while idle — show it only on error (or on web where
-  // browsers require a user gesture to unlock mic/audio).
+  // "Tap to start voice" button while idle — show it on error, after an explicit voice
+  // stop (so the user can tap to restart hands-free), or on web where a gesture unlocks audio.
   const isNative = isNativeCapacitor();
-  const showConnectButton = liveState === 'error' || (!isNative && liveState === 'idle');
+  const showConnectButton =
+    liveState === 'error' ||
+    (voiceStoppedByUser && liveState === 'idle') ||
+    (!isNative && liveState === 'idle');
   const hairlineBgClass = resolveVoiceHairlineClass({
     liveState,
     liveSpeaking,

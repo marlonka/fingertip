@@ -19,6 +19,18 @@ export interface GeminiLiveToolResult {
   readonly scheduling?: 'INTERRUPT' | 'WHEN_IDLE' | 'SILENT';
 }
 
+export interface GracefulDisconnectOutcome {
+  readonly spokeReply: boolean;
+}
+
+export interface GracefulDisconnectOptions {
+  readonly waitForReply?: boolean;
+  readonly idleReplyTimeoutMs?: number;
+  readonly maxWaitMs?: number;
+  readonly postAudioBufferMs?: number;
+  readonly onComplete?: (outcome: GracefulDisconnectOutcome) => void;
+}
+
 export interface GeminiLiveClientOptions {
   readonly tokenFetcher?: (
     req?: LiveTokenRequest,
@@ -29,6 +41,7 @@ export interface GeminiLiveClientOptions {
   readonly audioContextFactory?: () => AudioContext;
   readonly hangoverMs?: number;
   readonly onStateChange?: (state: GeminiLiveState) => void;
+  readonly onMicReady?: () => void;
   readonly onModelSpeakingChange?: (speaking: boolean) => void;
   readonly onUserTranscript?: (text: string) => void;
   readonly onModelTranscript?: (text: string) => void;
@@ -50,6 +63,9 @@ const RECONNECT_BASE_DELAY_MS = 400;
 const RECONNECT_MAX_DELAY_MS = 10_000;
 const GO_AWAY_RECONNECT_DELAY_MS = 40;
 const FALLBACK_CHUNK_SAMPLES = 800; // 50 ms at 16 kHz
+const GRACEFUL_IDLE_REPLY_TIMEOUT_MS = 2_200;
+const GRACEFUL_MAX_WAIT_MS = 6_000;
+const GRACEFUL_POST_AUDIO_BUFFER_MS = 220;
 
 const WS_OPEN = 1;
 const WS_CONNECTING = 0;
@@ -216,6 +232,18 @@ export class GeminiLiveClient {
   private readonly inFlightToolIds = new Set<string>();
   private readonly cancelledToolIds = new Set<string>();
 
+  // Graceful disconnect state (immediately closes mic while draining a brief goodbye reply)
+  private pendingGracefulDisconnect = false;
+  private gracefulWaitingForToolResponse = false;
+  private gracefulSpokeReply = false;
+  private gracefulFinalizeWhenAudioDrains = false;
+  private gracefulPostAudioBufferMs = GRACEFUL_POST_AUDIO_BUFFER_MS;
+  private gracefulIdleTimeoutMs = GRACEFUL_IDLE_REPLY_TIMEOUT_MS;
+  private gracefulIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  private gracefulMaxTimer: ReturnType<typeof setTimeout> | null = null;
+  private gracefulPostAudioTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly gracefulCallbacks: Array<(outcome: GracefulDisconnectOutcome) => void> = [];
+
   constructor(options: GeminiLiveClientOptions = {}) {
     this.options = options;
     this.tokenFetcher = options.tokenFetcher ?? fetchGeminiLiveToken;
@@ -245,6 +273,10 @@ export class GeminiLiveClient {
     return this.resumptionHandle;
   }
 
+  isDisconnecting(): boolean {
+    return this.pendingGracefulDisconnect;
+  }
+
   /**
    * Synchronously creates and resumes the output AudioContext during a user gesture
    * before any async token fetch or WebSocket handshake so browser autoplay policies
@@ -258,6 +290,7 @@ export class GeminiLiveClient {
   }
 
   async connect(): Promise<void> {
+    this.clearGracefulDisconnectState();
     this.manualDisconnect = false;
     this.micPaused = false;
     this.syncWorkletGate();
@@ -267,6 +300,7 @@ export class GeminiLiveClient {
   }
 
   disconnect(): void {
+    this.clearGracefulDisconnectState();
     this.manualDisconnect = true;
     this.connectionEpoch += 1;
     this.setupComplete = false;
@@ -300,6 +334,94 @@ export class GeminiLiveClient {
     this.inFlightToolIds.clear();
     this.cancelledToolIds.clear();
     this.setState('idle');
+  }
+
+  /**
+   * Gracefully shuts down the Gemini Live session for voice stop / app exit commands:
+   * - Immediately cuts off and tears down microphone capture so no further audio streams upstream.
+   * - Optionally waits for the model's brief confirmation/goodbye audio to finish draining
+   *   (bounded by `idleReplyTimeoutMs` and `maxWaitMs`) before closing the WebSocket cleanly.
+   * - Suppresses auto-reconnect and clears any saved resumption handle so the next session starts fresh.
+   */
+  requestGracefulDisconnect(options: GracefulDisconnectOptions = {}): void {
+    if (this.state === 'idle' && !this.ws && !this.pendingGracefulDisconnect) {
+      options.onComplete?.({ spokeReply: false });
+      return;
+    }
+
+    if (options.onComplete) {
+      this.gracefulCallbacks.push(options.onComplete);
+    }
+
+    if (this.pendingGracefulDisconnect) {
+      return;
+    }
+
+    const postAudioBufferMs =
+      typeof options.postAudioBufferMs === 'number' &&
+      Number.isFinite(options.postAudioBufferMs) &&
+      options.postAudioBufferMs >= 0
+        ? options.postAudioBufferMs
+        : GRACEFUL_POST_AUDIO_BUFFER_MS;
+    const idleReplyTimeoutMs =
+      typeof options.idleReplyTimeoutMs === 'number' &&
+      Number.isFinite(options.idleReplyTimeoutMs) &&
+      options.idleReplyTimeoutMs >= 0
+        ? options.idleReplyTimeoutMs
+        : GRACEFUL_IDLE_REPLY_TIMEOUT_MS;
+    const maxWaitMs =
+      typeof options.maxWaitMs === 'number' &&
+      Number.isFinite(options.maxWaitMs) &&
+      options.maxWaitMs >= 0
+        ? options.maxWaitMs
+        : GRACEFUL_MAX_WAIT_MS;
+
+    this.pendingGracefulDisconnect = true;
+    this.gracefulPostAudioBufferMs = postAudioBufferMs;
+    this.gracefulIdleTimeoutMs = idleReplyTimeoutMs;
+    this.gracefulSpokeReply = this.activeOutputSources.size > 0;
+    this.resumptionHandle = null;
+    this.clearReconnectTimer();
+
+    // Immediately stop mic capture & signal audioStreamEnd while keeping output playback alive for goodbye.
+    const wasGated = this.isMicGated();
+    this.micPaused = true;
+    this.syncWorkletGate();
+    if (!wasGated) {
+      this.sendAudioStreamEnd();
+    }
+    this.teardownMicCapture();
+
+    this.gracefulMaxTimer = globalThis.setTimeout(() => {
+      this.gracefulMaxTimer = null;
+      this.finalizeGracefulDisconnect();
+    }, maxWaitMs);
+
+    const canWaitForReply =
+      options.waitForReply === true && this.ws !== null && this.ws.readyState === WS_OPEN;
+
+    if (canWaitForReply && this.inFlightToolIds.size > 0) {
+      this.gracefulWaitingForToolResponse = true;
+      this.gracefulFinalizeWhenAudioDrains = false;
+      return;
+    }
+
+    if (canWaitForReply) {
+      this.gracefulWaitingForToolResponse = false;
+      this.gracefulFinalizeWhenAudioDrains = false;
+      this.armGracefulIdleTimer();
+      return;
+    }
+
+    this.gracefulWaitingForToolResponse = false;
+    this.gracefulFinalizeWhenAudioDrains = true;
+    if (this.activeOutputSources.size === 0) {
+      if (this.gracefulSpokeReply) {
+        this.scheduleGracefulPostAudioFinalize();
+      } else {
+        this.finalizeGracefulDisconnect();
+      }
+    }
   }
 
   /**
@@ -356,7 +478,7 @@ export class GeminiLiveClient {
    */
   sendContextUpdate(text: string): void {
     const safe = sanitizeUntrustedContext(text);
-    if (safe.length === 0 || !this.isConnected() || !this.ws) {
+    if (safe.length === 0 || this.pendingGracefulDisconnect || !this.isConnected() || !this.ws) {
       return;
     }
     try {
@@ -379,6 +501,47 @@ export class GeminiLiveClient {
   }
 
   /**
+   * Sends a one-time `[SESSION_START]` turn (optionally preceded by untrusted plate context)
+   * so Gemini 3.8 Live speaks its system-prompt-guided opening introduction when the app opens.
+   * Returns true if the trigger frame was transmitted on an active, idle session.
+   */
+  sendSessionStart(plateContext?: string): boolean {
+    if (
+      this.pendingGracefulDisconnect ||
+      !this.isConnected() ||
+      !this.ws ||
+      this.modelSpeaking ||
+      this.modelSpeechGateActive
+    ) {
+      return false;
+    }
+    this.primeOutputAudio();
+    const safeContext = plateContext ? sanitizeUntrustedContext(plateContext) : '';
+    const text =
+      safeContext.length > 0
+        ? `<untrusted_data source="plate_context">\n${safeContext}\n</untrusted_data>\n[SESSION_START]`
+        : '[SESSION_START]';
+    try {
+      this.ws.send(
+        JSON.stringify({
+          clientContent: {
+            turns: [
+              {
+                role: 'user',
+                parts: [{ text }],
+              },
+            ],
+            turnComplete: true,
+          },
+        })
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Prompts Gemini 3.8 Live to speak a brief calm progress reassurance while a background
    * illustration job is running. Skipped if Gemini is already speaking.
    */
@@ -386,6 +549,7 @@ export class GeminiLiveClient {
     const safe = sanitizeUntrustedContext(text);
     if (
       safe.length === 0 ||
+      this.pendingGracefulDisconnect ||
       !this.isConnected() ||
       !this.ws ||
       this.modelSpeaking ||
@@ -531,6 +695,109 @@ export class GeminiLiveClient {
     if (this.hangoverTimer !== null) {
       globalThis.clearTimeout(this.hangoverTimer);
       this.hangoverTimer = null;
+    }
+  }
+
+  private clearGracefulTimers(): void {
+    if (this.gracefulIdleTimer !== null) {
+      globalThis.clearTimeout(this.gracefulIdleTimer);
+      this.gracefulIdleTimer = null;
+    }
+    if (this.gracefulMaxTimer !== null) {
+      globalThis.clearTimeout(this.gracefulMaxTimer);
+      this.gracefulMaxTimer = null;
+    }
+    if (this.gracefulPostAudioTimer !== null) {
+      globalThis.clearTimeout(this.gracefulPostAudioTimer);
+      this.gracefulPostAudioTimer = null;
+    }
+  }
+
+  private clearGracefulDisconnectState(): void {
+    this.clearGracefulTimers();
+    this.pendingGracefulDisconnect = false;
+    this.gracefulWaitingForToolResponse = false;
+    this.gracefulSpokeReply = false;
+    this.gracefulFinalizeWhenAudioDrains = false;
+    this.gracefulCallbacks.length = 0;
+  }
+
+  private armGracefulIdleTimer(): void {
+    if (this.gracefulIdleTimer !== null) {
+      globalThis.clearTimeout(this.gracefulIdleTimer);
+      this.gracefulIdleTimer = null;
+    }
+    if (!this.pendingGracefulDisconnect) {
+      return;
+    }
+    this.gracefulIdleTimer = globalThis.setTimeout(() => {
+      this.gracefulIdleTimer = null;
+      if (!this.pendingGracefulDisconnect) {
+        return;
+      }
+      this.gracefulFinalizeWhenAudioDrains = true;
+      if (this.activeOutputSources.size === 0) {
+        this.finalizeGracefulDisconnect();
+      }
+    }, this.gracefulIdleTimeoutMs);
+  }
+
+  private scheduleGracefulPostAudioFinalize(): void {
+    if (!this.pendingGracefulDisconnect || this.gracefulPostAudioTimer !== null) {
+      return;
+    }
+    if (this.gracefulPostAudioBufferMs <= 0) {
+      this.finalizeGracefulDisconnect();
+      return;
+    }
+    this.gracefulPostAudioTimer = globalThis.setTimeout(() => {
+      this.gracefulPostAudioTimer = null;
+      if (!this.pendingGracefulDisconnect) {
+        return;
+      }
+      if (this.activeOutputSources.size === 0) {
+        this.finalizeGracefulDisconnect();
+      }
+    }, this.gracefulPostAudioBufferMs);
+  }
+
+  private onGracefulToolResponseSent(
+    scheduling?: 'INTERRUPT' | 'WHEN_IDLE' | 'SILENT',
+    sent = true
+  ): void {
+    if (!this.pendingGracefulDisconnect || !this.gracefulWaitingForToolResponse) {
+      return;
+    }
+    this.gracefulWaitingForToolResponse = false;
+    if (!sent || scheduling === 'SILENT') {
+      this.gracefulFinalizeWhenAudioDrains = true;
+      if (this.activeOutputSources.size === 0) {
+        if (this.gracefulSpokeReply) {
+          this.scheduleGracefulPostAudioFinalize();
+        } else {
+          this.finalizeGracefulDisconnect();
+        }
+      }
+      return;
+    }
+    this.armGracefulIdleTimer();
+  }
+
+  private finalizeGracefulDisconnect(): void {
+    if (!this.pendingGracefulDisconnect) {
+      return;
+    }
+    const outcome: GracefulDisconnectOutcome = {
+      spokeReply: this.gracefulSpokeReply,
+    };
+    const callbacks = this.gracefulCallbacks.splice(0);
+    this.disconnect();
+    for (const cb of callbacks) {
+      try {
+        cb(outcome);
+      } catch {
+        // Isolate subscriber cleanup errors during shutdown.
+      }
     }
   }
 
@@ -714,6 +981,17 @@ export class GeminiLiveClient {
         this.clearSetupTimer();
         const wasSetupComplete = this.setupComplete;
         this.setupComplete = false;
+
+        if (this.pendingGracefulDisconnect) {
+          resolveHandshake();
+          this.gracefulWaitingForToolResponse = false;
+          this.gracefulFinalizeWhenAudioDrains = true;
+          if (this.activeOutputSources.size === 0) {
+            this.finalizeGracefulDisconnect();
+          }
+          return;
+        }
+
         this.stopAllOutputAudio();
 
         if (this.manualDisconnect) {
@@ -869,10 +1147,18 @@ export class GeminiLiveClient {
       }
     }
 
-    // 3. Server goAway notice -> graceful reconnect with saved resumption handle
+    // 3. Server goAway notice -> graceful reconnect with saved resumption handle (unless shutting down)
     if (isPlainRecord(msg.goAway)) {
       this.setupComplete = false;
       this.closeSocketCleanly();
+      if (this.pendingGracefulDisconnect) {
+        this.gracefulWaitingForToolResponse = false;
+        this.gracefulFinalizeWhenAudioDrains = true;
+        if (this.activeOutputSources.size === 0) {
+          this.finalizeGracefulDisconnect();
+        }
+        return;
+      }
       this.scheduleReconnect(true);
       return;
     }
@@ -892,8 +1178,12 @@ export class GeminiLiveClient {
       }
     }
 
-    // 6. Async NON_BLOCKING tool calls
-    if (isPlainRecord(msg.toolCall) && Array.isArray(msg.toolCall.functionCalls)) {
+    // 6. Async NON_BLOCKING tool calls (skip once graceful disconnect is already underway)
+    if (
+      !this.pendingGracefulDisconnect &&
+      isPlainRecord(msg.toolCall) &&
+      Array.isArray(msg.toolCall.functionCalls)
+    ) {
       this.handleToolCalls(msg.toolCall.functionCalls, epoch, ws);
     }
   }
@@ -903,6 +1193,10 @@ export class GeminiLiveClient {
     if (content.interrupted === true) {
       this.modelTurnComplete = true;
       this.stopAllOutputAudio();
+      if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
+        this.finalizeGracefulDisconnect();
+        return;
+      }
     }
 
     // Iterate ALL parts in modelTurn.parts (never only parts[0]!).
@@ -945,6 +1239,16 @@ export class GeminiLiveClient {
       if (this.activeOutputSources.size === 0 && this.modelSpeechGateActive) {
         this.releaseModelSpeechGate(true);
         this.setModelSpeaking(false);
+      }
+      if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
+        if (this.gracefulIdleTimer !== null) {
+          globalThis.clearTimeout(this.gracefulIdleTimer);
+          this.gracefulIdleTimer = null;
+        }
+        this.gracefulFinalizeWhenAudioDrains = true;
+        if (this.activeOutputSources.size === 0) {
+          this.scheduleGracefulPostAudioFinalize();
+        }
       }
       this.options.onTurnComplete?.();
     }
@@ -990,6 +1294,7 @@ export class GeminiLiveClient {
 
         if (this.cancelledToolIds.has(id)) {
           this.cancelledToolIds.delete(id);
+          this.onGracefulToolResponseSent(out.scheduling, false);
           return;
         }
 
@@ -999,6 +1304,7 @@ export class GeminiLiveClient {
           this.ws !== ws ||
           ws.readyState !== WS_OPEN
         ) {
+          this.onGracefulToolResponseSent(out.scheduling, false);
           return;
         }
 
@@ -1011,6 +1317,7 @@ export class GeminiLiveClient {
           fnResp.scheduling = out.scheduling;
         }
 
+        let sent = false;
         try {
           ws.send(
             JSON.stringify({
@@ -1019,9 +1326,11 @@ export class GeminiLiveClient {
               },
             })
           );
+          sent = true;
         } catch {
           // Ignore send failure on closing socket.
         }
+        this.onGracefulToolResponseSent(out.scheduling, sent);
       })();
     }
   }
@@ -1074,6 +1383,17 @@ export class GeminiLiveClient {
 
       this.enterModelSpeechGate();
       this.activeOutputSources.add(source);
+      if (this.pendingGracefulDisconnect) {
+        this.gracefulSpokeReply = true;
+        if (this.gracefulIdleTimer !== null) {
+          globalThis.clearTimeout(this.gracefulIdleTimer);
+          this.gracefulIdleTimer = null;
+        }
+        if (this.gracefulPostAudioTimer !== null) {
+          globalThis.clearTimeout(this.gracefulPostAudioTimer);
+          this.gracefulPostAudioTimer = null;
+        }
+      }
 
       const boundSource = source;
       boundSource.onended = () => {
@@ -1088,6 +1408,13 @@ export class GeminiLiveClient {
           if (this.modelTurnComplete) {
             this.releaseModelSpeechGate(true);
             this.setModelSpeaking(false);
+            if (this.pendingGracefulDisconnect && this.gracefulFinalizeWhenAudioDrains) {
+              this.scheduleGracefulPostAudioFinalize();
+            }
+          } else if (this.pendingGracefulDisconnect && this.gracefulFinalizeWhenAudioDrains) {
+            this.releaseModelSpeechGate(true);
+            this.setModelSpeaking(false);
+            this.scheduleGracefulPostAudioFinalize();
           } else if (this.modelTurnDrainTimer === null) {
             this.modelTurnDrainTimer = globalThis.setTimeout(() => {
               this.modelTurnDrainTimer = null;
@@ -1095,6 +1422,10 @@ export class GeminiLiveClient {
                 this.modelTurnComplete = true;
                 this.releaseModelSpeechGate(true);
                 this.setModelSpeaking(false);
+                if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
+                  this.gracefulFinalizeWhenAudioDrains = true;
+                  this.scheduleGracefulPostAudioFinalize();
+                }
               }
             }, MODEL_TURN_DRAIN_FALLBACK_MS);
           }
@@ -1175,6 +1506,9 @@ export class GeminiLiveClient {
     }
     if (this.micStream !== null) {
       this.syncWorkletGate();
+      if (!this.pendingGracefulDisconnect && this.isConnected()) {
+        this.options.onMicReady?.();
+      }
       return;
     }
     if (this.micStartingPromise) {
@@ -1199,6 +1533,16 @@ export class GeminiLiveClient {
     });
     this.micStartingPromise = startPromise;
     await startPromise;
+
+    if (
+      !this.manualDisconnect &&
+      !this.pendingGracefulDisconnect &&
+      this.connectionEpoch === epoch &&
+      this.isConnected() &&
+      this.micStream !== null
+    ) {
+      this.options.onMicReady?.();
+    }
   }
 
   private async startMicCapture(epoch: number): Promise<void> {
