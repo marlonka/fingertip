@@ -100,9 +100,11 @@ export function buildSafeSlug(title: string, idSuffix: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 44);
-  const shortId = idSuffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'plate001';
-  const combined = `${base || 'plate'}-${shortId}`.slice(0, 64).replace(/-+$/g, '');
-  return combined.length >= 3 ? combined : `plate-${shortId}`;
+  // Routes accept a slug wherever they accept an id, so the slug must carry the id's full
+  // randomness: a short suffix behind a guessable title would make unlisted plates enumerable.
+  const idToken = idSuffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) || 'plate001';
+  const combined = `${base || 'plate'}-${idToken}`.slice(0, 64).replace(/-+$/g, '');
+  return combined.length >= 3 ? combined : `plate-${idToken}`;
 }
 
 export function toSafeProblemDetails(err: unknown, instance: string): ProblemDetails {
