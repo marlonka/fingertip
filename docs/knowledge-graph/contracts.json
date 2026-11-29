@@ -29,14 +29,17 @@
     },
     {
       "id": "explore-voice-to-tactile",
-      "name": "Explore: Voice/Text -> Gemini 4 -> Espresso -> saxes -> Tactile Engine",
-      "description": "Primary SSE creation flow turning a spoken or typed request into a sanitized SVG + LivingAidSpec + 120Hz tactile plate.",
+      "name": "Explore: Voice/Text -> Gemini 4 Triad -> Espresso -> saxes -> Tactile Engine",
+      "description": "Primary SSE creation and conversational companion flow turning a spoken or typed request into a sanitized SVG + LivingAidSpec + 120Hz tactile plate.",
       "steps": [
         { "module": "packages/shared/src/schemas.ts", "symbol": "exploreRequestSchema", "status": "active" },
         { "module": "packages/shared/src/types.ts", "symbol": "ExploreSseEvent", "status": "active" },
         { "route": "POST /api/explore", "status": "active" },
+        { "route": "POST /api/voice/converse", "status": "active" },
         { "module": "apps/server/src/routes/explore.ts", "status": "active" },
         { "module": "apps/server/src/services/gemini.ts", "status": "active" },
+        { "module": "apps/server/src/services/gemini/decisionGate.ts", "status": "active" },
+        { "module": "apps/server/src/services/gemini/voiceCompanion.ts", "status": "active" },
         { "module": "apps/server/src/services/espresso.ts", "status": "active" },
         { "module": "apps/server/src/security/svgSanitizer.ts", "status": "active" },
         { "module": "apps/web/src/engine/TactileSessionController.ts", "status": "active" }
@@ -44,9 +47,10 @@
     },
     {
       "id": "lens-camera-to-polygons",
-      "name": "Lens: Camera Capture -> Magic Bytes -> Gemini Polygons -> Optional Espresso Upgrade",
-      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to polygons or Drawing-only Espresso.",
+      "name": "Lens: Camera Capture -> Magic Bytes -> Gemini Polygons / Espresso Ref / Braille",
+      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to polygons, direct Espresso reference drawing, or Picture-to-Braille.",
       "steps": [
+        { "module": "packages/shared/src/imageMagic.ts", "status": "active" },
         { "module": "packages/shared/src/schemas.ts", "symbol": "imageBase64InputSchema", "status": "active" },
         { "module": "packages/shared/src/schemas.ts", "symbol": "lensAnalyzeRequestSchema", "status": "active" },
         { "module": "packages/shared/src/schemas.ts", "symbol": "lensUpgradeRequestSchema", "status": "active" },
@@ -70,10 +74,10 @@
     {
       "id": "din-braille-swell-export",
       "name": "DIN 32976 Braille & 3-Layer Swell-Paper / 3D STL Export",
-      "description": "Pure-TS Braille dot geometry + Fourier timbre shared contracts feeding 3-layer swell-paper SVG and lazy Three.js relief/STL.",
+      "description": "Pure-TS Braille dot geometry + chart sonification LUT feeding 3-layer swell-paper SVG and lazy Three.js relief/STL.",
       "steps": [
         { "module": "packages/shared/src/braille.ts", "status": "active" },
-        { "module": "packages/shared/src/fourier.ts", "status": "active" },
+        { "module": "packages/shared/src/chartLut.ts", "status": "active" },
         { "module": "apps/web/src/export/swellPaperCompiler.ts", "status": "active" },
         { "module": "apps/web/src/engine/ThreeReliefCanvas.tsx", "status": "active" }
       ]
