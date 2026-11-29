@@ -195,7 +195,10 @@ export function App(): JSX.Element {
 
     const currentLocale = useA11yStore.getState().locale;
     const routeTitle = getDocumentTitle(location, currentLocale);
-    announceToAT(routeTitle, 'normal', undefined, { allowDuringGradiumSpeech: true });
+    announceToAT(routeTitle, 'normal', undefined, {
+      channel: 'chrome',
+      allowDuringGradiumSpeech: true,
+    });
 
     let cancelled = false;
     let rafId = 0;

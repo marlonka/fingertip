@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Fingertip Mark (light theme)</title>
+  <desc id="svg-desc">Minimal monochrome geometric Fingertip emblem showing three clean concentric tactile fingerprint dome arcs, a Bezier tangent handle bar with control squares, and a focal fingertip touch node.</desc>
+
+  <g fill="none" stroke="#101014" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Outer dome ridge -->
+    <path d="M 9 41 C 6 20, 17 8, 32 8 C 47 8, 58 20, 55 40" stroke-width="4.5" opacity="0.58"/>
+    <!-- Middle dome ridge -->
+    <path d="M 17 51 C 14 29, 20 17, 32 17 C 44 17, 50 28, 47 49" stroke-width="4.5"/>
+    <!-- Inner dome ridge -->
+    <path d="M 25 55 C 23 39, 25 27, 32 27 C 39 27, 41 39, 39 55" stroke-width="4.5"/>
+    <!-- Core ridge stem -->
+    <path d="M 32 39 L 32 56" stroke-width="4.5" opacity="0.78"/>
+    <!-- Clean Bezier handle bar + control squares -->
+    <line x1="14" y1="27" x2="50" y2="27" stroke-width="2.2" opacity="0.55"/>
+    <rect x="10.5" y="23.5" width="7" height="7" rx="1.6" fill="#101014" stroke="none" opacity="0.78"/>
+    <rect x="46.5" y="23.5" width="7" height="7" rx="1.6" fill="#101014" stroke="none" opacity="0.78"/>
+    <!-- Focal fingertip node -->
+    <circle cx="32" cy="27" r="5" fill="#101014" stroke="none"/>
+  </g>
+</svg>

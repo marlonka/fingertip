@@ -23,6 +23,7 @@ class MainActivity : BridgeActivity() {
 
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingAllowedResources: List<String> = emptyList()
+    private var talkBackBridgePlugin: TalkBackBridgePlugin? = null
 
     private val mediaPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -54,6 +55,7 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(TactileHapticsPlugin::class.java)
+        registerPlugin(TalkBackBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // Enforce F13 Signature pure white (#FFFFFF) system-bar canvas and dark status/nav icons
@@ -116,9 +118,34 @@ class MainActivity : BridgeActivity() {
                 }
             }
         }
+
+        // Intercept Android TalkBack Explore-by-Touch hover events strictly inside active canvas
+        // bounds so raised-line tracing works while TalkBack keeps full access to app chrome.
+        talkBackBridgePlugin =
+            currentBridge.getPlugin(TalkBackBridgePlugin.PLUGIN_NAME)?.instance as? TalkBackBridgePlugin
+        if (talkBackBridgePlugin != null) {
+            webView.setOnHoverListener { view, event ->
+                talkBackBridgePlugin?.handleWebViewHover(view, event) == true
+            }
+        }
+    }
+
+    override fun onPause() {
+        talkBackBridgePlugin?.resetHoverState()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            talkBackBridgePlugin?.resetHoverState()
+        }
     }
 
     override fun onDestroy() {
+        bridge?.webView?.setOnHoverListener(null)
+        talkBackBridgePlugin?.resetHoverState()
+        talkBackBridgePlugin = null
         pendingPermissionRequest?.deny()
         pendingPermissionRequest = null
         pendingAllowedResources = emptyList()
