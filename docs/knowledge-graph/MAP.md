@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `763e0f3f35bc12e5` (schema `1.0.0`)
+- **Graph Digest:** `57069abf7efb130b` (schema `1.0.0`)
 - **Nodes:** 79 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 18 static assets
-- **Edges:** 461 total · **Diagnostics:** 2 errors, 0 warnings
+- **Edges:** 462 total · **Diagnostics:** 2 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -114,8 +114,8 @@ flowchart LR
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `apps/server/__tests__/liveAndExplore.test.ts` | `test` | 376 | 0 | 0 | 13 | 0 |
-| `apps/server/__tests__/security.test.ts` | `test` | 311 | 0 | 0 | 12 | 0 |
-| `apps/server/src/app.ts` | `server-bootstrap` | 272 | 5 | 10 | 3 | 2 |
+| `apps/server/__tests__/security.test.ts` | `test` | 346 | 0 | 0 | 13 | 0 |
+| `apps/server/src/app.ts` | `server-bootstrap` | 302 | 5 | 11 | 3 | 2 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 6 | 0 | 2 |
 | `apps/server/src/db/artifactStore.ts` | `server-db` | 438 | 5 | 2 | 4 | 0 |
 | `apps/server/src/db/sqlite.ts` | `server-db` | 101 | 2 | 2 | 0 | 0 |
