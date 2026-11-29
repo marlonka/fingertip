@@ -704,4 +704,98 @@ describe('TactileSessionController external TalkBack direct-hover stream', () =>
     expect(frames).toHaveLength(framesBeforeDispose);
     expect(haptics.ticks).toHaveLength(ticksBeforeDispose);
   });
+
+  it('suppresses region TTS during setExternalVoiceActive(true) while keeping direct-hover haptics & zoom-LOD active, and emits balanced onGradiumSpeakingChange', async () => {
+    const { svg, plate } = createHeartFixture();
+    const haptics = createRecordingHaptics();
+    const frames: TactilePointerTelemetry[] = [];
+    const spoken: Array<{ regionId: string; tier: 'label' | 'detail' }> = [];
+    const gradiumSpeakingEvents: boolean[] = [];
+
+    // Stub Web Speech synthesis so Gradium fallback fires deterministic start/end transitions.
+    const utterances: Array<{ onstart: (() => void) | null; onend: (() => void) | null }> = [];
+    const speechCancel = vi.fn();
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        lang = '';
+        rate = 1;
+        onstart: (() => void) | null = null;
+        onboundary: (() => void) | null = null;
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+      }
+    );
+    (globalThis.window as unknown as Record<string, unknown>).speechSynthesis = {
+      cancel: speechCancel,
+      speak: vi.fn((u: { onstart: (() => void) | null; onend: (() => void) | null }) => {
+        utterances.push(u);
+        u.onstart?.();
+      }),
+    };
+
+    controller = new TactileSessionController({
+      haptics: haptics.plugin,
+      callbacks: {
+        onPointerFrame: (frame) => frames.push(frame),
+        onRegionSpeak: (region, tier) => spoken.push({ regionId: region.id, tier }),
+        onGradiumSpeakingChange: (speaking) => gradiumSpeakingEvents.push(speaking),
+      },
+    });
+    controller.attach(svg as unknown as SVGSVGElement, plate);
+
+    const flushMicrotasks = async (): Promise<void> => {
+      for (let i = 0; i < 8; i += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    // 1. Touch Aorta -> dwell triggers Gradium speech -> onGradiumSpeakingChange(true)
+    const onOuterAorta = svg.svgToClient(320, 320);
+    controller.handleExternalHoverPoint('start', onOuterAorta.clientX, onOuterAorta.clientY);
+    vi.advanceTimersByTime(60);
+    await flushMicrotasks();
+    expect(spoken).toEqual([{ regionId: 'aorta', tier: 'label' }]);
+    expect(gradiumSpeakingEvents).toEqual([true]);
+
+    // 2. Gemini 3.8 Live starts speaking -> setExternalVoiceActive(true) immediately interrupts Gradium
+    controller.setExternalVoiceActive(true);
+    expect(speechCancel).toHaveBeenCalled();
+    expect(gradiumSpeakingEvents).toEqual([true, false]);
+
+    // 3. While external voice is active: TalkBack direct hover, 2-tier ridge haptics, and setZoomState keep working 100%,
+    //    but new region dwell TTS stays strictly suppressed!
+    controller.setZoomState(3);
+    expect(controller.getZoomFactor()).toBe(3);
+
+    vi.advanceTimersByTime(400);
+    const ticksBeforeMove = haptics.ticks.length;
+    const onInnerSeptum = svg.svgToClient(400, 400);
+    controller.handleExternalHoverPoint('move', onInnerSeptum.clientX, onInnerSeptum.clientY);
+    expect(frames.at(-1)).toMatchObject({
+      active: true,
+      regionId: 'right-ventricle',
+      edgeTier: 'inner',
+    });
+    expect(haptics.ticks.length).toBeGreaterThan(ticksBeforeMove);
+
+    vi.advanceTimersByTime(800);
+    expect(spoken).toEqual([{ regionId: 'aorta', tier: 'label' }]);
+    expect(gradiumSpeakingEvents).toEqual([true, false]);
+
+    // 4. Gemini 3.8 Live stops speaking -> setExternalVoiceActive(false) restores region TTS cleanly
+    controller.setExternalVoiceActive(false);
+    controller.handleExternalHoverPoint('end', onInnerSeptum.clientX, onInnerSeptum.clientY);
+    vi.advanceTimersByTime(400);
+    controller.handleExternalHoverPoint('start', onInnerSeptum.clientX, onInnerSeptum.clientY);
+    vi.advanceTimersByTime(60);
+    await flushMicrotasks();
+    expect(spoken).toEqual([
+      { regionId: 'aorta', tier: 'label' },
+      { regionId: 'right-ventricle', tier: 'label' },
+    ]);
+    expect(gradiumSpeakingEvents).toEqual([true, false, true]);
+    utterances.at(-1)?.onend?.();
+    expect(gradiumSpeakingEvents).toEqual([true, false, true, false]);
+  });
 });

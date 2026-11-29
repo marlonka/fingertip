@@ -40,10 +40,11 @@ export function computeClockBearing(
   const rawHour = Math.round(angleDeg / 30) % 12;
   const hour = rawHour === 0 ? 12 : rawHour;
 
+  const labelEn = `${String(hour)} o'clock`;
   return {
     hour,
-    labelEn: `${String(hour)} o'clock`,
-    labelDe: `${String(hour)} Uhr`,
+    labelEn,
+    labelDe: labelEn,
     distanceSvg,
     distanceNorm,
   };
@@ -53,25 +54,13 @@ export function formatCompassHint(
   target: SemanticRegion,
   from: SvgPoint,
   viewBox: SvgViewBox,
-  locale: AppLocale
+  _locale: AppLocale = 'en'
 ): string {
-  const label = locale === 'de' ? (target.labelDe ?? target.label) : target.label;
+  const label = target.label;
   const bearing = computeClockBearing(from, target.centroid, viewBox);
 
   if (bearing.distanceNorm < 0.06) {
-    return locale === 'de'
-      ? `${label}. Direkt unter deinem Finger.`
-      : `${label}. Directly under your finger.`;
-  }
-
-  if (locale === 'de') {
-    const distanceWord =
-      bearing.distanceNorm < 0.22
-        ? 'nah'
-        : bearing.distanceNorm < 0.5
-          ? 'mittlere Distanz'
-          : 'weiter außen';
-    return `${label}. ${bearing.labelDe}, ${distanceWord}.`;
+    return `${label}. Directly under your finger.`;
   }
 
   const distanceWord =
@@ -91,9 +80,8 @@ function sanitizeCalloutLabel(raw: string): string {
   return raw.replace(/!+/g, '').replace(/\.+$/g, '').trim();
 }
 
-function resolveRegionCalloutLabel(region: SemanticRegion, locale: AppLocale): string {
-  const localized = locale === 'de' ? (region.labelDe ?? region.label) : region.label;
-  return sanitizeCalloutLabel(localized) || sanitizeCalloutLabel(region.label) || region.id;
+function resolveRegionCalloutLabel(region: SemanticRegion): string {
+  return sanitizeCalloutLabel(region.label) || region.id;
 }
 
 /**
@@ -105,12 +93,9 @@ export function formatAroundMeCallout(
   activeRegion: SemanticRegion | null,
   fromPoint: SvgPoint,
   viewBox: SvgViewBox,
-  locale: AppLocale
+  _locale: AppLocale = 'en'
 ): string {
-  const emptyMessage =
-    locale === 'de'
-      ? 'Keine benannten Bereiche auf diesem Tastblatt.'
-      : 'No named regions mapped on this plate.';
+  const emptyMessage = 'No named regions mapped on this plate.';
 
   if (regions.length === 0) {
     return emptyMessage;
@@ -162,19 +147,12 @@ export function formatAroundMeCallout(
     }
   }
 
-  const prefix = activeRegion
-    ? locale === 'de'
-      ? `Auf ${resolveRegionCalloutLabel(activeRegion, locale)}.`
-      : `On ${resolveRegionCalloutLabel(activeRegion, locale)}.`
-    : locale === 'de'
-      ? 'Freie Fläche.'
-      : 'Open canvas.';
+  const prefix = activeRegion ? `On ${resolveRegionCalloutLabel(activeRegion)}.` : 'Open canvas.';
 
   const neighborParts = nearest.map((neighbor) => {
     const bearing = computeClockBearing(origin, neighbor.centroid, safeViewBox);
-    const clockLabel = locale === 'de' ? bearing.labelDe : bearing.labelEn;
-    const neighborLabel = resolveRegionCalloutLabel(neighbor, locale);
-    return `${clockLabel}: ${neighborLabel}.`;
+    const neighborLabel = resolveRegionCalloutLabel(neighbor);
+    return `${bearing.labelEn}: ${neighborLabel}.`;
   });
 
   return neighborParts.length > 0 ? `${prefix} ${neighborParts.join(' ')}` : prefix;
@@ -261,38 +239,36 @@ function ensureSpokenSentenceEnding(text: string): string {
 }
 
 /**
- * Normalizes and localizes clock-face bearing cues (`"11 o clock"`, `"11 o'clock"`,
- * `"11 o-clock"`, `"11 Uhr"`, `"center"`, `"Mitte"`) for clean EN/DE speech.
+ * Normalizes clock-face bearing cues (`"11 o clock"`, `"11 o'clock"`,
+ * `"11 o-clock"`, `"11 Uhr"`, `"center"`, `"Mitte"`) for clean English speech.
  */
 export function localizeClockBearing(
   bearing: string | undefined,
-  locale: AppLocale
+  _locale: AppLocale = 'en'
 ): string | undefined {
   const trimmed = bearing?.trim();
   if (!trimmed) {
     return undefined;
   }
   if (CLOCK_BEARING_CENTER_REGEX.test(trimmed)) {
-    return locale === 'de' ? 'Mitte' : 'center';
+    return 'center';
   }
   const exactMatch = CLOCK_BEARING_EXACT_REGEX.exec(trimmed);
   if (exactMatch?.[1]) {
-    return locale === 'de' ? `${exactMatch[1]} Uhr` : `${exactMatch[1]} o'clock`;
+    return `${exactMatch[1]} o'clock`;
   }
-  return trimmed.replace(CLOCK_BEARING_INLINE_REGEX, (_full, hour: string) =>
-    locale === 'de' ? `${hour} Uhr` : `${hour} o'clock`
-  );
+  return trimmed.replace(CLOCK_BEARING_INLINE_REGEX, (_full, hour: string) => `${hour} o'clock`);
 }
 
 /**
  * Formats crisp non-stuttering region speech by stripping any duplicate leading `label`
  * (case-insensitive, followed by optional `[.:,–—-]` + whitespace) from `desc` and
- * localizing any optional `bearingCue`.
+ * normalizing any optional `bearingCue` to English.
  */
 export function formatRegionSpokenText(
   label: string,
   desc: string,
-  locale: AppLocale,
+  _locale: AppLocale = 'en',
   bearingCue?: string
 ): string {
   const cleanLabel = sanitizeCalloutLabel(label);
@@ -317,13 +293,13 @@ export function formatRegionSpokenText(
     }
   }
 
-  const localizedBearing = localizeClockBearing(bearingCue, locale);
+  const normalizedBearing = localizeClockBearing(bearingCue, 'en');
   const parts: string[] = [];
   if (cleanLabel.length > 0) {
     parts.push(ensureSpokenSentenceEnding(cleanLabel));
   }
-  if (localizedBearing) {
-    parts.push(ensureSpokenSentenceEnding(localizedBearing));
+  if (normalizedBearing) {
+    parts.push(ensureSpokenSentenceEnding(normalizedBearing));
   }
   if (cleanDesc.length > 0) {
     parts.push(ensureSpokenSentenceEnding(cleanDesc));
@@ -332,15 +308,15 @@ export function formatRegionSpokenText(
 }
 
 const CARDIAC_FLOW_RULES: ReadonlyArray<readonly [number, readonly string[]]> = [
-  [0, ['vena cava', 'hohlvene']],
-  [1, ['right atrium', 'rechter vorhof']],
-  [2, ['right ventricle', 'rechte herzkammer', 'rechte kammer']],
-  [3, ['pulmonary', 'lungenarterie', 'lungen']],
-  [4, ['left atrium', 'linker vorhof']],
-  [5, ['left ventricle', 'linke herzkammer', 'linke kammer']],
-  [6, ['aortic valve', 'aortenklappe', 'valve', 'klappe']],
+  [0, ['vena cava']],
+  [1, ['right atrium']],
+  [2, ['right ventricle']],
+  [3, ['pulmonary']],
+  [4, ['left atrium']],
+  [5, ['left ventricle']],
+  [6, ['aortic valve', 'valve']],
   [7, ['aorta']],
-  [8, ['septum', 'herzscheidewand', 'scheidewand']],
+  [8, ['septum']],
 ];
 
 export function isHazardRegion(region: SemanticRegion): boolean {
@@ -353,7 +329,7 @@ export function isHazardRegion(region: SemanticRegion): boolean {
 }
 
 function getCardiacFlowRank(region: SemanticRegion): number {
-  const haystack = `${region.id} ${region.label} ${region.labelDe ?? ''}`.toLowerCase();
+  const haystack = `${region.id} ${region.label}`.toLowerCase();
   for (const [rank, needles] of CARDIAC_FLOW_RULES) {
     for (const needle of needles) {
       if (haystack.includes(needle)) {
@@ -434,7 +410,7 @@ function compareClockwiseFrom12(a: SemanticRegion, b: SemanticRegion, center: Sv
 export function sortRegionsPerceptually(
   plate: TactilePlate,
   regions?: readonly SemanticRegion[],
-  locale?: AppLocale
+  _locale?: AppLocale
 ): SemanticRegion[] {
   const input = (regions ?? plate.livingAid.regions).filter((r) => r.role !== 'non_rendered');
   if (input.length === 0) {
@@ -546,8 +522,6 @@ export function sortRegionsPerceptually(
     }
   });
 
-  const isGerman = (locale ?? (plate.language === 'de' ? 'de' : 'en')) === 'de';
-
   return sorted.map((region) => {
     if (!isFiniteSvgPoint(region.centroid)) {
       return region;
@@ -560,14 +534,7 @@ export function sortRegionsPerceptually(
 
     if (nextBearing.length === 0) {
       const centerBearing = computeClockBearing(viewBoxCenter, region.centroid, vb);
-      nextBearing =
-        centerBearing.distanceNorm < 0.06
-          ? isGerman
-            ? 'Mitte'
-            : 'center'
-          : isGerman
-            ? centerBearing.labelDe
-            : centerBearing.labelEn;
+      nextBearing = centerBearing.distanceNorm < 0.06 ? 'center' : centerBearing.labelEn;
     }
 
     if (nextHint.length === 0 && sorted.length >= 2) {
@@ -588,13 +555,8 @@ export function sortRegionsPerceptually(
       }
 
       if (nearestAnchor) {
-        const anchorLabel = isGerman
-          ? (nearestAnchor.labelDe ?? nearestAnchor.label)
-          : nearestAnchor.label;
         const rel = computeClockBearing(nearestAnchor.centroid, region.centroid, vb);
-        nextHint = isGerman
-          ? `${rel.labelDe} von ${anchorLabel}`
-          : `${rel.labelEn} of ${anchorLabel}`;
+        nextHint = `${rel.labelEn} of ${nearestAnchor.label}`;
       }
     }
 

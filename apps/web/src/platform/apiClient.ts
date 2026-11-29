@@ -8,6 +8,8 @@ import {
   type LensAnalyzeRequest,
   type LensAnalyzeResponse,
   type LensUpgradeRequest,
+  type LiveTokenRequest,
+  type LiveTokenResponse,
   type MapsPrewalkRequest,
   type MapsPrewalkResponse,
   type PlateCategory,
@@ -598,7 +600,10 @@ export async function analyzeLens(
   req: LensAnalyzeRequest,
   signal?: AbortSignal
 ): Promise<LensAnalyzeResponse> {
-  const timeoutMs = req.mode === 'espresso_ref' ? ESPRESSO_TIMEOUT_MS : HEAVY_AI_TIMEOUT_MS;
+  const timeoutMs =
+    req.mode === undefined || req.mode === 'floorplan' || req.mode === 'espresso_ref'
+      ? ESPRESSO_TIMEOUT_MS
+      : HEAVY_AI_TIMEOUT_MS;
   return fetchJson<LensAnalyzeResponse>(
     '/api/lens/analyze',
     {
@@ -627,6 +632,9 @@ export async function upgradeLens(
   return extractPlate(raw);
 }
 
+/**
+ * @deprecated Retained temporarily during Wave 2 migration; removed once MapsPage is deleted.
+ */
 export async function fetchMapsPrewalk(
   req: MapsPrewalkRequest,
   signal?: AbortSignal
@@ -645,6 +653,21 @@ export async function fetchMapsPrewalk(
 export function resolveApiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${getApiBaseUrl()}${normalizedPath}`;
+}
+
+export async function fetchGeminiLiveToken(
+  req: LiveTokenRequest = {},
+  signal?: AbortSignal
+): Promise<LiveTokenResponse> {
+  return fetchJson<LiveTokenResponse>(
+    '/api/live/token',
+    {
+      method: 'POST',
+      body: JSON.stringify(req),
+    },
+    12_000,
+    signal
+  );
 }
 
 export async function fetchVoiceToken(
@@ -744,6 +767,9 @@ export async function transcribeVoiceAudio(
   }
 }
 
+/**
+ * @deprecated Retained temporarily during Wave 2 migration; replaced by Gemini 3.8 Live voice sessions.
+ */
 export async function converseVoice(
   req: VoiceConverseRequest,
   signal?: AbortSignal
