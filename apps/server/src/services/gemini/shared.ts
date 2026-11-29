@@ -106,15 +106,6 @@ export function wrapUntrustedData(source: string, raw: string): string {
   return `<untrusted_data source="${safeSource}">\n${safeContent.trim()}\n</untrusted_data>`;
 }
 
-export function escapeXml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export function normalizeClockBearingText(raw: string): string {
   return raw.replace(/\bo-clock\b/gi, "o'clock").trim();
 }

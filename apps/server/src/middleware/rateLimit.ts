@@ -14,10 +14,6 @@ export interface RateLimitOptions {
   readonly maxTrackedKeys?: number;
 }
 
-export interface ResolveClientIpOptions {
-  readonly trustFlyClientIp?: boolean;
-}
-
 export type HeaderReadableRequest =
   | Request
   | { readonly header: (name: string) => string | undefined };
@@ -271,16 +267,6 @@ function resolveWithCompiledCidrs(
   }
 
   return normalizedRemote;
-}
-
-export function resolveClientIp(
-  req: HeaderReadableRequest,
-  trustedCidrs: readonly string[] = DEFAULT_TRUST_PROXY_CIDRS,
-  remoteAddress?: string,
-  options?: ResolveClientIpOptions
-): string {
-  const trustFly = options?.trustFlyClientIp ?? defaultTrustFlyClientIp();
-  return resolveWithCompiledCidrs(req, compileCidrs(trustedCidrs), remoteAddress, trustFly);
 }
 
 function extractNodeRemoteAddress(c: Context): string | undefined {

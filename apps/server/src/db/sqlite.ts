@@ -88,10 +88,6 @@ export class SqliteStore {
     this.pingStmt = this.db.prepare('SELECT 1 AS ok');
   }
 
-  get isClosed(): boolean {
-    return this.closed;
-  }
-
   ping(): boolean {
     if (this.closed) {
       return false;
