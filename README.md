@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./docs/brand/fingertip-icon.svg" width="128" height="128" alt="Fingertip app icon: four concentric tactile fingerprint ridge arcs intersecting a Bezier vector tangent bar with square control handles and a warm-amber touch-point ripple on a cobalt tile." />
+  <img src="./docs/brand/fingertip-icon.svg" width="128" height="128" alt="Fingertip H5 app icon: pure white tile with subtle corner fiducial dots featuring the black F13 Espresso tactile hand reaching toward a Signal Yellow contact orb and tactile sonar arc." />
 </p>
 
 <h1 align="center">Fingertip</h1>
@@ -11,18 +11,18 @@
 </p>
 
 <p align="center">
-  <img alt="Big Berlin Hack 2026" src="https://img.shields.io/badge/Big%20Berlin%20Hack-2026-2563eb?style=flat-square" />
-  <img alt="F13 Track: Visualize Anything" src="https://img.shields.io/badge/F13%20Track-Visualize%20Anything-b45309?style=flat-square" />
+  <img alt="Big Berlin Hack 2026" src="https://img.shields.io/badge/Big%20Berlin%20Hack-2026-111111?style=flat-square" />
+  <img alt="F13 Track: Visualize Anything" src="https://img.shields.io/badge/F13%20Track-Visualize%20Anything-FFCF22?style=flat-square" />
   <img alt="Status: Shipped Build" src="https://img.shields.io/badge/Status-Shipped%20Build-555555?style=flat-square" />
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-555555?style=flat-square" /></a>
   <br />
-  <a href="./SECURITY.md"><img alt="Security: Aikido 0-Vuln Target" src="https://img.shields.io/badge/Security-Aikido%200--Vuln%20Target-2563eb?style=flat-square" /></a>
+  <a href="./SECURITY.md"><img alt="Security: Aikido 0-Vuln Target" src="https://img.shields.io/badge/Security-Aikido%200--Vuln%20Target-111111?style=flat-square" /></a>
   <a href="#partner-technologies--apis"><img alt="Core Stack: F13, Gemini, Gradium, Tavily" src="https://img.shields.io/badge/Core%20Stack-F13%20%C2%B7%20Gemini%20%C2%B7%20Gradium%20%C2%B7%20Tavily-555555?style=flat-square" /></a>
   <a href="https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk"><img alt="Android APK: Pixel 11 Pro LRA" src="https://img.shields.io/badge/Android%20APK-Pixel%2011%20Pro%20LRA-555555?style=flat-square" /></a>
 </p>
 
 <p align="center">
-  <a href="https://fingertip-geslr34juq-ey.a.run.app"><img alt="Try Fingertip Live on Google Cloud Run" src="https://img.shields.io/badge/Try%20Fingertip%20Live-Cloud%20Run%20europe--west3-2563eb?style=for-the-badge" height="38" /></a>
+  <a href="https://fingertip-geslr34juq-ey.a.run.app"><img alt="Try Fingertip Live on Google Cloud Run" src="https://img.shields.io/badge/Try%20Fingertip%20Live-Cloud%20Run%20europe--west3-111111?style=for-the-badge" height="38" /></a>
   <br />
   <sub>
     <b>Live Web App:</b> <a href="https://fingertip-geslr34juq-ey.a.run.app">fingertip-geslr34juq-ey.a.run.app</a> ·
@@ -41,21 +41,32 @@
   <a href="#status-local-setup--environment">Setup</a>
 </p>
 
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="./docs/images/app-heart-1x.png"><img src="./docs/images/app-heart-1x.png" width="100%" alt="Live Fingertip mobile screenshot showing the pure white menu-free interface with the H5 header mark, Live status, four corner fiducial dots, the bundled F13 Espresso anatomical Human Heart plate with thick black outer vessel walls and thinner interior chambers, and the Signal Yellow 4px bottom voice hairline." /></a>
+      <p align="center"><sub><b>Anatomic Heart (<code>1x</code>).</b> Bundled F13 Espresso plate ready on frame 0 · 8 semantic regions.</sub></p>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./docs/images/app-eiffel-1x.png"><img src="./docs/images/app-eiffel-1x.png" width="100%" alt="Live Fingertip mobile screenshot displaying a live-generated upright 9:16 F13 Espresso Eiffel Tower tactile plate from arched base pillars and horizontal decks to the top antenna spire on pure white paper with Signal Yellow active voice hairline." /></a>
+      <p align="center"><sub><b>Eiffel Tower (<code>1x</code>).</b> Live voice-requested F13 Espresso render (<code>39.7 s</code>) · 10 semantic regions.</sub></p>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./docs/images/app-guitar-1x.png"><img src="./docs/images/app-guitar-1x.png" width="100%" alt="Live Fingertip mobile screenshot displaying a live-generated upright 9:16 F13 Espresso Acoustic Guitar tactile plate showing bold outer guitar body, round sound hole and rosette, pickguard, bridge, fretted neck, headstock, and six tuning pegs on pure white paper." /></a>
+      <p align="center"><sub><b>Acoustic Guitar (<code>1x</code>).</b> Live voice-requested F13 Espresso render (<code>50.6 s</code>) · 9 semantic regions.</sub></p>
+    </td>
+  </tr>
+</table>
+
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/images/hero-tactile-explorer-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/images/hero-tactile-explorer-light.svg" />
-    <img src="./docs/images/hero-tactile-explorer-light.svg" width="100%" alt="Two-column showcase of Fingertip on a smartphone displaying a semantic vector Human Heart with a fingertip touch-ripple on the Aorta contour, wired to three live telemetry cards: F13 Espresso native SVG geometry, Haptic Boundary Engine pulse waveform, and Gradium realtime voice narration." />
-  </picture>
-  <br />
-  <sub><b>Raised Ink on Silent Paper.</b> One sanitized F13 Espresso SVG drives 120Hz silent-paper ridge haptics, <code>1x</code> / <code>3x</code> voice zoom, and anti-echo dual-voice narration.</sub>
+  <sub><b>Real unedited mobile screenshots from the shipped app.</b> Pure <code>#FFFFFF</code> F13 Signature paper, whisper-quiet <code>40px</code> header with H5 mark, zero menu chrome, and a <code>4px</code> <code>#FFCF22</code> always-on voice hairline.</sub>
 </p>
 
 <table>
   <tr>
     <td width="25%" valign="top">
       <p><b>01 - Voice-first SVG</b></p>
-      Menu-free <code>#FFFFFF</code> canvas (<code>&gt;92%</code> viewport) opens on a bundled anatomical heart; <b>F13 Espresso</b> drafts clean 9:16 raised-line vectors on demand.
+      Menu-free <code>#FFFFFF</code> canvas (<code>&gt;92%</code> viewport) opens on a bundled anatomical heart; <b>F13 Espresso</b> drafts clean upright 9:16 raised-line vectors on demand.
     </td>
     <td width="25%" valign="top">
       <p><b>02 - 120Hz ridge haptics</b></p>
@@ -63,7 +74,7 @@
     </td>
     <td width="25%" valign="top">
       <p><b>03 - Dual-voice engine</b></p>
-      <b>Gemini 3.8 Live</b> handles natural English dialogue and non-blocking tools while <b>Gradium</b> reads 1–3 word part labels under your finger with zero echo collisions.
+      <b>Gemini 3.8 Live</b> handles natural English dialogue and 6 non-blocking tools while <b>Gradium</b> reads 1–3 word part labels under your finger with zero echo collisions.
     </td>
     <td width="25%" valign="top">
       <p><b>04 - Zoom &amp; TalkBack</b></p>
@@ -88,7 +99,7 @@ Fingertip removes menus, settings drawers, and multi-tab chrome that fight scree
   <tr>
     <td width="33%" valign="top">
       <h3>01 · Ask Aloud</h3>
-      Launch Fingertip with eyes closed — the bundled F13 Espresso <b>Human Heart</b> renders on frame 0 with zero network flash. <kbd>Ask Aloud</kbd>: <i>"Draw a plant cell"</i> or <i>"Show me the Brandenburg Gate."</i> While <b>F13 Espresso</b> drafts the 9:16 vector, the previous plate hides behind an F13 grey-yellow loading sheet as <b>Gemini 3.8 Live</b> speaks calm 10-second status check-ins.
+      Launch Fingertip with eyes closed — the bundled F13 Espresso <b>Anatomic Heart</b> renders on frame 0 with zero network flash. <kbd>Ask Aloud</kbd>: <i>"Draw the Eiffel Tower"</i> or <i>"Draw an acoustic guitar."</i> While <b>F13 Espresso</b> drafts the upright 9:16 vector, the previous plate hides behind an F13 grey-yellow loading sheet as <b>Gemini 3.8 Live</b> speaks calm 10-second status check-ins.
     </td>
     <td width="33%" valign="top">
       <h3>02 · Trace Silent Paper</h3>
@@ -97,6 +108,27 @@ Fingertip removes menus, settings drawers, and multi-tab chrome that fight scree
     <td width="33%" valign="top">
       <h3>03 · Zoom &amp; Explore in Sync</h3>
       Enter any chamber or landmark and <b>Gradium</b> reads its concise part name immediately while gating Gemini's mic for <code>260 ms</code>. Say <i>"Zoom in on the aortic arch"</i> to snap to <kbd>Zoom 3x</kbd>, <kbd>Pinch 1x–8x</kbd> for infinite-resolution vector distance queries, or say <i>"Stop listening"</i> / <i>"Close the app"</i> (or press <kbd>Volume Down</kbd> / <kbd>Alt+H</kbd>) to pause or exit cleanly.
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="25%" valign="top">
+      <a href="./docs/images/app-generating-eiffel.png"><img src="./docs/images/app-generating-eiffel.png" width="100%" alt="Live Fingertip generating stage showing Drawing in the header, four corner fiducial dots, five smooth grey and Signal Yellow bouncy loading dots, and Drafting Eiffel Tower status text on pure white paper." /></a>
+      <p align="center"><sub><b>F13 Generating Stage.</b> Previous plate hidden during live Espresso draft.</sub></p>
+    </td>
+    <td width="25%" valign="top">
+      <a href="./docs/images/app-heart-3x.png"><img src="./docs/images/app-heart-3x.png" width="100%" alt="Live Fingertip screenshot zoomed to 3x on the Human Heart aortic arch with Zoom 3x in the header, a crisp 3.0x Reset control, magnified black arterial vessels, and a Signal Yellow fingertip contact dot inside the arch." /></a>
+      <p align="center"><sub><b>Heart <code>3x</code> Zoom.</b> Aortic arch + live fingertip contact dot.</sub></p>
+    </td>
+    <td width="25%" valign="top">
+      <a href="./docs/images/app-eiffel-3x.png"><img src="./docs/images/app-eiffel-3x.png" width="100%" alt="Live Fingertip screenshot zoomed to 3x on the Eiffel Tower antenna spire and summit observation deck with Zoom 3x header and a Signal Yellow fingertip touch dot on the upper shaft." /></a>
+      <p align="center"><sub><b>Eiffel Tower <code>3x</code> Zoom.</b> Antenna spire &amp; summit deck detail.</sub></p>
+    </td>
+    <td width="25%" valign="top">
+      <a href="./docs/images/app-guitar-3x.png"><img src="./docs/images/app-guitar-3x.png" width="100%" alt="Live Fingertip screenshot zoomed to 3x on the Acoustic Guitar sound hole, concentric rosette rings, pickguard edge, and bridge with a Signal Yellow fingertip contact dot." /></a>
+      <p align="center"><sub><b>Acoustic Guitar <code>3x</code> Zoom.</b> Rosette rings, sound hole &amp; bridge.</sub></p>
     </td>
   </tr>
 </table>
@@ -135,18 +167,18 @@ Four live sanitized F13 SVG plates committed directly under [`docs/examples/`](.
       <p align="center"><sub><b>Anatomical Diagram (<code>diagram</code>).</b> Human heart chambers, valves, and open-cubic flow paths — <a href="./docs/examples/human-heart.svg">inspect raw SVG</a>.</sub></p>
     </td>
     <td width="50%" valign="top">
-      <a href="./docs/examples/acoustic-guitar.svg"><img src="./docs/examples/acoustic-guitar.svg" width="100%" alt="Sanitized F13 Espresso vector drawing of an acoustic guitar showing soundboard body, rosette, soundhole, pickguard, bridge, fretted neck, headstock, and tuning pegs with German labels." /></a>
-      <p align="center"><sub><b>Object Drawing (<code>drawing</code>).</b> Acoustic guitar with soundboard, rosette, bridge, and 6 plucked strings — <a href="./docs/examples/acoustic-guitar.svg">inspect raw SVG</a>.</sub></p>
+      <a href="./docs/examples/eiffel-tower.svg"><img src="./docs/examples/eiffel-tower.svg" width="100%" alt="Sanitized F13 Espresso tactile vector illustration of the Eiffel Tower standing upright from wide arched base pillars through three horizontal observation decks to the summit antenna spire." /></a>
+      <p align="center"><sub><b>Landmark Drawing (<code>drawing</code>).</b> Live-generated Eiffel Tower (<code>39.7 s</code>, 10 bound regions) — <a href="./docs/examples/eiffel-tower.svg">inspect raw SVG</a>.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="./docs/examples/berlin-mitte.svg"><img src="./docs/examples/berlin-mitte.svg" width="100%" alt="Sanitized tactile cognitive map of Berlin Mitte showing Tiergarten Park, Spree River corridor, Unter den Linden, Reichstag, Brandenburg Gate highlighted in yellow, Museum Island, and Alexanderplatz hub." /></a>
-      <p align="center"><sub><b>Cognitive Map (<code>map</code>).</b> Berlin Mitte corridor with Spree River and clock-face landmarks — <a href="./docs/examples/berlin-mitte.svg">inspect raw SVG</a>.</sub></p>
+      <a href="./docs/examples/acoustic-guitar.svg"><img src="./docs/examples/acoustic-guitar.svg" width="100%" alt="Sanitized F13 Espresso vector drawing of an acoustic guitar showing soundboard body, rosette, soundhole, pickguard, bridge, fretted neck, headstock, and tuning pegs with German labels." /></a>
+      <p align="center"><sub><b>Instrument Drawing (<code>drawing</code>).</b> Acoustic guitar with soundboard, rosette, bridge, and 6 plucked strings — <a href="./docs/examples/acoustic-guitar.svg">inspect raw SVG</a>.</sub></p>
     </td>
     <td width="50%" valign="top">
       <a href="./docs/examples/renewable-chart.svg"><img src="./docs/examples/renewable-chart.svg" width="100%" alt="Sanitized tactile line chart of renewable electricity share rising from 31.6 percent in 2016 to 62.4 percent in 2026 across early, mid, and peak bands with highlighted data nodes." /></a>
-      <p align="center"><sub><b>Grounded Data Chart (<code>chart</code>).</b> 2016–2026 renewable electricity share with <code>chartLut</code> pitch curve — <a href="./docs/examples/renewable-chart.svg">inspect raw SVG</a>.</sub></p>
+      <p align="center"><sub><b>Grounded Data Chart (<code>chart</code>).</b> 2016–2026 renewable share with <code>chartLut</code> pitch curve — <a href="./docs/examples/renewable-chart.svg">inspect raw SVG</a> · <a href="./docs/examples/berlin-mitte.svg">Berlin Mitte map</a>.</sub></p>
     </td>
   </tr>
 </table>
@@ -210,7 +242,7 @@ Every partner solves a specific structural engineering constraint in the live co
 | Layer | Verified Implementation on `main` |
 | --- | --- |
 | **Runtime & Tooling** | **Node `26.13.1` LTS** (`.nvmrc`, built-in `node:sqlite` WAL), native `npm workspaces` (`packages/shared`, `apps/server`, `apps/web`) under one root `package-lock.json`, dual-pinned **TypeScript `7.0.2` Go compiler (`@fingertip/typescript7`) + TypeScript `6.0.2` ESLint bridge** |
-| **Frontend & Mobile** | **React `19.3.1`**, **Vite `8.4.0`** (`341 ms` prod build), **Tailwind CSS `4.3.5`**, Wouter `3.13.0`, Zustand `5.1.0`, RBush `4.0.1`, static CSP-safe AudioWorklets, pure `#FFFFFF` F13 light paper + **H5** mark, **Capacitor `8.6.3`** / Android Kotlin (`MainActivity.kt`, `TactileHapticsPlugin.kt`, `TalkBackBridgePlugin.kt`) + iOS Swift (`TactileHapticsPlugin.swift`) |
+| **Frontend & Mobile** | **React `19.3.1`**, **Vite `8.4.0`** (`334 ms` prod build), **Tailwind CSS `4.3.5`**, Wouter `3.13.0`, Zustand `5.1.0`, RBush `4.0.1`, static CSP-safe AudioWorklets, pure `#FFFFFF` F13 light paper + **H5** mark, **Capacitor `8.6.3`** / Android Kotlin (`MainActivity.kt`, `TactileHapticsPlugin.kt`, `TalkBackBridgePlugin.kt`) + iOS Swift (`TactileHapticsPlugin.swift`) |
 | **Backend & Hosting** | **Hono `4.13.22`**, `@hono/node-server 2.1.11`, `@hono/zod-validator 0.9.1`, `ws 8.23.0`, `@google/genai 3.6.1`, `saxes 6.0.0`, `zod 4.6.7`, `pino 10.4.0` — deployed on **Google Cloud Run** (`europe-west3`, project `berlinhack26ber-4269`) via digest-pinned non-root Alpine [Dockerfile](./Dockerfile) (`min=1`, `max=1`, `--no-cpu-throttling`, concurrency `600`, timeout `360s`, `DB_PATH=/tmp/fingertip.sqlite`; [fly.toml](./fly.toml) retained as NVMe fallback) |
 | **Built with Google Antigravity** | Designed, refactored, audited, and shipped end-to-end by **Team Ship Happens** with **Gemini 4 Neon** in **Google Antigravity**, including multi-agent `/swarm` security/slop reviews, native Kotlin LRA/TalkBack plugins, and automated living knowledge-graph tracking ([docs/knowledge-graph/MAP.md](./docs/knowledge-graph/MAP.md)) |
 
@@ -265,7 +297,7 @@ Fingertip targets Aikido Security's **Most Secure Build** track with determinist
 | --- | --- | --- |
 | **Typecheck & Lint** | `npm run typecheck && npm run lint` | `0` TS `7.0.2` errors · `0` ESLint warnings (`--max-warnings=0`) |
 | **High-Signal Test Suites** | `npm run test` (`vitest 5.1.2`) | **`4` Vitest suites / `10` tests** (`security.test.ts`, `liveAndExplore.test.ts`, `geminiLiveCore.test.ts`, `tactileEngine.test.ts`) |
-| **Production Build & Secret Check** | `npm run build` + `.github/workflows/ci.yml` | Built in `341 ms` (`71.70 kB gz` entry + `68.14 kB gz` `vendor-react` + `49.75 kB gz` lazy tactile engine) · `0` server keys in `apps/web/dist` |
+| **Production Build & Secret Check** | `npm run build` + `.github/workflows/ci.yml` | Built in `334 ms` (`71.96 kB gz` entry + `68.14 kB gz` `vendor-react` + `50.07 kB gz` lazy tactile engine) · `0` server keys in `apps/web/dist` |
 | **Dependency & Supply Chain** | `npm run audit:deps` + `security-gates.yml` | **`0` `npm audit` vulnerabilities** · Aikido Safe Chain `1.5.30` · OSV-Scanner `v2.7.1` |
 | **Secret & Workflow Policy** | `./scripts/check-env.sh --strict` + `secret-scan.yml` | **`0` `gitleaks` leaks** · 40-char SHA-pinned Actions · `0` Aikido MCP findings |
 
