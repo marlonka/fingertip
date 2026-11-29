@@ -42,7 +42,7 @@ Fingertip is the lookup, built for fingers. Say "Draw a shoebill" to the phone y
 - **Tavily** fetches live sources when you ask for a chart or anything current, so the drawing starts from real figures.
 - **Aikido Security** tooling keeps it locked down: no key ever reaches the phone, every drawing passes a six-layer sanitizer on our server, and the build ships with 0 known dependency vulnerabilities and 0 leaked secrets.
 
-**Try it with your eyes closed.** The [live web app](https://<redacted-cloud-run-url>) and the [Android app](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk) open straight onto a human heart. Put one finger on the screen and find the aorta. It works today, on an ordinary phone, with no special hardware. Vibration needs the phone; in a laptop browser you follow the lines by tone and voice.
+**Try it with your eyes closed.** The self-hosted web app and the [Android app](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk) open straight onto a human heart. Put one finger on the screen and find the aorta. It works today, on an ordinary phone, with no special hardware. Vibration needs the phone; in a laptop browser you follow the lines by tone and voice.
 
 Text became accessible decades ago. Pictures are next.
 

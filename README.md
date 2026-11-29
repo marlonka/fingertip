@@ -26,16 +26,11 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 </p>
 
 <p align="center">
-  <a href="https://<redacted-cloud-run-url>"><img alt="Try Fingertip Live on Google Cloud Run" src="https://img.shields.io/badge/Try%20Fingertip%20Live-111111?style=for-the-badge" height="38" /></a>
+  <a href="https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk"><img alt="Download Fingertip Android APK" src="https://img.shields.io/badge/Android%20APK%20(Offline%20Plates)-111111?style=for-the-badge" height="38" /></a>
 </p>
 
 <p align="center">
-  <a href="https://<redacted-cloud-run-url>"><b>Live Web App</b></a> ·
-  <a href="https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk"><b>Android APK (Pixel 11 Pro LRA)</b></a>
-</p>
-
-<p align="center">
-  <sub>The live app is online for the hackathon jury, so they can try Fingertip and feel it for themselves. We will switch it off after the live demos.</sub>
+  <sub>The hosted hackathon server was switched off after the Big Berlin Hackathon. The Android APK runs offline with the 12 bundled tactile plates; live voice and new drawings require running the server locally with your own API keys.</sub>
 </p>
 
 <br />
@@ -240,11 +235,11 @@ The first version of Fingertip was built in a single day at the Big Berlin Hacka
 
 ## Get started
 
-The hosted app and the APK both use our Cloud Run server, which runs on our own partner API credits. It stays online for the jury during judging and will be switched off after the live demos. After that, voice and new drawings need a local server with your own keys; the demo video and the source stay available.
+The hosted hackathon Cloud Run server was switched off after the event. The [Android APK (`apk-latest`)](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk) ships offline-only with 12 bundled tactile plates and zero backend URL; live voice and new drawings require running the server locally with your own API keys.
 
 Vibration needs an Android phone: the APK uses the native haptics motor, and Chrome on Android falls back to basic web vibration. Laptop browsers and every browser on iPhone or iPad cannot vibrate, so there a drawing is explored by tone and spoken names only.
 
-Try the live app at [<redacted-cloud-run-url>](https://<redacted-cloud-run-url>), install the [Android APK (`apk-latest`)](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk), or run locally on Node `26` LTS:
+Install the [Android APK (`apk-latest`)](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk) or run locally on Node `26` LTS:
 
 ```sh
 git clone https://github.com/marlonka/fingertip.git
@@ -269,7 +264,7 @@ npm run dev                        # API on :3000, Web SPA on :5173
 | `APP_ORIGIN` | Prod | Primary CORS allowlist (`http://localhost:3000` locally) |
 | `DB_PATH` | Optional | SQLite path (defaults to `./data/fingertip.sqlite`) |
 | `JUDGE_PASSCODE` | Optional | Server-side lockdown passcode gating billable AI and voice routes (at least 12 characters in production) |
-| `VITE_API_BASE_URL` | APK only | Sole public client-side `VITE_*` var pointing native APK builds to Cloud Run |
+| `VITE_API_BASE_URL` | APK only | Optional public client-side `VITE_*` var pointing self-hosted native APK builds to your server (empty by default; offline-only) |
 
 </details>
 

@@ -32,7 +32,7 @@ jobs:
 
       - name: Build shared and web bundles
         env:
-          VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://<redacted-cloud-run-url>' }}
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL || '' }}
         run: |
           set -euo pipefail
           npm run build --workspace=@fingertip/shared

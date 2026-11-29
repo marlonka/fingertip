@@ -180,25 +180,25 @@ See also [../SECURITY.md](../SECURITY.md) and [API-REFERENCE.md](./API-REFERENCE
 - **`ci.yml`** (`push`/`pull_request`/`workflow_dispatch`): `verify` job (`typecheck` -> `lint` -> `test` -> `build` -> bundle secret grep -> `audit:deps`).
 - **`security-gates.yml`** (`push`/`pull_request`): YAML AST security policy check (40-char SHA pins, `persist-credentials: false`, least-privilege `permissions:` allowlisting only `build-apk.yml`'s `publish-release` `contents: write`, zero `run:` expression interpolation), ShellCheck on `.githooks/*` & `scripts/*.sh`, SHA-256 verified **Aikido Safe Chain `1.5.30`** + **OSV-Scanner `v2.7.1`** with npm workspace root-lockfile verification.
 - **`secret-scan.yml`** (`push`/`pull_request`): Automated `gitleaks` repository secret scanning (0 leaks).
-- **`build-apk.yml`** (`push` on web/shared/android paths + `pull_request` + `workflow_dispatch`): `build-android` job (Node `26.13.1`, Temurin JDK `21`, Gradle cache, builds web with `vars.API_BASE_URL || 'https://<redacted-cloud-run-url>'`, `npx --workspace=@fingertip/web cap sync android`, decodes optional `secrets.ANDROID_KEYSTORE_BASE64` into `$RUNNER_TEMP` with `chmod 600` + `trap` cleanup, outputs `fingertip.apk` + `.sha256`; signing secrets are passed only when `github.ref == 'refs/heads/main'`, so pull requests and off-main dispatches always build the debug variant with no keystore) -> isolated `publish-release` job (`permissions: { contents: write }`, runs only for `push`/`workflow_dispatch` on `main`) updating rolling `apk-latest` via `gh release`.
-- **`build-ios.yml`** (`workflow_dispatch` manual trigger on `macos-latest`): builds web with `vars.API_BASE_URL || 'https://<redacted-cloud-run-url>'`, syncs Capacitor iOS, and compiles an unsigned simulator build to verify `TactileHapticsPlugin.swift`.
+- **`build-apk.yml`** (`push` on web/shared/android paths + `pull_request` + `workflow_dispatch`): `build-android` job (Node `26.13.1`, Temurin JDK `21`, Gradle cache, builds web with `vars.API_BASE_URL || ''` — offline-only unless a backend URL is configured, `npx --workspace=@fingertip/web cap sync android`, decodes optional `secrets.ANDROID_KEYSTORE_BASE64` into `$RUNNER_TEMP` with `chmod 600` + `trap` cleanup, outputs `fingertip.apk` + `.sha256`; signing secrets are passed only when `github.ref == 'refs/heads/main'`, so pull requests and off-main dispatches always build the debug variant with no keystore) -> isolated `publish-release` job (`permissions: { contents: write }`, runs only for `push`/`workflow_dispatch` on `main`) updating rolling `apk-latest` via `gh release`.
+- **`build-ios.yml`** (`workflow_dispatch` manual trigger on `macos-latest`): builds web with `vars.API_BASE_URL || ''`, syncs Capacitor iOS, and compiles an unsigned simulator build to verify `TactileHapticsPlugin.swift`.
 
 ---
 
 ## 6. Production Multi-Stage `Dockerfile` & Google Cloud Run Deployment (Primary) + Fly.io Fallback
 
-- **Primary Deploy Target — Google Cloud Run (`europe-west3` Frankfurt, project `<redacted-gcp-project>`, live URL `https://<redacted-cloud-run-url>`, ~15ms Berlin RTT):**
-  - Builds our SHA-256 pinned multi-stage `node:26.13-alpine` `Dockerfile` directly in **Cloud Build** (`gcloud run deploy fingertip --source . --region=europe-west3 --project=<redacted-gcp-project>`).
+- **Primary Deploy Target — Google Cloud Run (`europe-west3` Frankfurt, project `<your-gcp-project>`, ~15ms Berlin RTT):**
+  - Builds our SHA-256 pinned multi-stage `node:26.13-alpine` `Dockerfile` directly in **Cloud Build** (`gcloud run deploy fingertip --source . --region=europe-west3 --project=<your-gcp-project>`).
   - **Mandatory single-warm-instance stateful invariants** (so all 300 auditorium `/ws/experience` phones + `/ws/stage` host share one in-memory `ExperienceHub` and one local `node:sqlite` instance with zero cold starts):
     - `--min-instances=1` and `--max-instances=1`
     - `--no-cpu-throttling` (CPU always allocated for 30Hz WS constellation ticks & SSE heartbeats)
     - `--concurrency=600` (handles 300 audience WS connections + HTTP traffic on 1 container)
     - `--timeout=360` (accommodates F13 Espresso `300s` vector renders + SSE streaming)
     - `--cpu=2 --memory=1Gi`, `DB_PATH=/tmp/fingertip.sqlite` (writable RAM-backed ephemeral FS; 12 seeded Commons plates and aligned PNG BLOBs auto-hydrate on boot from `apps/web/dist/plates/`; bounded plate and photo storage caps RAM usage; **never** mount SQLite WAL files on GCS FUSE).
-    - `APP_ORIGIN=https://<redacted-cloud-run-url>`; `TRUST_PROXY_CIDRS` defaults include `169.254.0.0/16` + RFC1918/ULA for Google Front End `X-Forwarded-For` parsing (`Fly-Client-IP` is ignored automatically because `FLY_APP_NAME` is unset on Cloud Run).
+    - `APP_ORIGIN=https://<your-cloud-run-service>.a.run.app`; `TRUST_PROXY_CIDRS` defaults include `169.254.0.0/16` + RFC1918/ULA for Google Front End `X-Forwarded-For` parsing (`Fly-Client-IP` is ignored automatically because `FLY_APP_NAME` is unset on Cloud Run).
     - All partner secrets (`ESPRESSO_BASE_URL`, `ESPRESSO_API_KEY`, `GEMINI_API_KEY`, `GRADIUM_API_KEY`, `TAVILY_API_KEY`, `STAGE_HOST_SECRET`, optional `JUDGE_PASSCODE`) injected strictly server-side via Cloud Run environment/Secret Manager (never in client bundle or APK).
-    - Both `.github/workflows/build-apk.yml` and `.github/workflows/build-ios.yml` default `VITE_API_BASE_URL` to `https://<redacted-cloud-run-url>` (overridable via repo variable `vars.API_BASE_URL`).
-  - **Note on temporary hackathon GCP account (`<redacted-gcp-project>`):** Expires after Sunday Nov 29; keep `fly.toml` ready as our post-hackathon permanent NVMe host.
+    - Both `.github/workflows/build-apk.yml` and `.github/workflows/build-ios.yml` default `VITE_API_BASE_URL` to `''` (offline-only, overridable via repo variable `vars.API_BASE_URL` for self-hosted deployments).
+  - **Post-hackathon note:** The temporary hackathon GCP account was deactivated after the event; keep `fly.toml` or your own Cloud Run project ready for self-hosted deployments.
 - **Secondary / Post-Hackathon Target — Fly.io (`fra` Frankfurt, `fly.toml`):** Single-instance microVM with 1 GB encrypted NVMe volume at `/data` (`DB_PATH=/data/fingertip.sqlite`, zero `PHOTOS_DIR`), `min_machines_running = 1`, `auto_stop_machines = "off"`, `strategy = "immediate"`, `[[http_service.checks]]` hitting `/readyz`, TLS + native SSE/WS pass-through, and `Fly-Client-IP` enabled automatically via Fly's injected `FLY_APP_NAME`.
 
 ```dockerfile
