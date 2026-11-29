@@ -2024,28 +2024,8 @@ export class TactileField {
     this.activeHasInk = this.fullHasInk;
   }
 
-  get edgeDistGrid(): Float32Array {
-    return this.activeEdgeDistGrid;
-  }
-
-  get majorEdgeDistGrid(): Float32Array {
-    return this.activeMajorEdgeDistGrid;
-  }
-
-  get fillMaskGrid(): Uint8Array {
-    return this.activeFillMaskGrid;
-  }
-
-  get regionIdGrid(): Int16Array {
-    return this.activeRegionIdGrid;
-  }
-
   get hasInk(): boolean {
     return this.activeHasInk;
-  }
-
-  get activeIsolatedRegionId(): string | null {
-    return this.isolatedRegionId;
   }
 
   private svgToGridX(x: number): number {

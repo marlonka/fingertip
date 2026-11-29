@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import {
   ESPRESSO_LIMITS,
@@ -6,6 +5,9 @@ import {
   detectImageMagicBytes,
   type DetectedImageMime,
 } from '@fingertip/shared';
+import { isNativeCapacitor } from './capacitorEnv';
+
+export { isNativeCapacitor };
 
 export type CameraFacingMode = 'environment' | 'user';
 
@@ -37,15 +39,6 @@ interface DrawableEncodingParams {
   readonly quality: number;
   readonly source: CapturedPhoto['source'];
 }
-
-export function isNativeCapacitor(): boolean {
-  try {
-    return Capacitor.isNativePlatform();
-  } catch {
-    return false;
-  }
-}
-
 function clampEdge(value: number): number {
   if (!Number.isFinite(value) || value < 64) {
     return DEFAULT_MAX_EDGE_PX;

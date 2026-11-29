@@ -3,10 +3,9 @@ import { Link, Route, Switch, useLocation } from 'wouter';
 import { F13_BRAND_SEED, type AppLocale } from '@fingertip/shared';
 import { announceToAT } from './platform/a11yAnnouncer';
 import { getJudgeStatus } from './platform/apiClient';
+import { isNativeCapacitor } from './platform/capacitorEnv';
 import { subscribeHardwareActions } from './platform/hardwareKeys';
 import { useA11yStore } from './state/a11yStore';
-
-export const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
 
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const LensPage = lazy(() => import('./pages/LensPage'));
@@ -50,15 +49,6 @@ const LazyExportModalGate = lazy(async () => {
 const LazyJudgeUnlockModal = lazy(() =>
   import('./components/ShareFabricateModal').then((m) => ({ default: m.JudgeUnlockModal }))
 );
-
-function isNativeCapacitorRuntime(): boolean {
-  try {
-    const cap = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-    return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform();
-  } catch {
-    return false;
-  }
-}
 
 const ALLOWED_DEEP_LINK_PREFIXES = [
   '/explore',
@@ -282,23 +272,13 @@ export function App(): JSX.Element {
     };
   }, [location]);
 
-  // Global ? shortcut & OPEN_GESTURES_HELP_EVENT across all 8 routes
+  // Global ? shortcut across all 8 routes
   useEffect(() => {
-    const unsubscribe = subscribeHardwareActions((action) => {
+    return subscribeHardwareActions((action) => {
       if (action === 'show_shortcuts') {
         setGesturesOpen(true);
       }
     });
-
-    const handleOpenGesturesEvent = () => {
-      setGesturesOpen(true);
-    };
-    window.addEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
-
-    return () => {
-      unsubscribe();
-      window.removeEventListener(OPEN_GESTURES_HELP_EVENT, handleOpenGesturesEvent);
-    };
   }, []);
 
   // Query judge gate status on startup (silent on offline)
@@ -320,7 +300,7 @@ export function App(): JSX.Element {
 
   // Capacitor 8 native deep-link & Android hardware back-button handler (lazy-loaded only on native)
   useEffect(() => {
-    if (!isNativeCapacitorRuntime()) return;
+    if (!isNativeCapacitor()) return;
 
     let disposed = false;
     let urlListener: { remove: () => Promise<void> } | null = null;
@@ -415,7 +395,6 @@ export function App(): JSX.Element {
   const openJudge = useCallback(() => setJudgeModalOpen(true), []);
   const closeJudge = useCallback(() => setJudgeModalOpen(false), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen]);
-  const handleOpenGestures = useCallback(() => setGesturesOpen(true), []);
   const handleCloseGestures = useCallback(() => setGesturesOpen(false), []);
 
   return (
@@ -475,7 +454,6 @@ export function App(): JSX.Element {
           <LazyAccessibilityDrawer
             open={drawerOpen}
             onClose={closeDrawer}
-            onOpenGesturesHelp={handleOpenGestures}
             previousFocusRef={dialogPreviousFocusRef}
           />
         </Suspense>

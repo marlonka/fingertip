@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useId,
@@ -28,6 +26,7 @@ import type {
 import {
   formatRegionSpokenText,
   localizeClockBearing,
+  sortRegionsPerceptually,
   type FrameEdge,
 } from '../engine/orientationAids';
 import {
@@ -35,7 +34,6 @@ import {
   renderRaycastShadowCanvas,
   type RaycastSegment,
 } from '../engine/raycastShadow';
-import { sortRegionsPerceptually } from '../engine/svgSemanticizer';
 import {
   SVG_NS,
   TACTILE_ZOOM_MIN,
@@ -58,8 +56,6 @@ import { useA11yStore, type TactileDepthLayer } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { F13FiducialDots } from './F13Icons';
-
-const LazyThreeReliefCanvas = lazy(() => import('../engine/ThreeReliefCanvas'));
 
 interface PointerPos {
   readonly x: number;
@@ -142,7 +138,7 @@ export interface ComputeTalkBackBoundsInput {
   readonly mode: 'interactive' | 'specimen' | 'dark_instrument';
   readonly hasOpenDialog: boolean;
   readonly documentHidden: boolean;
-  readonly threeReliefOpen: boolean;
+  readonly threeReliefOpen?: boolean;
   readonly rect: TalkBackBoundsRect | null;
   readonly viewportWidth: number;
   readonly viewportHeight: number;
@@ -519,7 +515,6 @@ const CANVAS_COPY = {
     clearIsolate: 'Show all',
     ask: 'Ask',
     splitSliderLabel: 'Vector to photo split',
-    loading3d: 'Preparing 3D relief...',
     frameEdgeBump: 'Plate edge',
     edges: {
       left: 'left',
@@ -547,7 +542,6 @@ const CANVAS_COPY = {
     clearIsolate: 'Alle zeigen',
     ask: 'Fragen',
     splitSliderLabel: 'Vektor-zu-Foto-Trenner',
-    loading3d: '3D-Relief wird vorbereitet...',
     frameEdgeBump: 'Blattrand',
     edges: {
       left: 'links',
@@ -586,9 +580,6 @@ export function TactileSvgCanvas({
   const overlaySvgRef = useRef<SVGSVGElement | null>(null);
   const raycastCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const raycastSegmentsRef = useRef<RaycastSegment[]>([]);
-  const loupeRef = useRef<HTMLDivElement | null>(null);
-  const loupeCoordRef = useRef<HTMLSpanElement | null>(null);
-  const loupeRegionRef = useRef<HTMLSpanElement | null>(null);
   const controllerRef = useRef<TactileSessionController | null>(null);
   const activePointersRef = useRef<Set<number>>(new Set());
   const twoFingerStateRef = useRef<TwoFingerGestureState | null>(null);
@@ -599,6 +590,8 @@ export function TactileSvgCanvas({
   const beaconRegionIdRef = useRef<string | null>(null);
   const baseViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const currentViewBoxRef = useRef<SvgViewBox>({ ...plate.viewBox });
+  const cachedLiveVbStrRef = useRef<string | null>(null);
+  const cachedLiveVbRef = useRef<SvgViewBox>({ ...plate.viewBox });
   const zoomFactorRef = useRef<number>(TACTILE_ZOOM_MIN);
   const lastAnnouncedZoomTierRef = useRef<number>(TACTILE_ZOOM_MIN);
   const wheelSyncTimerRef = useRef<number | null>(null);
@@ -632,17 +625,13 @@ export function TactileSvgCanvas({
   const [fallbackHighlightRegions, setFallbackHighlightRegions] = useState<
     readonly SemanticRegion[]
   >([]);
-  const [pointerNormFor3D, setPointerNormFor3D] = useState<SvgPoint | null>(null);
 
   const locale = useA11yStore((s) => s.locale);
-  const strokeScale = useA11yStore((s) => s.strokeScale);
   const speechRate = useA11yStore((s) => s.speechRate);
   const verbosity = useA11yStore((s) => s.verbosity);
   const tactileDepth = useA11yStore((s) => s.tactileDepth);
-  const loupeEnabled = useA11yStore((s) => s.loupeEnabled);
   const regionListMode = useA11yStore((s) => s.regionListMode);
   const vectorPhotoBlend = useA11yStore((s) => s.vectorPhotoBlend);
-  const threeReliefOpen = useA11yStore((s) => s.threeReliefOpen);
   const reducedMotion = useA11yStore((s) => s.reducedMotion);
   const deviceShortEdgeMm = useA11yStore((s) => s.deviceShortEdgeMm);
   const setTactileDepth = useA11yStore((s) => s.setTactileDepth);
@@ -685,10 +674,7 @@ export function TactileSvgCanvas({
   hapticsOnlyRef.current = hapticsOnly;
   const audioUnlockedRef = useRef(audioUnlocked);
   audioUnlockedRef.current = audioUnlocked;
-  const threeReliefOpenRef = useRef(threeReliefOpen);
-  threeReliefOpenRef.current = threeReliefOpen;
   const talkBackRegionActiveRef = useRef(false);
-  const syncTalkBackBoundsRef = useRef<(reliefOpen: boolean) => void>(() => {});
 
   const syncCachedLayoutRects = useCallback(() => {
     const containerEl = containerRef.current;
@@ -842,9 +828,6 @@ export function TactileSvgCanvas({
     const ctrl = controllerRef.current;
     const isVoiceMuted = useVoiceStore.getState().muted;
     if (hapticsOnlyRef.current || isVoiceMuted || !ctrl) {
-      if (!ctrl) {
-        useVoiceStore.getState().setLastSpokenText(spoken);
-      }
       announceToAT(spoken, 'normal', containerRef.current, {
         channel: 'canvas',
         forceFallback: true,
@@ -1353,7 +1336,7 @@ export function TactileSvgCanvas({
       window.visualViewport?.removeEventListener('resize', invalidate);
       window.visualViewport?.removeEventListener('scroll', invalidate);
     };
-  }, [syncCachedLayoutRects, syncPhotoLayerTransform, showRaycast, threeReliefOpen, plate]);
+  }, [syncCachedLayoutRects, syncPhotoLayerTransform, showRaycast, plate]);
 
   // Native non-passive wheel listener for Ctrl+wheel (and wheel when zoomed)
   useEffect(() => {
@@ -1363,9 +1346,6 @@ export function TactileSvgCanvas({
     }
 
     const handleWheel = (event: WheelEvent) => {
-      if (threeReliefOpen) {
-        return;
-      }
       const isZoomWheel =
         event.ctrlKey || event.metaKey || zoomFactorRef.current > ZOOM_READOUT_THRESHOLD;
       if (!isZoomWheel || event.deltaY === 0) {
@@ -1386,7 +1366,7 @@ export function TactileSvgCanvas({
       containerEl.removeEventListener('wheel', handleWheel);
       clearWheelSyncTimer();
     };
-  }, [threeReliefOpen, zoomByMultiplier, clearWheelSyncTimer]);
+  }, [zoomByMultiplier, clearWheelSyncTimer]);
 
   useEffect(() => {
     drawRaycastFrame(latestPointerNormRef.current);
@@ -1440,7 +1420,17 @@ export function TactileSvgCanvas({
                       overlaySvgRef.current.setAttribute('viewBox', liveVbStr);
                     }
                     if (latest.active && Number.isFinite(latest.svgX) && Number.isFinite(latest.svgY)) {
-                      const vbNow = parseSvgViewBoxAttr(liveVbStr ?? null, currentViewBoxRef.current);
+                      let vbNow = currentViewBoxRef.current;
+                      if (liveVbStr) {
+                        if (cachedLiveVbStrRef.current !== liveVbStr) {
+                          cachedLiveVbStrRef.current = liveVbStr;
+                          cachedLiveVbRef.current = parseSvgViewBoxAttr(
+                            liveVbStr,
+                            currentViewBoxRef.current
+                          );
+                        }
+                        vbNow = cachedLiveVbRef.current;
+                      }
                       const minVb = Math.max(1, Math.min(vbNow.width, vbNow.height));
                       const isOuter = latest.edgeTier === 'outer';
                       const isInner = latest.edgeTier === 'inner';
@@ -1461,26 +1451,6 @@ export function TactileSvgCanvas({
                       fingerRing.setAttribute('opacity', '0');
                     }
                   }
-
-                  const loupeEl = loupeRef.current;
-                  const containerRect = cachedContainerRectRef.current;
-                  const svgRect = cachedSvgRectRef.current ?? containerRect;
-                  if (loupeEl && containerRect && svgRect) {
-                    if (latest.active && useA11yStore.getState().loupeEnabled) {
-                      const px = svgRect.left - containerRect.left + latest.xNorm * svgRect.width;
-                      const py = Math.max(
-                        12,
-                        svgRect.top - containerRect.top + latest.yNorm * svgRect.height - 48
-                      );
-                      loupeEl.style.transform = `translate3d(${Math.round(px)}px, ${Math.round(py)}px, 0) translate(-50%, -100%)`;
-                      loupeEl.style.opacity = '1';
-                      if (loupeCoordRef.current) {
-                        loupeCoordRef.current.textContent = `x ${Math.round(latest.svgX)} · y ${Math.round(latest.svgY)}`;
-                      }
-                    } else {
-                      loupeEl.style.opacity = '0';
-                    }
-                  }
                 });
               }
 
@@ -1494,9 +1464,6 @@ export function TactileSvgCanvas({
                   ? region.labelDe
                   : region.label
                 : '';
-              if (loupeRegionRef.current) {
-                loupeRegionRef.current.textContent = label;
-              }
               if (label && hapticsOnlyRef.current) {
                 const localizedBearing = localizeClockBearing(region?.clockBearing, loc);
                 announceToAT(
@@ -1508,9 +1475,6 @@ export function TactileSvgCanvas({
                     forceFallback: true,
                   }
                 );
-              }
-              if (latestPointerNormRef.current && useA11yStore.getState().threeReliefOpen) {
-                setPointerNormFor3D({ ...latestPointerNormRef.current });
               }
             },
             onFrameBump: (edge) => {
@@ -1623,12 +1587,6 @@ export function TactileSvgCanvas({
   }, [bottomDockRef, plate]);
 
   useEffect(() => {
-    if (!loupeEnabled && loupeRef.current) {
-      loupeRef.current.style.opacity = '0';
-    }
-  }, [loupeEnabled]);
-
-  useEffect(() => {
     const clamped = Math.min(100, Math.max(0, vectorPhotoBlend));
     if (photoClipRef.current) {
       photoClipRef.current.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
@@ -1643,7 +1601,7 @@ export function TactileSvgCanvas({
       syncCachedLayoutRectsRef.current();
     }
     syncPhotoLayerTransform(currentViewBoxRef.current, zoomFactorRef.current);
-  }, [vectorPhotoBlend, showPhotoLayer, resolvedPhotoUrl, threeReliefOpen, syncPhotoLayerTransform]);
+  }, [vectorPhotoBlend, showPhotoLayer, resolvedPhotoUrl, syncPhotoLayerTransform]);
 
   // Mount sanitized SVG via DOMParser allowlist cloner & attach TactileSessionController
   useEffect(() => {
@@ -1761,7 +1719,6 @@ export function TactileSvgCanvas({
       } else {
         shape.removeAttribute('data-ft-dimmed');
       }
-
       const isTiered = shape.hasAttribute('data-ft-edge-tier');
       const existingBaseSw = shape.getAttribute('data-ft-base-sw');
       const canonicalBaseStr =
@@ -1769,28 +1726,7 @@ export function TactileSvgCanvas({
         shape.getAttribute('data-ft-lod-base-sw') ??
         shape.getAttribute('stroke-width');
 
-      if (strokeScale > 1.01) {
-        const resolvedBase = canonicalBaseStr ?? '1.5';
-        if (!existingBaseSw) {
-          shape.setAttribute('data-ft-base-sw', resolvedBase);
-        }
-        const parsed = Number.parseFloat(resolvedBase);
-        if (Number.isFinite(parsed) && parsed > 0) {
-          const effectiveBase = parsed * strokeScale;
-          const effectiveBaseStr = Number(effectiveBase.toFixed(2)).toString();
-          if (isTiered) {
-            shape.setAttribute('data-ft-lod-base-sw', effectiveBaseStr);
-          }
-          const finalSw =
-            isTiered && strokeZoomDivisor > 1
-              ? Math.max(ZOOM_MIN_SCALED_STROKE_WIDTH, effectiveBase / strokeZoomDivisor)
-              : effectiveBase;
-          const finalStr = Number(finalSw.toFixed(2)).toString();
-          if (shape.getAttribute('stroke-width') !== finalStr) {
-            shape.setAttribute('stroke-width', finalStr);
-          }
-        }
-      } else if (existingBaseSw || (isTiered && canonicalBaseStr)) {
+      if (existingBaseSw || (isTiered && canonicalBaseStr)) {
         const parsed = Number.parseFloat(canonicalBaseStr ?? '');
         if (Number.isFinite(parsed) && parsed > 0) {
           const effectiveBaseStr = Number(parsed.toFixed(2)).toString();
@@ -1823,7 +1759,6 @@ export function TactileSvgCanvas({
     activeRegionId,
     highlightedRegionIds,
     isolatedRegionId,
-    strokeScale,
     showBezierAnchors,
     anchors.length,
   ]);
@@ -1846,12 +1781,6 @@ export function TactileSvgCanvas({
       drawRaycastFrameRef.current(latestPointerNormRef.current);
     }
   }, [plate, isolatedRegionId, applyZoomViewBoxImperative, cancelPendingPinchRaf]);
-
-  useEffect(() => {
-    if (!threeReliefOpen && overlaySvgRef.current) {
-      overlaySvgRef.current.setAttribute('viewBox', formatViewBox(currentViewBoxRef.current));
-    }
-  }, [threeReliefOpen]);
 
   // Regex-guarded flowPaths overlay (only shown when non-minimal mode has flow paths)
   const validFlowPaths = useMemo(
@@ -1965,7 +1894,6 @@ export function TactileSvgCanvas({
       typeof document === 'undefined'
     ) {
       talkBackRegionActiveRef.current = false;
-      syncTalkBackBoundsRef.current = () => {};
       return;
     }
 
@@ -1985,7 +1913,7 @@ export function TactileSvgCanvas({
       void setTalkBackCanvasRegion(bounds);
     };
 
-    const syncBounds = (reliefOpen = threeReliefOpenRef.current): void => {
+    const syncBounds = (): void => {
       const containerEl = containerRef.current;
       const hasOpenDialog = document.querySelector('dialog[open]') !== null;
       const rect = containerEl ? containerEl.getBoundingClientRect() : null;
@@ -1993,7 +1921,6 @@ export function TactileSvgCanvas({
         mode,
         hasOpenDialog,
         documentHidden: document.hidden,
-        threeReliefOpen: reliefOpen,
         rect,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight,
@@ -2005,9 +1932,6 @@ export function TactileSvgCanvas({
       syncBounds();
     };
 
-    syncTalkBackBoundsRef.current = (reliefOpen: boolean) => {
-      syncBounds(reliefOpen);
-    };
     syncBounds();
 
     let resizeObserver: ResizeObserver | null = null;
@@ -2081,7 +2005,6 @@ export function TactileSvgCanvas({
       window.visualViewport?.removeEventListener('resize', handleBoundsSignal);
       window.visualViewport?.removeEventListener('scroll', handleBoundsSignal);
       document.removeEventListener('visibilitychange', handleBoundsSignal);
-      syncTalkBackBoundsRef.current = () => {};
       if (talkBackRegionActiveRef.current) {
         talkBackRegionActiveRef.current = false;
         controllerRef.current?.handleExternalHoverPoint('end', 0, 0);
@@ -2089,10 +2012,6 @@ export function TactileSvgCanvas({
       void setTalkBackCanvasRegion(INACTIVE_TALKBACK_BOUNDS);
     };
   }, [mode]);
-
-  useEffect(() => {
-    syncTalkBackBoundsRef.current(threeReliefOpen);
-  }, [threeReliefOpen]);
 
   const finishTrackedPointer = useCallback(
     (pointerId: number, cancelled: boolean) => {
@@ -2288,9 +2207,6 @@ export function TactileSvgCanvas({
           controllerRef.current?.pauseSingleFingerForMultiTouch();
           fingerDotGroupRef.current?.setAttribute('opacity', '0');
           fingerRingRef.current?.setAttribute('opacity', '0');
-          if (loupeRef.current) {
-            loupeRef.current.style.opacity = '0';
-          }
           for (const pid of activePointersRef.current) {
             try {
               e.currentTarget.setPointerCapture(pid);
@@ -2423,7 +2339,7 @@ export function TactileSvgCanvas({
         }
       }
 
-      if (!gesture.pinchPanMode || threeReliefOpen) {
+      if (!gesture.pinchPanMode) {
         return;
       }
 
@@ -2462,7 +2378,7 @@ export function TactileSvgCanvas({
         });
       }
     },
-    [handleResetPlateView, threeReliefOpen, applyZoomViewBoxImperative]
+    [handleResetPlateView, applyZoomViewBoxImperative]
   );
 
   const handlePointerUpOrCancel = useCallback(
@@ -2621,9 +2537,6 @@ export function TactileSvgCanvas({
           channel: 'canvas',
           forceFallback: true,
         });
-        if (!controllerRef.current) {
-          useVoiceStore.getState().setLastSpokenText(spoken);
-        }
       } else {
         void controllerRef.current.speakText(spoken, locale, 'barge_in');
       }
@@ -2707,31 +2620,8 @@ export function TactileSvgCanvas({
             onContextMenu={(e) => e.preventDefault()}
             className={`f13-tactile-surface ${stagePaddingClass} relative overflow-hidden ${stageSizeClass} ${stageBgClass}`}
           >
-            {/* Optional 3D Swiss Plaster Relief (only on non-minimal pages that opt in) */}
-            {threeReliefOpen && !fillHeight ? (
-              <div className="absolute inset-0 z-10">
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center bg-[var(--ft-deck-tray)] text-[0.875rem] leading-[1.35] text-[var(--ft-deck-muted)]">
-                      {t.loading3d}
-                    </div>
-                  }
-                >
-                  <LazyThreeReliefCanvas
-                    svgMarkup={plate.svg}
-                    regions={plate.livingAid.regions}
-                    photoUrl={resolvedPhotoUrl}
-                    activeRegionId={activeRegionId}
-                    pointerNorm={pointerNormFor3D}
-                    variant={isDarkInstrument ? 'stage-dark' : 'register-b'}
-                    className="h-full w-full"
-                  />
-                </Suspense>
-              </div>
-            ) : null}
-
             {/* Aligned Espresso photo split layer (subpages only, pixel-synced with zoomed viewBox) */}
-            {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 && !threeReliefOpen ? (
+            {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 ? (
               <div
                 ref={photoClipRef}
                 aria-hidden="true"
@@ -2752,7 +2642,7 @@ export function TactileSvgCanvas({
               </div>
             ) : null}
 
-            {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 && !threeReliefOpen ? (
+            {showPhotoLayer && resolvedPhotoUrl && vectorPhotoBlend > 0 ? (
               <span
                 ref={splitDividerRef}
                 aria-hidden="true"
@@ -2770,14 +2660,13 @@ export function TactileSvgCanvas({
             />
 
             {/* SVG overlay for 120Hz yellow fingertip contact circle (always active) plus subpage markers/pins */}
-            {!threeReliefOpen ? (
-              <svg
-                ref={overlaySvgRef}
-                viewBox={formatViewBox(syncedViewBox)}
-                preserveAspectRatio="xMidYMid meet"
-                aria-hidden="true"
-                className={`${stagePaddingClass} pointer-events-none absolute inset-0 z-[3] h-full w-full`}
-              >
+            <svg
+              ref={overlaySvgRef}
+              viewBox={formatViewBox(syncedViewBox)}
+              preserveAspectRatio="xMidYMid meet"
+              aria-hidden="true"
+              className={`${stagePaddingClass} pointer-events-none absolute inset-0 z-[3] h-full w-full`}
+            >
                 {!fillHeight ? (
                   <>
                     <g ref={flowLayerRef} data-ft-flow="true" />
@@ -2920,30 +2809,14 @@ export function TactileSvgCanvas({
                   />
                 </g>
               </svg>
-            ) : null}
 
             {/* Optional 2D Raycast Visibility Shadow Canvas */}
-            {showRaycast && !threeReliefOpen ? (
+            {showRaycast ? (
               <canvas
                 ref={raycastCanvasRef}
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-[28px] inset-y-[18px] z-[4] h-[calc(100%-36px)] w-[calc(100%-56px)]"
               />
-            ) : null}
-
-            {/* Optional Offset Tactile Loupe */}
-            {!fillHeight ? (
-              <div
-                ref={loupeRef}
-                aria-hidden="true"
-                className="pointer-events-none absolute left-0 top-0 z-[7] border-[length:var(--ft-hairline-width)] border-[var(--ft-accent)] bg-[var(--ft-surface-espresso)] px-2.5 py-1.5 text-[0.75rem] leading-[1.35] text-[var(--ft-espresso-ink)] opacity-0"
-              >
-                <span ref={loupeRegionRef} className="block font-medium text-[var(--ft-accent)]" />
-                <span
-                  ref={loupeCoordRef}
-                  className="f13-tnum block text-[0.6875rem] leading-[1.3] text-[var(--ft-espresso-meta)]"
-                />
-              </div>
             ) : null}
           </div>
 
@@ -2952,7 +2825,7 @@ export function TactileSvgCanvas({
           </p>
 
           {/* Minimal F13 Zoom Readout & Reset Control (renders NOTHING at 1x) */}
-          {zoomLevel > ZOOM_READOUT_THRESHOLD && !threeReliefOpen ? (
+          {zoomLevel > ZOOM_READOUT_THRESHOLD ? (
             <button
               type="button"
               onClick={() => resetZoom(true)}
@@ -2964,7 +2837,7 @@ export function TactileSvgCanvas({
           ) : null}
 
           {/* Vector <-> Photo Split Handle (only when photo layer explicitly requested) */}
-          {showPhotoLayer && resolvedPhotoUrl && !threeReliefOpen ? (
+          {showPhotoLayer && resolvedPhotoUrl ? (
             <div
               ref={splitHandleRef}
               role="slider"

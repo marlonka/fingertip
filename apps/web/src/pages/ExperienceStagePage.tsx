@@ -12,7 +12,6 @@ import {
   EXPERIENCE_WS_LIMITS,
   F13_BRAND_SEED,
   FLOW_PATH_REGEX,
-  PLATE_SLUG_REGEX,
   TACTILE_CONSTANTS,
   type AppLocale,
   type ExperiencePhase,
@@ -32,6 +31,12 @@ import {
   resolveSafeShareUrl,
 } from '../platform/apiClient';
 import { isEditableTarget } from '../platform/hardwareKeys';
+import {
+  isBoundedString,
+  isFiniteNumberInRange,
+  isPlainRecord,
+  isValidPlateSlug,
+} from '../platform/wsGuards';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore } from '../state/plateStore';
 import { F13FiducialDots, FingertipMark } from '../components/F13Icons';
@@ -238,28 +243,12 @@ const NARRATION_PRESETS_BY_LOCALE: Record<AppLocale, readonly [string, string, s
   ],
 };
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isStagePhase(value: unknown): value is ExperiencePhase {
   return typeof value === 'string' && VALID_STAGE_PHASES.has(value as ExperiencePhase);
 }
 
 function isHapticKind(value: unknown): value is HapticTelemetryKind {
   return typeof value === 'string' && VALID_HAPTIC_KINDS.has(value as HapticTelemetryKind);
-}
-
-function isBoundedString(value: unknown, minLen: number, maxLen: number): value is string {
-  return typeof value === 'string' && value.length >= minLen && value.length <= maxLen;
-}
-
-function isValidPlateSlug(value: unknown): value is string {
-  return typeof value === 'string' && PLATE_SLUG_REGEX.test(value);
-}
-
-function isFiniteNumberInRange(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 
 function parseStageHandSample(raw: unknown): StageHandSample | null {
@@ -1680,7 +1669,6 @@ export function ExperienceStagePage() {
               <F13FiducialDots variant="inner" />
 
               <div
-                data-curtain-hide="true"
                 className="max-w-full border-[length:var(--ft-hairline-width)] border-[#8C8C8C] bg-[#FBFCFA] p-4 sm:p-5"
               >
                 <SharpQrCode

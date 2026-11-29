@@ -11,9 +11,7 @@ export type VoiceCueId =
   | 'gen-progress-3'
   | 'gen-ready'
   | 'thinking'
-  | 'gen-error'
-  | 'mic-enabled'
-  | 'mic-paused';
+  | 'gen-error';
 
 const ALLOWED_VOICE_CUE_IDS: ReadonlySet<VoiceCueId> = new Set([
   'welcome',
@@ -25,8 +23,6 @@ const ALLOWED_VOICE_CUE_IDS: ReadonlySet<VoiceCueId> = new Set([
   'gen-ready',
   'thinking',
   'gen-error',
-  'mic-enabled',
-  'mic-paused',
 ]);
 
 const PRELOAD_PRIORITY_CUES: readonly VoiceCueId[] = [

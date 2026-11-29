@@ -8,6 +8,7 @@ import {
   fetchVoiceToken,
   transcribeVoiceAudio,
 } from '../platform/apiClient';
+import { isPlainRecord } from '../platform/wsGuards';
 import { useVoiceStore } from '../state/voiceStore';
 
 export interface WordTiming {
@@ -146,10 +147,6 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += piece;
   }
   return globalThis.btoa(binary);
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -546,22 +543,6 @@ export class GradiumClient {
     return this.sttActive;
   }
 
-  stop(): void {
-    this.stopSpeech();
-  }
-
-  cancelSpeaking(): void {
-    this.stopSpeech();
-  }
-
-  startListening(locale: AppLocale, keywords?: readonly string[]): Promise<void> {
-    return this.startHoldToAsk(locale, keywords);
-  }
-
-  stopListening(): Promise<string> {
-    return this.stopHoldToAsk();
-  }
-
   private getLru(key: string): CachedTtsEntry | undefined {
     const found = this.ttsLruCache.get(key);
     if (!found) {
@@ -662,7 +643,6 @@ export class GradiumClient {
       }
     }
     useVoiceStore.getState().setSpeaking(false);
-    useVoiceStore.getState().setActiveWord('');
     this.callbacks.onSpeakingChange?.(false);
   }
 
@@ -706,7 +686,6 @@ export class GradiumClient {
       this.activeSources = this.activeSources.filter((item) => item !== source);
       if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
         useVoiceStore.getState().setSpeaking(false);
-        useVoiceStore.getState().setActiveWord('');
         this.callbacks.onSpeakingChange?.(false);
       }
     };
@@ -716,6 +695,10 @@ export class GradiumClient {
   }
 
   private scheduleWordCallback(timing: WordTiming): void {
+    const onWord = this.callbacks.onWord;
+    if (!onWord) {
+      return;
+    }
     const ctx = this.getOrCreateAudioContextSync();
     const delayMs =
       ctx && this.activePlaybackStartTime > 0
@@ -729,8 +712,7 @@ export class GradiumClient {
       if (this.disposed || this.muted) {
         return;
       }
-      useVoiceStore.getState().setActiveWord(timing.word);
-      this.callbacks.onWord?.(timing);
+      onWord(timing);
     }, delayMs);
     this.wordTimers.push(timerId);
   }
@@ -793,8 +775,6 @@ export class GradiumClient {
     this.pendingCacheChunks.clear();
     this.settleAllWsAttempts('fallback');
     this.ttsConnectedAtMs = 0;
-    const store = useVoiceStore.getState();
-    store.setConnectionState(store.connectedAsr, false);
   }
 
   /**
@@ -884,8 +864,6 @@ export class GradiumClient {
           this.ttsWs = ws;
           this.ttsSampleRate = DEFAULT_TTS_SAMPLE_RATE;
           this.ttsConnectedAtMs = Date.now();
-          const store = useVoiceStore.getState();
-          store.setConnectionState(store.connectedAsr, true);
           finish(true);
         };
 
@@ -922,8 +900,6 @@ export class GradiumClient {
             this.clearAllInFlightTimers();
             this.pendingCacheChunks.clear();
             this.settleAllWsAttempts('fallback');
-            const store = useVoiceStore.getState();
-            store.setConnectionState(store.connectedAsr, false);
           }
           finish(false);
         };
@@ -1124,7 +1100,6 @@ export class GradiumClient {
         this.activeSources = this.activeSources.filter((item) => item !== source);
         if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
           useVoiceStore.getState().setSpeaking(false);
-          useVoiceStore.getState().setActiveWord('');
           this.callbacks.onSpeakingChange?.(false);
         }
         resolve(true);
@@ -1183,7 +1158,6 @@ export class GradiumClient {
         }
         if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
           useVoiceStore.getState().setSpeaking(false);
-          useVoiceStore.getState().setActiveWord('');
           this.callbacks.onSpeakingChange?.(false);
         }
         resolve(ok);
@@ -1276,7 +1250,6 @@ export class GradiumClient {
         utterance.onboundary = (event) => {
           const slice = text.slice(event.charIndex).split(/\s+/).at(0)?.trim() ?? '';
           if (slice.length > 0) {
-            useVoiceStore.getState().setActiveWord(slice);
             this.callbacks.onWord?.({
               word: slice,
               startS: (event.elapsedTime || 0) / 1000,
@@ -1286,7 +1259,6 @@ export class GradiumClient {
         };
         utterance.onend = () => {
           useVoiceStore.getState().setSpeaking(false);
-          useVoiceStore.getState().setActiveWord('');
           this.callbacks.onSpeakingChange?.(false);
           resolve();
         };
@@ -1311,8 +1283,6 @@ export class GradiumClient {
     if (text.length === 0 || this.muted || this.disposed) {
       return;
     }
-
-    useVoiceStore.getState().setLastSpokenText(text);
 
     const cancelEpoch = priority === 'barge_in' ? ++this.ttsCancelEpoch : this.ttsCancelEpoch;
 
@@ -1612,7 +1582,6 @@ export class GradiumClient {
     this.fallbackTranscript = '';
     this.fallbackCommittedTranscript = '';
     useVoiceStore.getState().setListening(true);
-    useVoiceStore.getState().setTranscript('');
     this.callbacks.onMicStateChange?.(true);
 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
@@ -1884,8 +1853,6 @@ export class GradiumClient {
               return;
             }
             this.sttWs = ws;
-            const store = useVoiceStore.getState();
-            store.setConnectionState(true, store.connectedTts);
             // Stream any pre-buffered PCM captured during WS handshake so the opening word is never clipped!
             for (const bufferedChunk of this.sttRecordedPcmChunks) {
               const bytes = new Uint8Array(
@@ -1914,10 +1881,6 @@ export class GradiumClient {
         };
         ws.onclose = () => {
           window.clearTimeout(timer);
-          if (this.sttWs === ws) {
-            const store = useVoiceStore.getState();
-            store.setConnectionState(false, store.connectedTts);
-          }
           finish(null);
         };
       });
@@ -1961,7 +1924,6 @@ export class GradiumClient {
         this.sttFlushSent = false;
         this.sttTokens.push(token);
         const joined = this.sttTokens.join(' ');
-        useVoiceStore.getState().setTranscript(joined);
         this.callbacks.onTranscript?.(joined, false);
       }
       return;
@@ -2060,7 +2022,6 @@ export class GradiumClient {
           .filter(Boolean)
           .join(' ')
           .trim();
-        useVoiceStore.getState().setTranscript(this.fallbackTranscript);
         this.callbacks.onTranscript?.(this.fallbackTranscript, sawFinal);
         if (
           this.sttAutoEndOnSilence &&
@@ -2283,7 +2244,6 @@ export class GradiumClient {
         finalTranscript = this.fallbackTranscript.trim();
       }
 
-      useVoiceStore.getState().setTranscript(finalTranscript);
       this.callbacks.onTranscript?.(finalTranscript, true);
       return finalTranscript;
     } finally {
@@ -2293,8 +2253,6 @@ export class GradiumClient {
       this.sttMediaChunks = [];
       this.fallbackCommittedTranscript = '';
       useVoiceStore.getState().setListening(false);
-      const store = useVoiceStore.getState();
-      store.setConnectionState(false, store.connectedTts);
       // Restore iOS Safari audioSession back to 'playback' loudspeaker immediately!
       this.callbacks.onMicStateChange?.(false);
     }

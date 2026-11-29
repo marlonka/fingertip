@@ -12,7 +12,6 @@ export interface SharpQrCodeProps {
 
 /**
  * Crisp 0px vector QR renderer (`uqr`, ECC M, 2-module border).
- * Hidden automatically in 0-nit OLED Screen Curtain via `data-curtain-hide="true"`.
  */
 export function SharpQrCode({
   value,
@@ -46,7 +45,6 @@ export function SharpQrCode({
     <svg
       role="img"
       aria-label={label}
-      data-curtain-hide="true"
       width={sizePx}
       height={sizePx}
       viewBox={`0 0 ${qr.size} ${qr.size}`}

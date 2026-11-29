@@ -123,10 +123,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Tast-Tiefe zwischen Rahmen, Bereichen und Fluss wechseln.',
         },
         {
-          trigger: 'Alt+L',
-          action: 'Barrierefreie Bereichsliste umschalten.',
-        },
-        {
           trigger: '?',
           action: 'Diese Tast- und Tastaturhilfe öffnen.',
         },
@@ -228,10 +224,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       {
         trigger: '[ / ]',
         action: 'Step tactile depth across Frame, Regions, and Flow.',
-      },
-      {
-        trigger: 'Alt+L',
-        action: 'Toggle Accessible Region List.',
       },
       {
         trigger: '?',
