@@ -547,4 +547,14 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
       expect(plateSlugSchema.safeParse(slug).success).toBe(true);
     }
   });
+
+  it('12. production refuses to start with a guessable judge passcode', () => {
+    const load = (nodeEnv: string, passcode: string) => () =>
+      loadConfig({ NODE_ENV: nodeEnv, DB_PATH: ':memory:', JUDGE_PASSCODE: passcode });
+
+    expect(load('production', '123456')).toThrow(/JUDGE_PASSCODE/);
+    expect(load('production', 'a'.repeat(12))()).toMatchObject({ judgePasscode: 'a'.repeat(12) });
+    // Local development may use a throwaway passcode
+    expect(load('development', '123456')()).toMatchObject({ judgePasscode: '123456' });
+  });
 });
