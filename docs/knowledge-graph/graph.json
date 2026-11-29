@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "57069abf7efb130b",
+  "graphDigest": "0f200839610373f1",
   "counts": {
     "modules": 79,
     "endpoints": 18,
@@ -9,7 +9,7 @@
     "partners": 4,
     "dbTables": 3,
     "assets": 18,
-    "edges": 462,
+    "edges": 469,
     "errors": 2,
     "warnings": 0
   },
@@ -175,8 +175,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "8b9d59feaf3ffdbf",
-      "loc": 346,
+      "sha256": "957b4a61e33c0387",
+      "loc": 504,
       "exports": [],
       "externalPackages": [
         "hono",
@@ -232,8 +232,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "d2928f097748a7c4",
-      "loc": 194,
+      "sha256": "3ff36d605bc8c8bb",
+      "loc": 212,
       "exports": [
         {
           "name": "DEFAULT_TRUST_PROXY_CIDRS",
@@ -266,12 +266,16 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "717e153dfd3887bd",
-      "loc": 438,
+      "sha256": "b4eff2644aa0026b",
+      "loc": 522,
       "exports": [
         {
           "name": "ArtifactStore",
           "kind": "class"
+        },
+        {
+          "name": "ArtifactStoreOptions",
+          "kind": "interface"
         },
         {
           "name": "ListPublicPlatesFilter",
@@ -301,8 +305,8 @@
       "workspace": "server",
       "layer": "server-db",
       "isEntrypoint": false,
-      "sha256": "9f0cc1095d1c38e6",
-      "loc": 101,
+      "sha256": "d5feadf2682e0cba",
+      "loc": 109,
       "exports": [
         {
           "name": "SqliteStore",
@@ -325,8 +329,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "50d7d4c2f435c90c",
-      "loc": 598,
+      "sha256": "02586826ad133221",
+      "loc": 641,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -602,9 +606,25 @@
       "workspace": "server",
       "layer": "server-middleware",
       "isEntrypoint": false,
-      "sha256": "f9841990df8ede3d",
-      "loc": 331,
+      "sha256": "2bd060ef264c1790",
+      "loc": 384,
       "exports": [
+        {
+          "name": "ClientSubjectResolverOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "ConcurrencyLimitOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "createClientSubjectResolver",
+          "kind": "function"
+        },
+        {
+          "name": "createConcurrencyLimitMiddleware",
+          "kind": "function"
+        },
         {
           "name": "createRateLimitMiddleware",
           "kind": "function"
@@ -684,8 +704,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "c64192aa1b2c3af4",
-      "loc": 440,
+      "sha256": "807dc20d0e83cd2c",
+      "loc": 442,
       "exports": [
         {
           "name": "buildSafeSlug",
@@ -1159,8 +1179,8 @@
       "workspace": "server",
       "layer": "server-ws",
       "isEntrypoint": false,
-      "sha256": "f773eefb0305929b",
-      "loc": 804,
+      "sha256": "09479462072c63b8",
+      "loc": 867,
       "exports": [
         {
           "name": "createExperienceHub",
@@ -1240,8 +1260,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "288f229c21425f78",
-      "loc": 358,
+      "sha256": "0ab6a22c1fc8cb37",
+      "loc": 383,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1737,8 +1757,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "08212b5584bbfc9d",
-      "loc": 1184,
+      "sha256": "6c8a1ed141525e36",
+      "loc": 1188,
       "exports": [
         {
           "name": "applyZoomLodToSvg",
@@ -3652,31 +3672,31 @@
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:GET /healthz",
       "kind": "CALLS_ROUTE",
-      "line": 145
+      "line": 151
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 238
+      "line": 244
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 157
+      "line": 163
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 26
+      "line": 32
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 306
+      "line": 315
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3698,21 +3718,49 @@
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/db/artifactStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "ArtifactStore"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/db/sqlite.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SqliteStore"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
       "to": "apps/server/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 19
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "apps/server/src/middleware/rateLimit.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "createConcurrencyLimitMiddleware",
         "createRateLimitMiddleware"
       ],
-      "line": 20
+      "line": 22
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/routes/explore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "buildSafeSlug"
+      ],
+      "line": 26
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3721,7 +3769,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 21
+      "line": 27
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3730,7 +3778,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 22
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3739,7 +3787,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 23
+      "line": 29
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3748,7 +3796,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 24
+      "line": 30
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3757,7 +3805,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 25
+      "line": 31
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3766,7 +3814,7 @@
       "symbols": [
         "createExperienceHub"
       ],
-      "line": 26
+      "line": 32
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3789,7 +3837,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 19
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
@@ -3812,6 +3860,16 @@
     },
     {
       "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/db/artifactStore.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/db/sqlite.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
       "to": "apps/server/src/index.ts",
       "kind": "TESTS"
     },
@@ -3823,6 +3881,11 @@
     {
       "from": "apps/server/__tests__/security.test.ts",
       "to": "apps/server/src/routes/artifacts.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "apps/server/src/routes/explore.ts",
       "kind": "TESTS"
     },
     {
@@ -3859,6 +3922,13 @@
       "from": "apps/server/__tests__/security.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/security.test.ts",
+      "to": "table:photos",
+      "kind": "TOUCHES_TABLE",
+      "op": "FROM",
+      "line": 466
     },
     {
       "from": "apps/server/src/app.ts",
@@ -3927,140 +3997,140 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "ESPRESSO_BASE_URL",
-      "line": 209
+      "line": 229
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
       "detail": "GEMINI_API_KEY",
-      "line": 212
+      "line": 232
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "GRADIUM_API_KEY",
-      "line": 211
+      "line": 231
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "partner:tavily",
       "kind": "CALLS_PARTNER",
       "detail": "TAVILY_API_KEY",
-      "line": 213
+      "line": 233
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:APP_ORIGIN",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 169
+      "line": 189
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:DB_PATH",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 188
+      "line": 208
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:ESPRESSO_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 210
+      "line": 230
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:ESPRESSO_BASE_URL",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 209
+      "line": 229
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:EXTRA_ALLOWED_ORIGINS",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 181
+      "line": 201
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 212
+      "line": 232
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:GRADIUM_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 211
+      "line": 231
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:HOST",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 167
+      "line": 187
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:JUDGE_PASSCODE",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 208
+      "line": 88
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:LOG_LEVEL",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 214
+      "line": 234
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:NODE_ENV",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 165
+      "line": 185
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:PORT",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 166
+      "line": 186
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:STAGE_HOST_SECRET",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 207
+      "line": 227
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:TAVILY_API_KEY",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 213
+      "line": 233
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:TRUST_PROXY_CIDRS",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 194
+      "line": 214
     },
     {
       "from": "apps/server/src/config.ts",
       "to": "env:WEB_DIST_DIR",
       "kind": "READS_ENV",
       "source": "env-helper",
-      "line": 191
+      "line": 211
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
@@ -4115,14 +4185,14 @@
       "to": "table:photos",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 248
+      "line": 289
     },
     {
       "from": "apps/server/src/db/artifactStore.ts",
       "to": "table:plates",
       "kind": "TOUCHES_TABLE",
       "op": "INSERT",
-      "line": 186
+      "line": 227
     },
     {
       "from": "apps/server/src/db/sqlite.ts",
@@ -4142,7 +4212,7 @@
       "from": "apps/server/src/index.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 38
+      "line": 42
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4213,6 +4283,8 @@
       "to": "apps/server/src/middleware/rateLimit.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "createClientSubjectResolver",
+        "createConcurrencyLimitMiddleware",
         "createRateLimitMiddleware"
       ],
       "line": 18
@@ -4224,7 +4296,7 @@
       "symbols": [
         "registerArtifactRoutes"
       ],
-      "line": 19
+      "line": 23
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4233,7 +4305,7 @@
       "symbols": [
         "registerCommonsRoutes"
       ],
-      "line": 20
+      "line": 24
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4242,7 +4314,7 @@
       "symbols": [
         "registerExploreRoutes"
       ],
-      "line": 21
+      "line": 25
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4251,7 +4323,7 @@
       "symbols": [
         "registerVoiceRoutes"
       ],
-      "line": 27
+      "line": 31
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4260,7 +4332,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 28
+      "line": 32
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4269,7 +4341,7 @@
       "symbols": [
         "EspressoService"
       ],
-      "line": 29
+      "line": 33
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4278,7 +4350,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 30
+      "line": 34
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4287,7 +4359,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 31
+      "line": 35
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4296,7 +4368,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 32
+      "line": 36
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4305,7 +4377,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 33
+      "line": 37
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4314,7 +4386,7 @@
       "symbols": [
         "createExperienceHub"
       ],
-      "line": 34
+      "line": 38
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4361,7 +4433,7 @@
         "EspressoGenerateResult",
         "SanitizedSvgSummary"
       ],
-      "line": 21
+      "line": 25
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4370,7 +4442,7 @@
       "symbols": [
         "ClusterHint"
       ],
-      "line": 30
+      "line": 34
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4380,7 +4452,7 @@
         "ExperienceHub",
         "UpgradeCapableHttpServer"
       ],
-      "line": 34
+      "line": 38
     },
     {
       "from": "apps/server/src/index.ts",
@@ -4396,97 +4468,97 @@
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.json",
       "kind": "LOADS_ASSET",
-      "line": 88
+      "line": 93
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.png",
       "kind": "LOADS_ASSET",
-      "line": 90
+      "line": 95
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.json",
       "kind": "LOADS_ASSET",
-      "line": 95
+      "line": 100
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.png",
       "kind": "LOADS_ASSET",
-      "line": 97
+      "line": 102
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-tv-tower.json",
       "kind": "LOADS_ASSET",
-      "line": 114
+      "line": 119
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/brandenburg-gate.json",
       "kind": "LOADS_ASSET",
-      "line": 109
+      "line": 114
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/dna-double-helix.json",
       "kind": "LOADS_ASSET",
-      "line": 134
+      "line": 139
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/espresso-machine.json",
       "kind": "LOADS_ASSET",
-      "line": 129
+      "line": 134
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/germany-map.json",
       "kind": "LOADS_ASSET",
-      "line": 144
+      "line": 149
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.json",
       "kind": "LOADS_ASSET",
-      "line": 81
+      "line": 86
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.png",
       "kind": "LOADS_ASSET",
-      "line": 83
+      "line": 88
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/plant-cell.json",
       "kind": "LOADS_ASSET",
-      "line": 119
+      "line": 124
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.json",
       "kind": "LOADS_ASSET",
-      "line": 102
+      "line": 107
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.png",
       "kind": "LOADS_ASSET",
-      "line": 104
+      "line": 109
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/solar-system.json",
       "kind": "LOADS_ASSET",
-      "line": 124
+      "line": 129
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/water-cycle.json",
       "kind": "LOADS_ASSET",
-      "line": 139
+      "line": 144
     },
     {
       "from": "apps/server/src/lib/errors.ts",
@@ -4886,13 +4958,13 @@
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore",
       "kind": "REGISTERS_ROUTE",
-      "line": 417
+      "line": 419
     },
     {
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore/query",
       "kind": "REGISTERS_ROUTE",
-      "line": 432
+      "line": 434
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -5608,13 +5680,13 @@
       "from": "apps/server/src/ws/experienceHub.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 749
+      "line": 807
     },
     {
       "from": "apps/server/src/ws/experienceHub.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 749
+      "line": 807
     },
     {
       "from": "apps/server/src/ws/experienceHub.ts",
@@ -5830,6 +5902,7 @@
       "symbols": [
         "applyZoomLodToSvg",
         "autoFrameSvgViewBox",
+        "isSvgElementNonRendered",
         "simplifySvgForTactileDisplay"
       ],
       "line": 31
@@ -5841,7 +5914,7 @@
       "symbols": [
         "extractTactileEdgeContours"
       ],
-      "line": 36
+      "line": 37
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5850,7 +5923,7 @@
       "symbols": [
         "SvgSemanticizer"
       ],
-      "line": 37
+      "line": 38
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5859,7 +5932,7 @@
       "symbols": [
         "buildTactileField"
       ],
-      "line": 38
+      "line": 39
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5879,7 +5952,7 @@
         "announceToAT",
         "clearPendingLiveRegions"
       ],
-      "line": 39
+      "line": 40
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
@@ -5888,7 +5961,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 40
+      "line": 41
     },
     {
       "from": "apps/web/src/__tests__/tactileEngine.test.ts",
