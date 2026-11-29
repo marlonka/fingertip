@@ -110,7 +110,7 @@ flowchart LR
 | **Frontend & Mobile** | React `19.3.1`, Vite `8.4.0`, Tailwind CSS `4.3.5`, Wouter `3.13.0`, Zustand `5.1.0`, RBush `4.0.1`, static CSP-safe AudioWorklets (`/worklets/live-mic-capture.js`, `/worklets/tactile-friction.js`), pure `#FFFFFF` F13 light paper + H5 mark, Capacitor `8.6.3` / `@capacitor/camera` / Android Kotlin `TactileHapticsPlugin.kt` (`USAGE_ACCESSIBILITY` Pixel 11 Pro LRA) + `TalkBackBridgePlugin.kt` |
 | **Backend & Cloud Run** | Hono `4.13.22`, `@google/genai 3.6.1`, `saxes 6.0.0`, `zod 4.6.7`, `pino 10.4.0`, `node:sqlite` WAL — deployed to **Google Cloud Run** (`europe-west3`, project `<redacted-gcp-project>`) via SHA-256 digest-pinned non-root Alpine [Dockerfile](./Dockerfile) (`min=1`, `max=1`, `--no-cpu-throttling`, concurrency `600`, timeout `360s`) |
 | **120Hz Tactile Engine** | Silent open paper + Weber-Fechner `proximity^1.65` ridge haptic gradient (`computeRidgeHapticProfile`), Pixel 11 Pro double-impact outer wall crossing `[0, 62, 16, 48]` @ `255`, `256x256` Raised-Ink distance field, `1x` / `3x` voice zoom + `1x–8x` pinch zoom-LOD, Android TalkBack direct-touch hover interception |
-| **Verified Checks** | `tsc -b` (`0` errors), `eslint . --max-warnings=0` (`0` warnings), **`15` Vitest suites / `246` tests pass** (including `32` `svgSanitizer` XSS/XXE/DoS tests, Gemini 3.8 Live protocol/gate/tool/resumption tests, and TalkBack direct-hover tests), **`0` `gitleaks` leaks**, **`0` Aikido MCP findings** |
+| **Verified Checks** | `tsc -b` (`0` errors), `eslint . --max-warnings=0` (`0` warnings), **`4` Vitest suites / `10` high-signal security, Gemini Live, floor-plan, and tactile-physics tests**, **`0` `gitleaks` leaks**, **`0` Aikido MCP findings** |
 
 ---
 
