@@ -135,9 +135,11 @@ describe('svgSanitizer', () => {
     expect(byId.get('ft_heart01_aorta')?.nonRendered).toBe(false);
     expect(byId.get('ft_heart01_lblAorta')?.nonRendered).toBe(false);
 
-    // Extracted texts & normalized [0..1000] cluster summary strictly under 15 KB
+    // Extracted texts, direct finalizedClusters, & normalized [0..1000] cluster summary strictly under 15 KB
     expect(result.texts).toHaveLength(1);
     expect(result.texts.at(0)?.text).toBe('Aorta & Valve');
+    expect(result.finalizedClusters.length).toBeGreaterThan(0);
+    expect(result.finalizedClusters.some((c) => c.id === 'ft_heart01_aorta' && c.strokeWidth === 2)).toBe(true);
     expect(Buffer.byteLength(result.clusterSummaryJson, 'utf8')).toBeLessThan(15_000);
     const parsedSummary = JSON.parse(result.clusterSummaryJson) as {
       clusters: Array<{ b: number[] }>;
@@ -150,6 +152,22 @@ describe('svgSanitizer', () => {
         expect(coord).toBeLessThanOrEqual(1000);
       }
     }
+
+    // ID-less Espresso SVGs must expose finalizedClusters with strokeWidth/closed/outerHint/clockPos directly
+    const idlessSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">',
+      '  <path d="M100 100 L900 100 L900 900 L100 900 Z" fill="none" stroke="#000000" stroke-width="10"/>',
+      '  <path d="M400 200 L600 400" fill="none" stroke="#000000" stroke-width="2.5"/>',
+      '</svg>',
+    ].join('\n');
+    const idless = sanitizeSvg(idlessSvg, { diagramId: 'idless1' });
+    expect(idless.finalizedClusters).toHaveLength(2);
+    expect(idless.finalizedClusters.at(0)?.outerHint).toBe(true);
+    expect(idless.finalizedClusters.at(0)?.closed).toBe(true);
+    expect(idless.finalizedClusters.at(0)?.strokeWidth).toBe(10);
+    expect(idless.finalizedClusters.at(1)?.outerHint).toBe(false);
+    expect(idless.finalizedClusters.at(1)?.strokeWidth).toBe(2.5);
+    expect(idless.finalizedClusters.at(1)?.clockPos).toBeTruthy();
   });
 
   const xssVectors: ReadonlyArray<readonly [string, string]> = [

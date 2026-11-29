@@ -5,16 +5,15 @@ import {
   type VoiceTokenRequest,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
-import { SafeHttpClient } from '../lib/httpClient.js';
 import { AppError } from '../lib/errors.js';
+import { SafeHttpClient } from '../lib/httpClient.js';
+import type { AppLogger } from '../lib/logger.js';
 
 const GRADIUM_HOST = 'api.gradium.ai';
-const GRADIUM_CREDITS_ENDPOINT = `${GRADIUM_CONSTANTS.API_BASE}/usages/credits`;
 const GRADIUM_REST_TTS_ENDPOINT = `${GRADIUM_CONSTANTS.API_BASE}/post/speech/tts`;
 const GRADIUM_REST_ASR_ENDPOINT = `${GRADIUM_CONSTANTS.API_BASE}/post/speech/asr`;
 
 const TOKEN_REQUEST_TIMEOUT_MS = 8_000;
-const HEALTH_TIMEOUT_MS = 5_000;
 const REST_TTS_TIMEOUT_MS = 15_000;
 const REST_ASR_TIMEOUT_MS = 15_000;
 const MAX_TTS_TEXT_CHARS = 600;
@@ -36,79 +35,10 @@ const ALLOWED_ASR_CONTENT_TYPES = new Set<string>([
   'audio/pcm',
 ]);
 
-export type GradiumPcmInputFormat =
-  | 'pcm'
-  | 'pcm_8000'
-  | 'pcm_16000'
-  | 'pcm_22050'
-  | 'pcm_24000'
-  | 'pcm_44100'
-  | 'pcm_48000';
-
-export type GradiumOutputFormat =
-  | 'pcm'
-  | 'pcm_16000'
-  | 'pcm_24000'
-  | 'pcm_44100'
-  | 'pcm_48000'
-  | 'wav'
-  | 'opus';
-
-export interface GradiumServiceLogger {
-  info?: (obj: Record<string, unknown>, msg?: string) => void;
-  warn?: (obj: Record<string, unknown>, msg?: string) => void;
-  error?: (obj: Record<string, unknown>, msg?: string) => void;
-}
-
 export interface GradiumServiceOptions {
   readonly apiKey?: string;
-  readonly pronunciationId?: string;
-  readonly logger?: GradiumServiceLogger;
+  readonly logger?: AppLogger;
   readonly fetchImpl?: typeof fetch;
-}
-
-export interface GradiumTtsSetupOptions {
-  readonly language: AppLocale;
-  readonly voiceId?: string;
-  readonly outputFormat?: GradiumOutputFormat;
-  readonly paddingBonus?: number;
-  readonly pronunciationId?: string;
-  readonly closeWsOnEos?: boolean;
-}
-
-export interface GradiumTtsSetupPayload {
-  readonly type: 'setup';
-  readonly model_name: 'default';
-  readonly voice_id: string;
-  readonly output_format: GradiumOutputFormat;
-  readonly close_ws_on_eos: boolean;
-  readonly pronunciation_id?: string;
-  readonly json_config: {
-    readonly padding_bonus: number;
-    readonly rewrite_rules: AppLocale;
-  };
-}
-
-export interface GradiumSttSetupOptions {
-  readonly language: AppLocale;
-  readonly inputFormat?: GradiumPcmInputFormat;
-  readonly delayInFrames?: number;
-  readonly keywords?: readonly string[];
-  readonly keywordBoost?: number;
-}
-
-export interface GradiumSttSetupPayload {
-  readonly type: 'setup';
-  readonly model_name: 'default';
-  readonly input_format: GradiumPcmInputFormat;
-  readonly json_config: {
-    readonly language: AppLocale;
-    readonly delay_in_frames: number;
-    readonly keywords?: {
-      readonly words: string[];
-      readonly boost: number;
-    };
-  };
 }
 
 export interface GradiumSynthesizeSpeechOptions {
@@ -117,15 +47,16 @@ export interface GradiumSynthesizeSpeechOptions {
   readonly speechRate?: number;
 }
 
-export class GradiumServiceError extends Error {
-  readonly status: number;
-  readonly code: string;
-
+export class GradiumServiceError extends AppError {
   constructor(message: string, status: number, code: string) {
-    super(message);
+    super({
+      status,
+      code,
+      title: status === 503 ? 'Voice Service Unavailable' : 'Voice Service Error',
+      detail: message,
+      exposeDetail: true,
+    });
     this.name = 'GradiumServiceError';
-    this.status = status;
-    this.code = code;
   }
 }
 
@@ -155,7 +86,9 @@ export function mapSpeechRateToPaddingBonus(speechRate: number): number {
       : baseBonus +
         ((clamped - DEFAULT_SPEECH_RATE) / (MAX_SPEECH_RATE - DEFAULT_SPEECH_RATE)) *
           (MIN_GRADIUM_PADDING_BONUS - baseBonus);
-  return Math.round(clampNumber(raw, MIN_GRADIUM_PADDING_BONUS, MAX_GRADIUM_PADDING_BONUS) * 100) / 100;
+  return (
+    Math.round(clampNumber(raw, MIN_GRADIUM_PADDING_BONUS, MAX_GRADIUM_PADDING_BONUS) * 100) / 100
+  );
 }
 
 function normalizeBaseMimeType(contentType: string): string {
@@ -166,23 +99,6 @@ function normalizeBaseMimeType(contentType: string): string {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function sanitizeSingleTokenKeywords(rawTerms: readonly string[]): string[] {
-  const unique = new Set<string>();
-  for (const term of rawTerms) {
-    const tokens = term.trim().split(/\s+/);
-    for (const token of tokens) {
-      const cleaned = token.replace(/^[,.;:!?()"'[\]]+|[,.;:!?()"'[\]]+$/g, '').trim();
-      if (cleaned.length >= 2 && cleaned.length <= 48) {
-        unique.add(cleaned);
-        if (unique.size >= 500) {
-          return Array.from(unique);
-        }
-      }
-    }
-  }
-  return Array.from(unique);
 }
 
 function computeExpiresInSeconds(expiresAt?: string, expiresIn?: number): number {
@@ -201,96 +117,19 @@ function computeExpiresInSeconds(expiresAt?: string, expiresIn?: number): number
   return DEFAULT_TOKEN_TTL_SECONDS;
 }
 
-export function resolveGradiumVoiceId(
-  language: AppLocale,
-  variant: 'primary' | 'alt' = 'primary'
-): string {
-  if (language === 'de') {
-    return variant === 'alt' ? GRADIUM_CONSTANTS.VOICES.deAlt : GRADIUM_CONSTANTS.VOICES.dePrimary;
-  }
-  return variant === 'alt' ? GRADIUM_CONSTANTS.VOICES.enAlt : GRADIUM_CONSTANTS.VOICES.enPrimary;
-}
-
-/**
- * Canonical Gradium TTS WebSocket `setup` frame builder.
- * Places `padding_bonus` and `rewrite_rules` inside `json_config` and strictly omits
- * top-level `pronunciation_id` when unset/empty to avoid HTTP/WS 422 validation errors.
- */
-export function buildGradiumTtsSetupPayload(
-  options: GradiumTtsSetupOptions
-): GradiumTtsSetupPayload {
-  const voiceId = options.voiceId?.trim() || resolveGradiumVoiceId(options.language, 'primary');
-  const paddingBonus = clampNumber(
-    options.paddingBonus ?? GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS,
-    -4.0,
-    4.0
-  );
-  const trimmedPronunciationId = options.pronunciationId?.trim();
-
-  const base: GradiumTtsSetupPayload = {
-    type: 'setup',
-    model_name: 'default',
-    voice_id: voiceId,
-    output_format: options.outputFormat ?? 'pcm',
-    close_ws_on_eos: options.closeWsOnEos ?? false,
-    json_config: {
-      padding_bonus: paddingBonus,
-      rewrite_rules: options.language,
-    },
-  };
-
-  if (trimmedPronunciationId && trimmedPronunciationId.length > 0) {
-    return {
-      ...base,
-      pronunciation_id: trimmedPronunciationId,
-    };
-  }
-  return base;
-}
-
-/**
- * Canonical Gradium STT WebSocket `setup` frame builder.
- * Splits dynamic label hints into single tokens (<= 500) and keeps `delay_in_frames >= 4`.
- */
-export function buildGradiumSttSetupPayload(
-  options: GradiumSttSetupOptions
-): GradiumSttSetupPayload {
-  const delayInFrames = Math.round(
-    clampNumber(options.delayInFrames ?? GRADIUM_CONSTANTS.STT_DELAY_FRAMES, 4, 24)
-  );
-  const keywordWords = options.keywords ? sanitizeSingleTokenKeywords(options.keywords) : [];
-  const boost = clampNumber(options.keywordBoost ?? 3, -6, 6);
-
-  return {
-    type: 'setup',
-    model_name: 'default',
-    input_format: options.inputFormat ?? 'pcm_24000',
-    json_config: {
-      language: options.language,
-      delay_in_frames: delayInFrames,
-      ...(keywordWords.length > 0
-        ? {
-            keywords: {
-              words: keywordWords,
-              boost,
-            },
-          }
-        : {}),
-    },
-  };
+export function resolveGradiumVoiceId(language: AppLocale): string {
+  return language === 'de'
+    ? GRADIUM_CONSTANTS.VOICES.dePrimary
+    : GRADIUM_CONSTANTS.VOICES.enPrimary;
 }
 
 export class GradiumService {
   private readonly apiKey: string;
-  private readonly defaultPronunciationId?: string;
-  private readonly logger?: GradiumServiceLogger;
+  private readonly logger?: AppLogger;
   private readonly httpClient: SafeHttpClient;
 
   constructor(options: GradiumServiceOptions = {}) {
     this.apiKey = (options.apiKey ?? process.env['GRADIUM_API_KEY'] ?? '').trim();
-    const rawPronunciation = options.pronunciationId?.trim();
-    this.defaultPronunciationId =
-      rawPronunciation && rawPronunciation.length > 0 ? rawPronunciation : undefined;
     this.logger = options.logger;
     this.httpClient = new SafeHttpClient({
       allowedHosts: [GRADIUM_HOST],
@@ -305,19 +144,8 @@ export class GradiumService {
     return this.apiKey.length > 0;
   }
 
-  resolveVoiceId(language: AppLocale, variant: 'primary' | 'alt' = 'primary'): string {
-    return resolveGradiumVoiceId(language, variant);
-  }
-
-  buildTtsSetup(options: GradiumTtsSetupOptions): GradiumTtsSetupPayload {
-    return buildGradiumTtsSetupPayload({
-      ...options,
-      pronunciationId: options.pronunciationId ?? this.defaultPronunciationId,
-    });
-  }
-
-  buildSttSetup(options: GradiumSttSetupOptions): GradiumSttSetupPayload {
-    return buildGradiumSttSetupPayload(options);
+  resolveVoiceId(language: AppLocale): string {
+    return resolveGradiumVoiceId(language);
   }
 
   async mintClientToken(request: VoiceTokenRequest): Promise<VoiceTokenResponse> {
@@ -388,7 +216,7 @@ export class GradiumService {
 
     const wsUrl =
       request.channel === 'asr' ? GRADIUM_CONSTANTS.WS_ASR_URL : GRADIUM_CONSTANTS.WS_TTS_URL;
-    const voiceId = this.resolveVoiceId(request.language, 'primary');
+    const voiceId = this.resolveVoiceId(request.language);
     const expiresInSeconds = computeExpiresInSeconds(
       parsed.data.expires_at,
       parsed.data.expires_in
@@ -405,9 +233,9 @@ export class GradiumService {
 
   /**
    * Server-side Gradium one-shot REST TTS fallback (`POST /api/post/speech/tts`).
-   * Returns raw 48 kHz 16-bit mono WAV bytes for guaranteed audio playback on mobile WebViews.
+   * Returns raw 48 kHz 16-bit mono WAV bytes without UTF-8 decoding or extra buffer copies.
    */
-  async synthesizeSpeech(opts: GradiumSynthesizeSpeechOptions): Promise<ArrayBuffer> {
+  async synthesizeSpeech(opts: GradiumSynthesizeSpeechOptions): Promise<Uint8Array<ArrayBuffer>> {
     if (!this.isConfigured()) {
       throw new GradiumServiceError(
         'Voice service is not configured on this server.',
@@ -425,7 +253,7 @@ export class GradiumService {
       );
     }
 
-    const voiceId = this.resolveVoiceId(opts.language, 'primary');
+    const voiceId = this.resolveVoiceId(opts.language);
     const paddingBonus = mapSpeechRateToPaddingBonus(opts.speechRate ?? DEFAULT_SPEECH_RATE);
 
     let rawResponse;
@@ -450,6 +278,7 @@ export class GradiumService {
         }),
         timeoutMs: REST_TTS_TIMEOUT_MS,
         maxResponseBytes: MAX_TTS_RESPONSE_BYTES,
+        decodeText: false,
       });
     } catch (err) {
       const isTimeout = err instanceof AppError && err.status === 504;
@@ -505,9 +334,7 @@ export class GradiumService {
       );
     }
 
-    const copied = new Uint8Array(rawResponse.bytes.byteLength);
-    copied.set(rawResponse.bytes);
-    return copied.buffer;
+    return rawResponse.bytes;
   }
 
   /**
@@ -655,25 +482,5 @@ export class GradiumService {
     }
 
     return words.join(' ').trim();
-  }
-
-  async checkKeyHealth(): Promise<'ok' | 'unconfigured' | 'error'> {
-    if (!this.isConfigured()) {
-      return 'unconfigured';
-    }
-    try {
-      const response = await this.httpClient.fetchRaw(GRADIUM_CREDITS_ENDPOINT, {
-        method: 'GET',
-        headers: {
-          'x-api-key': this.apiKey,
-          Accept: 'application/json',
-        },
-        timeoutMs: HEALTH_TIMEOUT_MS,
-        maxResponseBytes: 64 * 1024,
-      });
-      return response.ok ? 'ok' : 'error';
-    } catch {
-      return 'error';
-    }
   }
 }

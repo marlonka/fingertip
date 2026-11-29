@@ -14,12 +14,7 @@ import {
   type StageServerMessage,
 } from '@fingertip/shared';
 import { constantTimeEquals } from '../app.js';
-
-export interface ExperienceHubLogger {
-  readonly info?: (obj: Record<string, unknown>, msg?: string) => void;
-  readonly warn?: (obj: Record<string, unknown>, msg?: string) => void;
-  readonly error?: (obj: Record<string, unknown>, msg?: string) => void;
-}
+import type { AppLogger } from '../lib/logger.js';
 
 export interface ExperienceHubDeps {
   readonly stageHostSecret: string;
@@ -30,7 +25,7 @@ export interface ExperienceHubDeps {
   readonly initialBpm?: number;
   readonly maxAudienceSockets?: number;
   readonly maxStageSockets?: number;
-  readonly logger?: ExperienceHubLogger;
+  readonly logger?: AppLogger;
 }
 
 export interface ExperienceHubStats {
@@ -68,9 +63,6 @@ export interface ExperienceHub {
 
 interface AudienceClientState {
   readonly participantId: string;
-  sessionId?: string;
-  clientName?: string;
-  ready: boolean;
   x: number;
   y: number;
   active: boolean;
@@ -78,6 +70,10 @@ interface AudienceClientState {
   velocity: number;
   hapticKind: HapticTelemetryKind;
   lastAcceptedTouchMs: number;
+  lastJoinReplyMs: number;
+  rateWindowStartMs: number;
+  framesInWindow: number;
+  invalidStrikes: number;
   isAlive: boolean;
 }
 
@@ -89,6 +85,10 @@ interface StageClientState {
 }
 
 const MIN_TOUCH_INTERVAL_MS = Math.floor(1_000 / EXPERIENCE_WS_LIMITS.CLIENT_SEND_HZ); // 83ms (<= 12Hz)
+const AUDIENCE_RATE_WINDOW_MS = 1_000;
+const AUDIENCE_MAX_FRAMES_PER_WINDOW = 30;
+const AUDIENCE_MAX_INVALID_STRIKES = 5;
+const AUDIENCE_MIN_JOIN_REPLY_MS = 1_000;
 const STAGE_BROADCAST_INTERVAL_MS = Math.floor(1_000 / EXPERIENCE_WS_LIMITS.STAGE_BROADCAST_HZ); // 33ms (<= 30Hz)
 const STAGE_HEARTBEAT_MS = 1_000;
 const AUDIENCE_COUNT_BROADCAST_MS = 1_000;
@@ -403,15 +403,19 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
   }
 
   function onAudienceConnection(ws: WebSocket): void {
+    const nowInit = Date.now();
     const state: AudienceClientState = {
       participantId: randomUUID().slice(0, 8),
-      ready: false,
       x: 0,
       y: 0,
       active: false,
       velocity: 0,
       hapticKind: 'none',
       lastAcceptedTouchMs: 0,
+      lastJoinReplyMs: nowInit,
+      rateWindowStartMs: nowInit,
+      framesInWindow: 0,
+      invalidStrikes: 0,
       isAlive: true,
     };
 
@@ -435,6 +439,21 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
 
     ws.on('message', (data) => {
       state.isAlive = true;
+      const now = Date.now();
+
+      if (now - state.rateWindowStartMs >= AUDIENCE_RATE_WINDOW_MS) {
+        state.rateWindowStartMs = now;
+        state.framesInWindow = 0;
+      }
+      state.framesInWindow += 1;
+      if (state.framesInWindow > AUDIENCE_MAX_FRAMES_PER_WINDOW) {
+        state.invalidStrikes += 1;
+        if (state.invalidStrikes >= AUDIENCE_MAX_INVALID_STRIKES) {
+          ws.close(1008, 'Message rate limit exceeded');
+        }
+        return;
+      }
+
       const text = rawDataToUtf8(data);
       if (text === null) {
         ws.close(1009, 'Frame too large');
@@ -445,33 +464,41 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
       try {
         rawJson = JSON.parse(text);
       } catch {
+        state.invalidStrikes += 1;
         const errMsg: AudienceServerMessage = {
           type: 'error',
           code: 'invalid_json',
           message: 'Frame must be valid JSON.',
         };
         safeSendJson(ws, JSON.stringify(errMsg), MAX_AUDIENCE_BUFFERED_BYTES);
+        if (state.invalidStrikes >= AUDIENCE_MAX_INVALID_STRIKES) {
+          ws.close(1008, 'Too many invalid frames');
+        }
         return;
       }
 
       const parsed = audienceClientMessageSchema.safeParse(rawJson);
       if (!parsed.success) {
+        state.invalidStrikes += 1;
         const errMsg: AudienceServerMessage = {
           type: 'error',
           code: 'invalid_frame',
           message: 'Frame failed schema validation.',
         };
         safeSendJson(ws, JSON.stringify(errMsg), MAX_AUDIENCE_BUFFERED_BYTES);
+        if (state.invalidStrikes >= AUDIENCE_MAX_INVALID_STRIKES) {
+          ws.close(1008, 'Too many invalid frames');
+        }
         return;
       }
 
       const msg = parsed.data;
       switch (msg.type) {
         case 'join': {
-          state.sessionId = msg.sessionId;
-          if (msg.clientName !== undefined) {
-            state.clientName = msg.clientName;
+          if (now - state.lastJoinReplyMs < AUDIENCE_MIN_JOIN_REPLY_MS) {
+            return;
           }
+          state.lastJoinReplyMs = now;
           const syncWelcome: AudienceServerMessage = {
             type: 'welcome',
             participantId: state.participantId,
@@ -484,12 +511,9 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
           break;
         }
         case 'ready': {
-          state.ready = true;
-          dirty = true;
           break;
         }
         case 'touch': {
-          const now = Date.now();
           const isFingerLift = !msg.active && state.active;
           if (!isFingerLift && now - state.lastAcceptedTouchMs < MIN_TOUCH_INTERVAL_MS) {
             return;

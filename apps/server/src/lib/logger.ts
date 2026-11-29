@@ -3,7 +3,14 @@ import type { ServerConfig } from '../config.js';
 
 export type Logger = PinoLogger;
 
-export const LOGGER_REDACT_PATHS: readonly string[] = [
+export interface AppLogger {
+  readonly info?: (obj: Record<string, unknown>, msg?: string) => void;
+  readonly warn?: (obj: Record<string, unknown>, msg?: string) => void;
+  readonly error?: (obj: Record<string, unknown>, msg?: string) => void;
+  readonly debug?: (obj: Record<string, unknown>, msg?: string) => void;
+}
+
+const LOGGER_REDACT_PATHS: readonly string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
   'req.headers["x-api-key"]',

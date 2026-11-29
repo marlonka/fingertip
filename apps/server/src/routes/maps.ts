@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Context, Hono, MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import type { Context, Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import {
   mapsPrewalkRequestSchema,
@@ -9,6 +8,8 @@ import {
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import type { AppLogger } from '../lib/logger.js';
+import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
 import type { GeminiTriadService } from '../services/gemini.js';
 import type { TavilyService } from '../services/tavily.js';
 import {
@@ -17,7 +18,6 @@ import {
   toSafeProblemDetails,
   type EspressoGenerateRequest,
   type EspressoGenerateResult,
-  type RouteLogger,
   type SanitizedSvgSummary,
 } from './explore.js';
 
@@ -32,9 +32,8 @@ export interface MapsRouteDeps {
     options?: { readonly diagramId?: string; readonly allowInternalMarkers?: boolean }
   ) => SanitizedSvgSummary;
   readonly savePlate: (plate: TactilePlate) => Promise<void> | void;
-  readonly rateLimit?: MiddlewareHandler;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
-  readonly logger?: RouteLogger;
+  readonly logger?: AppLogger;
 }
 
 function buildPrewalkSafetyNotice(locale: AppLocale): string {
@@ -45,52 +44,22 @@ function buildPrewalkSafetyNotice(locale: AppLocale): string {
 }
 
 export function registerMapsRoutes(app: Hono, deps: MapsRouteDeps): void {
-  app.use(
-    '/api/maps/prewalk',
-    bodyLimit({
-      maxSize: MAPS_MAX_BODY_BYTES,
-      onError: (c) =>
-        problemResponse(c, {
-          type: 'https://fingertip.app/problems/payload-too-large',
-          title: 'Payload Too Large',
-          status: 413,
-          detail: 'Pre-walk map request exceeds 32 KB limit.',
-          instance: c.req.path,
-          code: 'payload_too_large',
-        }),
-    })
-  );
-  if (deps.rateLimit) {
-    app.use('/api/maps/prewalk', deps.rateLimit);
-  }
-
   app.post(
     '/api/maps/prewalk',
-    zValidator('json', mapsPrewalkRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid pre-walk map request',
-          status: 400,
-          detail: 'Provide a destination name and supported language.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
+    boundedBodyLimit(MAPS_MAX_BODY_BYTES, 'Pre-walk map request exceeds 32 KB limit.'),
+    requireJudgeUnlock(
+      deps.isJudgeAuthorized,
+      'Unlock judge access before generating live pre-walk maps.'
+    ),
+    zValidator(
+      'json',
+      mapsPrewalkRequestSchema,
+      zodProblemHook({
+        title: 'Invalid pre-walk map request',
+        detail: 'Provide a destination name and supported language.',
+      })
+    ),
     async (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before generating live pre-walk maps.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-
       const startedAtMs = Date.now();
       const payload = c.req.valid('json');
       const safetyNotice = buildPrewalkSafetyNotice(payload.appLocale);

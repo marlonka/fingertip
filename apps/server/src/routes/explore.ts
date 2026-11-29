@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Context, Hono, MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import type { Context, Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
@@ -18,6 +17,8 @@ import {
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
 import { AppError, clampErrorStatus } from '../lib/errors.js';
+import type { AppLogger } from '../lib/logger.js';
+import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
 import {
   inferPlateCategory,
   isExplicitTactileFeelIntent,
@@ -39,13 +40,6 @@ const blindExploreRequestSchema = exploreRequestSchema.extend({
 
 type BlindExploreRequest = z.infer<typeof blindExploreRequestSchema>;
 
-export interface RouteLogger {
-  info?: (obj: Record<string, unknown>, msg?: string) => void;
-  warn?: (obj: Record<string, unknown>, msg?: string) => void;
-  error?: (obj: Record<string, unknown>, msg?: string) => void;
-  debug?: (obj: Record<string, unknown>, msg?: string) => void;
-}
-
 export interface EspressoGenerateRequest {
   readonly prompt?: string;
   readonly labels?: boolean;
@@ -53,8 +47,9 @@ export interface EspressoGenerateRequest {
   readonly photo?: boolean;
   readonly referenceImage?: {
     readonly bytes: Uint8Array;
-    readonly mimeType: DetectedImageMime;
+    readonly mimeType?: DetectedImageMime;
   };
+  readonly signal?: AbortSignal;
 }
 
 export interface EspressoGenerateResult {
@@ -89,9 +84,8 @@ export interface ExploreRouteDeps {
     bytes: Uint8Array,
     plateId: string
   ) => Promise<string | null> | string | null;
-  readonly rateLimit?: MiddlewareHandler;
   readonly isJudgeAuthorized?: (c: Context) => boolean;
-  readonly logger?: RouteLogger;
+  readonly logger?: AppLogger;
 }
 
 export function isEspressoUnsupportedRequestError(err: unknown): boolean {
@@ -176,152 +170,25 @@ function shouldFetchQuestionWebContext(question: string): boolean {
   );
 }
 
-interface ParsedSummaryCluster {
-  readonly id?: unknown;
-  readonly tag?: unknown;
-  readonly b?: unknown;
-  readonly sw?: unknown;
-  readonly closed?: unknown;
-  readonly outerHint?: unknown;
-  readonly clockPos?: unknown;
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    const err = new Error('Explore stream aborted by client.');
+    err.name = 'AbortError';
+    throw err;
+  }
 }
-
-function enrichClustersFromSummary(
-  sanitized: SanitizedSvgSummary
-): readonly ClusterHint[] | undefined {
-  const rawSummary = sanitized.clusterSummaryJson;
-  if (!rawSummary || rawSummary.trim().length === 0) {
-    return sanitized.clusters;
-  }
-
-  let parsedClusters: ParsedSummaryCluster[] = [];
-  try {
-    const parsed = JSON.parse(rawSummary) as { clusters?: unknown };
-    if (Array.isArray(parsed?.clusters)) {
-      parsedClusters = parsed.clusters as ParsedSummaryCluster[];
-    }
-  } catch {
-    return sanitized.clusters;
-  }
-
-  if (parsedClusters.length === 0) {
-    return sanitized.clusters;
-  }
-
-  const metaById = new Map<
-    string,
-    {
-      strokeWidth?: number;
-      closed?: boolean;
-      outerHint?: boolean;
-      clockPos?: string;
-    }
-  >();
-
-  for (const item of parsedClusters) {
-    if (typeof item.id !== 'string' || item.id.length === 0) {
-      continue;
-    }
-    metaById.set(item.id, {
-      ...(typeof item.sw === 'number' && Number.isFinite(item.sw) && item.sw > 0
-        ? { strokeWidth: item.sw }
-        : {}),
-      ...(typeof item.closed === 'boolean' ? { closed: item.closed } : {}),
-      ...(typeof item.outerHint === 'boolean' ? { outerHint: item.outerHint } : {}),
-      ...(typeof item.clockPos === 'string' && item.clockPos.length > 0
-        ? { clockPos: item.clockPos }
-        : {}),
-    });
-  }
-
-  if (sanitized.clusters && sanitized.clusters.length > 0) {
-    return sanitized.clusters.map((cluster) => {
-      const meta = metaById.get(cluster.id);
-      if (!meta) {
-        return cluster;
-      }
-      return {
-        ...cluster,
-        ...(meta.strokeWidth !== undefined ? { strokeWidth: meta.strokeWidth } : {}),
-        ...(meta.closed !== undefined ? { closed: meta.closed } : {}),
-        ...(meta.outerHint !== undefined ? { outerHint: meta.outerHint } : {}),
-        ...(meta.clockPos !== undefined ? { clockPos: meta.clockPos } : {}),
-      };
-    });
-  }
-
-  // Live SVGs without explicit element IDs still have spatial clusters in clusterSummaryJson.
-  const vb = sanitized.viewBox;
-  const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
-  const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
-  const synthesized: ClusterHint[] = [];
-
-  for (const item of parsedClusters.slice(0, 64)) {
-    if (typeof item.id !== 'string' || !Array.isArray(item.b) || item.b.length < 4) {
-      continue;
-    }
-    const nMinX = Number(item.b.at(0));
-    const nMinY = Number(item.b.at(1));
-    const nMaxX = Number(item.b.at(2));
-    const nMaxY = Number(item.b.at(3));
-    if (
-      !Number.isFinite(nMinX) ||
-      !Number.isFinite(nMinY) ||
-      !Number.isFinite(nMaxX) ||
-      !Number.isFinite(nMaxY)
-    ) {
-      continue;
-    }
-    const minX = toSvgX(nMinX);
-    const minY = toSvgY(nMinY);
-    const maxX = toSvgX(nMaxX);
-    const maxY = toSvgY(nMaxY);
-    synthesized.push({
-      id: item.id,
-      ...(typeof item.tag === 'string' ? { tag: item.tag } : {}),
-      bbox: { minX, minY, maxX, maxY },
-      centroid: {
-        x: Math.round(((minX + maxX) / 2) * 100) / 100,
-        y: Math.round(((minY + maxY) / 2) * 100) / 100,
-      },
-      pathIds: [item.id],
-      nonRendered: false,
-      ...(typeof item.sw === 'number' && Number.isFinite(item.sw) && item.sw > 0
-        ? { strokeWidth: item.sw }
-        : {}),
-      ...(typeof item.closed === 'boolean' ? { closed: item.closed } : {}),
-      ...(typeof item.outerHint === 'boolean' ? { outerHint: item.outerHint } : {}),
-      ...(typeof item.clockPos === 'string' && item.clockPos.length > 0
-        ? { clockPos: item.clockPos }
-        : {}),
-    });
-  }
-
-  return synthesized.length > 0 ? synthesized : sanitized.clusters;
-}
-
-type ExplorePipelineOutcome =
-  | {
-      readonly kind: 'voice_answer';
-      readonly text: string;
-      readonly brailleOffered: boolean;
-      readonly citations: VerifiedCitation[];
-    }
-  | {
-      readonly kind: 'plate';
-      readonly plate: TactilePlate;
-    };
 
 async function runExplorePipeline(params: {
   readonly deps: ExploreRouteDeps;
   readonly payload: BlindExploreRequest;
   readonly startedAtMs: number;
-  readonly pathLabel: string;
-  readonly emit?: (event: ExploreSseEvent) => Promise<void>;
-}): Promise<ExplorePipelineOutcome> {
-  const { deps, payload, startedAtMs, pathLabel, emit } = params;
+  readonly signal: AbortSignal;
+  readonly emit: (event: ExploreSseEvent) => Promise<void>;
+}): Promise<void> {
+  const { deps, payload, startedAtMs, signal, emit } = params;
 
-  await emit?.({
+  throwIfAborted(signal);
+  await emit({
     type: 'stage',
     stage: 'analyze',
     elapsedMs: Date.now() - startedAtMs,
@@ -335,6 +202,7 @@ async function runExplorePipeline(params: {
     prompt: payload.prompt,
     fallbackLocale: payload.appLocale,
   });
+  throwIfAborted(signal);
 
   // Never drop explicit blind feel/draw voice requests ("I want to feel a cat",
   // "Show me the Eiffel Tower", "Draw a sailing boat") into text-only voice answers.
@@ -344,17 +212,18 @@ async function runExplorePipeline(params: {
           ...rawDecision,
           lane: 'lane_3b_text_espresso' as const,
           needsTactileSvg: true,
-          espressoKind: rawDecision.espressoKind === 'none' ? ('drawing' as const) : rawDecision.espressoKind,
+          espressoKind:
+            rawDecision.espressoKind === 'none' ? ('drawing' as const) : rawDecision.espressoKind,
         }
       : rawDecision;
 
-  await emit?.({ type: 'decision', decision });
+  await emit({ type: 'decision', decision });
 
   let citations: VerifiedCitation[] = [];
   let liveSnippets: string[] = [];
 
   if (payload.includeLiveWeb && decision.needsLiveWebContext) {
-    await emit?.({
+    await emit({
       type: 'stage',
       stage: 'ground',
       elapsedMs: Date.now() - startedAtMs,
@@ -367,13 +236,15 @@ async function runExplorePipeline(params: {
       language: payload.appLocale,
       timeRange: 'year',
       includeExtract: true,
+      signal,
     });
+    throwIfAborted(signal);
     citations = bundle.citations;
     liveSnippets = bundle.extractedExcerpt
       ? [bundle.extractedExcerpt, ...bundle.summarySnippets]
       : bundle.summarySnippets;
     if (citations.length > 0) {
-      await emit?.({ type: 'citations', citations });
+      await emit({ type: 'citations', citations });
     }
   }
 
@@ -384,18 +255,14 @@ async function runExplorePipeline(params: {
       language: payload.appLocale,
       liveContextSnippets: liveSnippets,
     });
-    await emit?.({
+    throwIfAborted(signal);
+    await emit({
       type: 'voice_answer',
       text: voiceAnswer.text,
       brailleOffered: voiceAnswer.brailleOffered,
       citations,
     });
-    return {
-      kind: 'voice_answer',
-      text: voiceAnswer.text,
-      brailleOffered: voiceAnswer.brailleOffered,
-      citations,
-    };
+    return;
   }
 
   // Lane 3b: Text-Only F13 Espresso generation (minimalist outer-contour tactile silhouette)
@@ -408,8 +275,9 @@ async function runExplorePipeline(params: {
     labels: payload.labels,
     liveContextSnippets: liveSnippets,
   });
+  throwIfAborted(signal);
 
-  await emit?.({
+  await emit({
     type: 'stage',
     stage: 'espresso',
     elapsedMs: Date.now() - startedAtMs,
@@ -429,26 +297,31 @@ async function runExplorePipeline(params: {
       labels: payload.labels,
       language: payload.language,
       photo: allowPhoto,
+      signal,
     });
   } catch (firstErr) {
+    throwIfAborted(signal);
     if (!isEspressoUnsupportedRequestError(firstErr)) {
       throw firstErr;
     }
     // Single 422 auto-rephrase retry for text-only Espresso
     deps.logger?.info?.(
-      { path: pathLabel },
+      { path: '/api/explore' },
       'Espresso returned 422; auto-rephrasing prompt once via Gemini'
     );
     const rephrased = await deps.gemini.rephraseRejectedEspressoPrompt(compiled.prompt);
+    throwIfAborted(signal);
     espressoResult = await deps.generateEspresso({
       prompt: rephrased,
       labels: payload.labels,
       language: payload.language,
       photo: allowPhoto,
+      signal,
     });
   }
+  throwIfAborted(signal);
 
-  await emit?.({
+  await emit({
     type: 'stage',
     stage: 'sanitize',
     elapsedMs: Date.now() - startedAtMs,
@@ -461,16 +334,7 @@ async function runExplorePipeline(params: {
   const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const sanitized = deps.sanitizeSvg(espressoResult.svg, { diagramId: plateId });
 
-  let photoUrl: string | null = null;
-  if (
-    espressoResult.photoBytes &&
-    espressoResult.photoBytes.byteLength > 0 &&
-    deps.savePhotoBytes
-  ) {
-    photoUrl = await deps.savePhotoBytes(espressoResult.photoBytes, plateId);
-  }
-
-  await emit?.({
+  await emit({
     type: 'stage',
     stage: 'bind',
     elapsedMs: Date.now() - startedAtMs,
@@ -480,7 +344,6 @@ async function runExplorePipeline(params: {
         : 'Binding tactile regions, flow paths, and audio signature.',
   });
 
-  const enrichedClusters = enrichClustersFromSummary(sanitized);
   const livingAid = await deps.gemini.bindLivingAidSpec({
     title: compiled.title,
     prompt: compiled.prompt,
@@ -488,11 +351,21 @@ async function runExplorePipeline(params: {
     appLocale: payload.appLocale,
     viewBox: sanitized.viewBox,
     clusterSummaryJson: sanitized.clusterSummaryJson,
-    clusters: enrichedClusters,
+    clusters: sanitized.clusters,
     textLabels: sanitized.textLabels,
     photoBytes: espressoResult.photoBytes ?? null,
     citations,
   });
+  throwIfAborted(signal);
+
+  let photoUrl: string | null = null;
+  if (
+    espressoResult.photoBytes &&
+    espressoResult.photoBytes.byteLength > 0 &&
+    deps.savePhotoBytes
+  ) {
+    photoUrl = await deps.savePhotoBytes(espressoResult.photoBytes, plateId);
+  }
 
   const totalMs = Date.now() - startedAtMs;
   const plate: TactilePlate = {
@@ -521,12 +394,12 @@ async function runExplorePipeline(params: {
     createdAt: new Date().toISOString(),
   };
 
+  throwIfAborted(signal);
   await deps.savePlate(plate);
-  await emit?.({ type: 'plate_ready', plate });
-  return { kind: 'plate', plate };
+  await emit({ type: 'plate_ready', plate });
 }
 
-function handleExploreSse(c: Context, deps: ExploreRouteDeps, payload: BlindExploreRequest, pathLabel: string) {
+function handleExploreSse(c: Context, deps: ExploreRouteDeps, payload: BlindExploreRequest) {
   const startedAtMs = Date.now();
 
   // Mandatory proxy-safe SSE headers (Fly.io / Cloud Run / Nginx zero-buffering)
@@ -536,8 +409,10 @@ function handleExploreSse(c: Context, deps: ExploreRouteDeps, payload: BlindExpl
   c.header('X-Accel-Buffering', 'no');
 
   return streamSSE(c, async (stream) => {
+    const abortController = new AbortController();
+
     const emit = async (event: ExploreSseEvent): Promise<void> => {
-      if (stream.aborted || stream.closed) {
+      if (stream.aborted || stream.closed || abortController.signal.aborted) {
         return;
       }
       await stream.writeSSE({
@@ -554,22 +429,33 @@ function handleExploreSse(c: Context, deps: ExploreRouteDeps, payload: BlindExpl
 
     stream.onAbort(() => {
       clearInterval(heartbeatTimer);
+      abortController.abort(new Error('Client disconnected from explore SSE stream'));
     });
 
     try {
-      await runExplorePipeline({ deps, payload, startedAtMs, pathLabel, emit });
+      await runExplorePipeline({
+        deps,
+        payload,
+        startedAtMs,
+        signal: abortController.signal,
+        emit,
+      });
       await emit({ type: 'done', elapsedMs: Date.now() - startedAtMs });
     } catch (err) {
+      if (abortController.signal.aborted || stream.aborted) {
+        deps.logger?.debug?.({ path: '/api/explore' }, 'Explore SSE cancelled after client disconnect');
+        return;
+      }
       deps.logger?.error?.(
         {
-          path: pathLabel,
+          path: '/api/explore',
           reason: err instanceof Error ? err.message : 'explore_stream_failed',
         },
         'Explore SSE pipeline failed'
       );
       await emit({
         type: 'error',
-        problem: toSafeProblemDetails(err, pathLabel),
+        problem: toSafeProblemDetails(err, '/api/explore'),
       });
       await emit({ type: 'done', elapsedMs: Date.now() - startedAtMs });
     } finally {
@@ -579,167 +465,37 @@ function handleExploreSse(c: Context, deps: ExploreRouteDeps, payload: BlindExpl
 }
 
 export function registerExploreRoutes(app: Hono, deps: ExploreRouteDeps): void {
-  const exploreBodyLimit = bodyLimit({
-    maxSize: EXPLORE_MAX_BODY_BYTES,
-    onError: (c) =>
-      problemResponse(c, {
-        type: 'https://fingertip.app/problems/payload-too-large',
-        title: 'Payload Too Large',
-        status: 413,
-        detail: 'Explore text payload exceeds 64 KB limit.',
-        instance: c.req.path,
-        code: 'payload_too_large',
-      }),
-  });
-
-  app.use('/api/explore', exploreBodyLimit);
-  app.use('/api/explore/draft', exploreBodyLimit);
-  if (deps.rateLimit) {
-    app.use('/api/explore', deps.rateLimit);
-    app.use('/api/explore/draft', deps.rateLimit);
-  }
-
   app.post(
     '/api/explore',
-    zValidator('json', blindExploreRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid explore request',
-          status: 400,
-          detail: 'Provide a valid prompt, language, and generation options.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
-    (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before running live generation.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-      return handleExploreSse(c, deps, c.req.valid('json'), '/api/explore');
-    }
+    boundedBodyLimit(EXPLORE_MAX_BODY_BYTES, 'Explore text payload exceeds 64 KB limit.'),
+    requireJudgeUnlock(deps.isJudgeAuthorized, 'Unlock judge access before running live generation.'),
+    zValidator(
+      'json',
+      blindExploreRequestSchema,
+      zodProblemHook({
+        title: 'Invalid explore request',
+        detail: 'Provide a valid prompt, language, and generation options.',
+      })
+    ),
+    (c) => handleExploreSse(c, deps, c.req.valid('json'))
   );
 
   app.post(
-    '/api/explore/draft',
-    zValidator('json', blindExploreRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid explore draft request',
-          status: 400,
-          detail: 'Provide a valid prompt, language, and generation options.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
-    async (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before running live generation.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-
-      const payload = c.req.valid('json');
-      const acceptHeader = (c.req.header('accept') ?? '').toLowerCase();
-      if (acceptHeader.includes('text/event-stream')) {
-        return handleExploreSse(c, deps, payload, '/api/explore/draft');
-      }
-
-      const startedAtMs = Date.now();
-      try {
-        const outcome = await runExplorePipeline({
-          deps,
-          payload,
-          startedAtMs,
-          pathLabel: '/api/explore/draft',
-        });
-        if (outcome.kind === 'voice_answer') {
-          return c.json(
-            {
-              voiceAnswer: outcome.text,
-              brailleOffered: outcome.brailleOffered,
-              citations: outcome.citations,
-            },
-            200
-          );
-        }
-        return c.json({ plate: outcome.plate }, 200);
-      } catch (err) {
-        deps.logger?.error?.(
-          {
-            path: '/api/explore/draft',
-            reason: err instanceof Error ? err.message : 'explore_draft_failed',
-          },
-          'Explore draft pipeline failed'
-        );
-        return problemResponse(c, toSafeProblemDetails(err, '/api/explore/draft'));
-      }
-    }
-  );
-
-  app.use(
     '/api/explore/query',
-    bodyLimit({
-      maxSize: QUERY_MAX_BODY_BYTES,
-      onError: (c) =>
-        problemResponse(c, {
-          type: 'https://fingertip.app/problems/payload-too-large',
-          title: 'Payload Too Large',
-          status: 413,
-          detail: 'Query payload exceeds 32 KB limit.',
-          instance: c.req.path,
-          code: 'payload_too_large',
-        }),
-    })
-  );
-  if (deps.rateLimit) {
-    app.use('/api/explore/query', deps.rateLimit);
-  }
-
-  app.post(
-    '/api/explore/query',
-    zValidator('json', fingerQueryRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid finger query',
-          status: 400,
-          detail: 'Provide a valid plateId, question, and language.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
+    boundedBodyLimit(QUERY_MAX_BODY_BYTES, 'Query payload exceeds 32 KB limit.'),
+    requireJudgeUnlock(
+      deps.isJudgeAuthorized,
+      'Unlock judge access before running live voice queries.'
+    ),
+    zValidator(
+      'json',
+      fingerQueryRequestSchema,
+      zodProblemHook({
+        title: 'Invalid finger query',
+        detail: 'Provide a valid plateId, question, and language.',
+      })
+    ),
     async (c) => {
-      if (deps.isJudgeAuthorized && !deps.isJudgeAuthorized(c)) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/judge-unlock-required',
-          title: 'Judge unlock required',
-          status: 401,
-          detail: 'Unlock judge access before running live voice queries.',
-          instance: c.req.path,
-          code: 'judge_unlock_required',
-        });
-      }
-
       const payload = c.req.valid('json');
       const plate = await deps.getPlateById(payload.plateId);
       if (!plate) {
