@@ -1089,6 +1089,7 @@ export async function bindLivingAidSpec(
       input: [{ type: 'user_input', content: blocks }],
       systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON conforming to the LivingAidSpec schema.`,
       responseFormatSchema: LIVING_AID_JSON_SCHEMA,
+      thinkingLevel: input.isFloorPlan ? 'medium' : 'low',
       store: false,
       timeoutMs: GEMINI_TIMEOUTS_MS.VISION,
       signal: input.signal,

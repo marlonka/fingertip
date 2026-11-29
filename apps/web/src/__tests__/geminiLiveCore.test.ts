@@ -355,6 +355,7 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     let zoomFactor = 1;
     let cameraOpen = false;
     let capturing = false;
+    let activeDrawSubject: string | null = null;
     const zoomTo = vi.fn((factor: 1 | 3, target?: { regionName?: string }) => {
       zoomFactor = factor;
       return { zoom: factor, focusedRegionLabel: target?.regionName };
@@ -393,6 +394,10 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
         playVoiceChime: vi.fn(),
         playShutterEarcon: vi.fn(),
       }),
+      getActiveDrawSubject: () => activeDrawSubject,
+      setActiveDrawSubject: (subject) => {
+        activeDrawSubject = subject;
+      },
       isCapturingFloorPlan: () => capturing,
       analyzeFloorPlanPhoto: vi.fn(async () => {
         plate = fpPlate;
@@ -413,6 +418,13 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
 
     expect((await handleTool(call('draw_illustration', { subject: 'Plant cell', prompt: 'Plant cell' }))).result['ok']).toBe(true);
     expect(plate?.id).toBe('cell-1');
+
+    // Duplicate in-flight draw_illustration returns SILENT already_drawing without aborting
+    activeDrawSubject = 'SpaceX spacecraft';
+    const dupDraw = await handleTool(call('draw_illustration', { subject: 'the SpaceX spacecraft', prompt: 'SpaceX spacecraft' }));
+    expect(dupDraw.result['status']).toBe('already_drawing');
+    expect(dupDraw.scheduling).toBe('SILENT');
+    activeDrawSubject = null;
 
     expect((await handleTool(call('open_camera'))).result['cameraOpen']).toBe(true);
     expect(cameraOpen).toBe(true);

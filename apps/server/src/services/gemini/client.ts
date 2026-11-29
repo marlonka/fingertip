@@ -12,6 +12,7 @@ export interface NeonInteractionParams {
   readonly systemInstruction: string;
   readonly responseFormatSchema?: Record<string, unknown>;
   readonly previousInteractionId?: string;
+  readonly thinkingLevel?: 'low' | 'medium';
   readonly store?: boolean;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
@@ -63,7 +64,7 @@ export class GeminiClientTransport {
         input: params.input,
         system_instruction: params.systemInstruction,
         generation_config: {
-          thinking_level: 'medium',
+          thinking_level: params.thinkingLevel ?? 'medium',
         },
         ...(params.store !== undefined ? { store: params.store } : {}),
         ...(params.previousInteractionId

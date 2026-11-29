@@ -41,6 +41,8 @@ import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 
 const CAMERA_READY_WAIT_MS = 3_000;
+const PROGRESS_VOICE_UPDATE_INTERVAL_MS = 10_000;
+const MAX_PROGRESS_VOICE_UPDATES = 8;
 const MAX_TOOL_REGIONS = 24;
 const MAX_DRAW_PARTS = 16;
 
@@ -173,6 +175,34 @@ export interface FloorPlanAnalyzerDeps {
   readonly isCurrentAbort: (ac: AbortController) => boolean;
   readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
   readonly sendContextUpdate?: (text: string) => void;
+  readonly sendStatusPrompt?: (text: string) => void;
+}
+
+function startPeriodicProgressVoiceUpdates(
+  sendStatusPrompt: ((text: string) => void) | undefined,
+  getStageMessage: (elapsedSec: number) => string,
+  signal: AbortSignal
+): () => void {
+  if (!sendStatusPrompt || typeof window === 'undefined') {
+    return () => undefined;
+  }
+  const startedAt = Date.now();
+  let count = 0;
+  const timer = window.setInterval(() => {
+    if (signal.aborted || count >= MAX_PROGRESS_VOICE_UPDATES) {
+      window.clearInterval(timer);
+      return;
+    }
+    count += 1;
+    const elapsedSec = Math.max(10, Math.round((Date.now() - startedAt) / 1000));
+    sendStatusPrompt(getStageMessage(elapsedSec));
+  }, PROGRESS_VOICE_UPDATE_INTERVAL_MS);
+
+  const stop = (): void => {
+    window.clearInterval(timer);
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  return stop;
 }
 
 export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
@@ -188,6 +218,12 @@ export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
     ctrl?.playShutterEarcon();
     deps.setCapturingState(true, 'Reading floor plan');
     ctrl?.startProgressPulse({ speakStart: false, locale: 'en' });
+    const stopVoiceUpdates = startPeriodicProgressVoiceUpdates(
+      deps.sendStatusPrompt,
+      (elapsedSec) =>
+        `Still converting the photographed building floor plan and mapping rooms and exits (${String(elapsedSec)} seconds elapsed). Reassure the user briefly.`,
+      ac.signal
+    );
 
     try {
       const response = await analyzeFn(
@@ -205,6 +241,7 @@ export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
         throw new Error('Floor plan analysis was superseded.');
       }
 
+      stopVoiceUpdates();
       deps.setCameraOpen(false);
       deps.getZoomApi()?.zoomTo(1, { announce: false });
       deps.setZoomFactor(1);
@@ -219,12 +256,29 @@ export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
 
       return response.plate;
     } finally {
+      stopVoiceUpdates();
       if (deps.isCurrentAbort(ac)) {
         deps.getController()?.stopProgressPulse();
         deps.setCapturingState(false, undefined);
       }
     }
   };
+}
+
+function normalizeDrawSubjectKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\b(?:a|an|the|of|draw|drawing|diagram|illustration|tactile|outline)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isSameDrawSubject(activeKey: string, nextKey: string): boolean {
+  if (!activeKey || !nextKey) {
+    return false;
+  }
+  return activeKey === nextKey || activeKey.includes(nextKey) || nextKey.includes(activeKey);
 }
 
 export interface ExploreToolHandlerDeps {
@@ -250,9 +304,12 @@ export interface ExploreToolHandlerDeps {
   ) => Promise<void>;
   readonly beginDrawAbort?: () => AbortController;
   readonly isCurrentDrawAbort?: (ac: AbortController) => boolean;
+  readonly getActiveDrawSubject?: () => string | null;
+  readonly setActiveDrawSubject?: (subject: string | null) => void;
   readonly isCapturingFloorPlan?: () => boolean;
   readonly onDrawingChange?: (drawing: boolean) => void;
   readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
+  readonly sendStatusPrompt?: (text: string) => void;
 }
 
 export function createExploreToolHandler(
@@ -275,12 +332,41 @@ export function createExploreToolHandler(
           };
         }
 
+        // In-flight dedup guard: never abort/restart an active Espresso render for the same subject,
+        // and respond SILENT so Gemini Live does not repeat "Drafting..." while generation runs.
+        const activeSubject = deps.getActiveDrawSubject?.() ?? null;
+        if (
+          activeSubject !== null &&
+          isSameDrawSubject(
+            normalizeDrawSubjectKey(activeSubject),
+            normalizeDrawSubjectKey(effectiveSubject)
+          )
+        ) {
+          return {
+            result: {
+              ok: true,
+              status: 'already_drawing',
+              subject: activeSubject,
+            },
+            scheduling: 'SILENT',
+          };
+        }
+
         const ac = deps.beginDrawAbort ? deps.beginDrawAbort() : new AbortController();
         const isCurrent = (): boolean =>
           deps.isCurrentDrawAbort ? deps.isCurrentDrawAbort(ac) : true;
 
+        deps.setActiveDrawSubject?.(effectiveSubject);
         deps.onDrawingChange?.(true);
         deps.getController()?.startProgressPulse({ speakStart: false, locale: 'en' });
+
+        let currentStage = 'drawing raised outlines';
+        const stopVoiceUpdates = startPeriodicProgressVoiceUpdates(
+          deps.sendStatusPrompt,
+          (elapsedSec) =>
+            `Still working on ${effectiveSubject}: ${currentStage} (${String(elapsedSec)} seconds elapsed). Reassure the user briefly without calling any tool.`,
+          ac.signal
+        );
 
         let readyPlate: TactilePlate | null = null;
         let streamError: string | null = null;
@@ -299,7 +385,16 @@ export function createExploreToolHandler(
               if (ac.signal.aborted || !isCurrent()) {
                 return;
               }
-              if (event.type === 'plate_ready') {
+              if (event.type === 'stage') {
+                if (event.stage === 'espresso') {
+                  currentStage = 'generating the tactile vector outlines';
+                } else if (event.stage === 'bind' || event.stage === 'sanitize') {
+                  currentStage = 'mapping the touchable parts';
+                } else {
+                  currentStage = 'preparing the tactile layout';
+                }
+              } else if (event.type === 'plate_ready') {
+                stopVoiceUpdates();
                 readyPlate = event.plate;
                 deps.getZoomApi()?.zoomTo(1, { announce: false });
                 deps.setZoomFactor(1);
@@ -308,14 +403,23 @@ export function createExploreToolHandler(
                 deps.getController()?.stopProgressPulse();
                 deps.getController()?.playVoiceChime('arrival');
               } else if (event.type === 'error') {
+                stopVoiceUpdates();
                 streamError = event.problem.detail || 'Could not generate tactile illustration.';
                 deps.getController()?.stopProgressPulse();
               } else if (event.type === 'done') {
+                stopVoiceUpdates();
                 deps.getController()?.stopProgressPulse();
               }
             },
             ac.signal
           );
+
+          if (ac.signal.aborted || !isCurrent()) {
+            return {
+              result: { ok: true, status: 'superseded' },
+              scheduling: 'SILENT',
+            };
+          }
 
           if (readyPlate !== null) {
             const plate: TactilePlate = readyPlate;
@@ -341,6 +445,12 @@ export function createExploreToolHandler(
             scheduling: 'WHEN_IDLE',
           };
         } catch (err: unknown) {
+          if (ac.signal.aborted || !isCurrent()) {
+            return {
+              result: { ok: true, status: 'superseded' },
+              scheduling: 'SILENT',
+            };
+          }
           const message =
             err instanceof Error && err.message.trim().length > 0
               ? err.message
@@ -350,7 +460,9 @@ export function createExploreToolHandler(
             scheduling: 'WHEN_IDLE',
           };
         } finally {
+          stopVoiceUpdates();
           if (isCurrent()) {
+            deps.setActiveDrawSubject?.(null);
             deps.getController()?.stopProgressPulse();
             deps.onDrawingChange?.(false);
           }
@@ -377,7 +489,7 @@ export function createExploreToolHandler(
             status: 'already_reading',
             message: 'Already building the tactile floor plan from your captured photo.',
           },
-          scheduling: 'WHEN_IDLE',
+          scheduling: 'SILENT',
         };
         if (deps.isCapturingFloorPlan?.()) {
           return alreadyReadingResult;
@@ -537,6 +649,7 @@ export function ExplorePage(): JSX.Element {
   const liveSpeakingRef = useRef<boolean>(false);
   const gradiumSpeakingRef = useRef<boolean>(false);
   const micPausedRef = useRef<boolean>(false);
+  const activeDrawSubjectRef = useRef<string | null>(null);
   const isCapturingFloorPlanRef = useRef<boolean>(false);
   const lastSyncedPlateIdRef = useRef<string | null>(null);
 
@@ -615,6 +728,9 @@ export function ExplorePage(): JSX.Element {
         sendContextUpdate: (text) => {
           liveClientRef.current?.sendContextUpdate(text);
         },
+        sendStatusPrompt: (text) => {
+          liveClientRef.current?.sendStatusPrompt(text);
+        },
       }),
     [setCameraOpen, setPlate, setZoomFactorStore]
   );
@@ -642,10 +758,17 @@ export function ExplorePage(): JSX.Element {
           return ac;
         },
         isCurrentDrawAbort: (ac) => drawAbortRef.current === ac,
+        getActiveDrawSubject: () => activeDrawSubjectRef.current,
+        setActiveDrawSubject: (subject) => {
+          activeDrawSubjectRef.current = subject;
+        },
         isCapturingFloorPlan: () => isCapturingFloorPlanRef.current,
         onDrawingChange: setIsDrawing,
         onPlateReadyBeforeStore: (plate) => {
           lastSyncedPlateIdRef.current = plate.id;
+        },
+        sendStatusPrompt: (text) => {
+          liveClientRef.current?.sendStatusPrompt(text);
         },
       }),
     [
