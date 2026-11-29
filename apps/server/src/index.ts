@@ -15,7 +15,10 @@ import { SqliteStore } from './db/sqlite.js';
 import { createLogger, type Logger } from './lib/logger.js';
 import { BoundedTtlMap } from './lib/singleFlight.js';
 import { registerOgAndStaticRoutes } from './middleware/ogMeta.js';
-import { createRateLimitMiddleware } from './middleware/rateLimit.js';
+import {
+  createConcurrencyLimitMiddleware,
+  createRateLimitMiddleware,
+} from './middleware/rateLimit.js';
 import { registerArtifactRoutes } from './routes/artifacts.js';
 import { registerCommonsRoutes } from './routes/commons.js';
 import {
@@ -410,6 +413,22 @@ export function createBackendCoreRuntime(
     app.use('/api/explore', generationPostLimiter);
     app.use('/api/live/*', generationPostLimiter);
     app.use('/api/voice/*', voicePostLimiter);
+    // Global in-flight caps on top of the per-IP limits. Transcribe buffers up to 5 MB per request,
+    // so its cap bounds buffered audio; speak is held until its upstream response starts streaming.
+    app.use(
+      '/api/voice/transcribe',
+      createConcurrencyLimitMiddleware({
+        maxConcurrent: 16,
+        skip: (c) => c.req.method !== 'POST',
+      })
+    );
+    app.use(
+      '/api/voice/speak',
+      createConcurrencyLimitMiddleware({
+        maxConcurrent: 32,
+        skip: (c) => c.req.method !== 'POST',
+      })
+    );
     app.use('/api/explore/query', voicePostLimiter);
     app.use('/api/auth/judge-unlock', judgeUnlockLimiter);
     app.use('/api/artifacts/publish', publishLimiter);

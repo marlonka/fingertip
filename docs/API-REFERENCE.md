@@ -87,6 +87,8 @@ Both channels enforce `Origin` validation on HTTP upgrade (`allowedOrigins`), `4
 **SQLite Schema (`apps/server/src/db/sqlite.ts:15-67`, `apps/server/src/db/artifactStore.ts:137-140,241-346`):**
 - `plates` — Persists sanitized SVG, `view_box_json`, `living_aid_json`, `citations_json`, `transit_alerts_json`, `dedication_json`, `photo_sha256`, and `is_public`/`is_seeded` flags using cached prepared statements.
 - `photos` — Content-addressed PNG BLOB store keyed by `sha256`, served via single-JOIN streaming at `GET /api/artifacts/:id/photo`.
+- **Retention:** unlisted (not public, not seeded) plates are capped at the newest `1,000`; only the newest `64` keep a photo; photos no plate references are deleted after `30 min`. Public and seeded plates are never pruned.
+- **Concurrency caps:** `POST /api/voice/transcribe` allows `16` and `POST /api/voice/speak` `32` requests in flight across all clients (`503 concurrency_limit_exceeded` with `Retry-After` beyond that). WebSocket upgrades to any path other than `/ws/experience` or `/ws/stage` get `404` and are closed.
 
 ---
 
