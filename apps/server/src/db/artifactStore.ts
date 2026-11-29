@@ -95,6 +95,9 @@ interface PreparedStatements {
   readonly updatePlatePhoto: StatementSync;
   readonly readPhotoBySha256: StatementSync;
   readonly readPhotoByIdOrSlug: StatementSync;
+  readonly deleteOverflowUnlistedPlates: StatementSync;
+  readonly detachOverflowUnlistedPhotos: StatementSync;
+  readonly deleteOrphanPhotos: StatementSync;
 }
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
@@ -176,11 +179,49 @@ function rowToSummary(row: PlateSummaryRow): PlateSummary {
   };
 }
 
+export interface ArtifactStoreOptions {
+  /** Newest unlisted (not public, not seeded) plates kept; older ones are deleted. */
+  readonly maxUnlistedPlates?: number;
+  /** Newest unlisted plates that keep their generated photo; older ones keep only the SVG. */
+  readonly maxUnlistedPhotos?: number;
+  /** A photo is saved shortly before its plate, so unreferenced photos get this long to be claimed. */
+  readonly orphanPhotoGraceMs?: number;
+}
+
+const DEFAULT_MAX_UNLISTED_PLATES = 1_000;
+const DEFAULT_MAX_UNLISTED_PHOTOS = 64;
+const DEFAULT_ORPHAN_PHOTO_GRACE_MS = 30 * 60 * 1000;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTO_DIMENSION_PX = 8_192;
+const PNG_IHDR_END_OFFSET = 24;
+
+/** Reads width/height from the PNG IHDR chunk, or null when the header is truncated or malformed. */
+function readPngDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.byteLength < PNG_IHDR_END_OFFSET) {
+    return null;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Chunk type at offset 12 must be "IHDR"
+  if (view.getUint32(12) !== 0x49484452) {
+    return null;
+  }
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
 export class ArtifactStore {
   private readonly stmts: PreparedStatements;
+  private readonly maxUnlistedPlates: number;
+  private readonly maxUnlistedPhotos: number;
+  private readonly orphanPhotoGraceMs: number;
 
-  constructor(sqliteStore: SqliteStore) {
+  constructor(sqliteStore: SqliteStore, options: ArtifactStoreOptions = {}) {
     const db = sqliteStore.db;
+    this.maxUnlistedPlates = Math.max(1, options.maxUnlistedPlates ?? DEFAULT_MAX_UNLISTED_PLATES);
+    this.maxUnlistedPhotos = Math.max(1, options.maxUnlistedPhotos ?? DEFAULT_MAX_UNLISTED_PHOTOS);
+    this.orphanPhotoGraceMs = Math.max(
+      0,
+      options.orphanPhotoGraceMs ?? DEFAULT_ORPHAN_PHOTO_GRACE_MS
+    );
 
     this.stmts = {
       savePlate: db.prepare(`
@@ -258,7 +299,42 @@ export class ArtifactStore {
         WHERE p.id = ? OR p.slug = ?
         LIMIT 1
       `),
+      deleteOverflowUnlistedPlates: db.prepare(`
+        DELETE FROM plates WHERE rowid IN (
+          SELECT rowid FROM plates
+          WHERE is_public = 0 AND is_seeded = 0
+          ORDER BY created_at DESC
+          LIMIT -1 OFFSET ?
+        )
+      `),
+      detachOverflowUnlistedPhotos: db.prepare(`
+        UPDATE plates INDEXED BY idx_plates_unlisted_photo
+        SET photo_sha256 = NULL, photo_url = NULL, photo_width = NULL, photo_height = NULL
+        WHERE is_public = 0 AND is_seeded = 0 AND photo_sha256 IS NOT NULL
+          AND rowid NOT IN (
+            SELECT rowid FROM plates INDEXED BY idx_plates_unlisted_photo
+            WHERE is_public = 0 AND is_seeded = 0 AND photo_sha256 IS NOT NULL
+            ORDER BY created_at DESC
+            LIMIT ?
+          )
+      `),
+      deleteOrphanPhotos: db.prepare(`
+        DELETE FROM photos
+        WHERE created_at <= ?
+          AND NOT EXISTS (SELECT 1 FROM plates p WHERE p.photo_sha256 = photos.sha256)
+      `),
     };
+  }
+
+  /**
+   * Bounds what anonymous generation can store: only the newest unlisted plates are kept, only the
+   * newest of those keep a photo, and photos no plate references are dropped. Public and seeded
+   * plates, and the photos they reference, are never touched.
+   */
+  private pruneUnlisted(): void {
+    this.stmts.deleteOverflowUnlistedPlates.run(this.maxUnlistedPlates);
+    this.stmts.detachOverflowUnlistedPhotos.run(this.maxUnlistedPhotos);
+    this.stmts.deleteOrphanPhotos.run(new Date(Date.now() - this.orphanPhotoGraceMs).toISOString());
   }
 
   savePlate(plate: TactilePlate, options: { photoSha256?: string | null } = {}): TactilePlate {
@@ -297,6 +373,10 @@ export class ArtifactStore {
       Math.max(0, Math.round(plate.generationMs)),
       plate.createdAt
     );
+
+    if (!plate.isPublic && !plate.isSeeded) {
+      this.pruneUnlisted();
+    }
 
     return plate;
   }
@@ -429,9 +509,18 @@ export class ArtifactStore {
 
   savePhotoBytes(bytes: Uint8Array, plateId?: string): SavedPhotoRef {
     const detected = detectImageMagicBytes(bytes);
-    if (detected !== 'image/png') {
+    const dimensions = detected === 'image/png' ? readPngDimensions(bytes) : null;
+    // A tiny PNG can declare a huge canvas, so bound the declared size as well as the byte length.
+    if (
+      dimensions === null ||
+      bytes.byteLength > MAX_PHOTO_BYTES ||
+      dimensions.width < 1 ||
+      dimensions.height < 1 ||
+      dimensions.width > MAX_PHOTO_DIMENSION_PX ||
+      dimensions.height > MAX_PHOTO_DIMENSION_PX
+    ) {
       throw badRequestError(
-        'Photo bytes must be a valid PNG image within 5 MB.',
+        'Photo bytes must be a valid PNG image within 5 MB and 8192 px per side.',
         'invalid_photo_bytes'
       );
     }
