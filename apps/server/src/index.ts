@@ -16,6 +16,7 @@ import { createLogger, type Logger } from './lib/logger.js';
 import { BoundedTtlMap } from './lib/singleFlight.js';
 import { registerOgAndStaticRoutes } from './middleware/ogMeta.js';
 import {
+  createClientSubjectResolver,
   createConcurrencyLimitMiddleware,
   createRateLimitMiddleware,
 } from './middleware/rateLimit.js';
@@ -67,6 +68,7 @@ export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
 }
 
 const EPHEMERAL_CACHE_MAX_ENTRIES = 256;
+const MIN_RECOMMENDED_STAGE_SECRET_LENGTH = 32;
 const EPHEMERAL_CACHE_TTL_MS = 15 * 60 * 1000;
 
 interface StaticSeedPlateAsset {
@@ -268,6 +270,16 @@ export function createBackendCoreRuntime(
     }
   }
 
+  if (
+    config.nodeEnv === 'production' &&
+    config.stageHostSecret !== undefined &&
+    config.stageHostSecret.length < MIN_RECOMMENDED_STAGE_SECRET_LENGTH
+  ) {
+    logger.warn(
+      'STAGE_HOST_SECRET is shorter than 32 characters: use a long random value, throttling alone cannot protect a guessable secret'
+    );
+  }
+
   if (config.nodeEnv === 'production' && !config.judgePasscode) {
     logger.warn(
       'JUDGE_PASSCODE is not set: generation, voice, and publish routes are open to any caller (rate limits only)'
@@ -311,10 +323,23 @@ export function createBackendCoreRuntime(
       logger,
     });
 
+  const resolveUpgradeClientSubject = createClientSubjectResolver({
+    trustedProxyCidrs: config.trustProxyCidrs,
+  });
   const experienceHub = createExperienceHub({
     stageHostSecret: config.stageHostSecret ?? '',
     allowedOrigins: config.allowedOrigins,
     allowMissingOrigin: config.nodeEnv !== 'production',
+    resolveClientSubject: (req) =>
+      resolveUpgradeClientSubject(
+        {
+          header: (name) => {
+            const value = req.headers[name.toLowerCase()];
+            return Array.isArray(value) ? value.join(',') : value;
+          },
+        },
+        req.socket.remoteAddress
+      ),
     logger,
   });
 
