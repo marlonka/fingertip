@@ -285,6 +285,26 @@ Built in Berlin by **Team Ship Happens** — **Florian Kohlhase** ([@flo-kohl](h
 
 Released under the [MIT License](./LICENSE).
 
+---
+
+## Aikido Security Report
+
+Final Aikido scan of `main` on 29 November 2026: **0 open issues**. The scan covers dependencies, exposed secrets, SAST, infrastructure as code, licenses and malware, plus Aikido's AI code analysis. The first scan of this repository listed 15.
+
+<p align="center">
+  <a href="./docs/images/aikido-security-report.png"><img src="./docs/images/aikido-security-report.png" width="100%" alt="Aikido repository page for fingertip on branch main. The issue counter reads 0 issues, the last scan finished 2 seconds earlier, the type filter is set to all types, and the issue table says No Issues found." /></a>
+</p>
+
+How the list reached zero:
+
+- **Fixed in code:** a committed Gradle lockfile ([#9](https://github.com/marlonka/fingertip/pull/9)), signing secrets and APK publishing restricted to `main` with stricter secret scanning ([#11](https://github.com/marlonka/fingertip/pull/11)), signed and expiring judge cookies ([#12](https://github.com/marlonka/fingertip/pull/12)), storage, upload and voice concurrency limits ([#13](https://github.com/marlonka/fingertip/pull/13)), throttled stage logins ([#14](https://github.com/marlonka/fingertip/pull/14)), unguessable plate links ([#16](https://github.com/marlonka/fingertip/pull/16)), a minimum judge passcode length ([#17](https://github.com/marlonka/fingertip/pull/17)), hidden SVG content kept away from touch and audio ([#18](https://github.com/marlonka/fingertip/pull/18)), and a blank app-switcher snapshot on iOS ([#19](https://github.com/marlonka/fingertip/pull/19)).
+- **Accepted and ignored in Aikido with a written reason:** these are design decisions that remain in the code.
+  - The demo is public and account-free. Generation and voice routes are open behind rate, concurrency and storage limits, and `JUDGE_PASSCODE` is an optional lockdown switch.
+  - Plates have no owner, so an unlisted plate is protected by its 64-bit random link.
+  - The rolling `apk-latest` build is debug-signed with a SHA-256 integrity checksum. No release keystore is configured.
+  - WebSocket capacity limits are global rather than per IP because a venue audience shares one address, and rate-limit state lives in the single pinned instance.
+- **Closed as not applicable:** findings on code that had already been deleted, and one false positive (the Android launcher activity has to be exported).
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/fingertip-h5-mark-dark.svg" />
