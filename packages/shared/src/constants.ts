@@ -130,6 +130,20 @@ export const GEMINI_MODELS = {
   DECISION: 'gemini-decision-1',
   NEON: 'gemini-4-neon',
   HYDROGEN: 'gemini-4-hydrogen',
+  LIVE: 'gemini-3.8-live',
+} as const;
+
+export const GEMINI_LIVE_CONSTANTS = {
+  MODEL: 'gemini-3.8-live',
+  WS_CONSTRAINED_URL:
+    'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained',
+  INPUT_SAMPLE_RATE_HZ: 16_000,
+  OUTPUT_SAMPLE_RATE_HZ: 24_000,
+  DEFAULT_VOICE_NAME: 'Aoede',
+  SESSION_EXPIRE_MINUTES: 30,
+  NEW_SESSION_EXPIRE_MINUTES: 2,
+  VOICE_ZOOM_IN_FACTOR: 3,
+  VOICE_ZOOM_OUT_FACTOR: 1,
 } as const;
 
 export const EXPERIENCE_WS_LIMITS = {

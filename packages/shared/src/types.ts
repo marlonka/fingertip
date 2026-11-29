@@ -9,7 +9,8 @@ export type PlateCategory =
   | 'maps'
   | 'charts'
   | 'postcard'
-  | 'lens';
+  | 'lens'
+  | 'floorplan';
 
 export type RoutingLane =
   | 'lane_1_voice'
@@ -268,7 +269,7 @@ export interface LensAnalyzeRequest {
   prompt?: string;
   language: EspressoLanguage;
   appLocale: AppLocale;
-  mode?: 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram' | 'braille';
+  mode?: 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram' | 'braille' | 'floorplan';
 }
 
 export interface LensAnalyzeResponse {
@@ -351,6 +352,21 @@ export interface VoiceTokenResponse {
   voiceId: string;
   expiresInSeconds: number;
   mode: 'direct' | 'relay';
+}
+
+export interface LiveTokenRequest {
+  plateTitle?: string;
+  plateSummary?: string;
+  mode?: 'education' | 'camera';
+}
+
+export interface LiveTokenResponse {
+  token: string;
+  wsUrl: string;
+  model: string;
+  expiresAt: string;
+  newSessionExpiresAt: string;
+  voiceName: string;
 }
 
 export interface PublishArtifactRequest {
