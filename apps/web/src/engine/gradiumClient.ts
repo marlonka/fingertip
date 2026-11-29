@@ -657,11 +657,14 @@ export class GradiumClient {
 
   private schedulePcmChunk(samples: Float32Array, sampleRate: number): boolean {
     const ctx = this.getOrCreateAudioContextSync();
-    if (!ctx || samples.length === 0 || this.muted) {
+    if (!ctx || ctx.state === 'closed' || samples.length === 0 || this.muted) {
       return false;
     }
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => undefined);
+    }
+    if (ctx.state !== 'running') {
+      return false;
     }
     const providedOutput = this.audioOutputProvider();
     const output =
@@ -671,33 +674,65 @@ export class GradiumClient {
       Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 96_000
         ? sampleRate
         : DEFAULT_TTS_SAMPLE_RATE;
-    const buffer = ctx.createBuffer(1, samples.length, safeRate);
-    buffer.copyToChannel(new Float32Array(samples), 0);
 
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    // Keep Web Audio playbackRate fixed at 1 so Gradium's pitch-preserved padding_bonus controls tempo without helium shift.
-    source.playbackRate.value = 1;
-    source.connect(output);
+    let buffer: AudioBuffer;
+    let source: AudioBufferSourceNode;
+    try {
+      buffer = ctx.createBuffer(1, samples.length, safeRate);
+      buffer.copyToChannel(new Float32Array(samples), 0);
+
+      source = ctx.createBufferSource();
+      source.buffer = buffer;
+      // Keep Web Audio playbackRate fixed at 1 so Gradium's pitch-preserved padding_bonus controls tempo without helium shift.
+      source.playbackRate.value = 1;
+      source.connect(output);
+    } catch {
+      return false;
+    }
 
     const now = ctx.currentTime;
+    const prevScheduledEndTime = this.scheduledEndTime;
+    const prevPlaybackStartTime = this.activePlaybackStartTime;
     const startAt = Math.max(now + 0.008, this.scheduledEndTime);
     if (this.activeSources.length === 0) {
       this.activePlaybackStartTime = startAt;
-      this.notifySpeakingChange(true);
     }
     this.scheduledEndTime = startAt + buffer.duration;
     this.activeSources.push(source);
 
     source.onended = () => {
-      source.disconnect();
+      try {
+        source.disconnect();
+      } catch {
+        // Ignore disconnect error.
+      }
       this.activeSources = this.activeSources.filter((item) => item !== source);
       if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
         this.notifySpeakingChange(false);
       }
     };
 
-    source.start(startAt);
+    try {
+      source.start(startAt);
+    } catch {
+      source.onended = null;
+      try {
+        source.disconnect();
+      } catch {
+        // Ignore disconnect error.
+      }
+      this.activeSources = this.activeSources.filter((item) => item !== source);
+      this.scheduledEndTime = prevScheduledEndTime;
+      this.activePlaybackStartTime = prevPlaybackStartTime;
+      if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
+        this.notifySpeakingChange(false);
+      }
+      return false;
+    }
+
+    if (this.activeSources.length > 0) {
+      this.notifySpeakingChange(true);
+    }
     return true;
   }
 

@@ -250,6 +250,7 @@ export interface ExploreToolHandlerDeps {
   ) => Promise<void>;
   readonly beginDrawAbort?: () => AbortController;
   readonly isCurrentDrawAbort?: (ac: AbortController) => boolean;
+  readonly isCapturingFloorPlan?: () => boolean;
   readonly onDrawingChange?: (drawing: boolean) => void;
   readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
 }
@@ -370,11 +371,25 @@ export function createExploreToolHandler(
       }
 
       case 'capture_floor_plan': {
+        const alreadyReadingResult: GeminiLiveToolResult = {
+          result: {
+            ok: true,
+            status: 'already_reading',
+            message: 'Already building the tactile floor plan from your captured photo.',
+          },
+          scheduling: 'WHEN_IDLE',
+        };
+        if (deps.isCapturingFloorPlan?.()) {
+          return alreadyReadingResult;
+        }
         const focusNote = getOptionalStringArg(call.args, 'focusNote');
         let cameraApi = deps.getCameraApi();
         if (!deps.getCameraOpen() || !cameraApi) {
           deps.setCameraOpen(true);
           cameraApi = await deps.waitForCameraApi(CAMERA_READY_WAIT_MS);
+          if (deps.isCapturingFloorPlan?.()) {
+            return alreadyReadingResult;
+          }
         }
 
         if (!cameraApi) {
@@ -389,6 +404,9 @@ export function createExploreToolHandler(
 
         try {
           const photo = await cameraApi.captureFrame();
+          if (deps.isCapturingFloorPlan?.()) {
+            return alreadyReadingResult;
+          }
           const plate = await deps.analyzeFloorPlanPhoto(photo, focusNote, { syncContext: false });
           const roomsAndLandmarks = plate.livingAid.regions
             .slice(0, MAX_TOOL_REGIONS)
@@ -519,6 +537,7 @@ export function ExplorePage(): JSX.Element {
   const liveSpeakingRef = useRef<boolean>(false);
   const gradiumSpeakingRef = useRef<boolean>(false);
   const micPausedRef = useRef<boolean>(false);
+  const isCapturingFloorPlanRef = useRef<boolean>(false);
   const lastSyncedPlateIdRef = useRef<string | null>(null);
 
   const fallbackHeartPlate = useMemo(() => getFallbackPlate('human-heart'), [getFallbackPlate]);
@@ -526,6 +545,7 @@ export function ExplorePage(): JSX.Element {
 
   const setCameraOpen = useCallback(
     (open: boolean) => {
+      setCameraStatusText(undefined);
       setCameraOpenStore(open);
     },
     [setCameraOpenStore]
@@ -578,6 +598,7 @@ export function ExplorePage(): JSX.Element {
         },
         setPlate,
         setCapturingState: (busy, status) => {
+          isCapturingFloorPlanRef.current = busy;
           setIsCapturingFloorPlan(busy);
           setCameraStatusText(status);
         },
@@ -621,6 +642,7 @@ export function ExplorePage(): JSX.Element {
           return ac;
         },
         isCurrentDrawAbort: (ac) => drawAbortRef.current === ac,
+        isCapturingFloorPlan: () => isCapturingFloorPlanRef.current,
         onDrawingChange: setIsDrawing,
         onPlateReadyBeforeStore: (plate) => {
           lastSyncedPlateIdRef.current = plate.id;
@@ -651,6 +673,7 @@ export function ExplorePage(): JSX.Element {
     if (state === 'connecting' || state === 'connected' || state === 'reconnecting') {
       return;
     }
+    client.primeOutputAudio();
     connectingRef.current = true;
     autoConnectAttemptedRef.current = true;
     try {
@@ -725,6 +748,7 @@ export function ExplorePage(): JSX.Element {
           setLiveSpeaking(false);
           micPausedRef.current = false;
           setMicPaused(false);
+          liveClientRef.current?.setMicPaused(false);
           controllerRef.current?.setExternalVoiceActive(false);
           lastSyncedPlateIdRef.current = null;
         }
@@ -844,6 +868,9 @@ export function ExplorePage(): JSX.Element {
 
   const handleFloorPlanPhotoCaptured = useCallback(
     (photo: CapturedPhoto) => {
+      if (isCapturingFloorPlanRef.current) {
+        return;
+      }
       void analyzeFloorPlanPhoto(photo, undefined, { syncContext: true }).catch((err: unknown) => {
         const msg =
           err instanceof Error && err.message.trim().length > 0
@@ -857,7 +884,6 @@ export function ExplorePage(): JSX.Element {
 
   const handleCloseCamera = useCallback(() => {
     setCameraOpen(false);
-    setCameraStatusText(undefined);
   }, [setCameraOpen]);
 
   const headerStatus = resolveExploreHeaderStatus({

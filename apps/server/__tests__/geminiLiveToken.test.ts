@@ -307,6 +307,68 @@ describe('POST /api/live/token (Gemini 3.8 Live ephemeral token minting & invari
     }
     expect(twentyFirstStatus).toBe(429);
   });
+
+  it('forwards resumptionHandle into liveConnectConstraints.config.sessionResumption without logging it and maps timeouts to 504 live_token_timeout', async () => {
+    const capturedParams: CreateAuthTokenParameters[] = [];
+    const loggedWarnings: Array<{ obj: Record<string, unknown>; msg?: string }> = [];
+    let shouldTimeout = false;
+
+    const fakeClient: LiveAuthTokensClient = {
+      authTokens: {
+        create: async (params: CreateAuthTokenParameters): Promise<AuthToken> => {
+          capturedParams.push(params);
+          if (shouldTimeout) {
+            throw new DOMException('The operation timed out.', 'TimeoutError');
+          }
+          return {
+            name: 'auth_tokens/resumed_token_42',
+            expireTime: params.config?.expireTime,
+            newSessionExpireTime: params.config?.newSessionExpireTime,
+          };
+        },
+      },
+    };
+
+    const liveService = new GeminiLiveTokenService({
+      client: fakeClient,
+      logger: {
+        warn: (obj, msg) => {
+          loggedWarnings.push({ obj, msg });
+        },
+      },
+    });
+    const { app } = createTestRuntime({ geminiLiveService: liveService });
+
+    const resumeRes = await app.request('http://localhost/api/live/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'education',
+        resumptionHandle: '  secret-resume-handle-42  ',
+      }),
+    });
+    expect(resumeRes.status).toBe(200);
+    expect(capturedParams).toHaveLength(1);
+    expect(capturedParams.at(0)?.config?.liveConnectConstraints?.config?.sessionResumption).toEqual({
+      handle: 'secret-resume-handle-42',
+    });
+
+    // Timeout/abort maps cleanly to 504 live_token_timeout and never logs resumptionHandle
+    shouldTimeout = true;
+    const timeoutRes = await app.request('http://localhost/api/live/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'camera',
+        resumptionHandle: 'secret-resume-handle-99',
+      }),
+    });
+    expect(timeoutRes.status).toBe(504);
+    const problem = (await timeoutRes.json()) as ProblemDetails;
+    expect(problem.code).toBe('live_token_timeout');
+    expect(loggedWarnings).toHaveLength(1);
+    expect(JSON.stringify(loggedWarnings)).not.toContain('secret-resume-handle-99');
+  });
 });
 
 describe('POST /api/lens/analyze default floorplan pipeline (Espresso + Gemini 4 Neon Legend Mapping)', () => {

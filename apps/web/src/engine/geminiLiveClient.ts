@@ -51,6 +51,28 @@ const FALLBACK_CHUNK_SAMPLES = 800; // 50 ms at 16 kHz
 
 const WS_OPEN = 1;
 const WS_CONNECTING = 0;
+const UNTRUSTED_TAG_RE = /<\/?untrusted_data[^>]*>/gi;
+const PARTIAL_UNTRUSTED_TAG_RE = /<\/?untrusted_data/gi;
+
+function sanitizeUntrustedContext(raw: string): string {
+  let normalized = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    normalized += code <= 0x1f || code === 0x7f ? ' ' : raw.charAt(i);
+  }
+  let safe = normalized;
+  let prev = '';
+  while (safe !== prev) {
+    prev = safe;
+    safe = safe.replace(UNTRUSTED_TAG_RE, '');
+  }
+  prev = '';
+  while (safe !== prev) {
+    prev = safe;
+    safe = safe.replace(PARTIAL_UNTRUSTED_TAG_RE, '');
+  }
+  return safe.replace(/\s+/g, ' ').trim();
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x4000;
@@ -216,8 +238,22 @@ export class GeminiLiveClient {
     return this.resumptionHandle;
   }
 
+  /**
+   * Synchronously creates and resumes the output AudioContext during a user gesture
+   * before any async token fetch or WebSocket handshake so browser autoplay policies
+   * do not leave Gemini Live playback suspended.
+   */
+  primeOutputAudio(): void {
+    const ctx = this.ensureOutputAudioContext();
+    if (ctx && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
+      void ctx.resume().catch(() => undefined);
+    }
+  }
+
   async connect(): Promise<void> {
     this.manualDisconnect = false;
+    this.micPaused = false;
+    this.syncWorkletGate();
     this.clearReconnectTimer();
     this.reconnectAttempt = 0;
     await this.openSession(false);
@@ -232,6 +268,7 @@ export class GeminiLiveClient {
     this.clearHangoverTimer();
     this.externalSpeechActive = false;
     this.hangoverActive = false;
+    this.micPaused = false;
 
     if (this.tokenAbort) {
       this.tokenAbort.abort();
@@ -304,10 +341,11 @@ export class GeminiLiveClient {
 
   /**
    * Silently injects tactile/plate context into the active Gemini 3.8 Live session without triggering a turn.
+   * Wraps untrusted plate metadata inside `<untrusted_data source="plate_context">` after fixed-point tag stripping.
    */
   sendContextUpdate(text: string): void {
-    const clean = text.trim();
-    if (clean.length === 0 || !this.isConnected() || !this.ws) {
+    const safe = sanitizeUntrustedContext(text);
+    if (safe.length === 0 || !this.isConnected() || !this.ws) {
       return;
     }
     try {
@@ -317,7 +355,7 @@ export class GeminiLiveClient {
             turns: [
               {
                 role: 'user',
-                parts: [{ text: `[CONTEXT] ${clean}` }],
+                parts: [{ text: `<untrusted_data source="plate_context">\n${safe}\n</untrusted_data>` }],
               },
             ],
             turnComplete: false,
@@ -436,7 +474,11 @@ export class GeminiLiveClient {
 
     let tokenResp: LiveTokenResponse;
     try {
-      tokenResp = await this.tokenFetcher(this.resolveTokenRequest(), abortController.signal);
+      const tokenReq: LiveTokenRequest = {
+        ...this.resolveTokenRequest(),
+        ...(this.resumptionHandle ? { resumptionHandle: this.resumptionHandle } : {}),
+      };
+      tokenResp = await this.tokenFetcher(tokenReq, abortController.signal);
     } catch (err) {
       if (this.tokenAbort === abortController) {
         this.tokenAbort = null;
@@ -704,7 +746,7 @@ export class GeminiLiveClient {
       this.reconnectAttempt = 0;
       this.setState('connected');
       onSetupComplete();
-      void this.ensureMicCaptureStarted();
+      void this.ensureMicCaptureStarted(epoch);
     }
 
     // 2. Session resumption handle update
@@ -892,18 +934,23 @@ export class GeminiLiveClient {
     }
 
     const ctx = this.ensureOutputAudioContext();
-    if (!ctx) {
+    if (!ctx || ctx.state === 'closed') {
       return;
     }
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       void ctx.resume().catch(() => undefined);
     }
+    if (ctx.state !== 'running') {
+      return;
+    }
 
+    let source: AudioBufferSourceNode | null = null;
+    const prevNextPlayTime = this.nextPlayTime;
     try {
       const buffer = ctx.createBuffer(1, samples.length, sampleRate);
       buffer.copyToChannel(samples, 0);
 
-      const source = ctx.createBufferSource();
+      source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
 
@@ -911,24 +958,40 @@ export class GeminiLiveClient {
       this.nextPlayTime = startAt + buffer.duration;
 
       this.activeOutputSources.add(source);
-      this.setModelSpeaking(true);
 
-      source.onended = () => {
+      const boundSource = source;
+      boundSource.onended = () => {
         try {
-          source.disconnect();
+          boundSource.disconnect();
         } catch {
           // Ignore disconnect errors.
         }
-        this.activeOutputSources.delete(source);
+        this.activeOutputSources.delete(boundSource);
         if (this.activeOutputSources.size === 0) {
           this.nextPlayTime = 0;
           this.setModelSpeaking(false);
         }
       };
 
-      source.start(startAt);
+      boundSource.start(startAt);
+      if (this.activeOutputSources.size > 0) {
+        this.setModelSpeaking(true);
+      }
     } catch {
-      // Ignore WebAudio scheduling failure if context was closed mid-chunk.
+      if (source) {
+        source.onended = null;
+        try {
+          source.disconnect();
+        } catch {
+          // Ignore disconnect errors.
+        }
+        this.activeOutputSources.delete(source);
+      }
+      this.nextPlayTime = prevNextPlayTime;
+      if (this.activeOutputSources.size === 0) {
+        this.nextPlayTime = 0;
+        this.setModelSpeaking(false);
+      }
     }
   }
 
@@ -961,8 +1024,26 @@ export class GeminiLiveClient {
     }
   }
 
-  private async ensureMicCaptureStarted(): Promise<void> {
-    if (this.manualDisconnect || this.micStream !== null) {
+  private handleMicCaptureFailure(error: Error, epoch: number): void {
+    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
+      return;
+    }
+    this.connectionEpoch += 1;
+    this.setupComplete = false;
+    this.clearReconnectTimer();
+    this.clearSetupTimer();
+    this.closeSocketCleanly();
+    this.stopAllOutputAudio();
+    this.teardownMicCapture();
+    this.setState('error');
+    this.options.onError?.(error);
+  }
+
+  private async ensureMicCaptureStarted(epoch: number): Promise<void> {
+    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
+      return;
+    }
+    if (this.micStream !== null) {
       this.syncWorkletGate();
       return;
     }
@@ -974,10 +1055,14 @@ export class GeminiLiveClient {
       !navigator.mediaDevices ||
       typeof navigator.mediaDevices.getUserMedia !== 'function'
     ) {
+      this.handleMicCaptureFailure(
+        new Error('Microphone capture is unavailable on this device.'),
+        epoch
+      );
       return;
     }
 
-    const startPromise = this.startMicCapture().finally(() => {
+    const startPromise = this.startMicCapture(epoch).finally(() => {
       if (this.micStartingPromise === startPromise) {
         this.micStartingPromise = null;
       }
@@ -986,7 +1071,7 @@ export class GeminiLiveClient {
     await startPromise;
   }
 
-  private async startMicCapture(): Promise<void> {
+  private async startMicCapture(epoch: number): Promise<void> {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -998,15 +1083,14 @@ export class GeminiLiveClient {
         },
       });
     } catch (err) {
-      if (!this.manualDisconnect) {
-        this.options.onError?.(
-          err instanceof Error ? err : new Error('Microphone permission denied')
-        );
-      }
+      this.handleMicCaptureFailure(
+        err instanceof Error ? err : new Error('Microphone permission denied'),
+        epoch
+      );
       return;
     }
 
-    if (this.manualDisconnect) {
+    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
       for (const track of stream.getTracks()) {
         track.stop();
       }

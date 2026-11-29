@@ -435,6 +435,7 @@ describe('ExplorePage Gemini 3.8 Live 7-tool orchestration & floor-plan analyzer
     let zoomFactor = 1;
     let cameraOpen = overrides?.initialCameraOpen ?? false;
     let cameraApi: FloorPlanCameraApi | null = overrides?.initialCameraApi ?? null;
+    let capturingFloorPlan = false;
     const drawingHistory: boolean[] = [];
     const capturingHistory: Array<{ busy: boolean; statusText?: string }> = [];
     const contextUpdates: string[] = [];
@@ -481,6 +482,7 @@ describe('ExplorePage Gemini 3.8 Live 7-tool orchestration & floor-plan analyzer
         activePlate = p;
       },
       setCapturingState: (busy, statusText) => {
+        capturingFloorPlan = busy;
         capturingHistory.push({ busy, statusText });
       },
       beginAbort: () => {
@@ -519,6 +521,7 @@ describe('ExplorePage Gemini 3.8 Live 7-tool orchestration & floor-plan analyzer
         return activeDrawAbort;
       },
       isCurrentDrawAbort: (ac) => activeDrawAbort === ac,
+      isCapturingFloorPlan: () => capturingFloorPlan,
       onDrawingChange: (d) => drawingHistory.push(d),
     });
 
@@ -769,6 +772,53 @@ describe('ExplorePage Gemini 3.8 Live 7-tool orchestration & floor-plan analyzer
     expect(harness.contextUpdates[0]).toContain('Building B Floor 2');
     expect(harness.contextUpdates[0]).toContain('Room 204');
     expect(harness.contextUpdates[0]).toContain('Emergency exit');
+
+    // Concurrent voice capture_floor_plan while floor plan analysis is already running must NOT abort it
+    let resolveInFlight: ((res: LensAnalyzeResponse) => void) | null = null;
+    let inFlightSignal: AbortSignal | undefined;
+    const concurrentCaptureFrame = vi.fn(async () => samplePhoto);
+    const concurrentHarness = createToolHarness({
+      initialCameraOpen: true,
+      initialCameraApi: { captureFrame: concurrentCaptureFrame },
+      analyzeLensFn: (_req, signal) => {
+        inFlightSignal = signal;
+        return new Promise<LensAnalyzeResponse>((resolve) => {
+          resolveInFlight = resolve;
+        });
+      },
+    });
+
+    const manualInFlight = concurrentHarness.analyzeFloorPlanPhoto(samplePhoto, undefined, {
+      syncContext: true,
+    });
+    const concurrentVoiceRes = await concurrentHarness.handleToolCall({
+      id: 'call-capture-dup',
+      name: 'capture_floor_plan',
+      args: {},
+    });
+
+    expect(concurrentVoiceRes).toEqual({
+      result: {
+        ok: true,
+        status: 'already_reading',
+        message: 'Already building the tactile floor plan from your captured photo.',
+      },
+      scheduling: 'WHEN_IDLE',
+    });
+    expect(concurrentCaptureFrame).not.toHaveBeenCalled();
+    expect(inFlightSignal?.aborted).toBe(false);
+
+    resolveInFlight!({
+      captureId: 'cap_floorplan_5678',
+      lane: 'lane_3a_ref_drawing',
+      frameQuality: 'good',
+      headline: floorPlanPlate.title,
+      plate: floorPlanPlate,
+      canUpgradeToEspresso: false,
+      suggestedUpgradeMode: 'none',
+    });
+    const completedPlate = await manualInFlight;
+    expect(completedPlate.id).toBe('plate-floor-2');
   });
 
   it('executes zoom_in (3x with region match or center fallback), zoom_out (1x), and describe_current_plate', async () => {

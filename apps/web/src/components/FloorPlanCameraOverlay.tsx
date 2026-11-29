@@ -236,15 +236,23 @@ export function FloorPlanCameraOverlay({
   }, [open, onClose, startLiveCamera, stopLiveCamera]);
 
   const captureFrameInternal = useCallback(async (): Promise<CapturedPhoto> => {
-    if (streamStartPromiseRef.current) {
-      await streamStartPromiseRef.current;
+    if (busyRef.current || capturingRef.current) {
+      throw new Error('Floor plan capture is already in progress.');
     }
-    const videoEl = videoRef.current;
-    if (!videoEl || !liveStreamRef.current) {
-      throw new Error('Camera is unavailable. Choose a floor plan photo instead.');
+    capturingRef.current = true;
+    try {
+      if (streamStartPromiseRef.current) {
+        await streamStartPromiseRef.current;
+      }
+      const videoEl = videoRef.current;
+      if (!videoEl || !liveStreamRef.current) {
+        throw new Error('Camera is unavailable. Choose a floor plan photo instead.');
+      }
+      await waitForVideoReady(videoEl, VIDEO_READY_WAIT_MS);
+      return captureFrameFromVideo(videoEl, FLOOR_PLAN_MAX_EDGE_PX, FLOOR_PLAN_JPEG_QUALITY);
+    } finally {
+      capturingRef.current = false;
     }
-    await waitForVideoReady(videoEl, VIDEO_READY_WAIT_MS);
-    return captureFrameFromVideo(videoEl, FLOOR_PLAN_MAX_EDGE_PX, FLOOR_PLAN_JPEG_QUALITY);
   }, []);
 
   const captureFrameRef = useRef(captureFrameInternal);
@@ -272,7 +280,6 @@ export function FloorPlanCameraOverlay({
     if (busyRef.current || capturingRef.current || cameraState !== 'live') {
       return;
     }
-    capturingRef.current = true;
     setErrorText(null);
     try {
       const photo = await captureFrameInternal();
@@ -285,8 +292,6 @@ export function FloorPlanCameraOverlay({
           ? err.message
           : 'Could not capture frame. Try again or choose a photo.';
       setErrorText(msg);
-    } finally {
-      capturingRef.current = false;
     }
   }, [cameraState, captureFrameInternal, onCaptured]);
 
