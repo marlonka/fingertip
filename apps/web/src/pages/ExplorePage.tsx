@@ -9,15 +9,10 @@ import {
 import type {
   ExploreRequest,
   ExploreSseEvent,
-  LensAnalyzeRequest,
-  LensAnalyzeResponse,
   TactilePlate,
 } from '@fingertip/shared';
 import { AppShell } from '../components/AppShell';
-import {
-  FloorPlanCameraOverlay,
-  type FloorPlanCameraApi,
-} from '../components/FloorPlanCameraOverlay';
+import { TactileGeneratingStage } from '../components/TactileGeneratingStage';
 import {
   TactileSvgCanvas,
   type TactileCanvasZoomApi,
@@ -30,17 +25,14 @@ import {
   type GeminiLiveToolResult,
 } from '../engine/geminiLiveClient';
 import {
-  analyzeLens,
   fetchPlateBySlug,
   streamExplore,
 } from '../platform/apiClient';
-import type { CapturedPhoto } from '../platform/cameraBridge';
 import { isNativeCapacitor } from '../platform/capacitorEnv';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 
-const CAMERA_READY_WAIT_MS = 3_000;
 const PROGRESS_VOICE_UPDATE_INTERVAL_MS = 10_000;
 const MAX_PROGRESS_VOICE_UPDATES = 8;
 const MAX_TOOL_REGIONS = 24;
@@ -48,7 +40,7 @@ const MAX_DRAW_PARTS = 16;
 
 type ExploreControllerHandle = Pick<
   TactileSessionController,
-  'startProgressPulse' | 'stopProgressPulse' | 'playVoiceChime' | 'playShutterEarcon'
+  'startProgressPulse' | 'stopProgressPulse' | 'playVoiceChime'
 >;
 
 export interface ExploreHeaderStatusInput {
@@ -56,18 +48,10 @@ export interface ExploreHeaderStatusInput {
   readonly liveSpeaking: boolean;
   readonly micPaused: boolean;
   readonly isDrawing: boolean;
-  readonly isCapturingFloorPlan: boolean;
-  readonly cameraOpen: boolean;
   readonly zoomFactor: number;
 }
 
 export function resolveExploreHeaderStatus(input: ExploreHeaderStatusInput): string | undefined {
-  if (input.isCapturingFloorPlan) {
-    return 'Reading floor plan';
-  }
-  if (input.cameraOpen) {
-    return 'Camera';
-  }
   if (input.isDrawing) {
     return 'Drawing';
   }
@@ -102,7 +86,6 @@ export function resolveVoiceHairlineClass(input: {
   readonly liveSpeaking: boolean;
   readonly micPaused: boolean;
   readonly isDrawing: boolean;
-  readonly isCapturingFloorPlan: boolean;
 }): string {
   if (
     input.liveState === 'connecting' ||
@@ -111,7 +94,7 @@ export function resolveVoiceHairlineClass(input: {
   ) {
     return 'bg-[#D9D9D9]';
   }
-  if (input.liveSpeaking || input.isDrawing || input.isCapturingFloorPlan) {
+  if (input.liveSpeaking || input.isDrawing) {
     return 'bg-[#222222]';
   }
   return 'bg-[#FFCF22]';
@@ -160,24 +143,6 @@ export function formatPlateContextUpdate(plate: TactilePlate, zoomFactor: number
   return segments.join(' ');
 }
 
-export interface FloorPlanAnalyzerDeps {
-  readonly analyzeLensFn?: (
-    req: LensAnalyzeRequest,
-    signal?: AbortSignal
-  ) => Promise<LensAnalyzeResponse>;
-  readonly getController: () => ExploreControllerHandle | null;
-  readonly getZoomApi: () => TactileCanvasZoomApi | null;
-  readonly setCameraOpen: (open: boolean) => void;
-  readonly setZoomFactor: (zoom: number) => void;
-  readonly setPlate: (plate: TactilePlate) => void;
-  readonly setCapturingState: (busy: boolean, statusText?: string) => void;
-  readonly beginAbort: () => AbortController;
-  readonly isCurrentAbort: (ac: AbortController) => boolean;
-  readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
-  readonly sendContextUpdate?: (text: string) => void;
-  readonly sendStatusPrompt?: (text: string) => void;
-}
-
 function startPeriodicProgressVoiceUpdates(
   sendStatusPrompt: ((text: string) => void) | undefined,
   getStageMessage: (elapsedSec: number) => string,
@@ -205,66 +170,6 @@ function startPeriodicProgressVoiceUpdates(
   return stop;
 }
 
-export function createFloorPlanAnalyzer(deps: FloorPlanAnalyzerDeps) {
-  const analyzeFn = deps.analyzeLensFn ?? analyzeLens;
-
-  return async (
-    photo: CapturedPhoto,
-    focusNote?: string,
-    options?: { readonly syncContext?: boolean }
-  ): Promise<TactilePlate> => {
-    const ac = deps.beginAbort();
-    const ctrl = deps.getController();
-    ctrl?.playShutterEarcon();
-    deps.setCapturingState(true, 'Reading floor plan');
-    ctrl?.startProgressPulse({ speakStart: false, locale: 'en' });
-    const stopVoiceUpdates = startPeriodicProgressVoiceUpdates(
-      deps.sendStatusPrompt,
-      (elapsedSec) =>
-        `Still converting the photographed building floor plan and mapping rooms and exits (${String(elapsedSec)} seconds elapsed). Reassure the user briefly.`,
-      ac.signal
-    );
-
-    try {
-      const response = await analyzeFn(
-        {
-          imageBase64: photo.imageBase64,
-          ...(focusNote ? { prompt: focusNote } : {}),
-          language: 'en',
-          appLocale: 'en',
-          mode: 'floorplan',
-        },
-        ac.signal
-      );
-
-      if (ac.signal.aborted || !deps.isCurrentAbort(ac)) {
-        throw new Error('Floor plan analysis was superseded.');
-      }
-
-      stopVoiceUpdates();
-      deps.setCameraOpen(false);
-      deps.getZoomApi()?.zoomTo(1, { announce: false });
-      deps.setZoomFactor(1);
-      deps.onPlateReadyBeforeStore?.(response.plate);
-      deps.setPlate(response.plate);
-      deps.getController()?.stopProgressPulse();
-      deps.getController()?.playVoiceChime('arrival');
-
-      if (options?.syncContext) {
-        deps.sendContextUpdate?.(formatPlateContextUpdate(response.plate, 1));
-      }
-
-      return response.plate;
-    } finally {
-      stopVoiceUpdates();
-      if (deps.isCurrentAbort(ac)) {
-        deps.getController()?.stopProgressPulse();
-        deps.setCapturingState(false, undefined);
-      }
-    }
-  };
-}
-
 function normalizeDrawSubjectKey(text: string): string {
   return text
     .toLowerCase()
@@ -286,17 +191,8 @@ export interface ExploreToolHandlerDeps {
   readonly getZoomFactor: () => number;
   readonly setPlate: (plate: TactilePlate) => void;
   readonly setZoomFactor: (zoom: number) => void;
-  readonly setCameraOpen: (open: boolean) => void;
-  readonly getCameraOpen: () => boolean;
-  readonly getCameraApi: () => FloorPlanCameraApi | null;
-  readonly waitForCameraApi: (timeoutMs?: number) => Promise<FloorPlanCameraApi | null>;
   readonly getZoomApi: () => TactileCanvasZoomApi | null;
   readonly getController: () => ExploreControllerHandle | null;
-  readonly analyzeFloorPlanPhoto: (
-    photo: CapturedPhoto,
-    focusNote?: string,
-    options?: { readonly syncContext?: boolean }
-  ) => Promise<TactilePlate>;
   readonly streamExploreFn?: (
     req: ExploreRequest,
     onEvent: (event: ExploreSseEvent) => void,
@@ -306,8 +202,9 @@ export interface ExploreToolHandlerDeps {
   readonly isCurrentDrawAbort?: (ac: AbortController) => boolean;
   readonly getActiveDrawSubject?: () => string | null;
   readonly setActiveDrawSubject?: (subject: string | null) => void;
-  readonly isCapturingFloorPlan?: () => boolean;
   readonly onDrawingChange?: (drawing: boolean) => void;
+  readonly onDrawingSubjectChange?: (subject: string | null) => void;
+  readonly onDrawingStageChange?: (stageLabel: string) => void;
   readonly onPlateReadyBeforeStore?: (plate: TactilePlate) => void;
   readonly sendStatusPrompt?: (text: string) => void;
 }
@@ -357,6 +254,8 @@ export function createExploreToolHandler(
           deps.isCurrentDrawAbort ? deps.isCurrentDrawAbort(ac) : true;
 
         deps.setActiveDrawSubject?.(effectiveSubject);
+        deps.onDrawingSubjectChange?.(effectiveSubject);
+        deps.onDrawingStageChange?.('Preparing tactile layout');
         deps.onDrawingChange?.(true);
         deps.getController()?.startProgressPulse({ speakStart: false, locale: 'en' });
 
@@ -388,10 +287,13 @@ export function createExploreToolHandler(
               if (event.type === 'stage') {
                 if (event.stage === 'espresso') {
                   currentStage = 'generating the tactile vector outlines';
+                  deps.onDrawingStageChange?.('Shaping raised outlines');
                 } else if (event.stage === 'bind' || event.stage === 'sanitize') {
                   currentStage = 'mapping the touchable parts';
+                  deps.onDrawingStageChange?.('Mapping tactile parts');
                 } else {
                   currentStage = 'preparing the tactile layout';
+                  deps.onDrawingStageChange?.('Preparing tactile layout');
                 }
               } else if (event.type === 'plate_ready') {
                 stopVoiceUpdates();
@@ -463,93 +365,11 @@ export function createExploreToolHandler(
           stopVoiceUpdates();
           if (isCurrent()) {
             deps.setActiveDrawSubject?.(null);
+            deps.onDrawingSubjectChange?.(null);
             deps.getController()?.stopProgressPulse();
             deps.onDrawingChange?.(false);
           }
         }
-      }
-
-      case 'open_camera': {
-        deps.setCameraOpen(true);
-        return {
-          result: {
-            ok: true,
-            cameraOpen: true,
-            guidance:
-              'Live camera viewfinder is open. Hold the phone flat above the 2D floor plan and say capture when ready.',
-          },
-          scheduling: 'WHEN_IDLE',
-        };
-      }
-
-      case 'capture_floor_plan': {
-        const alreadyReadingResult: GeminiLiveToolResult = {
-          result: {
-            ok: true,
-            status: 'already_reading',
-            message: 'Already building the tactile floor plan from your captured photo.',
-          },
-          scheduling: 'SILENT',
-        };
-        if (deps.isCapturingFloorPlan?.()) {
-          return alreadyReadingResult;
-        }
-        const focusNote = getOptionalStringArg(call.args, 'focusNote');
-        let cameraApi = deps.getCameraApi();
-        if (!deps.getCameraOpen() || !cameraApi) {
-          deps.setCameraOpen(true);
-          cameraApi = await deps.waitForCameraApi(CAMERA_READY_WAIT_MS);
-          if (deps.isCapturingFloorPlan?.()) {
-            return alreadyReadingResult;
-          }
-        }
-
-        if (!cameraApi) {
-          return {
-            result: {
-              ok: false,
-              error: 'Camera viewfinder is not ready yet. Point at the floor plan or tap Choose photo.',
-            },
-            scheduling: 'WHEN_IDLE',
-          };
-        }
-
-        try {
-          const photo = await cameraApi.captureFrame();
-          if (deps.isCapturingFloorPlan?.()) {
-            return alreadyReadingResult;
-          }
-          const plate = await deps.analyzeFloorPlanPhoto(photo, focusNote, { syncContext: false });
-          const roomsAndLandmarks = plate.livingAid.regions
-            .slice(0, MAX_TOOL_REGIONS)
-            .map((region) => formatRegionListEntry(region.label, region.clockBearing));
-          return {
-            result: {
-              ok: true,
-              title: plate.title,
-              overview: plate.livingAid.overviewSummary,
-              roomsAndLandmarks,
-            },
-            scheduling: 'WHEN_IDLE',
-          };
-        } catch (err: unknown) {
-          const message =
-            err instanceof Error && err.message.trim().length > 0
-              ? err.message
-              : 'Could not capture and read the floor plan.';
-          return {
-            result: { ok: false, error: message },
-            scheduling: 'WHEN_IDLE',
-          };
-        }
-      }
-
-      case 'close_camera': {
-        deps.setCameraOpen(false);
-        return {
-          result: { ok: true, cameraOpen: false },
-          scheduling: 'WHEN_IDLE',
-        };
       }
 
       case 'zoom_in': {
@@ -624,25 +444,20 @@ export function ExplorePage(): JSX.Element {
   const getFallbackPlate = usePlateStore((s) => s.getFallbackPlate);
 
   const liveState = useVoiceStore((s) => s.liveState);
-  const cameraOpen = useVoiceStore((s) => s.cameraOpen);
   const zoomFactor = useVoiceStore((s) => s.zoomFactor);
   const setLiveState = useVoiceStore((s) => s.setLiveState);
-  const setCameraOpenStore = useVoiceStore((s) => s.setCameraOpen);
   const setZoomFactorStore = useVoiceStore((s) => s.setZoomFactor);
 
   const [liveSpeaking, setLiveSpeaking] = useState<boolean>(false);
   const [micPaused, setMicPaused] = useState<boolean>(false);
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
-  const [isCapturingFloorPlan, setIsCapturingFloorPlan] = useState<boolean>(false);
-  const [cameraStatusText, setCameraStatusText] = useState<string | undefined>(undefined);
+  const [drawingSubject, setDrawingSubject] = useState<string | null>(null);
+  const [drawingStageLabel, setDrawingStageLabel] = useState<string>('Shaping raised outlines');
 
   const controllerRef = useRef<TactileSessionController | null>(null);
   const zoomApiRef = useRef<TactileCanvasZoomApi | null>(null);
-  const cameraApiRef = useRef<FloorPlanCameraApi | null>(null);
-  const cameraApiWaitersRef = useRef<Set<(api: FloorPlanCameraApi | null) => void>>(new Set());
   const liveClientRef = useRef<GeminiLiveClient | null>(null);
   const drawAbortRef = useRef<AbortController | null>(null);
-  const floorPlanAbortRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef<boolean>(false);
   const connectingRef = useRef<boolean>(false);
   const autoConnectAttemptedRef = useRef<boolean>(false);
@@ -650,90 +465,10 @@ export function ExplorePage(): JSX.Element {
   const gradiumSpeakingRef = useRef<boolean>(false);
   const micPausedRef = useRef<boolean>(false);
   const activeDrawSubjectRef = useRef<string | null>(null);
-  const isCapturingFloorPlanRef = useRef<boolean>(false);
   const lastSyncedPlateIdRef = useRef<string | null>(null);
 
   const fallbackHeartPlate = useMemo(() => getFallbackPlate('human-heart'), [getFallbackPlate]);
   const activePlate = currentPlate ?? fallbackHeartPlate;
-
-  const setCameraOpen = useCallback(
-    (open: boolean) => {
-      setCameraStatusText(undefined);
-      setCameraOpenStore(open);
-    },
-    [setCameraOpenStore]
-  );
-
-  const handleCameraApiReady = useCallback((api: FloorPlanCameraApi | null) => {
-    cameraApiRef.current = api;
-    if (api && cameraApiWaitersRef.current.size > 0) {
-      const waiters = [...cameraApiWaitersRef.current];
-      cameraApiWaitersRef.current.clear();
-      for (const resolve of waiters) {
-        resolve(api);
-      }
-    }
-  }, []);
-
-  const waitForCameraApi = useCallback(
-    (timeoutMs = CAMERA_READY_WAIT_MS): Promise<FloorPlanCameraApi | null> => {
-      if (cameraApiRef.current) {
-        return Promise.resolve(cameraApiRef.current);
-      }
-      return new Promise<FloorPlanCameraApi | null>((resolve) => {
-        let settled = false;
-        const finish = (api: FloorPlanCameraApi | null) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          window.clearTimeout(timer);
-          cameraApiWaitersRef.current.delete(finish);
-          resolve(api);
-        };
-        const timer = window.setTimeout(() => {
-          finish(cameraApiRef.current);
-        }, timeoutMs);
-        cameraApiWaitersRef.current.add(finish);
-      });
-    },
-    []
-  );
-
-  const analyzeFloorPlanPhoto = useMemo(
-    () =>
-      createFloorPlanAnalyzer({
-        getController: () => controllerRef.current,
-        getZoomApi: () => zoomApiRef.current,
-        setCameraOpen,
-        setZoomFactor: (zoom) => {
-          setZoomFactorStore(zoom);
-        },
-        setPlate,
-        setCapturingState: (busy, status) => {
-          isCapturingFloorPlanRef.current = busy;
-          setIsCapturingFloorPlan(busy);
-          setCameraStatusText(status);
-        },
-        beginAbort: () => {
-          floorPlanAbortRef.current?.abort();
-          const ac = new AbortController();
-          floorPlanAbortRef.current = ac;
-          return ac;
-        },
-        isCurrentAbort: (ac) => floorPlanAbortRef.current === ac,
-        onPlateReadyBeforeStore: (plate) => {
-          lastSyncedPlateIdRef.current = plate.id;
-        },
-        sendContextUpdate: (text) => {
-          liveClientRef.current?.sendContextUpdate(text);
-        },
-        sendStatusPrompt: (text) => {
-          liveClientRef.current?.sendStatusPrompt(text);
-        },
-      }),
-    [setCameraOpen, setPlate, setZoomFactorStore]
-  );
 
   const toolHandler = useMemo(
     () =>
@@ -744,13 +479,8 @@ export function ExplorePage(): JSX.Element {
         setZoomFactor: (zoom) => {
           setZoomFactorStore(zoom);
         },
-        setCameraOpen,
-        getCameraOpen: () => useVoiceStore.getState().cameraOpen,
-        getCameraApi: () => cameraApiRef.current,
-        waitForCameraApi,
         getZoomApi: () => zoomApiRef.current,
         getController: () => controllerRef.current,
-        analyzeFloorPlanPhoto,
         beginDrawAbort: () => {
           drawAbortRef.current?.abort();
           const ac = new AbortController();
@@ -762,8 +492,9 @@ export function ExplorePage(): JSX.Element {
         setActiveDrawSubject: (subject) => {
           activeDrawSubjectRef.current = subject;
         },
-        isCapturingFloorPlan: () => isCapturingFloorPlanRef.current,
         onDrawingChange: setIsDrawing,
+        onDrawingSubjectChange: setDrawingSubject,
+        onDrawingStageChange: setDrawingStageLabel,
         onPlateReadyBeforeStore: (plate) => {
           lastSyncedPlateIdRef.current = plate.id;
         },
@@ -771,14 +502,7 @@ export function ExplorePage(): JSX.Element {
           liveClientRef.current?.sendStatusPrompt(text);
         },
       }),
-    [
-      analyzeFloorPlanPhoto,
-      getFallbackPlate,
-      setCameraOpen,
-      setPlate,
-      setZoomFactorStore,
-      waitForCameraApi,
-    ]
+    [getFallbackPlate, setPlate, setZoomFactorStore]
   );
 
   const toolHandlerRef = useRef(toolHandler);
@@ -855,7 +579,6 @@ export function ExplorePage(): JSX.Element {
         return {
           plateTitle: plateNow.title,
           plateSummary: plateNow.livingAid.overviewSummary,
-          mode: useVoiceStore.getState().cameraOpen ? 'camera' : 'education',
         };
       },
       onStateChange: (next) => {
@@ -893,25 +616,15 @@ export function ExplorePage(): JSX.Element {
       void startLiveSession();
     }
 
-    const waitersRef = cameraApiWaitersRef;
     return () => {
       drawAbortRef.current?.abort();
-      floorPlanAbortRef.current?.abort();
       controllerRef.current?.stopProgressPulse();
       controllerRef.current?.setExternalVoiceActive(false);
       client.disconnect();
       liveClientRef.current = null;
-      setCameraOpenStore(false);
       setZoomFactorStore(1);
-      if (waitersRef.current.size > 0) {
-        const pending = [...waitersRef.current];
-        waitersRef.current.clear();
-        for (const resolve of pending) {
-          resolve(null);
-        }
-      }
     };
-  }, [getFallbackPlate, setCameraOpenStore, setLiveState, setZoomFactorStore, startLiveSession]);
+  }, [getFallbackPlate, setLiveState, setZoomFactorStore, startLiveSession]);
 
   // Silent [CONTEXT] sync whenever the active plate changes while Gemini Live is connected
   useEffect(() => {
@@ -989,33 +702,11 @@ export function ExplorePage(): JSX.Element {
     void startLiveSession();
   }, [startLiveSession]);
 
-  const handleFloorPlanPhotoCaptured = useCallback(
-    (photo: CapturedPhoto) => {
-      if (isCapturingFloorPlanRef.current) {
-        return;
-      }
-      void analyzeFloorPlanPhoto(photo, undefined, { syncContext: true }).catch((err: unknown) => {
-        const msg =
-          err instanceof Error && err.message.trim().length > 0
-            ? err.message
-            : 'Could not read floor plan. Try again.';
-        setCameraStatusText(msg);
-      });
-    },
-    [analyzeFloorPlanPhoto]
-  );
-
-  const handleCloseCamera = useCallback(() => {
-    setCameraOpen(false);
-  }, [setCameraOpen]);
-
   const headerStatus = resolveExploreHeaderStatus({
     liveState,
     liveSpeaking,
     micPaused,
     isDrawing,
-    isCapturingFloorPlan,
-    cameraOpen,
     zoomFactor,
   });
 
@@ -1025,7 +716,6 @@ export function ExplorePage(): JSX.Element {
     liveSpeaking,
     micPaused,
     isDrawing,
-    isCapturingFloorPlan,
   });
 
   return (
@@ -1037,16 +727,32 @@ export function ExplorePage(): JSX.Element {
       >
         <h1 className="sr-only">Fingertip tactile canvas</h1>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <TactileSvgCanvas
-            plate={activePlate}
-            fillHeight
-            showControls={false}
-            onControllerReady={handleControllerReady}
-            onZoomApiReady={handleZoomApiReady}
-            onZoomChange={handleZoomChange}
-            onGradiumSpeakingChange={handleGradiumSpeakingChange}
-          />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            aria-hidden={isDrawing}
+            className={
+              isDrawing
+                ? 'pointer-events-none flex min-h-0 flex-1 flex-col overflow-hidden opacity-0'
+                : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+            }
+          >
+            <TactileSvgCanvas
+              plate={activePlate}
+              fillHeight
+              showControls={false}
+              onControllerReady={handleControllerReady}
+              onZoomApiReady={handleZoomApiReady}
+              onZoomChange={handleZoomChange}
+              onGradiumSpeakingChange={handleGradiumSpeakingChange}
+            />
+          </div>
+
+          {isDrawing ? (
+            <TactileGeneratingStage
+              subject={drawingSubject}
+              stageLabel={drawingStageLabel}
+            />
+          ) : null}
         </div>
 
         {showConnectButton ? (
@@ -1067,15 +773,6 @@ export function ExplorePage(): JSX.Element {
           />
         )}
       </div>
-
-      <FloorPlanCameraOverlay
-        open={cameraOpen}
-        busy={isCapturingFloorPlan}
-        statusText={cameraStatusText}
-        onCaptured={handleFloorPlanPhotoCaptured}
-        onClose={handleCloseCamera}
-        onCaptureApiReady={handleCameraApiReady}
-      />
     </AppShell>
   );
 }

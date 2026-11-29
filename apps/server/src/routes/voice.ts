@@ -95,7 +95,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
       liveTokenRequestSchema,
       zodProblemHook({
         title: 'Invalid live token request',
-        detail: 'Provide optional plateTitle, plateSummary, and mode ("education" or "camera").',
+        detail: 'Provide optional plateTitle, plateSummary, and resumptionHandle.',
       })
     ),
     async (c) => {
@@ -121,7 +121,7 @@ export function registerVoiceRoutes(app: Hono, deps: VoiceRouteDeps): void {
           title: 'Live Voice Token Error',
           detail: 'Could not mint a Gemini Live session token.',
           logMsg: 'Unexpected Gemini Live token minting error',
-          meta: { mode: payload.mode },
+          meta: {},
         });
       }
     }

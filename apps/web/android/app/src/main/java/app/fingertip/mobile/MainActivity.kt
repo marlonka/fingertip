@@ -40,8 +40,6 @@ class MainActivity : BridgeActivity() {
                 when (resource) {
                     PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
                         isPermissionGranted(Manifest.permission.RECORD_AUDIO)
-                    PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
-                        isPermissionGranted(Manifest.permission.CAMERA)
                     else -> false
                 }
             }
@@ -178,8 +176,7 @@ class MainActivity : BridgeActivity() {
         }
 
         val allowedResources = request.resources.filter { resource ->
-            resource == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                resource == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+            resource == PermissionRequest.RESOURCE_AUDIO_CAPTURE
         }
 
         if (allowedResources.isEmpty()) {
@@ -190,9 +187,6 @@ class MainActivity : BridgeActivity() {
         val requiredPermissions = buildList {
             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in allowedResources) {
                 add(Manifest.permission.RECORD_AUDIO)
-            }
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in allowedResources) {
-                add(Manifest.permission.CAMERA)
             }
         }
 

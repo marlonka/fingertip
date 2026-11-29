@@ -168,7 +168,7 @@ export async function answerFingerQuery(
       input.pointerNorm
         ? `Normalized fingertip coordinate: x=${input.pointerNorm.x.toFixed(2)}, y=${input.pointerNorm.y.toFixed(2)}.`
         : '',
-      'Ear-first English spoken rule: front-load the structure or room name first, stay within 22 words, and use zero chatbot preamble (no "Sure", "Great question", or "Here is"). If the user asks to sprint or speed up cardiac flow, set bpmOverride=150; if resting, set bpmOverride=72. If the user asks to isolate or zoom into one part, set isolateRegionId to an exact region id from plate_regions.',
+      'Ear-first English spoken rule: front-load the structure name first, stay within 22 words, and use zero chatbot preamble (no "Sure", "Great question", or "Here is"). If the user asks to sprint or speed up cardiac flow, set bpmOverride=150; if resting, set bpmOverride=72. If the user asks to isolate or zoom into one part, set isolateRegionId to an exact region id from plate_regions.',
       includeFullRegions
         ? wrapUntrustedData(
             'plate_regions',

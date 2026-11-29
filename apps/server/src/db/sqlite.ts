@@ -29,7 +29,6 @@ CREATE TABLE IF NOT EXISTS plates (
   photo_width INTEGER,
   photo_height INTEGER,
   living_aid_json TEXT NOT NULL,
-  braille_document_json TEXT,
   citations_json TEXT NOT NULL,
   transit_alerts_json TEXT,
   dedication_json TEXT,
@@ -44,19 +43,6 @@ CREATE INDEX IF NOT EXISTS idx_plates_public_created
 
 CREATE INDEX IF NOT EXISTS idx_plates_category_lang
   ON plates (category, language);
-
-CREATE TABLE IF NOT EXISTS captures (
-  id TEXT PRIMARY KEY,
-  mime_type TEXT NOT NULL,
-  sha256 TEXT NOT NULL,
-  byte_length INTEGER NOT NULL,
-  image_bytes BLOB NOT NULL,
-  created_at TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_captures_expires
-  ON captures (expires_at);
 
 CREATE TABLE IF NOT EXISTS photos (
   sha256 TEXT PRIMARY KEY,
@@ -99,19 +85,11 @@ export class SqliteStore {
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec(SCHEMA_SQL);
-    this.ensurePlatesColumns();
     this.pingStmt = this.db.prepare('SELECT 1 AS ok');
   }
 
   get isClosed(): boolean {
     return this.closed;
-  }
-
-  private ensurePlatesColumns(): void {
-    const columns = this.db.prepare('PRAGMA table_info(plates)').all() as Array<{ name?: string }>;
-    if (!columns.some((col) => col.name === 'braille_document_json')) {
-      this.db.exec('ALTER TABLE plates ADD COLUMN braille_document_json TEXT');
-    }
   }
 
   ping(): boolean {

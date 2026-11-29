@@ -19,7 +19,6 @@ const WHITESPACE_COLLAPSE_RE = /\s+/g;
 const SPA_EXACT_ROUTES: readonly string[] = [
   '/',
   '/explore',
-  '/lens',
   '/maps',
   '/commons',
   '/experience',

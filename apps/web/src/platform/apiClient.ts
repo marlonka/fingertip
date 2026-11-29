@@ -5,9 +5,6 @@ import {
   type ExploreSseEvent,
   type JudgeUnlockRequest,
   type JudgeUnlockResponse,
-  type LensAnalyzeRequest,
-  type LensAnalyzeResponse,
-  type LensUpgradeRequest,
   type LiveTokenRequest,
   type LiveTokenResponse,
   type PlateCategory,
@@ -39,7 +36,6 @@ export class ApiProblemError extends Error {
 }
 
 const DEFAULT_JSON_TIMEOUT_MS = 30_000;
-const HEAVY_AI_TIMEOUT_MS = 60_000;
 const ESPRESSO_TIMEOUT_MS = ESPRESSO_LIMITS.TIMEOUT_MS + 15_000;
 
 /**
@@ -353,7 +349,7 @@ function defaultDetailForStatus(status: number): string {
     case 401:
       return 'Access required. Enter the judge passcode to continue.';
     case 413:
-      return 'File exceeds the 8 MB limit. Capture a closer, smaller frame.';
+      return 'Request payload exceeds the size limit. Shorten the request and try again.';
     case 422:
       return 'Cannot draw this request. Name a concrete object, diagram, chart or map.';
     case 429:
@@ -556,42 +552,6 @@ export async function streamExplore(
   } finally {
     reader.releaseLock();
   }
-}
-
-export async function analyzeLens(
-  req: LensAnalyzeRequest,
-  signal?: AbortSignal
-): Promise<LensAnalyzeResponse> {
-  const timeoutMs =
-    req.mode === undefined || req.mode === 'floorplan' || req.mode === 'espresso_ref'
-      ? ESPRESSO_TIMEOUT_MS
-      : HEAVY_AI_TIMEOUT_MS;
-  return fetchJson<LensAnalyzeResponse>(
-    '/api/lens/analyze',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    timeoutMs,
-    signal
-  );
-}
-
-export async function upgradeLens(
-  req: LensUpgradeRequest,
-  signal?: AbortSignal
-): Promise<TactilePlate> {
-  const timeoutMs = req.mode === 'braille' ? HEAVY_AI_TIMEOUT_MS : ESPRESSO_TIMEOUT_MS;
-  const raw = await fetchJson<unknown>(
-    '/api/lens/upgrade',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    timeoutMs,
-    signal
-  );
-  return extractPlate(raw);
 }
 
 export function resolveApiUrl(path: string): string {

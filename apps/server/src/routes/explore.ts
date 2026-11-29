@@ -6,7 +6,6 @@ import { z } from 'zod';
 import {
   exploreRequestSchema,
   fingerQueryRequestSchema,
-  type DetectedImageMime,
   type EspressoLanguage,
   type ExploreSseEvent,
   type FingerQueryResponse,
@@ -19,7 +18,6 @@ import { problemResponse } from '../app.js';
 import { AppError, clampErrorStatus } from '../lib/errors.js';
 import type { AppLogger } from '../lib/logger.js';
 import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
-import type { EspressoStyleMode } from '../services/espresso.js';
 import {
   inferPlateCategory,
   type ClusterHint,
@@ -45,11 +43,6 @@ export interface EspressoGenerateRequest {
   readonly labels?: boolean;
   readonly language?: EspressoLanguage;
   readonly photo?: boolean;
-  readonly styleMode?: EspressoStyleMode;
-  readonly referenceImage?: {
-    readonly bytes: Uint8Array;
-    readonly mimeType?: DetectedImageMime;
-  };
   readonly signal?: AbortSignal;
 }
 
@@ -229,10 +222,9 @@ async function runExplorePipeline(params: {
     }
   }
 
-  // Direct Gemini 4 Neon (medium) -> F13 Espresso tactile outline pipeline (English-only)
+  // Direct Gemini 4 Neon -> F13 Espresso tactile outline pipeline (English-only)
   const compiled = await deps.gemini.compileEspressoPrompt({
     userPrompt: payload.prompt,
-    targetMode: 'auto',
     language: 'en',
     appLocale: 'en',
     labels: payload.labels,

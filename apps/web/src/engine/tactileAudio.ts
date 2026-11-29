@@ -71,7 +71,6 @@ export class TactileAudioEngine {
   private ridgePanner: StereoPannerNode | null = null;
 
   private readonly pluckBufferCache = new Map<string, AudioBuffer>();
-  private shutterNoiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private ducked = false;
   private disposed = false;
@@ -1366,92 +1365,6 @@ export class TactileAudioEngine {
     }
   }
 
-  private getOrSynthesizeShutterNoiseBuffer(ctx: AudioContext): AudioBuffer {
-    const sr = ctx.sampleRate;
-    if (this.shutterNoiseBuffer && this.shutterNoiseBuffer.sampleRate === sr) {
-      return this.shutterNoiseBuffer;
-    }
-    const sampleCount = Math.max(64, Math.round(sr * 0.014));
-    const buffer = ctx.createBuffer(1, sampleCount, sr);
-    const channel = buffer.getChannelData(0);
-    // Deterministic xorshift burst shaped with fast mechanical decay
-    let seed = 0x51a77e01;
-    for (let i = 0; i < sampleCount; i += 1) {
-      seed ^= seed << 13;
-      seed ^= seed >>> 17;
-      seed ^= seed << 5;
-      const white = ((seed >>> 0) / 0xffffffff) * 2 - 1;
-      const env = Math.pow(1 - i / sampleCount, 1.4);
-      channel[i] = white * env;
-    }
-    this.shutterNoiseBuffer = buffer;
-    return buffer;
-  }
-
-  /**
-   * Seeing AI mechanical two-stage camera shutter earcon:
-   * 14ms filtered noise burst + 8ms subtle curtain click at +24ms.
-   */
-  playShutterClick(): void {
-    if (this.disposed || !this.ctx || !this.synthBus || this.muted || this.ctx.state === 'closed') {
-      return;
-    }
-    try {
-      const ctx = this.ctx;
-      const synthBus = this.synthBus;
-      const now = ctx.currentTime;
-
-      // Stage 1: 14ms bandpass-filtered mechanical shutter release burst
-      const noiseSrc = ctx.createBufferSource();
-      noiseSrc.buffer = this.getOrSynthesizeShutterNoiseBuffer(ctx);
-      const noiseFilter = ctx.createBiquadFilter();
-      noiseFilter.type = 'bandpass';
-      noiseFilter.frequency.setValueAtTime(2200, now);
-      noiseFilter.Q.setValueAtTime(1.6, now);
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.0001, now);
-      noiseGain.gain.linearRampToValueAtTime(0.22, now + 0.0015);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
-
-      noiseSrc.connect(noiseFilter);
-      noiseFilter.connect(noiseGain);
-      noiseGain.connect(synthBus);
-      noiseSrc.onended = () => {
-        noiseSrc.disconnect();
-        noiseFilter.disconnect();
-        noiseGain.disconnect();
-      };
-      noiseSrc.start(now);
-
-      // Stage 2: 8ms crisp return click at +24ms
-      const clickStart = now + 0.024;
-      const clickOsc = ctx.createOscillator();
-      const clickFilter = ctx.createBiquadFilter();
-      const clickGain = ctx.createGain();
-      clickOsc.type = 'triangle';
-      clickOsc.frequency.setValueAtTime(1680, clickStart);
-      clickOsc.frequency.exponentialRampToValueAtTime(920, clickStart + 0.008);
-      clickFilter.type = 'highpass';
-      clickFilter.frequency.setValueAtTime(900, clickStart);
-      clickGain.gain.setValueAtTime(0.0001, clickStart);
-      clickGain.gain.linearRampToValueAtTime(0.14, clickStart + 0.001);
-      clickGain.gain.exponentialRampToValueAtTime(0.0001, clickStart + 0.008);
-
-      clickOsc.connect(clickFilter);
-      clickFilter.connect(clickGain);
-      clickGain.connect(synthBus);
-      clickOsc.onended = () => {
-        clickOsc.disconnect();
-        clickFilter.disconnect();
-        clickGain.disconnect();
-      };
-      clickOsc.start(clickStart);
-      clickOsc.stop(clickStart + 0.012);
-    } catch {
-      // Ignore unavailable or interrupted Web Audio context.
-    }
-  }
-
   /**
    * Quiet, non-startling 70ms sonar heartbeat (392 / 440 / 494 Hz cycle, gain 0.055)
    * confirming ongoing Espresso compilation without silence anxiety.
@@ -1790,6 +1703,5 @@ export class TactileAudioEngine {
       this.ctx = null;
     }
     this.pluckBufferCache.clear();
-    this.shutterNoiseBuffer = null;
   }
 }

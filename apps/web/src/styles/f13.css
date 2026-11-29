@@ -318,9 +318,133 @@ dialog::backdrop {
   stroke: var(--ft-accent) !important;
 }
 
+/* ==========================================================================
+   7. F13 TACTILE GENERATION LOADER (Grey & Signal Yellow Bouncy Points)
+   Pure CSS GPU-accelerated spring-wave dots (0 animation libs, 0 shadows).
+   ========================================================================== */
+@keyframes f13-stage-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes f13-dot-bounce-grey {
+  0%,
+  72%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    background-color: #d4d4d4;
+  }
+  12% {
+    transform: translate3d(0, 3px, 0) scale(1.12, 0.88);
+    background-color: #bfbfbf;
+  }
+  34% {
+    transform: translate3d(0, -16px, 0) scale(0.92, 1.12);
+    background-color: var(--ft-accent);
+  }
+  52% {
+    transform: translate3d(0, 2px, 0) scale(1.08, 0.92);
+    background-color: #a8a8a8;
+  }
+  64% {
+    transform: translate3d(0, -3px, 0) scale(0.98, 1.03);
+    background-color: #c9c9c9;
+  }
+}
+
+@keyframes f13-dot-bounce-yellow {
+  0%,
+  72%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    background-color: var(--ft-accent);
+  }
+  12% {
+    transform: translate3d(0, 3px, 0) scale(1.14, 0.86);
+    background-color: #f2c214;
+  }
+  34% {
+    transform: translate3d(0, -18px, 0) scale(0.92, 1.14);
+    background-color: var(--ft-accent-hover);
+  }
+  52% {
+    transform: translate3d(0, 2px, 0) scale(1.08, 0.92);
+    background-color: var(--ft-accent);
+  }
+  64% {
+    transform: translate3d(0, -4px, 0) scale(0.97, 1.04);
+    background-color: var(--ft-accent);
+  }
+}
+
+@keyframes f13-dot-pulse-reduced {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.f13-generating-stage {
+  animation: f13-stage-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.f13-bouncy-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  will-change: transform, background-color;
+}
+
+.f13-bouncy-dot--grey {
+  background-color: #d4d4d4;
+  animation: f13-dot-bounce-grey 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.f13-bouncy-dot--yellow {
+  background-color: var(--ft-accent);
+  animation: f13-dot-bounce-yellow 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.f13-dot-delay-0 {
+  animation-delay: 0ms;
+}
+
+.f13-dot-delay-1 {
+  animation-delay: 130ms;
+}
+
+.f13-dot-delay-2 {
+  animation-delay: 260ms;
+}
+
+.f13-dot-delay-3 {
+  animation-delay: 390ms;
+}
+
+.f13-dot-delay-4 {
+  animation-delay: 520ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .f13-generating-stage {
+    animation: none;
+  }
+
+  .f13-bouncy-dot--grey,
+  .f13-bouncy-dot--yellow {
+    animation: f13-dot-pulse-reduced 1.6s ease-in-out infinite;
   }
 }
 

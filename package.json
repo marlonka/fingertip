@@ -22,7 +22,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run",
-    "test:security": "vitest run apps/server/__tests__/security.test.ts apps/server/__tests__/liveAndFloorplan.test.ts",
+    "test:security": "vitest run apps/server/__tests__/security.test.ts apps/server/__tests__/liveAndExplore.test.ts",
     "test:e2e": "playwright test",
     "audit:deps": "npm audit --audit-level=moderate --omit=dev && npm audit --audit-level=high",
     "cap:sync": "npm run cap:sync --workspace=@fingertip/web",
