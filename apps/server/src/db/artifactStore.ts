@@ -389,8 +389,9 @@ export class ArtifactStore {
     const nextTitle =
       input.title && input.title.trim().length > 0 ? input.title.trim() : existing.title;
     const nextDedication = input.dedication ?? existing.dedication;
-    const shouldClone =
-      existing.isSeeded || (existing.isPublic && existing.dedication !== undefined);
+    // Copy-on-write for anything already visible in the Commons: plates have no owner, so an
+    // in-place update would let any caller rename, re-dedicate, or unpublish someone else's plate.
+    const shouldClone = existing.isSeeded || existing.isPublic;
 
     if (shouldClone) {
       const hexSuffix = randomBytes(8).toString('hex');
