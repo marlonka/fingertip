@@ -11,7 +11,7 @@ import {
 } from '@fingertip/shared';
 import { clampErrorStatus, toProblemDetails } from './lib/errors.js';
 
-export type RouteRegistrar = (app: Hono) => void;
+type RouteRegistrar = (app: Hono) => void;
 
 export interface ServerAppDeps {
   readonly nodeEnv?: string;
@@ -51,11 +51,11 @@ export function constantTimeEquals(provided: string, expected: string): boolean 
   return timingSafeEqual(a, b);
 }
 
-export function computeJudgeCookieToken(passcode: string): string {
+function computeJudgeCookieToken(passcode: string): string {
   return createHash('sha256').update(`fingertip-judge-v1:${passcode}`, 'utf8').digest('hex');
 }
 
-export function readCookieValue(cookieHeader: string | undefined, name: string): string | null {
+function readCookieValue(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) {
     return null;
   }

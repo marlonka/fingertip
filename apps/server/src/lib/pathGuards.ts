@@ -2,7 +2,7 @@ import type { ZodType } from 'zod';
 
 const SUSPICIOUS_PATH_ENCODING_RE = /%(?:2e|2f|5c|00)/i;
 
-export function extractRawPathname(rawUrl: string): string {
+function extractRawPathname(rawUrl: string): string {
   const queryIndex = rawUrl.indexOf('?');
   const withoutQuery = queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
   const schemeIndex = withoutQuery.indexOf('://');

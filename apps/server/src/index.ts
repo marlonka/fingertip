@@ -13,6 +13,7 @@ import { loadConfig, type ServerConfig } from './config.js';
 import { ArtifactStore } from './db/artifactStore.js';
 import { SqliteStore } from './db/sqlite.js';
 import { createLogger, type Logger } from './lib/logger.js';
+import { BoundedTtlMap } from './lib/singleFlight.js';
 import { registerOgAndStaticRoutes } from './middleware/ogMeta.js';
 import { createRateLimitMiddleware } from './middleware/rateLimit.js';
 import { registerArtifactRoutes } from './routes/artifacts.js';
@@ -48,14 +49,12 @@ export interface BackendCoreRuntime {
   readonly gradiumService: GradiumService;
   readonly experienceHub: ExperienceHub;
   readonly app: Hono;
-  readonly isDraining: () => boolean;
   readonly markDraining: () => void;
   readonly closeResources: () => void;
 }
 
 export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
   readonly config?: ServerConfig;
-  readonly getWsCounts?: () => { audience: number; stage: number };
   readonly espressoService?: EspressoService;
   readonly geminiService?: GeminiTriadService;
   readonly tavilyService?: TavilyService;
@@ -65,62 +64,6 @@ export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
 
 const EPHEMERAL_CACHE_MAX_ENTRIES = 256;
 const EPHEMERAL_CACHE_TTL_MS = 15 * 60 * 1000;
-
-interface ExpiringEntry<V> {
-  readonly value: V;
-  readonly expiresAtMs: number;
-}
-
-class BoundedTtlMap<V> {
-  private readonly entries = new Map<string, ExpiringEntry<V>>();
-  private readonly maxEntries: number;
-  private readonly ttlMs: number;
-
-  constructor(maxEntries = EPHEMERAL_CACHE_MAX_ENTRIES, ttlMs = EPHEMERAL_CACHE_TTL_MS) {
-    this.maxEntries = maxEntries;
-    this.ttlMs = ttlMs;
-  }
-
-  private pruneExpired(nowMs: number): void {
-    for (const [key, entry] of this.entries) {
-      if (entry.expiresAtMs <= nowMs) {
-        this.entries.delete(key);
-      }
-    }
-  }
-
-  set(key: string, value: V): void {
-    const nowMs = Date.now();
-    this.pruneExpired(nowMs);
-    if (this.entries.has(key)) {
-      this.entries.delete(key);
-    }
-    while (this.entries.size >= this.maxEntries) {
-      const oldestKey = this.entries.keys().next().value;
-      if (oldestKey === undefined) {
-        break;
-      }
-      this.entries.delete(oldestKey);
-    }
-    this.entries.set(key, { value, expiresAtMs: nowMs + this.ttlMs });
-  }
-
-  get(key: string): V | undefined {
-    const entry = this.entries.get(key);
-    if (!entry) {
-      return undefined;
-    }
-    if (entry.expiresAtMs <= Date.now()) {
-      this.entries.delete(key);
-      return undefined;
-    }
-    return entry.value;
-  }
-
-  delete(key: string): void {
-    this.entries.delete(key);
-  }
-}
 
 interface StaticSeedPlateAsset {
   readonly slug: string;
@@ -285,28 +228,31 @@ function adaptSanitizedSvg(
   const vb = result.viewBox;
   const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
   const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
-  const clusters: ClusterHint[] = [];
-  for (const elem of result.elements) {
-    if (!elem.bboxNorm || !elem.id) {
-      continue;
-    }
-    const minX = toSvgX(elem.bboxNorm.minX);
-    const minY = toSvgY(elem.bboxNorm.minY);
-    const maxX = toSvgX(elem.bboxNorm.maxX);
-    const maxY = toSvgY(elem.bboxNorm.maxY);
-    clusters.push({
-      id: elem.id,
-      tag: elem.tag,
-      ...(elem.text ? { text: elem.text } : {}),
+
+  // Map finalizedClusters directly so /api/explore, /api/lens/upgrade, and /api/maps/prewalk
+  // all receive full strokeWidth/closed/outerHint/clockPos metadata even on ID-less Espresso SVGs.
+  const clusters: ClusterHint[] = result.finalizedClusters.slice(0, 64).map((cluster) => {
+    const minX = toSvgX(cluster.bboxNorm.minX);
+    const minY = toSvgY(cluster.bboxNorm.minY);
+    const maxX = toSvgX(cluster.bboxNorm.maxX);
+    const maxY = toSvgY(cluster.bboxNorm.maxY);
+    return {
+      id: cluster.id,
+      tag: cluster.tag,
       bbox: { minX, minY, maxX, maxY },
       centroid: {
         x: Math.round(((minX + maxX) / 2) * 100) / 100,
         y: Math.round(((minY + maxY) / 2) * 100) / 100,
       },
-      pathIds: [elem.id],
-      nonRendered: elem.nonRendered,
-    });
-  }
+      pathIds: [cluster.id],
+      nonRendered: false,
+      ...(cluster.strokeWidth !== undefined ? { strokeWidth: cluster.strokeWidth } : {}),
+      closed: cluster.closed,
+      outerHint: cluster.outerHint,
+      clockPos: cluster.clockPos,
+    };
+  });
+
   return {
     svg: result.svg,
     viewBox: result.viewBox,
@@ -370,8 +316,14 @@ export function createBackendCoreRuntime(
   });
 
   // Tracks photo SHA digests when savePhotoBytes runs right before savePlate (bounded + 15m TTL)
-  const pendingPhotoShaByPlateId = new BoundedTtlMap<string>();
-  const capturePromptById = new BoundedTtlMap<string>();
+  const pendingPhotoShaByPlateId = new BoundedTtlMap<string>(
+    EPHEMERAL_CACHE_MAX_ENTRIES,
+    EPHEMERAL_CACHE_TTL_MS
+  );
+  const capturePromptById = new BoundedTtlMap<string>(
+    EPHEMERAL_CACHE_MAX_ENTRIES,
+    EPHEMERAL_CACHE_TTL_MS
+  );
 
   const generateEspressoAdapter = async (
     input: EspressoGenerateRequest
@@ -422,12 +374,21 @@ export function createBackendCoreRuntime(
       skip: (c) => c.req.method !== 'GET',
     });
 
-    // Strict per-IP cap on billable AI / voice generation POST endpoints (12-25/min)
-    const billablePostLimiter = createRateLimitMiddleware({
+    // Heavy generation tier (20/min/IP): Espresso/Lens/Maps generation POSTs
+    const generationPostLimiter = createRateLimitMiddleware({
       windowMs: 60_000,
       maxRequests: 20,
       trustedProxyCidrs: config.trustProxyCidrs,
-      keyPrefix: 'post-billable',
+      keyPrefix: 'post-gen',
+      skip: (c) => c.req.method !== 'POST',
+    });
+
+    // Interactive voice & finger Q&A tier (90/min/IP): never starves under generation load
+    const voicePostLimiter = createRateLimitMiddleware({
+      windowMs: 60_000,
+      maxRequests: 90,
+      trustedProxyCidrs: config.trustProxyCidrs,
+      keyPrefix: 'post-voice',
       skip: (c) => c.req.method !== 'POST',
     });
 
@@ -450,11 +411,11 @@ export function createBackendCoreRuntime(
     });
 
     app.use('/api/*', venueReadLimiter);
-    app.use('/api/explore', billablePostLimiter);
-    app.use('/api/explore/*', billablePostLimiter);
-    app.use('/api/lens/*', billablePostLimiter);
-    app.use('/api/maps/*', billablePostLimiter);
-    app.use('/api/voice/*', billablePostLimiter);
+    app.use('/api/explore', generationPostLimiter);
+    app.use('/api/lens/*', generationPostLimiter);
+    app.use('/api/maps/*', generationPostLimiter);
+    app.use('/api/voice/*', voicePostLimiter);
+    app.use('/api/explore/query', voicePostLimiter);
     app.use('/api/auth/judge-unlock', judgeUnlockLimiter);
     app.use('/api/artifacts/publish', publishLimiter);
   };
@@ -462,18 +423,14 @@ export function createBackendCoreRuntime(
   const checkReadiness = (): ReadyzResponse => {
     const dbOk = sqliteStore.ping();
     const hubStats = experienceHub.getStats();
-    const wsCounts = options.getWsCounts?.() ?? {
-      audience: hubStats.audienceCount,
-      stage: hubStats.stageCount,
-    };
     return {
       ok: dbOk && !draining,
       db: dbOk ? 'ok' : 'error',
       draining,
       espressoQueueDepth: espressoService.queueDepth,
       espressoKeyStatus: espressoService.lastKeyHealthStatus,
-      wsAudienceCount: wsCounts.audience,
-      wsStageCount: wsCounts.stage,
+      wsAudienceCount: hubStats.audienceCount,
+      wsStageCount: hubStats.stageCount,
     };
   };
 
@@ -569,8 +526,7 @@ export function createBackendCoreRuntime(
       ((targetApp) => {
         registerArtifactRoutes(targetApp, {
           getPlateByIdOrSlug: (idOrSlug) => artifactStore.getPlateByIdOrSlug(idOrSlug),
-          readPhotoBytes: (idOrSlug, plate) =>
-            artifactStore.readPhotoBytes(plate.id) ?? artifactStore.readPhotoBytes(idOrSlug),
+          readPhotoByPlateIdOrSlug: (idOrSlug) => artifactStore.readPhotoByPlateIdOrSlug(idOrSlug),
           publishPlate: (input) =>
             artifactStore.publishPlate({
               plateId: input.plateId,
@@ -606,6 +562,7 @@ export function createBackendCoreRuntime(
       return;
     }
     closed = true;
+    artifactStore.dispose();
     sqliteStore.checkpointAndClose();
     if (typeof logger.flush === 'function') {
       logger.flush();
@@ -623,7 +580,6 @@ export function createBackendCoreRuntime(
     gradiumService,
     experienceHub,
     app,
-    isDraining: () => draining,
     markDraining: () => {
       draining = true;
     },

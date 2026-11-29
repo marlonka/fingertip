@@ -1,30 +1,23 @@
 import { zValidator } from '@hono/zod-validator';
-import type { Hono, MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import type { Hono } from 'hono';
 import {
   detectImageMagicBytes,
   plateIdSchema,
   publishArtifactRequestSchema,
-  type AppLocale,
   type PlateDedication,
   type PublishArtifactResponse,
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
+import type { StoredPhotoAsset } from '../db/artifactStore.js';
 import { AppError } from '../lib/errors.js';
+import type { AppLogger } from '../lib/logger.js';
 import { validateSafeRouteIdentifier } from '../lib/pathGuards.js';
-
-export interface ArtifactsLogger {
-  readonly warn?: (obj: Record<string, unknown>, msg?: string) => void;
-  readonly error?: (obj: Record<string, unknown>, msg?: string) => void;
-}
+import { boundedBodyLimit, zodProblemHook } from '../lib/routeHelpers.js';
 
 export interface PublishArtifactInput {
   readonly plateId: string;
   readonly title?: string;
-  readonly dedicationText?: string;
-  readonly senderName?: string;
-  readonly language: AppLocale;
   readonly isPublic: boolean;
   readonly dedication?: PlateDedication;
 }
@@ -33,17 +26,14 @@ export interface ArtifactsRouteDeps {
   readonly getPlateByIdOrSlug: (
     idOrSlug: string
   ) => Promise<TactilePlate | null> | TactilePlate | null;
-  readonly readPhotoBytes: (
-    idOrSlug: string,
-    plate: TactilePlate
-  ) => Promise<Uint8Array | Buffer | null> | Uint8Array | Buffer | null;
+  readonly readPhotoByPlateIdOrSlug: (
+    idOrSlug: string
+  ) => Promise<StoredPhotoAsset | null> | StoredPhotoAsset | null;
   readonly publishPlate: (
     input: PublishArtifactInput
   ) => Promise<TactilePlate | null> | TactilePlate | null;
   readonly appOrigin?: string;
-  readonly rateLimit?: MiddlewareHandler;
-  readonly publishRateLimit?: MiddlewareHandler;
-  readonly logger?: ArtifactsLogger;
+  readonly logger?: AppLogger;
 }
 
 const PUBLISH_MAX_BODY_BYTES = 16 * 1024;
@@ -55,25 +45,8 @@ function buildShareUrl(appOrigin: string | undefined, slugOrId: string): string 
 }
 
 export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): void {
-  const applyReadLimit: MiddlewareHandler = (c, next) =>
-    deps.rateLimit ? deps.rateLimit(c, next) : next();
-  const applyPublishLimit: MiddlewareHandler = (c, next) =>
-    deps.publishRateLimit ? deps.publishRateLimit(c, next) : next();
-  const applyPublishBodyLimit = bodyLimit({
-    maxSize: PUBLISH_MAX_BODY_BYTES,
-    onError: (c) =>
-      problemResponse(c, {
-        type: 'https://fingertip.app/problems/payload-too-large',
-        title: 'Payload too large',
-        status: 413,
-        detail: 'Publish payload exceeds the 16 KB limit.',
-        instance: c.req.path,
-        code: 'payload_too_large',
-      }),
-  });
-
-  // GET /api/artifacts/:id/photo — streams persisted PNG photo bytes at 0 Espresso calls
-  app.get('/api/artifacts/:id/photo', applyReadLimit, async (c) => {
+  // GET /api/artifacts/:id/photo — single-JOIN zero-copy PNG streaming at 0 Espresso calls
+  app.get('/api/artifacts/:id/photo', async (c) => {
     const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
@@ -86,24 +59,8 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
       });
     }
 
-    const plate = await deps.getPlateByIdOrSlug(id);
-    if (!plate) {
-      return problemResponse(c, {
-        type: 'https://fingertip.app/problems/not-found',
-        title: 'Artifact not found',
-        status: 404,
-        detail: 'No persisted tactile plate matched the requested identifier.',
-        instance: c.req.path,
-        code: 'artifact_not_found',
-      });
-    }
-
-    let photoBytes = await deps.readPhotoBytes(plate.id, plate);
-    if (!photoBytes && id !== plate.id) {
-      photoBytes = await deps.readPhotoBytes(id, plate);
-    }
-
-    if (!photoBytes || photoBytes.byteLength === 0) {
+    const photo = await deps.readPhotoByPlateIdOrSlug(id);
+    if (!photo || photo.bytes.byteLength === 0) {
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/photo-not-found',
         title: 'Artifact photo not found',
@@ -114,8 +71,8 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
       });
     }
 
-    if (detectImageMagicBytes(photoBytes) !== 'image/png') {
-      deps.logger?.warn?.({ plateId: plate.id }, 'Rejected non-PNG persisted photo bytes');
+    if (detectImageMagicBytes(photo.bytes) !== 'image/png') {
+      deps.logger?.warn?.({ plateId: id }, 'Rejected non-PNG persisted photo bytes');
       return problemResponse(c, {
         type: 'https://fingertip.app/problems/invalid-media',
         title: 'Invalid media format',
@@ -126,19 +83,16 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
       });
     }
 
-    const bodyCopy = new Uint8Array(photoBytes.byteLength);
-    bodyCopy.set(photoBytes);
-
-    return c.body(bodyCopy, 200, {
-      'Content-Type': 'image/png',
+    return c.body(photo.bytes, 200, {
+      'Content-Type': photo.mimeType,
       'Cache-Control': 'public, max-age=86400, immutable',
       'X-Content-Type-Options': 'nosniff',
-      'Content-Length': String(bodyCopy.byteLength),
+      'Content-Length': String(photo.bytes.byteLength),
     });
   });
 
   // GET /api/artifacts/:id — returns persisted TactilePlate at 0 Espresso calls
-  app.get('/api/artifacts/:id', applyReadLimit, async (c) => {
+  app.get('/api/artifacts/:id', async (c) => {
     const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
@@ -170,21 +124,15 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
   // POST /api/artifacts/publish — persists dedication, senderName, and public visibility
   app.post(
     '/api/artifacts/publish',
-    applyPublishBodyLimit,
-    applyPublishLimit,
-    zValidator('json', publishArtifactRequestSchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid publish request',
-          status: 400,
-          detail: 'Publish payload failed schema validation.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
+    boundedBodyLimit(PUBLISH_MAX_BODY_BYTES, 'Publish payload exceeds the 16 KB limit.'),
+    zValidator(
+      'json',
+      publishArtifactRequestSchema,
+      zodProblemHook({
+        title: 'Invalid publish request',
+        detail: 'Publish payload failed schema validation.',
+      })
+    ),
     async (c) => {
       const payload = c.req.valid('json');
       const trimmedDedication = payload.dedicationText?.trim() ?? '';
@@ -204,9 +152,6 @@ export function registerArtifactRoutes(app: Hono, deps: ArtifactsRouteDeps): voi
         updated = await deps.publishPlate({
           plateId: payload.plateId,
           ...(payload.title !== undefined ? { title: payload.title } : {}),
-          ...(trimmedDedication.length > 0 ? { dedicationText: trimmedDedication } : {}),
-          ...(trimmedSender.length > 0 ? { senderName: trimmedSender } : {}),
-          language: payload.language,
           isPublic: payload.isPublic,
           ...(dedication !== undefined ? { dedication } : {}),
         });

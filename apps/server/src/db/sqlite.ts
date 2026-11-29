@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import * as sqlite from 'node:sqlite';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 export interface SqliteStoreOptions {
   readonly dbPath: string;
@@ -76,6 +76,7 @@ export class SqliteStore {
   readonly db: DatabaseSync;
   readonly dbPath: string;
   readonly isMemory: boolean;
+  private readonly pingStmt: StatementSync;
   private closed = false;
 
   constructor(options: SqliteStoreOptions) {
@@ -99,6 +100,11 @@ export class SqliteStore {
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec(SCHEMA_SQL);
     this.ensurePlatesColumns();
+    this.pingStmt = this.db.prepare('SELECT 1 AS ok');
+  }
+
+  get isClosed(): boolean {
+    return this.closed;
   }
 
   private ensurePlatesColumns(): void {
@@ -113,8 +119,7 @@ export class SqliteStore {
       return false;
     }
     try {
-      const stmt = this.db.prepare('SELECT 1 AS ok');
-      const row = stmt.get() as { ok?: number } | undefined;
+      const row = this.pingStmt.get() as { ok?: number } | undefined;
       return row?.ok === 1;
     } catch {
       return false;

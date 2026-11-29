@@ -19,10 +19,11 @@ import {
   type VoiceTokenResponse,
 } from '@fingertip/shared';
 import { loadConfig } from '../src/config.js';
-import { ArtifactStore } from '../src/db/artifactStore.js';
+import { ArtifactStore, MAX_CAPTURES } from '../src/db/artifactStore.js';
 import { SqliteStore } from '../src/db/sqlite.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
 import { AppError, unprocessableEntityError } from '../src/lib/errors.js';
+import { EspressoQueue } from '../src/lib/espressoQueue.js';
 import { SafeHttpClient } from '../src/lib/httpClient.js';
 import { resolveClientIp } from '../src/middleware/rateLimit.js';
 import type {
@@ -219,20 +220,38 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(connectTokens).not.toContain('wss:');
   });
 
-  it('enforces Venue-NAT per-IP rate limiting with 429, Retry-After, and RFC 9457 problem+json without blocking other IPs', async () => {
+  it('enforces single-token deduction on POST /api/explore, isolates post-gen from post-voice buckets, and blocks spoofed Fly-Client-IP on Cloud Run', async () => {
     const { app } = createTestRuntime();
+    const cloudRunProxyEnv = { incoming: { socket: { remoteAddress: '169.254.1.1' } } };
 
-    // billablePostLimiter allows 20 POST/min per Fly-Client-IP on /api/voice/*; request #21 must return 429
+    // POST /api/explore must deduct exactly 1 token (not 2) from post-gen (20/min/IP),
+    // and rotating Fly-Client-IP on Cloud Run (FLY_APP_NAME unset) must NOT bypass the bucket.
     let twentyFirstRes: Response | null = null;
     for (let i = 1; i <= 21; i += 1) {
-      const res = await app.request('http://localhost/api/voice/token', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Fly-Client-IP': '203.0.113.42',
+      const res = await app.request(
+        'http://localhost/api/explore',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': '203.0.113.42',
+            'Fly-Client-IP': `198.51.100.${String(i)}`,
+          },
+          body: JSON.stringify({
+            prompt: 'I want to feel a cat',
+            language: 'en',
+            appLocale: 'en',
+            includeLiveWeb: false,
+          }),
         },
-        body: JSON.stringify({ channel: 'tts', language: 'en' }),
-      });
+        cloudRunProxyEnv
+      );
+      if (i === 1) {
+        expect(res.headers.get('x-ratelimit-limit')).toBe('20');
+        expect(res.headers.get('x-ratelimit-remaining')).toBe('19');
+      } else if (i === 2) {
+        expect(res.headers.get('x-ratelimit-remaining')).toBe('18');
+      }
       if (i <= 20) {
         expect(res.status).toBe(200);
       } else {
@@ -251,16 +270,43 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(problem.code).toBe('rate_limit_exceeded');
     expect(problem.retryAfterSeconds).toBeGreaterThanOrEqual(1);
 
-    // Distinct client IP remains unthrottled
-    const otherIpRes = await app.request('http://localhost/api/voice/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Fly-Client-IP': '203.0.113.99',
+    // Interactive voice tier (90/min/IP) MUST NOT starve when post-gen is exhausted for the same IP
+    const voiceSameIpRes = await app.request(
+      'http://localhost/api/voice/token',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '203.0.113.42',
+        },
+        body: JSON.stringify({ channel: 'tts', language: 'en' }),
       },
-      body: JSON.stringify({ channel: 'tts', language: 'en' }),
-    });
+      cloudRunProxyEnv
+    );
+    expect(voiceSameIpRes.status).toBe(200);
+    expect(voiceSameIpRes.headers.get('x-ratelimit-limit')).toBe('90');
+    expect(voiceSameIpRes.headers.get('x-ratelimit-remaining')).toBe('89');
+
+    // Distinct client IP remains unthrottled on post-gen
+    const otherIpRes = await app.request(
+      'http://localhost/api/explore',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '203.0.113.99',
+        },
+        body: JSON.stringify({
+          prompt: 'I want to feel a cat',
+          language: 'en',
+          appLocale: 'en',
+          includeLiveWeb: false,
+        }),
+      },
+      cloudRunProxyEnv
+    );
     expect(otherIpRes.status).toBe(200);
+    expect(otherIpRes.headers.get('x-ratelimit-remaining')).toBe('19');
   });
 
   it('gates /api/voice/token behind constant-time Judge Unlock HttpOnly SameSite=Strict cookie', async () => {
@@ -430,10 +476,12 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(refUpgrade.status).toBe(200);
     const refCall = recordedCalls.at(0);
     expect(refCall?.referenceImage).toBeDefined();
-    expect(refCall?.referenceImage?.mimeType).toBe('image/png');
     expect(Array.from(refCall?.referenceImage?.bytes ?? [])).toEqual(Array.from(VALID_PNG_BYTES));
+    // labels: true MUST propagate into compileEspressoPrompt (never emit contradictory "strictly zero text labels")
+    expect(refCall?.labels).toBe(true);
+    expect(refCall?.prompt?.toLowerCase()).not.toContain('strictly zero text labels');
 
-    // Lane 3b: espresso_diagram MUST send text-only (referenceImage undefined)
+    // Lane 3b: espresso_diagram MUST send text-only (referenceImage undefined) and honor labels: true vs false
     const diagramUpgrade = await app.request('http://localhost/api/lens/upgrade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -450,6 +498,26 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(diagramUpgrade.status).toBe(200);
     const diagramCall = recordedCalls.at(1);
     expect(diagramCall?.referenceImage).toBeUndefined();
+    expect(diagramCall?.labels).toBe(true);
+    expect(diagramCall?.prompt?.toLowerCase()).not.toContain('strictly zero text labels');
+
+    const unlabeledUpgrade = await app.request('http://localhost/api/lens/upgrade', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        captureId: analyzed.captureId,
+        mode: 'espresso_diagram',
+        caption: 'plant cell diagram',
+        language: 'en',
+        appLocale: 'en',
+        labels: false,
+        photo: false,
+      }),
+    });
+    expect(unlabeledUpgrade.status).toBe(200);
+    const unlabeledCall = recordedCalls.at(2);
+    expect(unlabeledCall?.labels).toBe(false);
+    expect(unlabeledCall?.prompt?.toLowerCase()).toContain('strictly zero text labels');
   });
 
   it('HTML-escapes senderName/dedication on /feel/:id SSR OG tags and enforces the anti-spoiler invariant', async () => {
@@ -699,7 +767,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(guitar.svg).not.toContain('ft_acoustic-guitar_ft_acoustic-guitar_');
   });
 
-  it('defaults /api/explore/draft to zero-label outer-contour tactile plates for blind voice requests and answers /api/explore/query via pointerNorm', async () => {
+  it('defaults /api/explore SSE to zero-label outer-contour plates, matches /api/commons?q= by slug, and answers /api/explore/query via pointerNorm', async () => {
     const recordedCalls: EspressoGenerateInput[] = [];
     const runtime = createTestRuntime({
       hydrateSeedPlates: true,
@@ -715,7 +783,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       },
     });
 
-    const draftRes = await runtime.app.request('http://localhost/api/explore/draft', {
+    const exploreRes = await runtime.app.request('http://localhost/api/explore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -725,16 +793,29 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         includeLiveWeb: false,
       }),
     });
-    expect(draftRes.status).toBe(200);
-    const draftBody = (await draftRes.json()) as { plate: TactilePlate };
-    expect(draftBody.plate.title).toBe('Cat');
-    expect(draftBody.plate.kind).toBe('drawing');
+    expect(exploreRes.status).toBe(200);
+    const events = parseSseEvents(await exploreRes.text());
+    const plateEvent = events.find((e) => e.type === 'plate_ready');
+    expect(plateEvent).toBeDefined();
+    if (plateEvent && plateEvent.type === 'plate_ready') {
+      expect(plateEvent.plate.title).toBe('Cat');
+      expect(plateEvent.plate.kind).toBe('drawing');
+    }
     expect(recordedCalls).toHaveLength(1);
     expect(recordedCalls.at(0)?.labels).toBe(false);
     expect(recordedCalls.at(0)?.photo).toBe(false);
     expect(recordedCalls.at(0)?.prompt).toContain('9:16 vertical portrait');
     expect(recordedCalls.at(0)?.prompt).toContain('thick black outer outline contour');
     expect(recordedCalls.at(0)?.prompt).toContain('strictly zero text labels');
+
+    // /api/commons?q=human-heart must match by slug in SQL (no SQL vs JS filter mismatch)
+    const slugSearchRes = await runtime.app.request(
+      'http://localhost/api/commons?q=human-heart',
+      { method: 'GET' }
+    );
+    expect(slugSearchRes.status).toBe(200);
+    const slugMatches = (await slugSearchRes.json()) as PlateSummary[];
+    expect(slugMatches.some((p) => p.slug === 'human-heart')).toBe(true);
 
     // Touch-anchored query resolves the aorta arch on the 360x580 portrait heart plate from pointerNorm alone
     const queryRes = await runtime.app.request('http://localhost/api/explore/query', {
@@ -748,6 +829,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       }),
     });
     expect(queryRes.status).toBe(200);
+    expect(queryRes.headers.get('x-ratelimit-limit')).toBe('90');
     const queryBody = (await queryRes.json()) as {
       answer: string;
       highlightRegionIds: string[];
@@ -941,14 +1023,30 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(fetchCount).toBe(0);
 
     const metadataClient = new SafeHttpClient({
-      allowedHosts: ['169.254.169.254'],
+      allowedHosts: [
+        '169.254.169.254',
+        '[::ffff:7f00:1]',
+        '[::ffff:a9fe:a9fe]',
+        '[::ffff:ac10:1]',
+        '[::ffff:6440:1]',
+        '[::ffff:0:1]',
+      ],
       fetchImpl: redirectStub,
     });
-    await expect(
-      metadataClient.fetchRaw('https://169.254.169.254/latest/meta-data/')
-    ).rejects.toMatchObject({
-      code: 'ssrf_private_ip_blocked',
-    });
+    for (const privateUrl of [
+      'https://169.254.169.254/latest/meta-data/',
+      'https://[::ffff:127.0.0.1]/admin',
+      'https://[::ffff:7f00:1]/admin',
+      'https://[::ffff:169.254.169.254]/latest/meta-data/',
+      'https://[::ffff:a9fe:a9fe]/latest/meta-data/',
+      'https://[::ffff:172.16.0.1]/internal',
+      'https://[::ffff:100.64.0.1]/cgnat',
+      'https://[::ffff:0.0.0.1]/zero',
+    ]) {
+      await expect(metadataClient.fetchRaw(privateUrl)).rejects.toMatchObject({
+        code: 'ssrf_private_ip_blocked',
+      });
+    }
     expect(fetchCount).toBe(0);
 
     let redirectErr: unknown;
@@ -963,17 +1061,107 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect((redirectErr as AppError).code).toBe('upstream_redirect_blocked');
   });
 
-  it('rejects spoofed Fly-Client-IP from untrusted sockets while trusting Fly.io IPv6 6PN (fdaa::/16 via fc00::/7)', () => {
-    const spoofedReq = new Request('http://localhost/api/voice/token', {
+  it('rejects spoofed Fly-Client-IP on Cloud Run and fails closed without remoteAddress while honoring Fly 6PN when trustFlyClientIp is true', () => {
+    const spoofedFlyOnly = new Request('http://localhost/api/voice/token', {
       headers: {
         'Fly-Client-IP': '203.0.113.55',
-        'X-Forwarded-For': '203.0.113.55',
+      },
+    });
+    const spoofedBoth = new Request('http://localhost/api/voice/token', {
+      headers: {
+        'Fly-Client-IP': '203.0.113.55',
+        'X-Forwarded-For': '198.51.100.88',
       },
     });
 
-    expect(resolveClientIp(spoofedReq, undefined, '198.51.100.7')).toBe('198.51.100.7');
-    expect(resolveClientIp(spoofedReq, undefined, '2001:db8::99')).toBe('2001:db8::99');
-    expect(resolveClientIp(spoofedReq, undefined, 'fdaa:0:1234:a7b:89::2')).toBe('203.0.113.55');
+    // Absent remoteAddress fails closed to 'unknown' (never trusts spoofable headers)
+    expect(resolveClientIp(spoofedBoth, undefined, undefined)).toBe('unknown');
+    // Direct untrusted sockets ignore all proxy headers even if trustFlyClientIp is true
+    expect(resolveClientIp(spoofedBoth, undefined, '198.51.100.7', { trustFlyClientIp: true })).toBe(
+      '198.51.100.7'
+    );
+    expect(resolveClientIp(spoofedBoth, undefined, '2001:db8::99', { trustFlyClientIp: true })).toBe(
+      '2001:db8::99'
+    );
+    // Cloud Run GFE internal socket (trustFlyClientIp: false) ignores Fly-Client-IP and uses X-Forwarded-For / socket IP
+    expect(resolveClientIp(spoofedBoth, undefined, '169.254.1.1', { trustFlyClientIp: false })).toBe(
+      '198.51.100.88'
+    );
+    expect(resolveClientIp(spoofedFlyOnly, undefined, '169.254.1.1', { trustFlyClientIp: false })).toBe(
+      '169.254.1.1'
+    );
+    // Fly.io IPv6 6PN socket (fdaa::/16 via fc00::/7) honors Fly-Client-IP when trustFlyClientIp: true
+    expect(
+      resolveClientIp(spoofedFlyOnly, undefined, 'fdaa:0:1234:a7b:89::2', {
+        trustFlyClientIp: true,
+      })
+    ).toBe('203.0.113.55');
+  });
+
+  it('decouples EspressoQueue >= 600ms dispatch pacing from slow HTTP round-trips and enforces maxConcurrency + FIFO capture caps', async () => {
+    let fakeNowMs = 1_000;
+    const sleepCalls: number[] = [];
+    const queue = new EspressoQueue({
+      minSpacingMs: 600,
+      maxConcurrency: 3,
+      now: () => fakeNowMs,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+        fakeNowMs += ms;
+      },
+    });
+
+    const dispatchTimes: number[] = [];
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const resolvers: Array<() => void> = [];
+
+    const runSlowTask = (id: number) =>
+      queue.enqueue(async () => {
+        dispatchTimes.push(fakeNowMs);
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        await new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        });
+        inFlight -= 1;
+        return id;
+      });
+
+    // Launch 4 slow renders with maxConcurrency=3: first 3 must overlap in-flight, spaced >= 600ms apart
+    const p1 = runSlowTask(1);
+    const p2 = runSlowTask(2);
+    const p3 = runSlowTask(3);
+    const p4 = runSlowTask(4);
+
+    // Drain microtask queue cleanly until first 3 tasks are concurrently in-flight
+    await new Promise((r) => setImmediate(r));
+    expect(dispatchTimes).toEqual([1_000, 1_600, 2_200]);
+    expect(peakInFlight).toBe(3);
+    expect(sleepCalls).toEqual([600, 600]);
+
+    // Trigger 429 Retry-After backoff before releasing task 1 so task 4 pauses cleanly
+    queue.backoffUntil(2);
+    resolvers.shift()?.();
+    await new Promise((r) => setImmediate(r));
+    expect(dispatchTimes).toEqual([1_000, 1_600, 2_200, 4_200]);
+
+    while (resolvers.length > 0) {
+      resolvers.shift()?.();
+    }
+    expect(await Promise.all([p1, p2, p3, p4])).toEqual([1, 2, 3, 4]);
+    expect(queue.depth).toBe(0);
+
+    // Cloud Run /tmp OOM guard: ArtifactStore.saveCapture enforces FIFO MAX_CAPTURES cap
+    const storeRuntime = createTestRuntime();
+    const ids: string[] = [];
+    for (let i = 0; i < MAX_CAPTURES + 3; i += 1) {
+      ids.push(storeRuntime.artifactStore.saveCapture(VALID_PNG_BYTES).id);
+    }
+    expect(storeRuntime.artifactStore.getCapture(ids[0]!)).toBeNull();
+    expect(storeRuntime.artifactStore.getCapture(ids[2]!)).toBeNull();
+    expect(storeRuntime.artifactStore.getCapture(ids[3]!)).not.toBeNull();
+    expect(storeRuntime.artifactStore.getCapture(ids.at(-1)!)).not.toBeNull();
   });
 
   it('prefixes /api/lens/analyze region pathIds to match SVG IDs and propagates 502 errors when configured Gemini fails', async () => {
