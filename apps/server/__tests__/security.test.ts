@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Hono } from 'hono';
 import { SaxesParser } from 'saxes';
 import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
 import {
   GEMINI_MODELS,
+  type TactilePlate,
   appLocaleSchema,
   decodeBase64ToBytes,
   detectImageMagicBytes,
@@ -11,11 +16,13 @@ import {
 } from '@fingertip/shared';
 import { loadConfig } from '../src/config.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
+import { createRateLimitMiddleware } from '../src/middleware/rateLimit.js';
 import { sanitizeSvg } from '../src/security/svgSanitizer.js';
 import { GeminiTriadService } from '../src/services/gemini.js';
 import { GeminiLiveTokenService } from '../src/services/geminiLive.js';
 import { GradiumService } from '../src/services/gradium.js';
 import { TavilyService } from '../src/services/tavily.js';
+import { createExperienceHub } from '../src/ws/experienceHub.js';
 
 const VALID_PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -158,5 +165,159 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
       }
     }
     expect(hit429).toBe(true);
+  });
+
+  it('4. publish requires a judge session, never rewrites a public plate in place, and the login body is capped', async () => {
+    const envInput: NodeJS.ProcessEnv = {
+      NODE_ENV: 'production',
+      DB_PATH: ':memory:',
+      APP_ORIGIN: 'https://fingertip.app',
+      JUDGE_PASSCODE: 'berlin-sec-2026',
+    };
+    const rt = createBackendCoreRuntime({
+      config: loadConfig(envInput),
+      hydrateSeedPlates: false,
+      geminiService: new GeminiTriadService({ apiKey: '' }),
+      geminiLiveService: new GeminiLiveTokenService({ apiKey: '' }),
+      tavilyService: new TavilyService({ apiKey: '' }),
+      gradiumService: new GradiumService({ apiKey: '' }),
+    });
+    activeRuntimes.push(rt);
+
+    const plate: TactilePlate = {
+      id: 'pl_0123456789abcdef',
+      slug: 'owner-plate-pl012345',
+      title: 'Owner title',
+      prompt: 'a lighthouse',
+      kind: 'drawing',
+      category: 'objects',
+      language: 'en',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
+      viewBox: { x: 0, y: 0, width: 10, height: 10 },
+      photoUrl: null,
+      livingAid: {
+        mode: 'static',
+        flowPaths: [],
+        strings: [],
+        chartLut: [],
+        comparisonMarkers: [],
+        regions: [],
+        overviewSummary: 'A lighthouse.',
+      },
+      citations: [],
+      isPublic: false,
+      isSeeded: false,
+      generationMs: 1,
+      createdAt: new Date().toISOString(),
+    };
+    rt.artifactStore.savePlate(plate);
+
+    const publish = (body: Record<string, unknown>, cookie?: string): Promise<Response> =>
+      Promise.resolve(
+        rt.app.request('https://fingertip.app/api/artifacts/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+          body: JSON.stringify(body),
+        })
+      );
+
+    // Anonymous callers cannot flip visibility or rename a plate
+    const anon = await publish({ plateId: plate.id, title: 'Defaced', isPublic: true });
+    expect(anon.status).toBe(401);
+    expect(rt.artifactStore.getPlateById(plate.id)).toMatchObject({
+      title: 'Owner title',
+      isPublic: false,
+    });
+
+    const unlock = await rt.app.request('https://fingertip.app/api/auth/judge-unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: 'berlin-sec-2026' }),
+    });
+    const cookie = (unlock.headers.get('set-cookie') ?? '').split(';').at(0) ?? '';
+
+    // First publish of a private plate updates it in place
+    const first = await publish({ plateId: plate.id, isPublic: true }, cookie);
+    expect(first.status).toBe(200);
+    expect(((await first.json()) as { id: string }).id).toBe(plate.id);
+
+    // Once public, a rename or unpublish by slug or id lands on a copy and leaves the original intact
+    const rename = await publish({ plateId: plate.slug, title: 'Defaced', isPublic: false }, cookie);
+    expect(rename.status).toBe(200);
+    expect(((await rename.json()) as { id: string }).id).not.toBe(plate.id);
+    expect(rt.artifactStore.getPlateById(plate.id)).toMatchObject({
+      title: 'Owner title',
+      isPublic: true,
+    });
+
+    // Oversized unauthenticated login bodies are refused before being parsed
+    const oversized = await rt.app.request('https://fingertip.app/api/auth/judge-unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: 'x', pad: 'p'.repeat(8 * 1024) }),
+    });
+    expect(oversized.status).toBe(413);
+  });
+
+  it('5. rate limiter buckets an IPv6 /64 as one client while keeping other prefixes separate', async () => {
+    const app = new Hono();
+    app.use('*', createRateLimitMiddleware({ windowMs: 60_000, maxRequests: 2, trustedProxyCidrs: [] }));
+    app.get('/', (c) => c.text('ok'));
+    const from = async (remoteAddress: string): Promise<number> =>
+      (await app.request('http://localhost/', {}, { incoming: { socket: { remoteAddress } } })).status;
+
+    expect(await from('2001:db8:aa:1::1')).toBe(200);
+    expect(await from('2001:db8:aa:1::2')).toBe(200);
+    expect(await from('2001:db8:aa:1:ffff::3')).toBe(429);
+    expect(await from('2001:db8:aa:2::1')).toBe(200);
+  });
+
+  it('6. stage sockets that never authenticate cannot lock the real stage host out', async () => {
+    const stageHostSecret = randomUUID();
+    const hub = createExperienceHub({
+      stageHostSecret,
+      allowedOrigins: ['https://fingertip.app'],
+      maxStageSockets: 2,
+    });
+    const server = createServer();
+    hub.attach(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `ws://127.0.0.1:${String((server.address() as AddressInfo).port)}/ws/stage`;
+    const connect = (): WebSocket => new WebSocket(url, { origin: 'https://fingertip.app' });
+    const opened = (ws: WebSocket): Promise<void> =>
+      new Promise((resolve, reject) => {
+        ws.once('open', () => resolve());
+        ws.once('error', reject);
+      });
+
+    try {
+      // Fill every slot with sockets that stay silent
+      const squatters = [connect(), connect()];
+      await Promise.all(squatters.map(opened));
+
+      const host = connect();
+      const reply = new Promise<string>((resolve, reject) => {
+        host.once('message', (data) => resolve(String(data)));
+        host.once('error', reject);
+      });
+      await opened(host);
+      host.send(JSON.stringify({ type: 'auth', token: stageHostSecret }));
+      expect(JSON.parse(await reply)).toMatchObject({ type: 'auth_ok' });
+
+      // Authenticated hosts are never evicted: with both slots authenticated the hub refuses
+      const second = connect();
+      const secondReply = new Promise<string>((resolve, reject) => {
+        second.once('message', (data) => resolve(String(data)));
+        second.once('error', reject);
+      });
+      await opened(second);
+      second.send(JSON.stringify({ type: 'auth', token: stageHostSecret }));
+      expect(JSON.parse(await secondReply)).toMatchObject({ type: 'auth_ok' });
+      await expect(opened(connect())).rejects.toThrow(/503/);
+      expect(hub.getStats().authenticatedStageCount).toBe(2);
+    } finally {
+      await hub.closeAll();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
