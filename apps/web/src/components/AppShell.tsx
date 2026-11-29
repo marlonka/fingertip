@@ -76,8 +76,8 @@ export function AppShell({
 
       {/* Whisper-quiet 40px F13 Top Header: [H5 Mark] Fingertip ········ optional status */}
       <header className="f13-safe-top sticky top-0 z-20 shrink-0 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-bg)]">
-        <div className="flex h-[40px] w-full items-center justify-between gap-3 px-3">
-          <span className="flex shrink-0 items-center gap-2 text-[0.875rem] font-medium leading-none tracking-[0.24px] text-[var(--ft-fg)]">
+        <div className="flex min-h-[40px] w-full items-center justify-between gap-3 px-3 py-1">
+          <span className="flex shrink-0 items-center gap-2 text-[0.875rem] font-medium leading-normal tracking-[0.24px] text-[var(--ft-fg)]">
             <FingertipMark width={18} height={18} />
             <span>Fingertip</span>
           </span>
@@ -85,7 +85,7 @@ export function AppShell({
           {statusText ? (
             <span
               aria-hidden="true"
-              className="f13-tnum truncate text-[0.75rem] font-normal leading-none tracking-[0.24px] text-[var(--ft-ink-secondary)]"
+              className="f13-tnum min-w-0 truncate py-0.5 text-[0.75rem] font-normal leading-normal tracking-[0.24px] text-[var(--ft-ink-secondary)]"
             >
               {statusText}
             </span>

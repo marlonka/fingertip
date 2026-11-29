@@ -1054,7 +1054,7 @@ export function ExplorePage(): JSX.Element {
             type="button"
             data-voice-connect-button="true"
             onClick={() => void startLiveSession()}
-            className="flex h-[48px] w-full shrink-0 items-center justify-center rounded-none border-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 text-[0.875rem] font-medium leading-none tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
+            className="flex min-h-[48px] w-full shrink-0 items-center justify-center rounded-none border-0 border-t-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-accent)] px-4 py-2 text-[0.875rem] font-medium leading-normal tracking-[0.24px] text-[var(--ft-accent-ink)] hover:bg-[var(--ft-accent-hover)]"
           >
             {liveState === 'error' ? 'Tap to reconnect voice' : 'Tap to start voice'}
           </button>
