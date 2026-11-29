@@ -12,16 +12,16 @@ Both teammates and all AI agents MUST advance **`main`** in **one unified direct
   git fetch origin --prune && git status -sb && git pull --rebase --autostash origin main && git log --oneline -n 10 && git branch -a
   ```
 - If a rebase conflict occurs, **stop immediately and resolve or report it** before making further edits.
-- Check recent commits (and Florian's `tools/` live commit tracker) so you never duplicate work your teammate just started or landed.
+- Check recent commits so you never duplicate work your teammate just started or landed.
 
 ### B. Clear Territory & Shared-Contract Discipline
 - **Shared foundation (`packages/shared/`, root `package.json`, `package-lock.json`):** Change in small, atomic commits and push to `main` **first** so both teammates and all agents build against the exact same types, schemas, brand tokens, and lockfile.
-- **Disjoint working areas:** Respect active ownership so two people/agents never edit the same file at once (e.g., `tools/` is Florian's live collaboration tooling; `apps/server/` and `apps/web/` split cleanly by module/page; `docs/pitch/` stays isolated from app code).
+- **Disjoint working areas:** Respect active ownership so two people/agents never edit the same file at once (e.g., `apps/server/` and `apps/web/` split cleanly by module/page; `docs/pitch/` stays isolated from app code).
 - **No silent architecture pivots:** If a contract, model, or design choice must change, update `docs/` or `packages/shared/` on `main` first instead of coding in a conflicting direction.
 
 ### C. Advance `main` Cleanly — Short-Lived Worktrees & Zero Trash Branches
 - **`main` is the single source of truth and must ALWAYS stay green, buildable, and demo-ready.**
-- **Small, focused changes** (docs, config, single-owner fixes): Commit directly on synced `main` with scoped [Conventional Commits](https://www.conventionalcommits.org/) (`feat(web):`, `feat(server):`, `feat(tools):`, `fix(security):`, `docs:`, `chore:`) so the `tools/` tracker stays crystal-clear, verify checks, and push promptly.
+- **Small, focused changes** (docs, config, single-owner fixes): Commit directly on synced `main` with scoped [Conventional Commits](https://www.conventionalcommits.org/) (`feat(web):`, `feat(server):`, `fix(security):`, `docs:`, `chore:`), verify checks, and push promptly.
 - **Parallel features & agent swarm worktrees:** Use **short-lived** branches/worktrees (`feat/<area>`, `fix/<area>`) aimed at landing within **< 60 minutes** — never let branches diverge for hours.
 - **Merge to `main` as soon as a slice is verified and green:**
   1. Rebase onto latest `origin/main` (`git fetch origin --prune && git rebase origin/main`).

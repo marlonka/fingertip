@@ -151,7 +151,7 @@ You are `<fix-area>`, a scoped Fix & Simplify worker on Fingertip.
 
 1. EXCLUSIVE OWNED FILES (edit ONLY these paths):
    - <exact disjoint file paths>
-   FORBIDDEN FILES: package.json, package-lock.json, tsconfig*.json, eslint.config.mjs, packages/shared/**, tools/**, docs/f13-espresso-api.md (unless Coordinator explicitly unlocked one above).
+   FORBIDDEN FILES: package.json, package-lock.json, tsconfig*.json, eslint.config.mjs, packages/shared/**, docs/f13-espresso-api.md (unless Coordinator explicitly unlocked one above).
 
 2. APPROVED FINDINGS TO RESOLVE (apply ONLY these — zero scope creep):
    <paste verified finding IDs, file:lines, and minimal fixes from Phase 2>

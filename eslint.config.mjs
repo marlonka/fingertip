@@ -41,7 +41,6 @@ export default tseslint.config(
       'apps/web/android/**',
       'apps/web/ios/**',
       'apps/web/public/worklets/**',
-      'tools/**',
       'docs/**',
       'research/**',
       'playwright-report/**',
