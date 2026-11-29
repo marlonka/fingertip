@@ -6,6 +6,10 @@
 
 <p align="center"><b>Seeing by feeling.</b></p>
 
+<p align="center">
+  <img src="./docs/brand/hackathon-winners-banner.svg" width="100%" alt="Big Berlin Hackathon 2026 by TECH EUROPE — Double First Prize: 1st Prize F13 Track Winner (Visualize Anything) and 1st Prize Google DeepMind Side Challenge Winner (Best Use of Gemini)." />
+</p>
+
 https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 
 <p align="center">
@@ -19,9 +23,10 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 </p>
 
 <p align="center">
+  <img alt="1st Prize: F13 Track Winner" src="https://img.shields.io/badge/1st%20Prize-F13%20Track%20Winner-FFCF22?style=flat-square" />
+  <img alt="1st Prize: Google DeepMind Side Challenge" src="https://img.shields.io/badge/1st%20Prize-Google%20DeepMind-FFCF22?style=flat-square" />
   <img alt="Core Partners: F13, Gemini, Gradium, Tavily, Aikido" src="https://img.shields.io/badge/Partners-F13%20%C2%B7%20Gemini%20%C2%B7%20Gradium%20%C2%B7%20Tavily%20%C2%B7%20Aikido-111111?style=flat-square" />
-  <img alt="F13 Track: Visualize Anything" src="https://img.shields.io/badge/F13%20Track-Visualize%20Anything-FFCF22?style=flat-square" />
-  <a href="./SECURITY.md"><img alt="Security: Aikido 0-Vuln Target" src="https://img.shields.io/badge/Security-Aikido%200--Vuln%20Target-555555?style=flat-square" /></a>
+  <a href="#aikido-security-report"><img alt="Security: Aikido 0 Issues" src="https://img.shields.io/badge/Aikido%20Security-0%20Issues-555555?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-555555?style=flat-square" /></a>
 </p>
 
