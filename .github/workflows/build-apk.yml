@@ -74,11 +74,14 @@ jobs:
         run: npx --workspace=@fingertip/web cap sync android
 
       - name: Build Android APK and SHA-256 checksum
+        # Signing material is only handed to builds of main itself. Pull requests (ref
+        # refs/pull/N/merge) and manual dispatches from other branches run code that has not
+        # landed on main, so they always get an empty keystore and build the debug variant.
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          FINGERTIP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          FINGERTIP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          FINGERTIP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          FINGERTIP_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          FINGERTIP_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_ALIAS || '' }}
+          FINGERTIP_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           keystore_path=""
@@ -129,7 +132,8 @@ jobs:
   publish-release:
     name: Publish Rolling APK Release
     needs: build-android
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
+    # Only main may update the rolling release, including for manual dispatches.
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
