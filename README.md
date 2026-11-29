@@ -4,10 +4,18 @@
 
 <h1 align="center">Fingertip</h1>
 
+<p align="center"><b>Seeing by feeling.</b></p>
+
+https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
+
 <p align="center">
-  <b>For the first time, blind people don't just hear what the world looks like — they can ask for any shape and feel it under their own fingers.</b><br />
-  Physical tactile reliefs take weeks for a specialist to produce. With Fingertip, you simply speak, and in seconds your fingertip glides along the real geometry of what you asked for — feeling raised contours, zooming in by voice, and hearing every element explained right under your touch.<br />
-  Powered by native SVGs from <b>F13 Espresso</b>, <b>Gemini 3.8 Live</b> + <b>Gemini 4 Neon</b>, <b>Gradium</b>, and <b>Aikido Security</b>.
+  <sub>▶ 1:45 demo. Turn the sound on: it is a real session, one voice asking and the app answering.</sub>
+</p>
+
+<p align="center">
+  <b>Blind people are usually told what the world looks like. With Fingertip they ask for any shape out loud and feel it under their own finger.</b><br />
+  A tactile relief takes a specialist weeks to make. Fingertip draws one in a minute or two: you speak, and your fingertip glides along the real geometry of what you asked for, feeling raised contours, zooming in by voice and hearing each part named under your touch.<br />
+  Built on native SVGs from <b>F13 Espresso</b>, with <b>Gemini 3.8 Live</b>, <b>Gemini 4 Neon</b>, <b>Gradium</b> and <b>Aikido Security</b>.
 </p>
 
 <p align="center">
