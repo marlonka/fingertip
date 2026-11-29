@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `d5ac00adb839f55b` (schema `1.0.0`)
-- **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 27 static assets
-- **Edges:** 493 total · **Diagnostics:** 10 errors, 0 warnings
+- **Graph Digest:** `9ab93c4084d8b9da` (schema `1.0.0`)
+- **Nodes:** 81 modules · 20 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 4 DB tables · 27 static assets
+- **Edges:** 494 total · **Diagnostics:** 10 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -31,7 +31,7 @@ flowchart LR
   X_http["HTTP Endpoints (20)"]
   X_ws["WebSocket Channels (3)"]
   X_partners["External Partners (4)"]
-  X_db["SQLite Tables (3)"]
+  X_db["SQLite Tables (4)"]
   L_script --> L_server_security
   L_script --> L_shared_contract
   L_server_bootstrap --> L_server_db
@@ -65,6 +65,7 @@ flowchart LR
   L_server_security --> L_shared_contract
   L_server_service --> L_server_lib
   L_server_service --> L_shared_contract
+  L_server_service --> X_db
   L_server_service --> X_partners
   L_server_ws --> L_server_bootstrap
   L_server_ws --> L_server_lib
@@ -111,7 +112,7 @@ flowchart LR
 
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `apps/server/__tests__/liveAndFloorplan.test.ts` | `test` | 350 | 0 | 0 | 13 | 0 |
+| `apps/server/__tests__/liveAndFloorplan.test.ts` | `test` | 362 | 0 | 0 | 13 | 0 |
 | `apps/server/__tests__/security.test.ts` | `test` | 149 | 0 | 0 | 9 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 259 | 5 | 11 | 3 | 2 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 6 | 0 | 2 |
@@ -133,29 +134,29 @@ flowchart LR
 | `apps/server/src/routes/lens.ts` | `server-route` | 577 | 4 | 1 | 9 | 1 |
 | `apps/server/src/routes/voice.ts` | `server-route` | 280 | 2 | 1 | 8 | 1 |
 | `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1753 | 6 | 3 | 3 | 1 |
-| `apps/server/src/services/espresso.ts` | `server-service` | 504 | 10 | 5 | 7 | 1 |
+| `apps/server/src/services/espresso.ts` | `server-service` | 563 | 10 | 5 | 7 | 1 |
 | `apps/server/src/services/gemini.ts` | `server-service` | 72 | 1 | 8 | 12 | 2 |
-| `apps/server/src/services/gemini/client.ts` | `server-service` | 81 | 4 | 6 | 3 | 0 |
-| `apps/server/src/services/gemini/espressoPrompt.ts` | `server-service` | 303 | 4 | 2 | 5 | 0 |
-| `apps/server/src/services/gemini/livingAid.ts` | `server-service` | 1044 | 8 | 2 | 4 | 0 |
+| `apps/server/src/services/gemini/client.ts` | `server-service` | 82 | 4 | 6 | 3 | 0 |
+| `apps/server/src/services/gemini/espressoPrompt.ts` | `server-service` | 284 | 4 | 2 | 5 | 0 |
+| `apps/server/src/services/gemini/livingAid.ts` | `server-service` | 1045 | 8 | 2 | 4 | 0 |
 | `apps/server/src/services/gemini/shared.ts` | `server-service` | 251 | 12 | 7 | 1 | 0 |
 | `apps/server/src/services/gemini/vision.ts` | `server-service` | 584 | 7 | 2 | 5 | 0 |
 | `apps/server/src/services/gemini/voiceCompanion.ts` | `server-service` | 232 | 2 | 2 | 4 | 0 |
-| `apps/server/src/services/geminiLive.ts` | `server-service` | 402 | 7 | 5 | 3 | 2 |
+| `apps/server/src/services/geminiLive.ts` | `server-service` | 405 | 7 | 5 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 448 | 6 | 4 | 5 | 2 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 484 | 5 | 4 | 5 | 2 |
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 786 | 5 | 2 | 4 | 0 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 89 | 0 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 56 | 0 | 0 | 0 | 0 |
-| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 387 | 0 | 0 | 10 | 0 |
+| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 419 | 0 | 0 | 10 | 0 |
 | `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 182 | 0 | 0 | 8 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 103 | 2 | 1 | 5 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 104 | 3 | 1 | 1 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 114 | 4 | 2 | 0 | 0 |
 | `apps/web/src/components/FloorPlanCameraOverlay.tsx` | `web-component` | 414 | 4 | 3 | 2 | 1 |
-| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2920 | 14 | 4 | 19 | 2 |
-| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1190 | 5 | 4 | 4 | 1 |
+| `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2922 | 14 | 4 | 19 | 2 |
+| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1331 | 5 | 4 | 4 | 1 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 2125 | 4 | 2 | 5 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 559 | 4 | 2 | 6 | 1 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 108 | 8 | 1 | 4 | 0 |
@@ -168,9 +169,9 @@ flowchart LR
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 733 | 4 | 2 | 5 | 0 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1606 | 2 | 2 | 1 | 0 |
 | `apps/web/src/engine/tactileField.ts` | `web-hot-path` | 2367 | 5 | 3 | 2 | 1 |
-| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2877 | 7 | 4 | 20 | 1 |
+| `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2786 | 7 | 4 | 20 | 1 |
 | `apps/web/src/main.tsx` | `web-page` | 13 | 0 | 0 | 1 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 888 | 10 | 2 | 15 | 1 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1004 | 10 | 2 | 15 | 1 |
 | `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 178 | 6 | 3 | 1 | 1 |
 | `apps/web/src/platform/apiClient.ts` | `web-platform` | 736 | 21 | 5 | 2 | 0 |
 | `apps/web/src/platform/cameraBridge.ts` | `web-platform` | 366 | 7 | 4 | 3 | 1 |
@@ -263,6 +264,7 @@ flowchart LR
 | `captures` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 | `photos` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 | `plates` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
+| `under` | `apps/server/src/services/geminiLive.ts (UPDATE)` |
 
 ## 4. End-to-End Flows & Architectural Invariants (`contracts.json`)
 
