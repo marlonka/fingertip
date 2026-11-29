@@ -595,6 +595,113 @@ describe('Zoom-adaptive tactile LOD & detail contour engine', () => {
     expect(tunnelJump.contourId).toBe('left_eyebrow');
   });
 
+  it('TactileEdgeIndex attributes pure-crossing outer, inner, and detail hits to the crossed contour even when ending closer to an un-crossed neighbor', () => {
+    const svg = createMockSvgRoot({ x: 0, y: 0, width: 400, height: 400 });
+    // Outer pair: crossed vertical wall at x=100 vs closer un-crossed diagonal passing (130, 200)
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'outer_crossed',
+        'data-region-id': 'reg_outer_a',
+        x1: '100',
+        y1: '50',
+        x2: '100',
+        y2: '350',
+        stroke: '#111111',
+        'stroke-width': '6',
+      })
+    );
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'outer_uncrossed',
+        'data-region-id': 'reg_outer_b',
+        x1: '118',
+        y1: '188',
+        x2: '168',
+        y2: '238',
+        stroke: '#111111',
+        'stroke-width': '6',
+      })
+    );
+    // Inner pair: crossed horizontal divider at y=120 vs closer un-crossed diagonal passing (220, 148)
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'inner_crossed',
+        'data-region-id': 'reg_inner_a',
+        x1: '180',
+        y1: '120',
+        x2: '320',
+        y2: '120',
+        stroke: '#111111',
+        'stroke-width': '2',
+      })
+    );
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'inner_uncrossed',
+        'data-region-id': 'reg_inner_b',
+        x1: '200',
+        y1: '128',
+        x2: '250',
+        y2: '178',
+        stroke: '#111111',
+        'stroke-width': '2',
+      })
+    );
+    // Detail pair (< 22.6 SVG units): crossed horizontal detail at y=260 vs closer un-crossed diagonal passing (208, 280)
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'detail_crossed',
+        'data-region-id': 'reg_detail_a',
+        x1: '200',
+        y1: '260',
+        x2: '216',
+        y2: '260',
+        stroke: '#111111',
+        'stroke-width': '1.2',
+      })
+    );
+    svg.appendChild(
+      createMockSvgNode('line', {
+        id: 'detail_uncrossed',
+        'data-region-id': 'reg_detail_b',
+        x1: '200',
+        y1: '272',
+        x2: '212',
+        y2: '284',
+        stroke: '#111111',
+        'stroke-width': '1.2',
+      })
+    );
+
+    const index = new TactileEdgeIndex();
+    index.build(svg as unknown as SVGSVGElement);
+
+    const outerHit = index.hitTest({ x: 120, y: 200 }, 4, 3, { x: 90, y: 200 });
+    expect(outerHit.onOuterEdge).toBe(false);
+    expect(outerHit.crossedOuter).toBe(true);
+    expect(outerHit.edgeTier).toBe('outer');
+    expect(outerHit.contourId).toBe('outer_crossed');
+    expect(outerHit.regionId).toBe('reg_outer_a');
+
+    const innerHit = index.hitTest({ x: 220, y: 140 }, 4, 3, { x: 220, y: 105 });
+    expect(innerHit.onInnerEdge).toBe(false);
+    expect(innerHit.crossedInner).toBe(true);
+    expect(innerHit.edgeTier).toBe('inner');
+    expect(innerHit.contourId).toBe('inner_crossed');
+    expect(innerHit.regionId).toBe('reg_inner_a');
+
+    const detailHit = index.hitTest({ x: 208, y: 275 }, 4, 3, { x: 208, y: 250 }, {
+      includeDetailContours: true,
+      detailCorridorSvg: 2.5,
+    });
+    expect(detailHit.onInnerEdge).toBe(false);
+    expect(detailHit.crossedInner).toBe(true);
+    expect(detailHit.edgeTier).toBe('inner');
+    expect(detailHit.isDetailContour).toBe(true);
+    expect(detailHit.contourId).toBe('detail_crossed');
+    expect(detailHit.regionId).toBe('reg_detail_a');
+  });
+
   it('computeZoomAdaptiveCorridors keeps physical millimeter ridge widths constant across 2x-8x zoom on mobile and wide screens', () => {
     const pxPerMm = 5.9;
     const rectW = 390;
@@ -789,6 +896,23 @@ describe('Zoom-adaptive tactile LOD & detail contour engine', () => {
       clockMs += 40;
       svg.dispatchPointer('pointermove', { pointerId: 7, ...pEyebrow });
       expect(frames.length).toBe(framesAfterPause); // ignored!
+
+      // Phantom 3rd-finger pointerdown while multi-touch latch is held is strictly blocked
+      clockMs += 100;
+      const ticksBeforeSuppressed = ticks.length;
+      svg.dispatchPointer('pointerdown', { pointerId: 9, ...pEyebrow });
+      expect(svg.capturedPointers.has(9)).toBe(false);
+      expect(frames.length).toBe(framesAfterPause);
+      expect(ticks.length).toBe(ticksBeforeSuppressed);
+
+      // Releasing the multi-touch latch restores normal single-finger pointerdown capture
+      controller.resumeSingleFingerAfterMultiTouch();
+      clockMs += 40;
+      svg.dispatchPointer('pointerdown', { pointerId: 10, ...pEyebrow });
+      expect(svg.capturedPointers.has(10)).toBe(true);
+      expect(frames.length).toBe(framesAfterPause + 1);
+      expect(frames.at(-1)).toMatchObject({ active: true, edgeTier: 'inner' });
+      svg.dispatchPointer('pointerup', { pointerId: 10, ...pEyebrow });
 
       // 4. announceZoomCue fires crisp haptic detent even in hapticsOnly mode and respects throttling
       clockMs += 100; // clear global 67ms haptic lockout

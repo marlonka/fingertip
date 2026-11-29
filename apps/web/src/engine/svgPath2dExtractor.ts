@@ -1987,6 +1987,28 @@ function buildIndexedSegments(
   return segments;
 }
 
+function buildSegmentSearchBox(
+  point: SvgPoint,
+  previousPoint: SvgPoint | null | undefined,
+  hasMoveSegment: boolean,
+  pad: number
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  if (hasMoveSegment && previousPoint) {
+    return {
+      minX: Math.min(point.x, previousPoint.x) - pad,
+      minY: Math.min(point.y, previousPoint.y) - pad,
+      maxX: Math.max(point.x, previousPoint.x) + pad,
+      maxY: Math.max(point.y, previousPoint.y) + pad,
+    };
+  }
+  return {
+    minX: point.x - pad,
+    minY: point.y - pad,
+    maxX: point.x + pad,
+    maxY: point.y + pad,
+  };
+}
+
 /**
  * Sub-0.2ms RBush spatial index over strictly classified `'outer'`, `'inner'`, and
  * progressive-zoom `'detail'` contour segments.
@@ -2072,18 +2094,8 @@ export class TactileEdgeIndex {
       previousPoint !== undefined &&
       Math.hypot(point.x - previousPoint.x, point.y - previousPoint.y) > 0.25;
 
-    const searchMinX = hasMoveSegment ? Math.min(point.x, previousPoint.x) - pad : point.x - pad;
-    const searchMinY = hasMoveSegment ? Math.min(point.y, previousPoint.y) - pad : point.y - pad;
-    const searchMaxX = hasMoveSegment ? Math.max(point.x, previousPoint.x) + pad : point.x + pad;
-    const searchMaxY = hasMoveSegment ? Math.max(point.y, previousPoint.y) + pad : point.y + pad;
-
     const candidates = this.hasContours()
-      ? this.tree.search({
-          minX: searchMinX,
-          minY: searchMinY,
-          maxX: searchMaxX,
-          maxY: searchMaxY,
-        })
+      ? this.tree.search(buildSegmentSearchBox(point, previousPoint, hasMoveSegment, pad))
       : [];
 
     let outerDistanceSvg = Number.POSITIVE_INFINITY;
@@ -2091,7 +2103,11 @@ export class TactileEdgeIndex {
     let bestOuter: IndexedEdgeSegment | null = null;
     let bestRegularInner: IndexedEdgeSegment | null = null;
     let crossedOuter = false;
+    let crossedOuterDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedOuter: IndexedEdgeSegment | null = null;
     let crossedRegularInner = false;
+    let crossedRegularInnerDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedRegularInner: IndexedEdgeSegment | null = null;
 
     for (const seg of candidates) {
       const dist = distancePointToSegment(point.x, point.y, seg.ax, seg.ay, seg.bx, seg.by);
@@ -2115,8 +2131,9 @@ export class TactileEdgeIndex {
         }
         if (crossed) {
           crossedOuter = true;
-          if (!bestOuter) {
-            bestOuter = seg;
+          if (dist < crossedOuterDistanceSvg) {
+            crossedOuterDistanceSvg = dist;
+            bestCrossedOuter = seg;
           }
         }
       } else {
@@ -2126,8 +2143,9 @@ export class TactileEdgeIndex {
         }
         if (crossed) {
           crossedRegularInner = true;
-          if (!bestRegularInner) {
-            bestRegularInner = seg;
+          if (dist < crossedRegularInnerDistanceSvg) {
+            crossedRegularInnerDistanceSvg = dist;
+            bestCrossedRegularInner = seg;
           }
         }
       }
@@ -2137,15 +2155,14 @@ export class TactileEdgeIndex {
     let detailDistanceSvg = Number.POSITIVE_INFINITY;
     let bestDetail: IndexedEdgeSegment | null = null;
     let crossedDetail = false;
+    let crossedDetailDistanceSvg = Number.POSITIVE_INFINITY;
+    let bestCrossedDetail: IndexedEdgeSegment | null = null;
 
     if (includeDetail) {
       const detailPad = Math.max(1, detailCorridorSvg);
-      const detailCandidates = this.detailTree.search({
-        minX: hasMoveSegment ? Math.min(point.x, previousPoint.x) - detailPad : point.x - detailPad,
-        minY: hasMoveSegment ? Math.min(point.y, previousPoint.y) - detailPad : point.y - detailPad,
-        maxX: hasMoveSegment ? Math.max(point.x, previousPoint.x) + detailPad : point.x + detailPad,
-        maxY: hasMoveSegment ? Math.max(point.y, previousPoint.y) + detailPad : point.y + detailPad,
-      });
+      const detailCandidates = this.detailTree.search(
+        buildSegmentSearchBox(point, previousPoint, hasMoveSegment, detailPad)
+      );
 
       for (const seg of detailCandidates) {
         const dist = distancePointToSegment(point.x, point.y, seg.ax, seg.ay, seg.bx, seg.by);
@@ -2168,8 +2185,9 @@ export class TactileEdgeIndex {
         }
         if (crossed) {
           crossedDetail = true;
-          if (!bestDetail) {
-            bestDetail = seg;
+          if (dist < crossedDetailDistanceSvg) {
+            crossedDetailDistanceSvg = dist;
+            bestCrossedDetail = seg;
           }
         }
       }
@@ -2201,20 +2219,29 @@ export class TactileEdgeIndex {
     } else if (onRegularInner) {
       innerWinner = bestRegularInner;
       reportedInnerDistanceSvg = regularInnerDistanceSvg;
-    } else if (crossedDetail && (!crossedRegularInner || detailDistanceSvg < regularInnerDistanceSvg)) {
-      innerWinner = bestDetail;
-      reportedInnerDistanceSvg = detailDistanceSvg;
+    } else if (
+      crossedDetail &&
+      (!crossedRegularInner || crossedDetailDistanceSvg < crossedRegularInnerDistanceSvg)
+    ) {
+      innerWinner = bestCrossedDetail;
+      reportedInnerDistanceSvg = crossedDetailDistanceSvg;
       isDetailContour = true;
     } else if (crossedRegularInner) {
-      innerWinner = bestRegularInner;
-      reportedInnerDistanceSvg = regularInnerDistanceSvg;
+      innerWinner = bestCrossedRegularInner;
+      reportedInnerDistanceSvg = crossedRegularInnerDistanceSvg;
     }
 
     let edgeTier: TactileEdgeTier | null = null;
     let winner: IndexedEdgeSegment | null = null;
-    if (onOuterEdge || crossedOuter) {
+    let reportedOuterDistanceSvg = outerDistanceSvg;
+    if (onOuterEdge) {
       edgeTier = 'outer';
       winner = bestOuter;
+      isDetailContour = false;
+    } else if (crossedOuter) {
+      edgeTier = 'outer';
+      winner = bestCrossedOuter;
+      reportedOuterDistanceSvg = crossedOuterDistanceSvg;
       isDetailContour = false;
     } else if (onInnerEdge || crossedInner) {
       edgeTier = 'inner';
@@ -2227,8 +2254,8 @@ export class TactileEdgeIndex {
       onInnerEdge,
       crossedOuter,
       crossedInner,
-      distanceSvg: Math.min(outerDistanceSvg, reportedInnerDistanceSvg),
-      outerDistanceSvg,
+      distanceSvg: Math.min(reportedOuterDistanceSvg, reportedInnerDistanceSvg),
+      outerDistanceSvg: reportedOuterDistanceSvg,
       innerDistanceSvg: reportedInnerDistanceSvg,
       contourId: winner ? winner.contourId : null,
       regionId: winner ? winner.regionId : null,
