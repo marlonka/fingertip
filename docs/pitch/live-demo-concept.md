@@ -18,17 +18,18 @@ The waiting time is the reason for the two devices. While the laptop is busy dra
 
 | | Marlon | Flo |
 | --- | --- | --- |
-| Device | Laptop, Fingertip web app in a full-screen browser | Our own phone, Fingertip app open on the heart |
+| Device | Laptop, Fingertip web app in a full-screen browser | Our own Android phone with the APK installed, open on the heart |
 | Shown on | Projector | Not projected; Flo describes what happens |
 | Sound out | Laptop to the venue PA | Phone speaker only, loud enough for the person holding it |
 | Sound in | Headset microphone, laptop only | Phone microphone paused the whole time |
 | Speaks to | The app | The room, on the venue microphone |
 
-Three rules follow from how the app works:
+Four rules follow from how the app works:
 
 1. **The headset only ever hears commands for the app.** The laptop microphone is always listening, so anything Marlon says to the room would be treated as a request. Marlon pauses it with `Alt+H` (`Option+H` on a Mac) whenever he is not talking to the app. The header reads `Mic paused` while it is off and `Live` when it is on.
 2. **The phone microphone stays paused.** On the phone the voice session starts by itself and would react to the PA. Flo presses Volume Down once backstage and checks the header reads `Mic paused`.
 3. **Only our own phone, and only one jury member.** No QR code, no link on screen, no invitation to the room.
+4. **The phone is an Android phone running the APK, never an iPhone.** Browsers on iPhone and iPad cannot vibrate, so an iPhone gives tone and spoken names only and cannot carry the eyes-covered part. The laptop can be any current desktop browser.
 
 A drawing made on the laptop does not appear on the phone. A new drawing exists only on the device that asked for it, so the phone keeps the heart for the whole demo and the fresh drawing is explored on the laptop. On the laptop there is no vibration, so the audience follows the fresh drawing by tone and spoken names.
 
@@ -177,6 +178,7 @@ Setting up the backup window: at soundcheck, open a second window, draw the subj
 - Backup window ready as described above.
 
 **Phone**
+- Android phone with the APK installed, not an iPhone and not the browser version.
 - Do Not Disturb off, because it switches off the vibration motor. Media volume around two thirds.
 - App open on the heart, Volume Down pressed once, header reads `Mic paused`.
 - Screen timeout long enough for five minutes. Pin the app to the screen so a stray swipe cannot leave it.
