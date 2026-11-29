@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS photos (
   byte_length INTEGER NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- Retention pruning must never scan SVG text or PNG blobs: these indexes cover its lookups.
+CREATE INDEX IF NOT EXISTS idx_plates_photo_sha
+  ON plates (photo_sha256) WHERE photo_sha256 IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_plates_unlisted_photo
+  ON plates (created_at DESC)
+  WHERE is_public = 0 AND is_seeded = 0 AND photo_sha256 IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_photos_created
+  ON photos (created_at, sha256);
 `;
 
 function ensureParentDirectory(resolvedFilePath: string): void {

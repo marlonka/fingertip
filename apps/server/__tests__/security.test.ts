@@ -16,8 +16,13 @@ import {
 } from '@fingertip/shared';
 import { isJudgeSessionAuthorized } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
+import { ArtifactStore } from '../src/db/artifactStore.js';
+import { SqliteStore } from '../src/db/sqlite.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
-import { createRateLimitMiddleware } from '../src/middleware/rateLimit.js';
+import {
+  createConcurrencyLimitMiddleware,
+  createRateLimitMiddleware,
+} from '../src/middleware/rateLimit.js';
 import { sanitizeSvg } from '../src/security/svgSanitizer.js';
 import { GeminiTriadService } from '../src/services/gemini.js';
 import { GeminiLiveTokenService } from '../src/services/geminiLive.js';
@@ -336,6 +341,12 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
       expect(JSON.parse(await secondReply)).toMatchObject({ type: 'auth_ok' });
       await expect(opened(connect())).rejects.toThrow(/503/);
       expect(hub.getStats().authenticatedStageCount).toBe(2);
+
+      // An upgrade to any other path is answered and closed instead of being left open forever
+      const unknownPath = new WebSocket(url.replace('/ws/stage', '/ws/unknown'), {
+        origin: 'https://fingertip.app',
+      });
+      await expect(opened(unknownPath)).rejects.toThrow(/404/);
     } finally {
       await hub.closeAll();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -379,5 +390,105 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     const [prefix, expiry, signature] = cookie.split('.');
     const extended = `${prefix ?? ''}.${String(Number(expiry) + 86_400)}.${signature ?? ''}`;
     expect(isJudgeSessionAuthorized(extended, passcode)).toBe(false);
+  });
+
+  it('8. unlisted storage is capped, published plates survive it, and oversized PNG canvases are refused', () => {
+    const sqlite = new SqliteStore({ dbPath: ':memory:' });
+    try {
+      const store = new ArtifactStore(sqlite, {
+        maxUnlistedPlates: 2,
+        maxUnlistedPhotos: 1,
+        orphanPhotoGraceMs: 0,
+      });
+
+      // Minimal PNG header: signature, IHDR length and type, width, height, then one distinct byte
+      const png = (width: number, height: number, salt: number): Uint8Array => {
+        const bytes = new Uint8Array(25);
+        bytes.set(VALID_PNG_BYTES);
+        new DataView(bytes.buffer).setUint32(16, width);
+        new DataView(bytes.buffer).setUint32(20, height);
+        bytes[24] = salt;
+        return bytes;
+      };
+      const save = (n: number, isPublic: boolean): string => {
+        const id = `pl_${String(n).padStart(16, '0')}`;
+        const photo = store.savePhotoBytes(png(64, 64, n));
+        store.savePlate(
+          {
+            id,
+            slug: `retention-plate-${String(n)}`,
+            title: `Plate ${String(n)}`,
+            prompt: 'a lighthouse',
+            kind: 'drawing',
+            category: 'objects',
+            language: 'en',
+            svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>',
+            viewBox: { x: 0, y: 0, width: 10, height: 10 },
+            photoUrl: photo.photoUrl,
+            livingAid: {
+              mode: 'static',
+              flowPaths: [],
+              strings: [],
+              chartLut: [],
+              comparisonMarkers: [],
+              regions: [],
+              overviewSummary: 'A lighthouse.',
+            },
+            citations: [],
+            isPublic,
+            isSeeded: false,
+            generationMs: 1,
+            createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(),
+          },
+          { photoSha256: photo.sha256 }
+        );
+        return id;
+      };
+
+      const published = save(1, true);
+      const [oldest, middle, newest] = [save(2, false), save(3, false), save(4, false)];
+
+      // Only the two newest unlisted plates remain, and only the newest keeps its photo
+      expect(store.getPlateById(oldest)).toBeNull();
+      expect(store.getPlateById(middle)).toMatchObject({ photoUrl: null });
+      expect(store.readPhotoByPlateIdOrSlug(middle)).toBeNull();
+      expect(store.readPhotoByPlateIdOrSlug(newest)).not.toBeNull();
+
+      // Published plates and their photos are outside the cap
+      expect(store.getPlateById(published)).toMatchObject({ isPublic: true });
+      expect(store.readPhotoByPlateIdOrSlug(published)).not.toBeNull();
+
+      // Evicted photo bytes are really gone, not just unlinked
+      const photoCount = sqlite.db.prepare('SELECT COUNT(*) AS n FROM photos').get() as { n: number };
+      expect(photoCount.n).toBe(2);
+
+      // A small file declaring a huge canvas, or no readable header, never reaches storage
+      expect(() => store.savePhotoBytes(png(100_000, 100_000, 9))).toThrow();
+      expect(() => store.savePhotoBytes(VALID_PNG_BYTES)).toThrow();
+    } finally {
+      sqlite.checkpointAndClose();
+    }
+  });
+
+  it('9. concurrency cap sheds load while saturated and frees the slot afterwards', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const app = new Hono();
+    app.use('*', createConcurrencyLimitMiddleware({ maxConcurrent: 1 }));
+    app.get('/', async (c) => {
+      await gate;
+      return c.text('ok');
+    });
+
+    const first = app.request('http://localhost/');
+    const shed = await app.request('http://localhost/');
+    expect(shed.status).toBe(503);
+    expect(shed.headers.get('retry-after')).not.toBeNull();
+
+    release();
+    expect((await first).status).toBe(200);
+    expect((await app.request('http://localhost/')).status).toBe(200);
   });
 });
