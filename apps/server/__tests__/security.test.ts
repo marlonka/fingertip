@@ -77,6 +77,26 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     expect(() =>
       sanitizeSvg(`<svg viewBox="0 0 10 10">${'<g>'.repeat(40)}<rect/>${'</g>'.repeat(40)}</svg>`)
     ).toThrow();
+
+    // Masks may be referenced from the drawing, but mask content may not reference further masks
+    // or clip paths (exponential re-render in the browser)
+    const nested = sanitizeSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs>
+        <mask id="m1"><rect id="inner" width="10" height="10" fill="#ffffff" mask="url(#m2)" style="clip-path: url(#m2)"/></mask>
+        <mask id="m2"><rect width="10" height="10" fill="#ffffff"/></mask>
+      </defs><rect id="outer" width="10" height="10" mask="url(#m1)"/></svg>`,
+      { diagramId: 'sec02' }
+    );
+    expect(nested.svg.match(/\s(?:mask|clip-path)="[^"]*"/g)).toEqual([' mask="url(#ft_sec02_m1)"']);
+
+    // A whitespace-padded value is trimmed in linear time (a backtracking regex needs minutes here)
+    const startedAt = performance.now();
+    const padded = sanitizeSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect id="pad" width="5" height="5" fill="${' '.repeat(300_000)}#112233 !important"/></svg>`,
+      { diagramId: 'sec03' }
+    );
+    expect(padded.svg).toContain('fill="#112233"');
+    expect(performance.now() - startedAt).toBeLessThan(5_000);
   });
 
   it('2. shared schemas enforce PNG/JPEG/WebP magic bytes, safe slugs, English-only locale, and 2-model Gemini registry', () => {
