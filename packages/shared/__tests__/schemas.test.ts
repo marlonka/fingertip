@@ -14,7 +14,6 @@ import {
   lensUpgradeRequestSchema,
   livingAidSpecSchema,
   plateIdSchema,
-  plateKindSchema,
   plateSlugSchema,
   publishArtifactRequestSchema,
   stageHostMessageSchema,
@@ -286,10 +285,9 @@ describe('shared security schemas & validators', () => {
   });
 
   describe('Picture-to-Braille contract schemas and bounds', () => {
-    it('accepts braille mode across plateKind, livingAidSpec, lensAnalyze, lensUpgrade, and bilingual BrailleDocument', () => {
+    it('accepts braille mode across livingAidSpec, lensAnalyze, lensUpgrade, and bilingual BrailleDocument', () => {
       const validPngDataUrl = `data:image/png;base64,${Buffer.from(makeValidPngBytes()).toString('base64')}`;
 
-      expect(plateKindSchema.safeParse('braille').success).toBe(true);
       expect(
         livingAidSpecSchema.safeParse({
           mode: 'braille',

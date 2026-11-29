@@ -368,11 +368,6 @@ export function compileBrailleCells(
   };
 }
 
-export interface BrailleSvgOptions extends BrailleLayoutOptions {
-  readonly id?: string;
-  readonly ariaLabel?: string;
-}
-
 function escapeXmlAttr(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -380,24 +375,6 @@ function escapeXmlAttr(value: string): string {
     .replace(/'/g, '&#39;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
-}
-
-/**
- * Emits a pure-SVG `<g>` containing carbon-black (`#000000`) `<circle>` Braille dots
- * calibrated in millimeters for DIN 32976 / PIAF / ZyFuse swell-paper output.
- */
-export function renderBrailleSvgGroup(text: string, options: BrailleSvgOptions = {}): string {
-  const layout = compileBrailleCells(text, options);
-  const idAttr = options.id ? ` id="${escapeXmlAttr(options.id)}"` : '';
-  const labelAttr = options.ariaLabel ? ` aria-label="${escapeXmlAttr(options.ariaLabel)}"` : '';
-  const circles = layout.dots
-    .map(
-      (dot) =>
-        `<circle cx="${dot.cxMm}mm" cy="${dot.cyMm}mm" r="${dot.rMm}mm" fill="${layout.inkHex}" />`
-    )
-    .join('');
-
-  return `<g data-role="braille"${idAttr}${labelAttr}>${circles}</g>`;
 }
 
 export interface MacroBrailleSvgOptions {

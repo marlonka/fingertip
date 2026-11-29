@@ -10,7 +10,6 @@ import {
   fftRadix2,
   maskToDotNumbers,
   maskToUnicodeBraille,
-  renderBrailleSvgGroup,
   renderMacroBraillePlateSvg,
   sampleChartLutY,
   semanticRegionSchema,
@@ -101,24 +100,6 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
     const lf = compileBrailleCells('ab\ncd');
     expect(crlf.cells).toEqual(lf.cells);
     expect(crlf.dots).toEqual(lf.dots);
-  });
-
-  it('escapes XML attributes in renderBrailleSvgGroup and locks carbon-black circle dots', () => {
-    const svgGroup = renderBrailleSvgGroup('herz', {
-      id: 'b" onclick="alert(1)',
-      ariaLabel: '<script>&"Herz"</script>',
-    });
-    const expectedDots = compileBrailleCells('herz').dots.length;
-    const circleMatches = svgGroup.match(/<circle\b[^>]*\/>/g) ?? [];
-
-    expect(circleMatches).toHaveLength(expectedDots);
-    expect(svgGroup).toContain('id="b&quot; onclick=&quot;alert(1)"');
-    expect(svgGroup).toContain('aria-label="&lt;script&gt;&amp;&quot;Herz&quot;&lt;/script&gt;"');
-    expect(svgGroup).not.toContain('<script>');
-    expect(svgGroup).not.toContain('style=');
-    expect(circleMatches.every((tag) => tag.includes('r="0.6mm"') && tag.includes('fill="#000000"'))).toBe(
-      true
-    );
   });
 
   it('applies German DIN 32976 Basisschrift capital/punctuation rules, normalizes curly typography, and tags cell metadata', () => {

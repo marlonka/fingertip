@@ -4,16 +4,10 @@ export const TACTILE_CONSTANTS = {
   DEFAULT_MOBILE_SHORT_EDGE_MM: 66,
   DEFAULT_TABLET_SHORT_EDGE_MM: 148,
   EDGE_RAIL_HALF_WIDTH_MM: 1.0, // 2.0 mm magnetic contour corridor (zoom-compensated)
-  OPEN_STROKE_TRACE_WIDTH_MM: 4.0, // Palani, Fink & Giudice (2020) active line-tracing width
   BEZEL_DEAD_ZONE_GUTTER_X_PX: 36, // 34–38 px outer horizontal gutter (prevents OS Swipe-Back)
   BEZEL_DEAD_ZONE_GUTTER_Y_PX: 18, // 16–20 px outer vertical gutter
 
-  // Anti-"Speech-Interruption-Wall" 3-Tier Disclosure Gates
-  FAST_SWEEP_SILENCE_PX_PER_SEC: 180, // Above this speed: ZERO TTS (haptics + non-speech audio only)
-  SLOW_SPEAK_MAX_PX_PER_SEC: 120, // Must slow below this to trigger Tier-2 label
-  TIER2_NAME_DWELL_MS: 150, // Concise 1–3 word cached region label
-  TIER3_EXPLAIN_DWELL_MS: 850, // Deep dwell / double-tap full explanation
-  MOTION_ACTIVE_MIN_PX_PER_SEC: 10, // Below this: stationary finger fades friction silent
+  MOTION_ACTIVE_MIN_PX_PER_SEC: 10, // Below this: stationary finger fades silent
   TEXTURE_REPEAT_COOLDOWN_MS: 250, // Prevents Android Chrome WebView/browser vibration IPC drops
   HAPTIC_MAX_HZ: 15, // Native bridge rate cap (<= 15 Hz)
   HAPTIC_MIN_LOCKOUT_MS: 65, // Minimum temporal lockout between discrete ticks
@@ -102,7 +96,6 @@ export const ESPRESSO_LIMITS = {
   MAX_REF_IMAGE_BYTES: 5 * 1024 * 1024,
   MAX_BODY_BYTES: 8 * 1024 * 1024,
   TIMEOUT_MS: 300_000,
-  MAX_RETRIES: 0,
   MIN_QUEUE_SPACING_MS: 600,
 } as const;
 
