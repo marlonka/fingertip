@@ -78,6 +78,26 @@ function readOptionalValue(envMap: Map<string, string>, key: string): string | u
   return raw;
 }
 
+const MIN_PRODUCTION_JUDGE_PASSCODE_LENGTH = 12;
+
+/**
+ * The per-IP unlock limiter slows guessing but cannot protect a short passcode from many
+ * addresses, so production refuses to start with one rather than run with a guessable gate.
+ */
+function readJudgePasscode(envMap: Map<string, string>, nodeEnv: NodeEnvMode): string | undefined {
+  const passcode = readOptionalValue(envMap, 'JUDGE_PASSCODE');
+  if (
+    passcode !== undefined &&
+    nodeEnv === 'production' &&
+    passcode.length < MIN_PRODUCTION_JUDGE_PASSCODE_LENGTH
+  ) {
+    throw new Error(
+      `JUDGE_PASSCODE must be at least ${String(MIN_PRODUCTION_JUDGE_PASSCODE_LENGTH)} characters in production.`
+    );
+  }
+  return passcode;
+}
+
 function parseNodeEnv(raw: string | undefined): NodeEnvMode {
   if (raw === 'production' || raw === 'test' || raw === 'development') {
     return raw;
@@ -205,7 +225,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     webDistDir,
     trustProxyCidrs,
     stageHostSecret: readOptionalValue(envMap, 'STAGE_HOST_SECRET'),
-    judgePasscode: readOptionalValue(envMap, 'JUDGE_PASSCODE'),
+    judgePasscode: readJudgePasscode(envMap, nodeEnv),
     espressoBaseUrl: parseEspressoBaseUrl(readOptionalValue(envMap, 'ESPRESSO_BASE_URL'), nodeEnv),
     espressoApiKey: readOptionalValue(envMap, 'ESPRESSO_API_KEY'),
     gradiumApiKey: readOptionalValue(envMap, 'GRADIUM_API_KEY'),
