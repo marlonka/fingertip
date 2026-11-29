@@ -291,6 +291,24 @@ function extractNodeRemoteAddress(c: Context): string | undefined {
   return typeof addr === 'string' ? addr : undefined;
 }
 
+export interface ClientSubjectResolverOptions {
+  readonly trustedProxyCidrs?: readonly string[];
+  readonly trustFlyClientIp?: boolean;
+}
+
+/**
+ * Resolves the same proxy-aware client subject the HTTP rate limiters key on, for callers that
+ * only have raw headers and a socket address (WebSocket upgrades).
+ */
+export function createClientSubjectResolver(
+  options: ClientSubjectResolverOptions = {}
+): (req: HeaderReadableRequest, remoteAddress: string | undefined) => string {
+  const compiledCidrs = compileCidrs(options.trustedProxyCidrs ?? DEFAULT_TRUST_PROXY_CIDRS);
+  const trustFlyClientIp = options.trustFlyClientIp ?? defaultTrustFlyClientIp();
+  return (req, remoteAddress) =>
+    toRateLimitSubject(resolveWithCompiledCidrs(req, compiledCidrs, remoteAddress, trustFlyClientIp));
+}
+
 export function createRateLimitMiddleware(options: RateLimitOptions): MiddlewareHandler {
   const windowMs = Math.max(1_000, options.windowMs);
   const maxRequests = Math.max(1, options.maxRequests);
