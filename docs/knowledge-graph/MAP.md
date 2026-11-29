@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `57069abf7efb130b` (schema `1.0.0`)
+- **Graph Digest:** `0f200839610373f1` (schema `1.0.0`)
 - **Nodes:** 79 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 18 static assets
-- **Edges:** 462 total · **Diagnostics:** 2 errors, 0 warnings
+- **Edges:** 469 total · **Diagnostics:** 2 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -73,8 +73,10 @@ flowchart LR
   L_server_ws -->|ws| X_ws
   L_shared_contract --> X_partners
   L_test --> L_server_bootstrap
+  L_test --> L_server_db
   L_test --> L_server_lib
   L_test --> L_server_middleware
+  L_test --> L_server_route
   L_test --> L_server_security
   L_test --> L_server_service
   L_test --> L_server_ws
@@ -85,6 +87,7 @@ flowchart LR
   L_test --> L_web_hot_path
   L_test --> L_web_page
   L_test --> L_web_platform
+  L_test --> X_db
   L_test --> X_partners
   L_test -->|calls| X_http
   L_test -->|ws| X_ws
@@ -114,12 +117,12 @@ flowchart LR
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `apps/server/__tests__/liveAndExplore.test.ts` | `test` | 376 | 0 | 0 | 13 | 0 |
-| `apps/server/__tests__/security.test.ts` | `test` | 346 | 0 | 0 | 13 | 0 |
+| `apps/server/__tests__/security.test.ts` | `test` | 504 | 0 | 0 | 16 | 0 |
 | `apps/server/src/app.ts` | `server-bootstrap` | 302 | 5 | 11 | 3 | 2 |
-| `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 6 | 0 | 2 |
-| `apps/server/src/db/artifactStore.ts` | `server-db` | 438 | 5 | 2 | 4 | 0 |
-| `apps/server/src/db/sqlite.ts` | `server-db` | 101 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 598 | 5 | 4 | 27 | 2 |
+| `apps/server/src/config.ts` | `server-bootstrap` | 212 | 5 | 6 | 0 | 2 |
+| `apps/server/src/db/artifactStore.ts` | `server-db` | 522 | 6 | 3 | 4 | 1 |
+| `apps/server/src/db/sqlite.ts` | `server-db` | 109 | 2 | 3 | 0 | 1 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 641 | 5 | 4 | 27 | 2 |
 | `apps/server/src/lib/errors.ts` | `server-lib` | 175 | 12 | 11 | 1 | 0 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 160 | 2 | 1 | 2 | 0 |
 | `apps/server/src/lib/httpClient.ts` | `server-lib` | 389 | 6 | 4 | 1 | 1 |
@@ -128,10 +131,10 @@ flowchart LR
 | `apps/server/src/lib/routeHelpers.ts` | `server-lib` | 58 | 3 | 4 | 1 | 0 |
 | `apps/server/src/lib/singleFlight.ts` | `server-lib` | 121 | 2 | 3 | 0 | 0 |
 | `apps/server/src/middleware/ogMeta.ts` | `server-middleware` | 361 | 2 | 1 | 4 | 0 |
-| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 331 | 3 | 2 | 2 | 1 |
+| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 384 | 7 | 2 | 2 | 1 |
 | `apps/server/src/routes/artifacts.ts` | `server-route` | 171 | 3 | 1 | 8 | 1 |
 | `apps/server/src/routes/commons.ts` | `server-route` | 115 | 3 | 1 | 5 | 0 |
-| `apps/server/src/routes/explore.ts` | `server-route` | 440 | 8 | 2 | 9 | 1 |
+| `apps/server/src/routes/explore.ts` | `server-route` | 442 | 8 | 3 | 9 | 2 |
 | `apps/server/src/routes/voice.ts` | `server-route` | 280 | 2 | 1 | 8 | 1 |
 | `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1766 | 6 | 3 | 3 | 1 |
 | `apps/server/src/services/espresso.ts` | `server-service` | 457 | 8 | 4 | 7 | 1 |
@@ -144,11 +147,11 @@ flowchart LR
 | `apps/server/src/services/geminiLive.ts` | `server-service` | 476 | 8 | 5 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 448 | 6 | 4 | 5 | 2 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 355 | 4 | 4 | 5 | 2 |
-| `apps/server/src/ws/experienceHub.ts` | `server-ws` | 804 | 5 | 3 | 4 | 1 |
+| `apps/server/src/ws/experienceHub.ts` | `server-ws` | 867 | 5 | 3 | 4 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 192 | 0 | 0 | 0 | 0 |
 | `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 600 | 0 | 0 | 9 | 0 |
-| `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 358 | 0 | 0 | 11 | 0 |
+| `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 383 | 0 | 0 | 11 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 72 | 2 | 1 | 3 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 104 | 3 | 1 | 1 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 114 | 4 | 2 | 0 | 0 |
@@ -162,7 +165,7 @@ flowchart LR
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 199 | 1 | 1 | 2 | 0 |
 | `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 503 | 12 | 6 | 2 | 0 |
 | `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 624 | 4 | 2 | 3 | 0 |
-| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 1184 | 25 | 7 | 1 | 1 |
+| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 1188 | 25 | 7 | 1 | 1 |
 | `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 2054 | 7 | 2 | 4 | 1 |
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 777 | 4 | 3 | 5 | 1 |
 | `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1425 | 2 | 2 | 2 | 0 |
@@ -258,7 +261,7 @@ flowchart LR
 ### SQLite Tables
 | Table | Touched By |
 | --- | --- |
-| `photos` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
+| `photos` | `apps/server/__tests__/security.test.ts (FROM)`, `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 | `plates` | `apps/server/src/db/artifactStore.ts (INSERT)`, `apps/server/src/db/sqlite.ts (CREATE)` |
 | `under` | `apps/server/src/services/geminiLive.ts (UPDATE)` |
 
