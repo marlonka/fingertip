@@ -45,7 +45,11 @@ keywords = [
   description = "Ignore runtime environment and config variable references"
   regexTarget = "secret"
   regexes = [
-    '''^\$''',
+    # Only genuine upper-case variable references: $VAR, ${VAR}, ${VAR:-}, ${{secrets.VAR}}.
+    # A bare leading "$" is not enough, or any literal secret starting with "$" would be hidden.
+    '''^\$[A-Z_][A-Z0-9_]*[,;)]*$''',
+    '''^\$\{[A-Z_][A-Z0-9_]*(?::?[-?])?\}[,;)]*$''',
+    '''^\$\{\{(?:secrets|vars|env)\.[A-Z_][A-Z0-9_]*\}\}[,;)]*$''',
     '''(?i)^(?:process\.env|import\.meta\.env|os\.environ(?:\.get)?|os\.getenv|env|config|secrets|this)\.[A-Za-z0-9_.\[\]()"'-]+[,;)}\]]*$''',
   ]
 
