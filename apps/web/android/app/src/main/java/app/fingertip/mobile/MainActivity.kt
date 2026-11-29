@@ -54,6 +54,7 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(TactileHapticsPlugin::class.java)
         registerPlugin(TalkBackBridgePlugin::class.java)
+        registerPlugin(StageAudioBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // Enforce F13 Signature pure white (#FFFFFF) system-bar canvas and dark status/nav icons

@@ -4,7 +4,13 @@ import {
   type LiveTokenResponse,
 } from '@fingertip/shared';
 import { fetchGeminiLiveToken } from '../platform/apiClient';
-import { acquireCaptureAudioSession } from '../platform/audioSession';
+import {
+  acquireCaptureAudioSession,
+  getPreferredAudioLatencyHint,
+  isExternalAudioMirrorActive,
+  refreshExternalAudioMirrorState,
+  subscribeExternalAudioMirror,
+} from '../platform/audioSession';
 import { isPlainRecord } from '../platform/wsGuards';
 
 export type GeminiLiveState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -57,6 +63,7 @@ const LIVE_WORKLET_URL = '/worklets/live-mic-capture.js';
 const LIVE_WORKLET_NAME = 'live-mic-capture';
 const DEFAULT_HANGOVER_MS = 180;
 const MODEL_SPEECH_HANGOVER_MS = 240;
+const STAGE_MIRROR_MODEL_SPEECH_HANGOVER_MS = 520;
 const MODEL_TURN_DRAIN_FALLBACK_MS = 500;
 const SETUP_TIMEOUT_MS = 12_000;
 const MAX_RECONNECT_ATTEMPTS = 6;
@@ -356,19 +363,20 @@ function createBrowserAudioContext(preferredSampleRate?: number): AudioContext |
   if (!Ctor) {
     return null;
   }
+  const latencyHint = getPreferredAudioLatencyHint();
   if (
     typeof preferredSampleRate === 'number' &&
     Number.isFinite(preferredSampleRate) &&
     preferredSampleRate >= 8_000
   ) {
     try {
-      return new Ctor({ sampleRate: preferredSampleRate, latencyHint: 'interactive' });
+      return new Ctor({ sampleRate: preferredSampleRate, latencyHint });
     } catch {
       // Fall back to hardware sample rate when the browser rejects explicit sampleRate.
     }
   }
   try {
-    return new Ctor({ latencyHint: 'interactive' });
+    return new Ctor({ latencyHint });
   } catch {
     return null;
   }
@@ -426,7 +434,9 @@ export class GeminiLiveClient {
   private micScriptProcessor: ScriptProcessorNode | null = null;
   private micSilentGain: GainNode | null = null;
   private micStartingPromise: Promise<void> | null = null;
+  private micCapturedForExternalMirror = false;
   private releaseCaptureAudioSession: (() => void) | null = null;
+  private unsubscribeExternalMirror: (() => void) | null = null;
 
   // 24 kHz gapless playback pipeline
   private outputAudioCtx: AudioContext | null = null;
@@ -519,12 +529,18 @@ export class GeminiLiveClient {
     this.syncWorkletGate();
     this.clearReconnectTimer();
     this.reconnectAttempt = 0;
+    this.unsubscribeExternalMirror?.();
+    this.unsubscribeExternalMirror = subscribeExternalAudioMirror((active) => {
+      this.handleExternalAudioMirrorChange(active);
+    });
     await this.openSession(false);
   }
 
   disconnect(): void {
     this.clearGracefulDisconnectState();
     this.manualDisconnect = true;
+    this.unsubscribeExternalMirror?.();
+    this.unsubscribeExternalMirror = null;
     this.connectionEpoch += 1;
     this.setupComplete = false;
     this.clearReconnectTimer();
@@ -855,11 +871,32 @@ export class GeminiLiveClient {
 
     this.modelSpeechHangoverActive = true;
     this.syncWorkletGate();
+    const hangoverMs = isExternalAudioMirrorActive()
+      ? STAGE_MIRROR_MODEL_SPEECH_HANGOVER_MS
+      : MODEL_SPEECH_HANGOVER_MS;
     this.modelSpeechHangoverTimer = globalThis.setTimeout(() => {
       this.modelSpeechHangoverTimer = null;
       this.modelSpeechHangoverActive = false;
       this.syncWorkletGate();
-    }, MODEL_SPEECH_HANGOVER_MS);
+    }, hangoverMs);
+  }
+
+  private handleExternalAudioMirrorChange(active: boolean): void {
+    if (this.manualDisconnect || this.pendingGracefulDisconnect) {
+      return;
+    }
+    if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') {
+      this.stopAllOutputAudio();
+      this.closeOutputAudioContext();
+    }
+    if (
+      this.isConnected() &&
+      this.micStream !== null &&
+      this.micCapturedForExternalMirror !== active
+    ) {
+      this.teardownMicCapture();
+      void this.ensureMicCaptureStarted(this.connectionEpoch);
+    }
   }
 
   private syncWorkletGate(): void {
@@ -1782,13 +1819,19 @@ export class GeminiLiveClient {
     // prompt, while navigator.audioSession.type is 'playback' (set by the tactile engine on touch).
     this.releaseCaptureAudioSession ??= acquireCaptureAudioSession();
 
+    await refreshExternalAudioMirrorState();
+    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
+      return;
+    }
+    const bypassCommMode = isExternalAudioMirrorActive();
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          echoCancellation: !bypassCommMode,
+          noiseSuppression: !bypassCommMode,
+          autoGainControl: !bypassCommMode,
           channelCount: 1,
           sampleRate: { ideal: GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ },
         },
@@ -1808,7 +1851,11 @@ export class GeminiLiveClient {
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: bypassCommMode
+            ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            : true,
+        });
       } catch (fallbackErr) {
         this.handleMicCaptureFailure(
           fallbackErr instanceof Error ? fallbackErr : new Error('Microphone capture failed'),
@@ -1826,6 +1873,7 @@ export class GeminiLiveClient {
     }
 
     this.micStream = stream;
+    this.micCapturedForExternalMirror = bypassCommMode;
 
     // Active capture lifts WebKit's autoplay gate, so resume playback now and the opening
     // greeting is audible even when the original resume ran outside a user activation.

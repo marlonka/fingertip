@@ -7,6 +7,10 @@ import {
   fetchVoiceAudio,
   fetchVoiceToken,
 } from '../platform/apiClient';
+import {
+  getPreferredAudioLatencyHint,
+  subscribeExternalAudioMirror,
+} from '../platform/audioSession';
 import { isPlainRecord } from '../platform/wsGuards';
 import { useVoiceStore } from '../state/voiceStore';
 
@@ -210,6 +214,7 @@ export class GradiumClient {
   private isSpeaking = false;
   private muted = false;
   private disposed = false;
+  private unsubscribeExternalMirror: (() => void) | null = null;
 
   constructor(
     audioCtxProvider: () => AudioContext | null,
@@ -239,7 +244,15 @@ export class GradiumClient {
       return null;
     }
     try {
-      this.internalAudioCtx = new AudioCtxCtor({ latencyHint: 'interactive' });
+      this.internalAudioCtx = new AudioCtxCtor({ latencyHint: getPreferredAudioLatencyHint() });
+      this.unsubscribeExternalMirror ??= subscribeExternalAudioMirror(() => {
+        if (!this.disposed && this.internalAudioCtx) {
+          const staleCtx = this.internalAudioCtx;
+          this.internalAudioCtx = null;
+          this.stopScheduledAudio();
+          void staleCtx.close().catch(() => undefined);
+        }
+      });
       return this.internalAudioCtx;
     } catch {
       return null;
@@ -1269,6 +1282,8 @@ export class GradiumClient {
 
   dispose(): void {
     this.disposed = true;
+    this.unsubscribeExternalMirror?.();
+    this.unsubscribeExternalMirror = null;
     this.stopSpeech();
     this.closeTtsSocket();
     this.ttsLruCache.clear();

@@ -1,4 +1,8 @@
-import { requestPlaybackAudioSession } from '../platform/audioSession';
+import {
+  getPreferredAudioLatencyHint,
+  requestPlaybackAudioSession,
+  subscribeExternalAudioMirror,
+} from '../platform/audioSession';
 import type { FrameEdge } from './orientationAids';
 
 export type VoiceChimeKind = 'mic_open' | 'confirm' | 'arrival';
@@ -74,6 +78,7 @@ export class TactileAudioEngine {
   private muted = false;
   private ducked = false;
   private disposed = false;
+  private unsubscribeExternalMirror: (() => void) | null = null;
 
   getContext(): AudioContext | null {
     return this.ctx;
@@ -97,7 +102,12 @@ export class TactileAudioEngine {
       return null;
     }
     try {
-      const ctx = new AudioCtxCtor({ latencyHint: 'interactive' });
+      const ctx = new AudioCtxCtor({ latencyHint: getPreferredAudioLatencyHint() });
+      this.unsubscribeExternalMirror ??= subscribeExternalAudioMirror(() => {
+        if (!this.disposed && this.ctx) {
+          this.recycleContext();
+        }
+      });
 
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -10;
@@ -1511,8 +1521,7 @@ export class TactileAudioEngine {
     }
   }
 
-  dispose(): void {
-    this.disposed = true;
+  private recycleContext(): void {
     this.silenceContinuous();
 
     if (this.ridgeOsc) {
@@ -1588,5 +1597,12 @@ export class TactileAudioEngine {
       this.ctx = null;
     }
     this.pluckBufferCache.clear();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.unsubscribeExternalMirror?.();
+    this.unsubscribeExternalMirror = null;
+    this.recycleContext();
   }
 }

@@ -46,7 +46,11 @@ import {
   matchExplicitVoiceShutdownCommand,
   resolveExploreHeaderStatus,
 } from '../pages/ExplorePage';
-import { requestPlaybackAudioSession } from '../platform/audioSession';
+import {
+  getPreferredAudioLatencyHint,
+  requestPlaybackAudioSession,
+  setExternalAudioMirrorState,
+} from '../platform/audioSession';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 
@@ -645,5 +649,108 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     client.disconnect();
     requestPlaybackAudioSession();
     expect(audioSession.type).toBe('playback');
+  });
+
+  it('bypasses VOICE_COMMUNICATION constraints and recycles mic/AudioContext when external stage audio mirroring activates', async () => {
+    const sockets: FakeWebSocket[] = [];
+    const capturedConstraints: MediaStreamConstraints[] = [];
+    const createdCtxOptions: Array<AudioContextOptions | undefined> = [];
+    const stopTrack = vi.fn();
+    const closeCtx = vi.fn(async () => undefined);
+
+    const OriginalWindow = (globalThis as { window?: unknown }).window;
+    const FakeAudioContext = vi.fn(function FakeAudioContext(
+      this: unknown,
+      options?: AudioContextOptions
+    ) {
+      createdCtxOptions.push(options);
+      return {
+        state: 'running',
+        currentTime: 1,
+        destination: {},
+        audioWorklet: { addModule: async () => undefined },
+        createMediaStreamSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+        resume: async () => undefined,
+        close: closeCtx,
+      };
+    });
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { AudioContext: FakeAudioContext },
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        mediaDevices: {
+          getUserMedia: vi.fn(async (constraints: MediaStreamConstraints) => {
+            capturedConstraints.push(constraints);
+            return { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+          }),
+        },
+      },
+    });
+
+    const client = new GeminiLiveClient({
+      tokenFetcher: async () => ({
+        token: 'tok_stage_mirror',
+        wsUrl: GEMINI_LIVE_CONSTANTS.WS_CONSTRAINED_URL,
+        model: GEMINI_LIVE_CONSTANTS.MODEL,
+        expiresAt: '2026-11-29T12:30:00Z',
+        newSessionExpiresAt: '2026-11-29T12:02:00Z',
+        voiceName: 'Aoede',
+      }),
+      webSocketFactory: (url) => {
+        const ws = new FakeWebSocket(url);
+        sockets.push(ws);
+        return ws as unknown as WebSocket;
+      },
+    });
+
+    try {
+      setExternalAudioMirrorState(false);
+      expect(getPreferredAudioLatencyHint()).toBe('interactive');
+
+      const connectPromise = client.connect();
+      await vi.advanceTimersByTimeAsync(1);
+      const ws = sockets.at(0)!;
+      ws.open();
+      ws.emitServer({ setupComplete: {} });
+      await connectPromise;
+      await vi.advanceTimersByTimeAsync(5);
+
+      expect(capturedConstraints.at(0)?.audio).toMatchObject({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      });
+      expect(createdCtxOptions.every((opts) => opts?.latencyHint === 'interactive')).toBe(true);
+
+      // Activating Android REMOTE_SUBMIX stage mirroring mid-session must drop communication
+      // AEC constraints (preventing MODE_IN_COMMUNICATION speaker pinning) and switch to 'playback'.
+      setExternalAudioMirrorState(true);
+      await vi.advanceTimersByTimeAsync(5);
+
+      expect(getPreferredAudioLatencyHint()).toBe('playback');
+      expect(stopTrack).toHaveBeenCalledTimes(1);
+      expect(closeCtx).toHaveBeenCalled();
+      expect(capturedConstraints.at(-1)?.audio).toMatchObject({
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      });
+      expect(createdCtxOptions.at(-1)?.latencyHint).toBe('playback');
+    } finally {
+      client.disconnect();
+      setExternalAudioMirrorState(false);
+      if (OriginalWindow === undefined) {
+        Reflect.deleteProperty(globalThis, 'window');
+      } else {
+        Object.defineProperty(globalThis, 'window', {
+          configurable: true,
+          value: OriginalWindow,
+        });
+      }
+    }
   });
 });
