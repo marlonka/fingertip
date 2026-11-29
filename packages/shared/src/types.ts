@@ -316,6 +316,7 @@ export interface LiveTokenRequest {
   plateTitle?: string;
   plateSummary?: string;
   mode?: 'education' | 'camera';
+  resumptionHandle?: string;
 }
 
 export interface LiveTokenResponse {

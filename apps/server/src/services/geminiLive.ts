@@ -41,7 +41,12 @@ export class GeminiLiveServiceError extends AppError {
     super({
       status,
       code,
-      title: status === 503 ? 'Live Voice Service Unavailable' : 'Live Voice Token Error',
+      title:
+        status === 503
+          ? 'Live Voice Service Unavailable'
+          : status === 504
+            ? 'Live Voice Token Timeout'
+            : 'Live Voice Token Error',
       detail: message,
       exposeDetail: true,
     });
@@ -211,6 +216,15 @@ export function buildGeminiLiveSystemInstruction(req: LiveTokenRequest = {}): st
   ].join('\n');
 }
 
+const LIVE_TOKEN_TIMEOUT_MS = 10_000;
+const TIMEOUT_ERROR_CODES = new Set([
+  'ABORT_ERR',
+  'ETIMEDOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
 function extractUpstreamStatus(err: unknown): number | undefined {
   if (typeof err !== 'object' || err === null) {
     return undefined;
@@ -223,6 +237,36 @@ function extractUpstreamStatus(err: unknown): number | undefined {
     return record.code;
   }
   return undefined;
+}
+
+function isTimeoutOrAbortError(err: unknown, upstreamStatus?: number): boolean {
+  if (upstreamStatus === 408 || upstreamStatus === 504) {
+    return true;
+  }
+  let current: unknown = err;
+  for (let depth = 0; depth < 4 && typeof current === 'object' && current !== null; depth += 1) {
+    const record = current as {
+      name?: unknown;
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (record.name === 'AbortError' || record.name === 'TimeoutError') {
+      return true;
+    }
+    if (typeof record.code === 'string' && TIMEOUT_ERROR_CODES.has(record.code)) {
+      return true;
+    }
+    if (
+      upstreamStatus === undefined &&
+      typeof record.message === 'string' &&
+      /\b(timed out|timeout|aborted)\b/i.test(record.message)
+    ) {
+      return true;
+    }
+    current = record.cause;
+  }
+  return false;
 }
 
 export class GeminiLiveTokenService {
@@ -242,7 +286,7 @@ export class GeminiLiveTokenService {
         apiKey.length > 0
           ? new GoogleGenAI({
               apiKey,
-              httpOptions: { apiVersion: 'v1beta' },
+              httpOptions: { apiVersion: 'v1beta', timeout: LIVE_TOKEN_TIMEOUT_MS },
             })
           : null;
     }
@@ -272,6 +316,11 @@ export class GeminiLiveTokenService {
     const newSessionExpireTime = new Date(
       now + GEMINI_LIVE_CONSTANTS.NEW_SESSION_EXPIRE_MINUTES * 60_000
     ).toISOString();
+    const trimmedResumptionHandle = req.resumptionHandle?.trim();
+    const sessionResumption =
+      trimmedResumptionHandle && trimmedResumptionHandle.length > 0
+        ? { handle: trimmedResumptionHandle }
+        : {};
 
     let created: AuthToken;
     try {
@@ -284,7 +333,7 @@ export class GeminiLiveTokenService {
             model: GEMINI_LIVE_CONSTANTS.MODEL,
             config: {
               responseModalities: [Modality.AUDIO],
-              sessionResumption: {},
+              sessionResumption,
               contextWindowCompression: {
                 triggerTokens: '25000',
                 slidingWindow: { targetTokens: '8000' },
@@ -325,6 +374,13 @@ export class GeminiLiveTokenService {
         },
         'Gemini Live ephemeral token minting failed'
       );
+      if (isTimeoutOrAbortError(err, upstreamStatus)) {
+        throw new GeminiLiveServiceError(
+          'Gemini Live token request timed out.',
+          504,
+          'live_token_timeout'
+        );
+      }
       if (upstreamStatus === 401 || upstreamStatus === 403) {
         throw new GeminiLiveServiceError(
           'Gemini Live service credentials were rejected.',

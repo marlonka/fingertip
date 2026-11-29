@@ -307,6 +307,7 @@ export const liveTokenRequestSchema = z.object({
   plateTitle: z.string().trim().max(180).optional(),
   plateSummary: z.string().trim().max(500).optional(),
   mode: z.enum(['education', 'camera']).default('education'),
+  resumptionHandle: z.string().trim().min(1).max(512).optional(),
 });
 
 export const publishArtifactRequestSchema = z.object({
