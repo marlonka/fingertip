@@ -149,7 +149,6 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
       listening: false,
       speaking: false,
       muted: false,
-      interactionId: null,
       liveState: 'idle',
       zoomFactor: 1,
     });

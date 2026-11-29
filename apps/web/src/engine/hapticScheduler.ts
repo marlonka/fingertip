@@ -9,7 +9,6 @@ import {
   clampDurationMs,
   clampUnit,
   type EdgeTickOptions,
-  type HapticCapabilities,
   type TactileEdgeTier,
   type TactileHapticsPluginInterface,
 } from './nativeHapticsTypes';
@@ -36,9 +35,6 @@ const DOCK_GLIDE_SPACING_MM = 12;
 const DOCK_GLIDE_INTENSITY = 0.38;
 const DOCK_GLIDE_SHARPNESS = 0.62;
 const DOCK_GLIDE_DURATION_MS = 10;
-const DOCK_PRESS_INTENSITY = 0.88;
-const DOCK_PRESS_SHARPNESS = 0.9;
-const DOCK_PRESS_DURATION_MS = 24;
 
 export interface RidgeHapticProfile {
   readonly tier: TactileEdgeTier;
@@ -133,10 +129,6 @@ export class HapticScheduler {
     this.onEvent = onEvent;
     const hzInterval = Math.ceil(1_000 / TACTILE_CONSTANTS.HAPTIC_MAX_HZ);
     this.minGlobalIntervalMs = Math.max(TACTILE_CONSTANTS.HAPTIC_MIN_LOCKOUT_MS, hzInterval);
-  }
-
-  getCapabilities(): Promise<HapticCapabilities> {
-    return this.plugin.getCapabilities();
   }
 
   private canFireGlobal(nowMs: number): boolean {
@@ -310,42 +302,6 @@ export class HapticScheduler {
     return true;
   }
 
-  /**
-   * Raised Braille dome impact / cue pulse (strictly respects <= 15 Hz bridge safety).
-   * Full-power dot contacts (`intensity >= 0.92`) delegate to `fireOuterEdgeHit` so raised
-   * Blindenschrift dots deliver the unmistakable double-impact LRA thump with 28 ms
-   * inner/shoulder preemption; lighter cue levels scale down cleanly without competing.
-   */
-  fireBrailleDotPulse(intensity = 1.0, nowMs = performance.now()): boolean {
-    const safeIntensity = clampUnit(intensity, 1.0);
-    if (safeIntensity >= 0.92) {
-      return this.fireOuterEdgeHit(nowMs);
-    }
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-
-    const tier: TactileEdgeTier = safeIntensity >= 0.65 ? 'outer' : 'inner';
-    const sharpness = clampUnit(0.68 + 0.3 * safeIntensity, 0.85);
-    const durationMs = clampDurationMs(Math.round(14 + 34 * safeIntensity), 28);
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = tier;
-    this.lastFireIntensity = safeIntensity;
-
-    void this.plugin
-      .edgeTick({
-        intensity: safeIntensity,
-        sharpness,
-        durationMs,
-        tier,
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', safeIntensity);
-    return true;
-  }
-
   resetOuterRidgeTracking(clientX?: number, clientY?: number): void {
     if (
       typeof clientX === 'number' &&
@@ -504,38 +460,6 @@ export class HapticScheduler {
       .catch(() => undefined);
 
     this.onEvent?.('edge', DOCK_GLIDE_INTENSITY);
-    return true;
-  }
-
-  /**
-   * Crisp mechanical press feedback (`0.88 / 24ms`) when engaging the bottom Talk button.
-   */
-  fireDockPress(nowMs = performance.now()): boolean {
-    if (isWebVibrateBlockedByActivation()) {
-      return false;
-    }
-    const elapsed = nowMs - this.lastFireMs;
-    const minInterval =
-      this.lastFireIntensity < OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD
-        ? Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS)
-        : this.minGlobalIntervalMs;
-    if (elapsed < minInterval) {
-      return false;
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = null;
-    this.lastFireIntensity = DOCK_PRESS_INTENSITY;
-
-    void this.plugin
-      .edgeTick({
-        intensity: DOCK_PRESS_INTENSITY,
-        sharpness: DOCK_PRESS_SHARPNESS,
-        durationMs: DOCK_PRESS_DURATION_MS,
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', DOCK_PRESS_INTENSITY);
     return true;
   }
 

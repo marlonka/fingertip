@@ -50,28 +50,6 @@ export function computeClockBearing(
   };
 }
 
-export function formatCompassHint(
-  target: SemanticRegion,
-  from: SvgPoint,
-  viewBox: SvgViewBox,
-  _locale: AppLocale = 'en'
-): string {
-  const label = target.label;
-  const bearing = computeClockBearing(from, target.centroid, viewBox);
-
-  if (bearing.distanceNorm < 0.06) {
-    return `${label}. Directly under your finger.`;
-  }
-
-  const distanceWord =
-    bearing.distanceNorm < 0.22
-      ? 'close'
-      : bearing.distanceNorm < 0.5
-        ? 'mid-distance'
-        : 'farther out';
-  return `${label}. ${bearing.labelEn}, ${distanceWord}.`;
-}
-
 function isFiniteSvgPoint(point: SvgPoint | null | undefined): point is SvgPoint {
   return Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
 }

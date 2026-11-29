@@ -14,18 +14,12 @@ export interface A11yState {
   regionListMode: boolean;
   vectorPhotoBlend: number;
   reducedMotion: boolean;
-  drawerOpen: boolean;
-  judgeUnlocked: boolean;
-  judgeRequired: boolean;
   deviceShortEdgeMm: number;
   speechRate: number;
   verbosity: SpeechVerbosity;
   tactileDepth: TactileDepthLayer;
-  setLocale(l: AppLocale): void;
   setRegionListMode(v: boolean): void;
   setVectorPhotoBlend(v: number): void;
-  setDrawerOpen(v: boolean): void;
-  setJudgeStatus(required: boolean, unlocked: boolean): void;
   setSpeechRate(rate: number): void;
   setVerbosity(v: SpeechVerbosity): void;
   setTactileDepth(depth: TactileDepthLayer): void;
@@ -157,18 +151,10 @@ export const useA11yStore = create<A11yState>((set) => ({
   regionListMode: false,
   vectorPhotoBlend: 0,
   reducedMotion: resolveInitialReducedMotion(),
-  drawerOpen: false,
-  judgeUnlocked: false,
-  judgeRequired: false,
   deviceShortEdgeMm: resolveInitialDeviceShortEdgeMm(),
   speechRate: resolveInitialSpeechRate(),
   verbosity: resolveInitialVerbosity(),
   tactileDepth: resolveInitialTactileDepth(),
-
-  setLocale(_l: AppLocale) {
-    safeStorageSet(A11Y_STORAGE.locale, LOCKED_LOCALE);
-    set({ locale: LOCKED_LOCALE });
-  },
 
   setRegionListMode(v: boolean) {
     set({ regionListMode: Boolean(v) });
@@ -176,17 +162,6 @@ export const useA11yStore = create<A11yState>((set) => ({
 
   setVectorPhotoBlend(v: number) {
     set({ vectorPhotoBlend: clampRange(Math.round(v), 0, 100, 0) });
-  },
-
-  setDrawerOpen(_v: boolean) {
-    set({ drawerOpen: false });
-  },
-
-  setJudgeStatus(required: boolean, unlocked: boolean) {
-    set({
-      judgeRequired: Boolean(required),
-      judgeUnlocked: Boolean(unlocked),
-    });
   },
 
   setSpeechRate(rate: number) {

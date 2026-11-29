@@ -9,19 +9,6 @@ import {
 
 export type { TactileEdgeTier } from './nativeHapticsTypes';
 
-export interface SvgPath2dPrimitive {
-  readonly path: Path2D;
-  readonly regionId: string | null;
-  readonly anchors: Array<{ x: number; y: number }>;
-  readonly isClosed: boolean;
-  readonly edgeTier: TactileEdgeTier;
-}
-
-export interface ExtractSvgPath2dOptions {
-  readonly maxPrimitives?: number;
-  readonly maxAnchorsPerPrimitive?: number;
-}
-
 export interface TactileEdgeContour {
   readonly id: string;
   readonly edgeTier: TactileEdgeTier;
@@ -313,21 +300,6 @@ function parseNumberPairs(raw: string, maxNumbers = 512): SvgPoint[] {
     }
   }
   return pts;
-}
-
-function sampleAnchors(pts: ReadonlyArray<SvgPoint>, maxAnchors: number): SvgPoint[] {
-  if (pts.length <= maxAnchors) {
-    return pts.map((pt) => ({ x: pt.x, y: pt.y }));
-  }
-  const step = Math.max(1, Math.floor(pts.length / maxAnchors));
-  const sampled: SvgPoint[] = [];
-  for (let i = 0; i < pts.length && sampled.length < maxAnchors; i += step) {
-    const pt = pts[i];
-    if (pt) {
-      sampled.push({ x: pt.x, y: pt.y });
-    }
-  }
-  return sampled;
 }
 
 function multiplyMatrix(m1: AffineMatrix2D, m2: AffineMatrix2D): AffineMatrix2D {
@@ -2057,10 +2029,6 @@ export class TactileEdgeIndex {
   hasContours(): boolean {
     return this.outerContours.length > 0 || this.innerContours.length > 0;
   }
-
-  getDetailContours(): readonly TactileEdgeContour[] {
-    return this.detailContours;
-  }
   hitTest(
     point: SvgPoint,
     outerCorridorSvg: number,
@@ -2270,132 +2238,4 @@ export class TactileEdgeIndex {
     this.innerContours = [];
     this.detailContours = [];
   }
-}
-
-function buildPath2dFromElement(node: Element): Path2D | null {
-  const tag = node.localName.toLowerCase();
-  if (tag === 'path') {
-    const d = node.getAttribute('d');
-    if (!d || d.trim().length < 2) {
-      return null;
-    }
-    try {
-      return new Path2D(d);
-    } catch {
-      return null;
-    }
-  }
-  if (tag === 'line') {
-    const x1 = Number(node.getAttribute('x1') ?? '0');
-    const y1 = Number(node.getAttribute('y1') ?? '0');
-    const x2 = Number(node.getAttribute('x2') ?? '0');
-    const y2 = Number(node.getAttribute('y2') ?? '0');
-    if ([x1, y1, x2, y2].every(Number.isFinite)) {
-      const path = new Path2D();
-      path.moveTo(x1, y1);
-      path.lineTo(x2, y2);
-      return path;
-    }
-    return null;
-  }
-  if (tag === 'rect') {
-    const x = Number(node.getAttribute('x') ?? '0');
-    const y = Number(node.getAttribute('y') ?? '0');
-    const w = Number(node.getAttribute('width') ?? '0');
-    const h = Number(node.getAttribute('height') ?? '0');
-    if ([x, y, w, h].every(Number.isFinite) && w > 0 && h > 0) {
-      const path = new Path2D();
-      path.rect(x, y, w, h);
-      return path;
-    }
-    return null;
-  }
-  if (tag === 'circle') {
-    const cx = Number(node.getAttribute('cx') ?? '0');
-    const cy = Number(node.getAttribute('cy') ?? '0');
-    const r = Number(node.getAttribute('r') ?? '0');
-    if ([cx, cy, r].every(Number.isFinite) && r > 0) {
-      const path = new Path2D();
-      path.arc(cx, cy, r, 0, Math.PI * 2);
-      return path;
-    }
-    return null;
-  }
-  if (tag === 'ellipse') {
-    const cx = Number(node.getAttribute('cx') ?? '0');
-    const cy = Number(node.getAttribute('cy') ?? '0');
-    const rx = Number(node.getAttribute('rx') ?? '0');
-    const ry = Number(node.getAttribute('ry') ?? '0');
-    if ([cx, cy, rx, ry].every(Number.isFinite) && rx > 0 && ry > 0) {
-      const path = new Path2D();
-      path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      return path;
-    }
-    return null;
-  }
-  if (tag === 'polygon' || tag === 'polyline') {
-    const pts = parseNumberPairs(node.getAttribute('points') ?? '', 512);
-    const first = pts[0];
-    if (first && pts.length >= 2) {
-      const path = new Path2D();
-      path.moveTo(first.x, first.y);
-      for (let j = 1; j < pts.length; j += 1) {
-        const pt = pts[j];
-        if (pt) {
-          path.lineTo(pt.x, pt.y);
-        }
-      }
-      if (tag === 'polygon') {
-        path.closePath();
-      }
-      return path;
-    }
-  }
-  return null;
-}
-
-/**
- * Extracts renderable 2-tier (`'outer' | 'inner'`) `Path2D` primitives, Bezier anchor samples,
- * and resolved semantic `region.id` mappings from sanitized SVG markup for 2D canvas stages
- * and Wonder Reel export while filtering out text, leader lines, legend boxes, and micro-noise.
- */
-export function extractSvgPath2dPrimitives(
-  svgMarkup: string,
-  regions?: readonly SemanticRegion[],
-  options: ExtractSvgPath2dOptions = {}
-): SvgPath2dPrimitive[] {
-  const result: SvgPath2dPrimitive[] = [];
-  if (typeof DOMParser === 'undefined' || typeof Path2D === 'undefined') {
-    return result;
-  }
-
-  const maxPrimitives = Math.max(1, Math.floor(options.maxPrimitives ?? 320));
-  const maxAnchors = Math.max(2, Math.floor(options.maxAnchorsPerPrimitive ?? 6));
-
-  try {
-    const extracted = extractTactileEdgeContours(svgMarkup, undefined, regions);
-    const combinedContours = [...extracted.allKeptContours, ...extracted.detailContours];
-    const limit = Math.min(combinedContours.length, maxPrimitives);
-    for (let i = 0; i < limit; i += 1) {
-      const contour = combinedContours[i];
-      if (!contour?.element) {
-        continue;
-      }
-      const path = buildPath2dFromElement(contour.element);
-      if (!path) {
-        continue;
-      }
-      result.push({
-        path,
-        regionId: contour.regionId,
-        anchors: sampleAnchors(contour.points, maxAnchors),
-        isClosed: contour.isClosed,
-        edgeTier: contour.edgeTier,
-      });
-    }
-  } catch {
-    return result;
-  }
-
-  return result;
 }

@@ -2,6 +2,9 @@
 
 *Every runtime API, npm pin, test count, bundle budget, security control, and GitHub Action commit SHA verified against the shipped codebase (**November 29, 2026**, commit `7bc001e`). Fully aligned with committed **F13 Brand CI** ([f13-brand-ci-presentation.md](./f13-brand-ci-presentation.md) & [f13-website-design.md](./f13-website-design.md)), [MASTER-BUILD-BLUEPRINT.md](./MASTER-BUILD-BLUEPRINT.md), [API-REFERENCE.md](./API-REFERENCE.md), [gemini-live-api-prompting-guide.md](./gemini-live-api-prompting-guide.md), **Capacitor 8** Android `.apk` / iOS CoreHaptics, **Core 5** partners, and **Aikido Security 0-Vulnerability** target.*
 
+> [!NOTE]
+> **Sync status:** Sections 2 (package manifest), 3 (directory tree), and 5 (testing baselines and workflows) were re-verified against the shipped single-page voice-first app. Sections 1, 7, and 8 still contain design notes from the earlier multi-page build (`/lens`, `/maps`, `/stage`, Decisions gate, Braille and swell-paper export, STL export) that are no longer in the client; treat [README.md](../README.md), [API-REFERENCE.md](./API-REFERENCE.md), and [GEMINI_MODELS.md](../GEMINI_MODELS.md) as authoritative where they differ.
+
 ---
 
 ## 1. Reconciled Staff-Engineer Architecture Decisions
@@ -50,7 +53,7 @@
 
 ---
 
-## 2. Exact Package Manifest (18 Production Packages Across Entire Monorepo)
+## 2. Exact Package Manifest (15 Production Packages Across Entire Monorepo)
 
 | Workspace | Package | Pin | Direct Deps | Role & Justification |
 | --- | --- | --- | :---: | --- |
@@ -58,28 +61,25 @@
 | **`apps/server`** *(7 prod)* | `hono` | `4.13.22` | 0 | Router, `streamSSE`, `secureHeaders`, `cors`, `bodyLimit`, `app.request()` |
 | `apps/server` | `@hono/node-server` | `^2.1.11` | 0 | Node HTTP adapter, `serveStatic`, built-in `upgradeWebSocket` (CVE-patched) |
 | `apps/server` | `@hono/zod-validator` | `^0.9.1` | 0 | Zero-dep Standard Schema Zod v4 validator middleware |
-| `apps/server` | `ws` | `8.23.0` | 0 | 300-phone `/ws/experience` + `/ws/stage` WebSocket hub |
-| `apps/server` | `@google/genai` | `^3.6.1` | 4 | Official Google DeepMind Gemini 4 SDK (`Interactions` `v1` + `Decisions` `v1beta`) |
+| `apps/server` | `ws` | `8.23.0` | 0 | `/ws/experience` + `/ws/stage` WebSocket hub (server-side only; no shipped client page connects) |
+| `apps/server` | `@google/genai` | `^3.6.1` | 4 | Official Google DeepMind SDK (`Interactions` `v1` for `gemini-4-neon` + `gemini-3.8-live` token minting) |
 | `apps/server` | `saxes` | `^6.0.0` | 1 | Strict W3C XML streaming parser for 0-CVE SVG allowlist re-serializer |
 | `apps/server` | `pino` | `^10.4.0` | 11 | Structured JSON logging with strict secret `redact` paths |
-| **`apps/web`** *(10 prod)* | `react`, `react-dom` | `^19.3.1` | 0 | UI runtime (`vendor-react` split chunk) |
-| `apps/web` | `wouter` | `^3.13.0` | 2 | ~2.2KB router + `@capacitor/app` deep-link navigation (vs. ~30KB `react-router`) |
+| **`apps/web`** *(7 prod)* | `react`, `react-dom` | `^19.3.1` | 0 | UI runtime (`vendor-react` split chunk) |
+| `apps/web` | `wouter` | `^3.13.0` | 2 | ~2.2KB router (vs. ~30KB `react-router`) |
 | `apps/web` | `zustand` | `^5.1.0` | 0 | ~1.2KB cold UI store callable via `getState()` from 120Hz Hot-Path engine |
 | `apps/web` | `rbush` | `^4.0.1` | 1 | `<8ms` R-tree bulk-indexing of 4,000 SVG segments; `<0.15ms` hit-testing |
-| `apps/web` | `uqr` | `^0.1.3` | 0 | ~2.5KB sharp `0px` SVG/Canvas QR codes for `/download`, `/stage`, Wonder Reel |
-| `apps/web` | `three` | `^0.187.0` | 0 | **Strictly `React.lazy()` ONLY** (`SVGLoader` Swiss plaster 3D relief + `STLExporter`) |
 | `apps/web` | `@capacitor/core` | `^8.6.3` | 0 | Native Android (API 36) / iOS (SPM) bridge (`TactileHapticsPlugin`, `TalkBackBridgePlugin`) |
-| `apps/web` | `@capacitor/camera` | `8.2.6` | 0 | Native 1024px JPEG capture on Android/iOS APK |
-| `apps/web` | `@capacitor/app` | `^8.1.2` | 0 | Native `/feel/:id` deep links & Android back-button handling |
+| `apps/web` | `@capacitor/app` | `^8.1.2` | 0 | Android back-button handling |
 | **Root `devDependencies`** | `@fingertip/typescript7` (`npm:typescript@^7.0.2`) | `^7.0.2` | 0 | TypeScript 7 Go native compiler (`tsgo`) |
 | Root `devDeps` | `typescript` (`npm:@typescript/typescript6@^6.0.2`) | `^6.0.2` | 0 | TypeScript 6 ESLint AST bridge compatible with `typescript-eslint@^8.74.0` |
 | Root `devDeps` | `@types/node`, `@types/ws` | `^26.6.11`, `^8.18.2` | 0 | Node 26 `node:sqlite` + Fetch + `ws` typings |
-| Root `devDeps` | `tsx`, `concurrently`, `pino-pretty` | `^4.23.15`, `^10.0.7`, `^13.0.0` | — | Windows-safe dev watch & readable local logs (stripped in Docker runtime) |
+| Root `devDeps` | `tsx`, `concurrently` | `^4.23.15`, `^10.0.7` | — | Windows-safe dev watch for server + web |
 | Root `devDeps` | `eslint`, `@eslint/js` | `^9.39.5` | — | Flat config linter compatible with `eslint-plugin-jsx-a11y@^6.10.2` |
 | Root `devDeps` | `typescript-eslint`, `eslint-plugin-security`, `eslint-plugin-jsx-a11y`, `eslint-plugin-react-hooks`, `globals` | `^8.74.0`, `^4.2.1`, `^6.10.2`, `^7.1.1`, `^17.14.0` | — | Type-checked SAST + blind-first WCAG JSX + React 19 hook rules |
-| Root `devDeps` | `vitest`, `@vitest/coverage-v8` | `^5.1.2` | — | Unit, 32-case SVG XSS fuzz, Zod fuzz & `app.request()` integration suite |
-| Root `devDeps` | `@playwright/test`, `@axe-core/playwright` | `^1.65.1`, `^4.14.1` | — | Headless Chromium E2E + F13 `0px` visual check + automated WCAG 2.2 gate |
-| **`apps/web` `devDeps`** | `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `@types/{react,react-dom,rbush,three}`, `@capacitor/{cli,android,ios}` | `^8.4.0`, `^6.3.0`, `^4.3.5`, `^19.2.0`/`^4.0.0`/`^0.187.0`, `^8.6.3` | — | Vite 8 Rolldown/Oxc bundler, CSS-first Tailwind v4, Capacitor 8 build tooling (Android API 36 + iOS SPM) |
+| Root `devDeps` | `vitest`, `@vitest/coverage-v8` | `^5.1.2` | — | Unit, adversarial SVG sanitizer & `app.request()` integration suite |
+| Root `devDeps` | `@playwright/test` | `^1.65.1` | — | Headless Chromium smoke test of the built app |
+| **`apps/web` `devDeps`** | `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `@types/{react,react-dom,rbush}`, `@capacitor/{cli,android,ios}` | `^8.4.0`, `^6.3.0`, `^4.3.5`, `^19.2.0`/`^4.0.0`, `^8.6.3` | — | Vite 8 Rolldown/Oxc bundler, CSS-first Tailwind v4, Capacitor 8 build tooling (Android API 36 + iOS SPM) |
 
 **Root `"overrides"`:** `es-module-lexer@^3.0.5`, `fs-extra@^11.4.1`, `yargs@^18.2.0` (`0` `npm audit` vulnerabilities).
 
@@ -100,39 +100,37 @@ fingertip/                                  # Native npm workspaces + single roo
 ├── eslint.config.mjs · tsconfig.base.json · tsconfig.json · vitest.config.ts · playwright.config.ts
 ├── .github/workflows/{ci,build-apk,build-ios,secret-scan,security-gates}.yml   # 40-char SHA-pinned + minimal permissions
 ├── packages/shared/                        # @fingertip/shared ("sideEffects": false; ONLY prod dep: zod)
-│   ├── src/{index,constants,brandTokens,types,imageMagic,schemas,braille,chartLut}.ts
-│   └── __tests__/{schemas,brailleAndFourier}.test.ts
+│   └── src/{index,constants,brandTokens,types,imageMagic,schemas,braille,chartLut}.ts
 ├── apps/server/                            # @fingertip/server (Hono 4.13.22 + node:sqlite + saxes)
 │   ├── src/
 │   │   ├── index.ts · app.ts · config.ts   # Hono app factory, CSP/CORS, /healthz, /readyz, split limiters, SIGTERM drain
 │   │   ├── lib/{logger,httpClient,errors,singleFlight,espressoQueue,routeHelpers,pathGuards}.ts
 │   │   ├── middleware/{rateLimit,ogMeta}.ts
 │   │   ├── security/svgSanitizer.ts        # saxes 6-layer strict XML allowlist re-serializer + CSS cascade inline
-│   │   ├── db/{sqlite,artifactStore}.ts    # node:sqlite WAL + BLOB photos + FIFO captures (32 / 64 MiB) + prepared stmts
+│   │   ├── db/{sqlite,artifactStore}.ts    # node:sqlite WAL + content-addressed BLOB photos + prepared stmts
 │   │   ├── services/
-│   │   │   ├── gemini.ts                   # Thin facade over 8-module DeepMind Triad
-│   │   │   ├── gemini/{shared,client,decisionGate,vision,espressoPrompt,livingAid,maps,voiceCompanion}.ts
-│   │   │   └── {espresso,gradium,tavily}.ts # EspressoQueue + zero-copy WAV proxy + SafeHttpClient TTL cache
-│   │   ├── routes/{explore,lens,maps,voice,artifacts,commons}.ts
-│   │   └── ws/experienceHub.ts             # 300-phone N->1 (12Hz in -> 30Hz stage out) + timingSafeEqual
-│   └── __tests__/{svgSanitizer,routes,decisionGate,voiceConverse}.test.ts
+│   │   │   ├── gemini.ts                   # Thin facade over the gemini-4-neon modules
+│   │   │   ├── gemini/{shared,client,espressoPrompt,livingAid,voiceCompanion}.ts
+│   │   │   └── {espresso,gradium,tavily,geminiLive}.ts # EspressoQueue + WAV proxy + SafeHttpClient TTL cache + Live token broker
+│   │   ├── routes/{explore,voice,artifacts,commons}.ts
+│   │   └── ws/experienceHub.ts             # N->1 audience hub (12Hz in -> 30Hz stage out) + timingSafeEqual; no shipped client page
+│   └── __tests__/{security,liveAndExplore}.test.ts
 ├── apps/web/                               # @fingertip/web (Vite 8.4 + React 19.3 + Tailwind 4.3 + Capacitor 8)
-│   ├── public/{favicon.svg,og-tactile-plate.png,audio/cues/,fonts/,worklets/tactile-friction.js,plates/}
+│   ├── public/{favicon.svg,og-tactile-plate.png,fonts/,worklets/live-mic-capture.js,plates/}
 │   ├── capacitor.config.ts · android/ · ios/ # MainActivity.kt + TactileHapticsPlugin.{kt,swift} + TalkBackBridgePlugin.kt
 │   └── src/
 │       ├── styles/f13.css                  # @theme inline locked to f13-signature #FFFFFF light paper (0px radius, 400/500 wt)
-│       ├── platform/{a11yAnnouncer,apiClient,cameraBridge,capacitorEnv,hardwareKeys,talkBackBridge,useDialogSync,wsGuards}.ts
-│       ├── state/{plateStore,a11yStore,voiceStore}.ts   # Cold UI Zustand stores
+│       ├── platform/{a11yAnnouncer,apiClient,capacitorEnv,hardwareKeys,talkBackBridge,wsGuards}.ts
+│       ├── state/{plateStore,a11yStore,voiceStore,defaultHeartPlate}.ts   # Cold UI Zustand stores + bundled launch plate
 │       ├── engine/                         # HOT PATH (60–120Hz imperative TS — ZERO React re-renders)
 │       │   ├── TactileSessionController.ts · svgSemanticizer.ts · tactileField.ts · svgPath2dExtractor.ts · svgDomUtils.ts
 │       │   ├── tactileAudio.ts · hapticScheduler.ts · nativeHaptics.ts · nativeHapticsTypes.ts · nativeHapticsWeb.ts
-│       │   ├── orientationAids.ts · gradiumClient.ts · raycastShadow.ts · voiceCues.ts · ThreeReliefCanvas.tsx (React.lazy)
-│       ├── export/{filenameSlug,swellPaperCompiler,stlExporter,replayExporter}.ts
-│       ├── components/{F13Icons,AppShell,TactileSvgCanvas,BrailleReaderBar,AccessibilityDrawer,GesturesHelpModal,ShareFabricateModal,SharpQrCode,ElapsedStopwatch}.tsx
-│       ├── pages/{ExplorePage,LensPage,MapsPage,CommonsPage,FeelPostcardPage,ExperiencePhonePage,ExperienceStagePage,DownloadApkPage}.tsx
-│       └── __tests__/{a11yAnnouncer,blindOrientation,canvasTalkBackIntegration,directHover,ridgeHaptics,tactileField,voiceMicUx,zoomLodTactile}.test.ts
+│       │   └── orientationAids.ts · gradiumClient.ts · geminiLiveClient.ts · raycastShadow.ts
+│       ├── components/{F13Icons,AppShell,TactileSvgCanvas,TactileGeneratingStage}.tsx
+│       ├── pages/ExplorePage.tsx           # The single voice-first route
+│       └── __tests__/{geminiLiveCore,tactileEngine}.test.ts
 ├── scripts/{seedPlates.ts,check-env.sh}    # Pre-bake 12 Commons plates + strict gitleaks/env hygiene gate
-└── tests/e2e/smoke.spec.ts                 # Playwright + @axe-core/playwright + F13 0px / light-lock / 200% zoom assertions
+└── tests/e2e/smoke.spec.ts                 # Playwright smoke: sanitized plate on / + zero secret names in built bundles
 ```
 
 ```mermaid
@@ -165,24 +163,21 @@ See also [../SECURITY.md](../SECURITY.md) and [API-REFERENCE.md](./API-REFERENCE
 
 ## 5. Testing Pyramid, Verified Baselines & Exact CI Workflows
 
-### Verified Quality Baselines (`7bc001e`)
-- **Vitest Unit & Security Suite:** **14 test files / 261 tests passing** (including **32 `svgSanitizer` tests**).
-- **Bundle Budgets:** Critical-path JS **`80.74 KiB gz`** (well under the `110 KiB gz` ceiling; `vendor-three` lazy-only); lazy `/lens` route chunk **`60.44 kB / 16.89 kB gz`**.
+### Verified Quality Baselines
+- **Vitest Unit & Security Suite:** **4 test files / 14 high-signal tests passing**.
 - **Security Scans:** **`0` `npm audit` vulnerabilities**, **`0` gitleaks leaks**, `eslint . --max-warnings=0` clean.
 
 ### Automated Verification Pyramid
-1. **Vitest `5.1.2` Unit + Security Fuzz Suite (14 files / 261 tests, zero open sockets):**
-   - `apps/server/__tests__/svgSanitizer.test.ts` (**32 tests**) — Adversarial XSS/XXE/DoS payloads (`<script>`, `<foreignObject>`, `<iframe>/<object>/<embed>`, `<use href="data:...">`, `<use xlink:href="https://...">`, `onload=`/`onerror=`/`onfocus=`, `<animate>`/`<set>`, CSS `url(javascript:...)`/`@import`, `<!DOCTYPE ... <!ENTITY`, CDATA smuggling, `>1.5MB` / `>5,000`-node / `>32`-depth bombs), CSS cascade inlining (`inline > #id > .class > tag > xml-attr`), `<marker>` internal-ref policy, and `< 15 KB` dense cluster summary budget.
-   - `packages/shared/__tests__/schemas.test.ts` — Zod path-traversal (`../`, `%2e%2e`, null bytes), SQLi, prompt/dedication clamping (`<= 8,000` chars), `imageMagic.ts` magic-byte (`PNG`/`JPEG`/`WebP`) & `<= 5 MB` / `<= 8 MB` body caps (rejecting SVG uploads, remote `https://` links, and >1 image), `/ws/experience` frame fuzzing.
-   - `packages/shared/__tests__/brailleAndFourier.test.ts` — DIN 32976 / ISO 17351 Marburg-Medium geometry (`1.5mm` / `r=0.60mm` pre-swell dot, `2.5mm` pitch, `6.0mm` cell, `10.0mm` line, `#000000` ink, EN+DE `ä/ö/ü/ß`), macro-Braille SVG & region builders, and `chartLut.ts` 256-point sorted LUT interpolation.
-   - `apps/server/__tests__/routes.test.ts`, `decisionGate.test.ts` & `voiceConverse.test.ts` — In-memory Hono `app.request()` integration tests on `:memory:` `node:sqlite` verifying CSP/CORS headers, split cost-tier rate limits (`post-gen` vs `post-voice`), Cloud Run `Fly-Client-IP` gating (`FLY_APP_NAME`), SQLite BLOB `photos` & FIFO-capped `captures` (`MAX_CAPTURES = 32 / 64 MiB`), zero-copy Gradium REST `/api/voice/speak` & `/api/voice/transcribe`, multi-turn `/api/voice/converse`, Espresso `422` auto-rewrite, decoupled `EspressoQueue`, 1-step `/api/lens/analyze` (`espresso_ref` + `braille`), `/feel/:id` SSR OG HTML-escaping & anti-spoiler invariant, and `STAGE_HOST_SECRET` `timingSafeEqual` rejection.
-   - `apps/web/src/__tests__/` (8 files: `tactileField.test.ts`, `blindOrientation.test.ts`, `ridgeHaptics.test.ts`, `zoomLodTactile.test.ts`, `a11yAnnouncer.test.ts`, `directHover.test.ts`, `canvasTalkBackIntegration.test.ts`, `voiceMicUx.test.ts`) — Deterministic pure-JS `256×256` `TactileField` invariants, `proximity^1.65` ridge haptic gradient, 120Hz pinch-to-zoom & zoom-adaptive LOD, single-voice `a11yAnnouncer` 3-law enforcement, TalkBack direct-hover bounds & integration, clock-face orientation math, and hybrid Push-to-Talk / Tap-to-Talk button gesture reducer.
-2. **Playwright `@playwright/test@1.65.1` + `@axe-core/playwright@4.14.1` E2E Smoke (`tests/e2e/smoke.spec.ts`):**
-   - Headless Chromium against built `apps/server` + `apps/web/dist` + seeded Commons plates across all 8 routes (`/`, `/lens`, `/maps`, `/commons`, `/feel/human-heart`, `/experience`, `/stage`, `/download`).
-   - Asserts 0 `console.error` / `pageerror`, F13 visual invariants (`borderRadius === '0px'`, `boxShadow === 'none'`, `colorScheme === 'light'`, zero emojis, zero `!`, pure `f13-signature` `#FFFFFF` light-paper lock even under OS dark mode), voice-first `/` invariants (slim `44–52px` header with `H5` mark + `Menu >= 48×44`, zero `Workspace tabs` nav / `[data-ft-narration-strip]`, `>80%` (`~86%`) viewport `[data-ft-plate-stage]`, `>= 80px` (`min-h-[82px]`) `[data-voice-agent-bar="true"]` "Hold or tap to talk", `shapeCount > 0` & `textCount === 0` simplified SVG, 0 theme radios & 0 screen curtain button in `Voice settings`), `/feel/human-heart` Register B 4-dot tray + unclipped Region list + `ArrowRight` stepping + `?` Touch & keyboard guide, WCAG 1.4.4 / 1.4.10 `200%` text zoom zero-overflow reflow, critical JS `<= 110 KiB gz` (`80.74 KiB gz` actual) with lazy `vendor-three`, zero client secrets, and `@axe-core/playwright` (`wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa` -> 0 critical/serious violations).
+1. **Vitest `5.1.2` Unit + Security Suite (4 files / 14 tests):**
+   - `apps/server/__tests__/security.test.ts` — Adversarial `saxes` sanitizer payloads (`<script>`, `<foreignObject>`, `<style>`/`@import`, `<a href="javascript:...">`, remote `<image>`, `<use>`, SMIL `<animate>`, `on*` handlers, inline `style` with `url(javascript:...)`, `<!DOCTYPE ... <!ENTITY`, depth bombs), shared-schema magic-byte and slug guards, and in-memory Hono `app.request()` checks of production CSP, CORS allowlist, judge auth cookies, rate limiting (including IPv6 `/64` bucketing), the judge-gated copy-on-write publish route, the capped login body, and stage-socket auth lockout protection.
+   - `apps/server/__tests__/liveAndExplore.test.ts` — `POST /api/live/token` auth and `gemini-3.8-live` protocol invariants, the F13 Espresso tactile outline directive with one retry on `502`, and the `POST /api/explore` pipeline on `:memory:` `node:sqlite`.
+   - `apps/web/src/__tests__/geminiLiveCore.test.ts` — `GeminiLiveClient` protocol gates, the six Live tool dispatches from `ExplorePage`, safe voice shutdown commands, and `MicPcmResampler` anti-aliasing.
+   - `apps/web/src/__tests__/tactileEngine.test.ts` — Raised-ink distance-field silence on open paper, the monotonic Weber-Fechner ridge curve, `3x` voice zoom corridors, TalkBack direct-touch bounds, and single-voice `a11yAnnouncer` laws.
+2. **Playwright `@playwright/test@1.65.1` Smoke (`tests/e2e/smoke.spec.ts`, run locally via `npm run test:e2e`):**
+   - Headless Chromium against built `apps/server` + `apps/web/dist`: `/` mounts a sanitized SVG plate with zero forbidden elements and zero page errors, and built client bundles contain no server secret identifiers.
 
 ### Shipped Workflows (`.github/workflows/`)
-- **`ci.yml`** (`push`/`pull_request`/`workflow_dispatch`): `verify` job (`typecheck` -> `lint` -> `test` -> `build` -> bundle secret grep -> `audit:deps`) + `e2e` job (Playwright Chromium + `axe-core`, uploads report only on failure).
+- **`ci.yml`** (`push`/`pull_request`/`workflow_dispatch`): `verify` job (`typecheck` -> `lint` -> `test` -> `build` -> bundle secret grep -> `audit:deps`).
 - **`security-gates.yml`** (`push`/`pull_request`): YAML AST security policy check (40-char SHA pins, `persist-credentials: false`, least-privilege `permissions:` allowlisting only `build-apk.yml`'s `publish-release` `contents: write`, zero `run:` expression interpolation), ShellCheck on `.githooks/*` & `scripts/*.sh`, SHA-256 verified **Aikido Safe Chain `1.5.30`** + **OSV-Scanner `v2.7.1`** with npm workspace root-lockfile verification.
 - **`secret-scan.yml`** (`push`/`pull_request`): Automated `gitleaks` repository secret scanning (0 leaks).
 - **`build-apk.yml`** (`push` on web/shared/android paths + `pull_request` + `workflow_dispatch`): `build-android` job (Node `26.13.1`, Temurin JDK `21`, Gradle cache, builds web with `vars.API_BASE_URL || 'https://<redacted-cloud-run-url>'`, `npx --workspace=@fingertip/web cap sync android`, decodes optional `secrets.ANDROID_KEYSTORE_BASE64` into `$RUNNER_TEMP` with `chmod 600` + `trap` cleanup, outputs `fingertip.apk` + `.sha256`) -> isolated `publish-release` job (`permissions: { contents: write }`) updating rolling `apk-latest` via `gh release`.

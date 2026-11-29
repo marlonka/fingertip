@@ -70,8 +70,9 @@ interface StaticSeedPlateAsset {
   readonly slug: string;
   readonly distJsonUrl: URL;
   readonly publicJsonUrl: URL;
-  readonly distPngUrl: URL;
-  readonly publicPngUrl: URL;
+  // Only the hero plates (HERO_SLUGS in scripts/seedPlates.ts) can have a photo PNG next to their JSON.
+  readonly distPngUrl?: URL;
+  readonly publicPngUrl?: URL;
 }
 
 const STATIC_SEED_PLATES: readonly StaticSeedPlateAsset[] = [
@@ -107,57 +108,41 @@ const STATIC_SEED_PLATES: readonly StaticSeedPlateAsset[] = [
     slug: 'brandenburg-gate',
     distJsonUrl: new URL('../../web/dist/plates/brandenburg-gate.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/brandenburg-gate.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/brandenburg-gate.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/brandenburg-gate.png', import.meta.url),
   },
   {
     slug: 'berlin-tv-tower',
     distJsonUrl: new URL('../../web/dist/plates/berlin-tv-tower.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/berlin-tv-tower.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/berlin-tv-tower.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/berlin-tv-tower.png', import.meta.url),
   },
   {
     slug: 'plant-cell',
     distJsonUrl: new URL('../../web/dist/plates/plant-cell.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/plant-cell.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/plant-cell.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/plant-cell.png', import.meta.url),
   },
   {
     slug: 'solar-system',
     distJsonUrl: new URL('../../web/dist/plates/solar-system.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/solar-system.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/solar-system.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/solar-system.png', import.meta.url),
   },
   {
     slug: 'espresso-machine',
     distJsonUrl: new URL('../../web/dist/plates/espresso-machine.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/espresso-machine.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/espresso-machine.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/espresso-machine.png', import.meta.url),
   },
   {
     slug: 'dna-double-helix',
     distJsonUrl: new URL('../../web/dist/plates/dna-double-helix.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/dna-double-helix.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/dna-double-helix.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/dna-double-helix.png', import.meta.url),
   },
   {
     slug: 'water-cycle',
     distJsonUrl: new URL('../../web/dist/plates/water-cycle.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/water-cycle.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/water-cycle.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/water-cycle.png', import.meta.url),
   },
   {
     slug: 'germany-map',
     distJsonUrl: new URL('../../web/dist/plates/germany-map.json', import.meta.url),
     publicJsonUrl: new URL('../../web/public/plates/germany-map.json', import.meta.url),
-    distPngUrl: new URL('../../web/dist/plates/germany-map.png', import.meta.url),
-    publicPngUrl: new URL('../../web/public/plates/germany-map.png', import.meta.url),
   },
 ];
 
@@ -190,9 +175,10 @@ function hydrateSeededPlatesFromDisk(artifactStore: ArtifactStore, logger: Logge
       const sanitized = sanitizeSvg(parsed.svg, { diagramId: parsed.slug });
       let photoSha256: string | null = null;
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
-      const hasDistPng = existsSync(asset.distPngUrl);
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
-      const hasPublicPng = !hasDistPng && existsSync(asset.publicPngUrl);
+      const hasDistPng = asset.distPngUrl !== undefined && existsSync(asset.distPngUrl);
+      const hasPublicPng =
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).
+        !hasDistPng && asset.publicPngUrl !== undefined && existsSync(asset.publicPngUrl);
       const pngUrl = hasDistPng ? asset.distPngUrl : hasPublicPng ? asset.publicPngUrl : null;
       if (pngUrl) {
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- Closed compile-time URL allowlist (STATIC_SEED_PLATES).

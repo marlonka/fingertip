@@ -55,7 +55,8 @@
   <a href="#architecture">Architecture</a> ·
   <a href="#under-the-hood">Under the hood</a> ·
   <a href="#security">Security</a> ·
-  <a href="#get-started">Get started</a>
+  <a href="#get-started">Get started</a> ·
+  <a href="#resources">Resources</a>
 </p>
 
 <br />
@@ -155,7 +156,7 @@ flowchart LR
 | Partner | Role in Fingertip |
 | --- | --- |
 | **F13 Espresso** | Generates native upright 9:16 raised-line SVGs (`labels: false`) with bold outer silhouettes and crisp interior geometry that flat pixel generators cannot deliver. |
-| **Google DeepMind** | **`gemini-3.8-live`** powers natural English dialogue and 6 non-blocking voice commands (draw, zoom, describe, stop, close); **`gemini-4-neon`** runs silently in the background to prompt F13 Espresso and bind geometric regions to spoken descriptions. Engineered end-to-end with **Gemini 4 Neon** in **Google Antigravity**. |
+| **Google DeepMind** | **`gemini-3.8-live`** powers natural English dialogue and 6 non-blocking voice commands (draw, zoom in, zoom out, describe, stop, close); **`gemini-4-neon`** runs silently in the background to prompt F13 Espresso and bind geometric regions to spoken descriptions. Engineered end-to-end with **Gemini 4 Neon** in **Google Antigravity**. |
 | **Gradium** | Low-latency English touch voice (`api.gradium.ai`) names and explains elements directly beneath your moving finger via short-lived WebSocket tokens and REST WAV fallback. |
 | **Aikido Security** | Keeps every secret off the client, sanitizes every upstream SVG through a 6-layer `saxes` XML allowlist, enforces SSRF/CSP guards, and protects the supply chain via **Aikido Safe Chain**, **OSV-Scanner**, and `gitleaks`. |
 
@@ -165,9 +166,7 @@ flowchart LR
 
 - **120Hz tactile physics & Pixel 11 Pro LRA:** Zero-rerender pointer tracking (`TactileSessionController`), Weber-Fechner proximity gradients, native Android `USAGE_ACCESSIBILITY` LRA pulses (unattenuated by ringer mute), and `TalkBackBridgePlugin` hover passthrough.
 - **Dual-voice anti-echo:** Bidirectional mic gating keeps **Gemini 3.8 Live** and **Gradium** touch descriptions cleanly separated so neither voice ever echoes into or cuts off the other.
-- **Lean TypeScript monorepo:** Node `26` LTS, Hono `4`, React `19`, Vite `8`, Tailwind `4`, Capacitor `8`, built-in `node:sqlite`, and only 17 production dependencies with zero native C++ addons.
 - **Cloud Run & rolling Android APK:** Deployed on Google Cloud Run (`europe-west3`) in a digest-pinned non-root Alpine container, paired with automated `apk-latest` GitHub Release builds.
-- **Deep documentation:** [Security Policy](./SECURITY.md) · [Gemini Model Registry](./GEMINI_MODELS.md) · [API Reference](./docs/API-REFERENCE.md) · [Architecture & Packages](./docs/ARCHITECTURE-AND-PACKAGES.md) · [Code Knowledge Graph](./docs/knowledge-graph/MAP.md).
 
 ## Security
 
@@ -187,7 +186,7 @@ git clone https://github.com/marlonka/fingertip.git
 cd fingertip
 git config core.hooksPath .githooks
 npm ci
-install -m 600 .env.example .env   # add ESPRESSO_BASE_URL, ESPRESSO_API_KEY, GEMINI_API_KEY, GRADIUM_API_KEY
+install -m 600 .env.example .env   # add ESPRESSO_BASE_URL, ESPRESSO_API_KEY, GEMINI_API_KEY, GRADIUM_API_KEY, TAVILY_API_KEY
 ./scripts/check-env.sh --strict && npm run verify
 npm run dev                        # API on :3000, Web SPA on :5173
 ```
@@ -201,11 +200,27 @@ npm run dev                        # API on :3000, Web SPA on :5173
 | `ESPRESSO_API_KEY` | Yes | Server-side credential for F13 Espresso vector generation |
 | `GEMINI_API_KEY` | Yes | Server-side key for `gemini-3.8-live` tokens and `gemini-4-neon` |
 | `GRADIUM_API_KEY` | Yes | Server-side `x-api-key` for `api.gradium.ai` touch narration |
+| `TAVILY_API_KEY` | Yes | Server-side key for Tavily fact grounding of drawing prompts (required by `check-env.sh --strict`) |
 | `APP_ORIGIN` | Prod | Primary CORS allowlist (`http://localhost:3000` locally) |
 | `DB_PATH` | Optional | SQLite path (defaults to `./data/fingertip.sqlite`) |
 | `VITE_API_BASE_URL` | APK only | Sole public `VITE_*` var pointing native APK builds to Cloud Run |
 
 </details>
+
+## Resources
+
+Tech stack, partner APIs, and tools used to build Fingertip:
+
+| Area | Resources |
+| --- | --- |
+| **Partner APIs** | **F13 Espresso** (native SVG generation) · **Google DeepMind** `gemini-3.8-live` and `gemini-4-neon` via `@google/genai` · **Gradium** realtime voice · **Tavily** fact grounding |
+| **Client** | React `19`, Vite `8`, Tailwind `4`, Zustand, wouter, rbush, and Capacitor `8` (Android APK and iOS) with native Kotlin and Swift haptics plugins |
+| **Server** | Node `26` LTS, Hono `4`, Zod `4`, `saxes`, built-in `node:sqlite`, `ws`, and pino |
+| **Language & tooling** | Lean TypeScript `7` monorepo (npm workspaces) with only 15 production dependencies and zero native C++ addons; ESLint `9`, Vitest `5`, and Playwright |
+| **Security** | **Aikido Security**, **Aikido Safe Chain**, **OSV-Scanner**, `gitleaks`, and SHA-40 pinned GitHub Actions |
+| **Hosting & delivery** | Google Cloud Run (`europe-west3`), Docker, and GitHub Actions with rolling `apk-latest` releases |
+| **AI development tools** | **Google Antigravity** with **Gemini 4 Neon** for end-to-end engineering; **Claude Mythos 5.2 / Fable 5.2** for the final security checks and code improvements, and for the HTML-based edit of our showcase video, which we recorded in the Fingertip mobile app on a smartphone |
+| **Documentation** | [Security Policy](./SECURITY.md) · [Gemini Model Registry](./GEMINI_MODELS.md) · [API Reference](./docs/API-REFERENCE.md) · [Architecture & Packages](./docs/ARCHITECTURE-AND-PACKAGES.md) · [Code Knowledge Graph](./docs/knowledge-graph/MAP.md) |
 
 ---
 
