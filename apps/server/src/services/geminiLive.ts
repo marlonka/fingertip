@@ -377,10 +377,6 @@ export class GeminiLiveTokenService {
     }
   }
 
-  isConfigured(): boolean {
-    return this.client !== null;
-  }
-
   /**
    * Mints a single-use server-locked ephemeral token for direct client WSS access to `gemini-3.8-live`.
    * Never sets `thinkingConfig`, `thinkingLevel`, `proactiveAudio: false`, or `enableAffectiveDialog`.

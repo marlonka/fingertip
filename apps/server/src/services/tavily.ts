@@ -1,10 +1,8 @@
 import { z } from 'zod';
 import {
   httpsUrlSchema,
-  transitAlertSchema,
   verifiedCitationSchema,
   type AppLocale,
-  type TransitAlert,
   type VerifiedCitation,
 } from '@fingertip/shared';
 import { SafeHttpClient, isPrivateOrMetadataIp } from '../lib/httpClient.js';
@@ -23,7 +21,6 @@ const MAX_EXTRACT_RESPONSE_BYTES = 1 * 1024 * 1024;
 const MAX_QUERY_CHARS = 380;
 const CACHE_MAX_ENTRIES = 64;
 const SEARCH_CACHE_TTL_MS = 2 * 60 * 1000;
-const BVG_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const LOW_SIGNAL_DOMAINS: readonly string[] = [
   'reddit.com',
@@ -51,11 +48,6 @@ export interface TavilyContextBundle {
   readonly summarySnippets: string[];
   readonly extractedExcerpt?: string;
   readonly usedExtract: boolean;
-}
-
-export interface BerlinBvgAlertsResult {
-  readonly alerts: TransitAlert[];
-  readonly citations: VerifiedCitation[];
 }
 
 const tavilySearchResultSchema = z.object({
@@ -147,50 +139,14 @@ function buildValidatedCitation(hit: RawTavilyHit): VerifiedCitation | null {
   return parsed.success ? parsed.data : null;
 }
 
-function inferTransitLine(text: string): string | undefined {
-  const match = /\b(U[1-9]|S[1-9][0-9]?|M[1-9][0-9]?|RE[1-9]|RB[1-9][0-9]?)\b/i.exec(text);
-  return match?.at(1)?.toUpperCase();
-}
-
-function inferAlertStatus(text: string): 'operational' | 'outage' | 'caution' {
-  const lower = text.toLowerCase();
-  if (
-    lower.includes('außer betrieb') ||
-    lower.includes('ausser betrieb') ||
-    lower.includes('defekt') ||
-    lower.includes('out of service') ||
-    lower.includes('outage') ||
-    lower.includes('störung') ||
-    lower.includes('broken')
-  ) {
-    return 'outage';
-  }
-  if (
-    lower.includes('bauarbeiten') ||
-    lower.includes('construction') ||
-    lower.includes('einschränkung') ||
-    lower.includes('restricted') ||
-    lower.includes('caution') ||
-    lower.includes('hinweis')
-  ) {
-    return 'caution';
-  }
-  return 'operational';
-}
-
 export class TavilyService {
   private readonly apiKey: string;
   private readonly logger?: AppLogger;
   private readonly httpClient: SafeHttpClient;
   private readonly searchFlight = new SingleFlight<TavilyContextBundle>();
-  private readonly bvgFlight = new SingleFlight<BerlinBvgAlertsResult>();
   private readonly searchCache = new BoundedTtlMap<TavilyContextBundle>(
     CACHE_MAX_ENTRIES,
     SEARCH_CACHE_TTL_MS
-  );
-  private readonly bvgCache = new BoundedTtlMap<BerlinBvgAlertsResult>(
-    CACHE_MAX_ENTRIES,
-    BVG_CACHE_TTL_MS
   );
 
   constructor(options: TavilyServiceOptions = {}) {
@@ -435,103 +391,5 @@ export class TavilyService {
       timeRange: 'year',
       includeExtract: false,
     });
-  }
-
-  async searchBerlinBvgAlerts(
-    destination: string,
-    signal?: AbortSignal
-  ): Promise<BerlinBvgAlertsResult> {
-    if (!this.isConfigured()) {
-      return { alerts: [], citations: [] };
-    }
-
-    const cleanDest = clampQuery(destination);
-    const cacheKey = `bvg|${cleanDest.toLowerCase()}`;
-    const cached = this.bvgCache.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    return this.bvgFlight.run(
-      cacheKey,
-      async (sharedSignal) => {
-        const queryDe = `BVG Berlin Aufzug Störung barrierefrei ${cleanDest}`;
-        const queryEn = `Berlin S-Bahn U-Bahn elevator outage accessibility ${cleanDest}`;
-
-        const settled = await Promise.allSettled([
-          this.runSearchQuery(queryDe, { timeRange: 'month', maxResults: 4, signal: sharedSignal }),
-          this.runSearchQuery(queryEn, { timeRange: 'month', maxResults: 4, signal: sharedSignal }),
-        ]);
-
-        const citationByUrl = new Map<string, VerifiedCitation>();
-        const alerts: TransitAlert[] = [];
-        const fetchedAt = new Date().toISOString();
-
-        for (const outcome of settled) {
-          if (outcome.status === 'rejected') {
-            if (sharedSignal.aborted) {
-              throw outcome.reason;
-            }
-            this.logger?.warn?.(
-              {
-                reason:
-                  outcome.reason instanceof Error ? outcome.reason.message : 'bvg_search_error',
-              },
-              'Tavily BVG alert search branch failed'
-            );
-            continue;
-          }
-          for (const hit of outcome.value) {
-            const citation = buildValidatedCitation(hit);
-            if (!citation) {
-              continue;
-            }
-            if (!citationByUrl.has(citation.url)) {
-              citationByUrl.set(citation.url, citation);
-            }
-
-            const combinedText = `${citation.title} ${citation.snippet}`;
-            const lower = combinedText.toLowerCase();
-            const isTransitRelevant =
-              lower.includes('bvg') ||
-              lower.includes('aufzug') ||
-              lower.includes('elevator') ||
-              lower.includes('lift') ||
-              lower.includes('u-bahn') ||
-              lower.includes('s-bahn') ||
-              lower.includes('barrierefrei') ||
-              lower.includes('step-free') ||
-              lower.includes('broken-lifts');
-
-            if (!isTransitRelevant || alerts.length >= 6) {
-              continue;
-            }
-
-            const line = inferTransitLine(combinedText);
-            const parsedAlert = transitAlertSchema.safeParse({
-              station: cleanDest.slice(0, 150),
-              ...(line ? { line } : {}),
-              status: inferAlertStatus(combinedText),
-              summary: clampSnippet(citation.snippet, 380),
-              sourceUrl: citation.url,
-              fetchedAt,
-            });
-            if (parsedAlert.success) {
-              alerts.push(parsedAlert.data);
-            }
-          }
-        }
-
-        const result: BerlinBvgAlertsResult = {
-          alerts,
-          citations: Array.from(citationByUrl.values()).slice(0, 6),
-        };
-        if (result.citations.length > 0 || result.alerts.length > 0) {
-          this.bvgCache.set(cacheKey, result, BVG_CACHE_TTL_MS);
-        }
-        return result;
-      },
-      signal
-    );
   }
 }
