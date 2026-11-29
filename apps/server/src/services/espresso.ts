@@ -7,6 +7,7 @@ import {
   type EspressoLanguage,
 } from '@fingertip/shared';
 import {
+  AppError,
   badRequestError,
   payloadTooLargeError,
   rateLimitError,
@@ -17,7 +18,7 @@ import {
 } from '../lib/errors.js';
 import { EspressoQueue } from '../lib/espressoQueue.js';
 import { SafeHttpClient } from '../lib/httpClient.js';
-import type { Logger } from '../lib/logger.js';
+import type { AppLogger } from '../lib/logger.js';
 import { SingleFlight } from '../lib/singleFlight.js';
 
 export interface EspressoReferenceImage {
@@ -31,6 +32,7 @@ export interface EspressoGenerateInput {
   readonly language?: EspressoLanguage;
   readonly photo?: boolean;
   readonly referenceImage?: EspressoReferenceImage;
+  readonly signal?: AbortSignal;
 }
 
 export interface EspressoGenerateOutput {
@@ -57,7 +59,7 @@ export interface EspressoServiceOptions {
   readonly httpClient?: SafeHttpClient;
   readonly queue?: EspressoQueue;
   readonly singleFlight?: SingleFlight<EspressoGenerateOutput>;
-  readonly logger?: Logger;
+  readonly logger?: AppLogger;
   readonly allowHttpLocalhost?: boolean;
 }
 
@@ -88,16 +90,16 @@ interface EspressoCompletionBody {
   };
 }
 
-export const TACTILE_SILHOUETTE_DIRECTIVE =
+const TACTILE_SILHOUETTE_DIRECTIVE =
   'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks so outer boundaries and fine inner detail feel immediately distinct by touch, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero shading textures, zero decorative clutter';
 
-export const TACTILE_LABELED_OUTLINE_DIRECTIVE =
+const TACTILE_LABELED_OUTLINE_DIRECTIVE =
   'clean raised-line tactile illustration diagram in canonical uncluttered side-view, front-view, or cross-section framing, tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically on pure #FFFFFF white background, bold unbroken extra-thick black outer outline contour about 3.5x thicker than interior lines defining the unmistakable main shape and major anatomical or structural parts, plus 4 to 7 crisp noticeably thinner black interior structural lines for key secondary landmarks, zero hatching, zero shading textures, zero decorative clutter';
 
-export const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
+const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
   'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, strictly zero text labels, zero callout arrows, zero leader lines, zero legends, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
 
-export const TACTILE_REFERENCE_LABELED_DIRECTIVE =
+const TACTILE_REFERENCE_LABELED_DIRECTIVE =
   'raised-line tactile vector drawing on pure white background faithfully preserving the subject authentic proportions, pose, and recognizable likeness from the reference photo, with ONE bold unbroken thick black outer silhouette contour paired with crisp clean thinner black interior detail lines capturing fine recognizable features including facial contours, eyes, eyebrows, glasses, nose bridge, lips, hair contour, and key structural object details so zoomed fingertip exploration stays rich and distinct, zero hatching, zero cross-hatching, zero shading noise, zero decorative clutter';
 
 const ALREADY_TACTILE_STYLE_RE = /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
@@ -173,20 +175,20 @@ function parseRetryAfterSeconds(headers: Headers): number {
 
 function computeRequestDigest(
   prompt: string,
-  labels: boolean | undefined,
+  labels: boolean,
   language: EspressoLanguage | undefined,
-  photo: boolean | undefined,
+  photo: boolean,
   refBytes: Uint8Array | undefined
 ): string {
   const hasher = createHash('sha256');
   hasher.update('espresso-v1\0');
   hasher.update(prompt);
   hasher.update('\0');
-  hasher.update(labels === undefined ? '' : String(labels));
+  hasher.update(String(labels));
   hasher.update('\0');
   hasher.update(language ?? '');
   hasher.update('\0');
-  hasher.update(photo === undefined ? '' : String(photo));
+  hasher.update(String(photo));
   hasher.update('\0');
   if (refBytes) {
     hasher.update(refBytes);
@@ -200,7 +202,7 @@ export class EspressoService {
   private readonly httpClient: SafeHttpClient | null;
   private readonly queue: EspressoQueue;
   private readonly singleFlight: SingleFlight<EspressoGenerateOutput>;
-  private readonly logger: Logger | undefined;
+  private readonly logger: AppLogger | undefined;
   private lastHealthStatus: EspressoKeyHealthStatus;
 
   constructor(options: EspressoServiceOptions) {
@@ -264,13 +266,21 @@ export class EspressoService {
       }
       if (res.status === 401 || res.status === 403) {
         this.lastHealthStatus = 'expired';
-        return { status: 'expired', checkedAt, detail: `Key rejected with HTTP ${String(res.status)}.` };
+        return {
+          status: 'expired',
+          checkedAt,
+          detail: `Key rejected with HTTP ${String(res.status)}.`,
+        };
       }
       this.lastHealthStatus = 'error';
-      return { status: 'error', checkedAt, detail: `Models probe returned HTTP ${String(res.status)}.` };
+      return {
+        status: 'error',
+        checkedAt,
+        detail: `Models probe returned HTTP ${String(res.status)}.`,
+      };
     } catch (err) {
       this.lastHealthStatus = 'error';
-      this.logger?.warn({ err }, 'Espresso key health check failed');
+      this.logger?.warn?.({ err }, 'Espresso key health check failed');
       return { status: 'error', checkedAt, detail: 'Unable to reach Espresso models endpoint.' };
     }
   }
@@ -308,53 +318,21 @@ export class EspressoService {
           })
         : '';
 
-    let userContent:
-      | string
-      | Array<
-          | { readonly type: 'text'; readonly text: string }
-          | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-        >;
-
+    let detectedMime: ReturnType<typeof detectImageMagicBytes> = null;
     if (refImage) {
-      const detectedMime = detectImageMagicBytes(refImage.bytes);
+      detectedMime = detectImageMagicBytes(refImage.bytes);
       if (!detectedMime) {
         throw badRequestError(
           'Reference image must be valid PNG, JPEG, or WebP bytes within 5 MB.',
           'invalid_reference_image'
         );
       }
-      const b64 = Buffer.from(
-        refImage.bytes.buffer,
-        refImage.bytes.byteOffset,
-        refImage.bytes.byteLength
-      ).toString('base64');
-      const dataUrl = `data:${detectedMime};base64,${b64}`;
-
-      const parts: Array<
-        | { readonly type: 'text'; readonly text: string }
-        | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-      > = [];
-      if (prompt.length > 0) {
-        parts.push({ type: 'text', text: prompt });
-      }
-      parts.push({ type: 'image_url', image_url: { url: dataUrl } });
-      userContent = parts;
-    } else {
-      userContent = prompt;
     }
 
-    const requestPayload: Record<string, unknown> = {
-      model: ESPRESSO_LIMITS.MODEL,
-      messages: [{ role: 'user', content: userContent }],
-      labels: effectiveLabels,
-      photo: effectivePhoto,
-    };
-    if (input.language !== undefined) {
-      requestPayload['language'] = input.language;
-    }
-
-    const bodyJson = JSON.stringify(requestPayload);
-    if (Buffer.byteLength(bodyJson, 'utf8') > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
+    // Algebraic size check + SHA-256 dedup key BEFORE allocating ~14 MB base64/JSON strings
+    const estimatedBase64Bytes = refImage ? Math.ceil(refImage.bytes.byteLength / 3) * 4 + 64 : 0;
+    const estimatedBodyBytes = Buffer.byteLength(prompt, 'utf8') + estimatedBase64Bytes + 256;
+    if (estimatedBodyBytes > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
       throw payloadTooLargeError(
         'Espresso request JSON body exceeds 8 MB limit.',
         'request_too_large'
@@ -373,100 +351,184 @@ export class EspressoService {
     const endpoint = `${this.baseUrl}/chat/completions`;
     const authHeader = `Bearer ${this.apiKey}`;
 
-    return this.singleFlight.run(dedupKey, () =>
-      this.queue.enqueue(async () => {
-        const startedAtMs = Date.now();
-        // Zero automatic retries (maxRetries: 0), explicit 300s timeout, redirect: 'error'
-        const response = await httpClient.fetchJson<EspressoCompletionBody & EspressoErrorBody>(
-          endpoint,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: authHeader,
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: bodyJson,
-            timeoutMs: ESPRESSO_LIMITS.TIMEOUT_MS,
-          }
-        );
+    return this.singleFlight.run(
+      dedupKey,
+      (sharedSignal) =>
+        this.queue.enqueue(async () => {
+          let userContent:
+            | string
+            | Array<
+                | { readonly type: 'text'; readonly text: string }
+                | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+              >;
 
-        const durationMs = Date.now() - startedAtMs;
-
-        if (!response.ok) {
-          const upstreamErr = response.data?.error;
-          const upstreamCode = upstreamErr?.code ?? 'espresso_error';
-          const upstreamMsg = upstreamErr?.message ?? `Espresso returned HTTP ${String(response.status)}.`;
-
-          if (response.status === 429) {
-            const retryAfterSeconds = parseRetryAfterSeconds(response.headers);
-            this.queue.backoffUntil(retryAfterSeconds);
-            throw rateLimitError(upstreamMsg, retryAfterSeconds, 'rate_limit_exceeded');
-          }
-          if (response.status === 422) {
-            throw unprocessableEntityError(
-              upstreamMsg,
-              upstreamCode === 'unsupported_request' ? 'unsupported_request' : 'espresso_unprocessable'
-            );
-          }
-          if (response.status === 401) {
-            this.lastHealthStatus = 'expired';
-            throw unauthorizedError(
-              'Espresso API key is invalid or expired.',
-              'invalid_api_key'
-            );
-          }
-          if (response.status === 413) {
-            throw payloadTooLargeError(upstreamMsg, 'request_too_large');
-          }
-          if (response.status === 400 || response.status === 404 || response.status === 415) {
-            throw badRequestError(upstreamMsg, upstreamCode);
-          }
-          throw upstreamError(
-            response.status === 504 ? 504 : 502,
-            upstreamCode,
-            upstreamMsg
-          );
-        }
-
-        const completion = response.data;
-        const primarySvg = completion?.choices?.at(0)?.message?.content ?? completion?.generated_image?.svg ?? '';
-        if (typeof primarySvg !== 'string' || primarySvg.trim().length === 0) {
-          throw upstreamError(502, 'espresso_empty_svg', 'Espresso response did not include an SVG payload.');
-        }
-
-        let photoBytes: Uint8Array | null = null;
-        let photoWidth: number | undefined;
-        let photoHeight: number | undefined;
-
-        const genImg = completion?.generated_image?.image;
-        if (genImg?.b64_json) {
-          const decoded = decodeBase64ToBytes(genImg.b64_json);
-          if (decoded && detectImageMagicBytes(decoded) === 'image/png') {
-            photoBytes = decoded;
-            if (typeof genImg.width === 'number' && Number.isInteger(genImg.width) && genImg.width > 0) {
-              photoWidth = genImg.width;
+          if (refImage && detectedMime) {
+            const b64 = Buffer.from(
+              refImage.bytes.buffer,
+              refImage.bytes.byteOffset,
+              refImage.bytes.byteLength
+            ).toString('base64');
+            const dataUrl = `data:${detectedMime};base64,${b64}`;
+            const parts: Array<
+              | { readonly type: 'text'; readonly text: string }
+              | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
+            > = [];
+            if (prompt.length > 0) {
+              parts.push({ type: 'text', text: prompt });
             }
-            if (typeof genImg.height === 'number' && Number.isInteger(genImg.height) && genImg.height > 0) {
-              photoHeight = genImg.height;
-            }
+            parts.push({ type: 'image_url', image_url: { url: dataUrl } });
+            userContent = parts;
           } else {
-            this.logger?.warn('Discarded invalid generated_image PNG payload from Espresso');
+            userContent = prompt;
           }
-        }
 
-        this.lastHealthStatus = 'ok';
+          const requestPayload: Record<string, unknown> = {
+            model: ESPRESSO_LIMITS.MODEL,
+            messages: [{ role: 'user', content: userContent }],
+            labels: effectiveLabels,
+            photo: effectivePhoto,
+          };
+          if (input.language !== undefined) {
+            requestPayload['language'] = input.language;
+          }
 
-        return {
-          rawSvg: primarySvg,
-          photoBytes,
-          ...(photoWidth !== undefined ? { photoWidth } : {}),
-          ...(photoHeight !== undefined ? { photoHeight } : {}),
-          model: completion?.model ?? ESPRESSO_LIMITS.MODEL,
-          durationMs,
-          hasReferenceImage: Boolean(refImage),
-        };
-      })
+          const bodyJson = JSON.stringify(requestPayload);
+          if (Buffer.byteLength(bodyJson, 'utf8') > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
+            throw payloadTooLargeError(
+              'Espresso request JSON body exceeds 8 MB limit.',
+              'request_too_large'
+            );
+          }
+
+          const startedAtMs = Date.now();
+          // Zero automatic retries (maxRetries: 0), explicit 300s timeout, redirect: 'error'
+          const response = await httpClient.fetchJson<EspressoCompletionBody & EspressoErrorBody>(
+            endpoint,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: authHeader,
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+              },
+              body: bodyJson,
+              timeoutMs: ESPRESSO_LIMITS.TIMEOUT_MS,
+              signal: sharedSignal,
+            }
+          );
+
+          const durationMs = Date.now() - startedAtMs;
+
+          if (!response.ok) {
+            const upstreamErr = response.data?.error;
+            const upstreamCode = upstreamErr?.code ?? 'espresso_error';
+            const upstreamMsg =
+              upstreamErr?.message ?? `Espresso returned HTTP ${String(response.status)}.`;
+
+            this.logger?.warn?.(
+              { status: response.status, upstreamCode, upstreamMsg },
+              'Espresso upstream rejected request'
+            );
+
+            if (response.status === 429) {
+              const retryAfterSeconds = parseRetryAfterSeconds(response.headers);
+              this.queue.backoffUntil(retryAfterSeconds);
+              throw rateLimitError(
+                'The vector generator is currently busy. Please retry shortly.',
+                retryAfterSeconds,
+                'rate_limit_exceeded'
+              );
+            }
+            if (response.status === 422) {
+              throw unprocessableEntityError(
+                'The request could not be converted into a drawable vector picture.',
+                upstreamCode === 'unsupported_request'
+                  ? 'unsupported_request'
+                  : 'espresso_unprocessable'
+              );
+            }
+            if (response.status === 401 || response.status === 403) {
+              this.lastHealthStatus = 'expired';
+              throw unauthorizedError(
+                'Espresso API key is invalid or expired.',
+                'invalid_api_key'
+              );
+            }
+            if (response.status === 413) {
+              throw payloadTooLargeError(
+                'Espresso request payload exceeded upstream size limit.',
+                'request_too_large'
+              );
+            }
+            if (response.status === 400 || response.status === 404 || response.status === 415) {
+              throw badRequestError(
+                'Vector generation request could not be processed.',
+                'espresso_bad_request'
+              );
+            }
+            throw new AppError({
+              status: response.status === 504 ? 504 : 502,
+              code: response.status === 504 ? 'espresso_timeout' : 'espresso_upstream_error',
+              detail:
+                response.status === 504
+                  ? 'Vector generation timed out.'
+                  : 'Vector generator returned an upstream error.',
+              exposeDetail: false,
+            });
+          }
+
+          const completion = response.data;
+          const primarySvg =
+            completion?.choices?.at(0)?.message?.content ?? completion?.generated_image?.svg ?? '';
+          if (typeof primarySvg !== 'string' || primarySvg.trim().length === 0) {
+            throw upstreamError(
+              502,
+              'espresso_empty_svg',
+              'Espresso response did not include an SVG payload.'
+            );
+          }
+
+          let photoBytes: Uint8Array | null = null;
+          let photoWidth: number | undefined;
+          let photoHeight: number | undefined;
+
+          const genImg = completion?.generated_image?.image;
+          if (genImg?.b64_json) {
+            const decoded = decodeBase64ToBytes(genImg.b64_json);
+            if (decoded && detectImageMagicBytes(decoded) === 'image/png') {
+              photoBytes = decoded;
+              if (
+                typeof genImg.width === 'number' &&
+                Number.isInteger(genImg.width) &&
+                genImg.width > 0
+              ) {
+                photoWidth = genImg.width;
+              }
+              if (
+                typeof genImg.height === 'number' &&
+                Number.isInteger(genImg.height) &&
+                genImg.height > 0
+              ) {
+                photoHeight = genImg.height;
+              }
+            } else {
+              this.logger?.warn?.({}, 'Discarded invalid generated_image PNG payload from Espresso');
+            }
+          }
+
+          this.lastHealthStatus = 'ok';
+
+          return {
+            rawSvg: primarySvg,
+            photoBytes,
+            ...(photoWidth !== undefined ? { photoWidth } : {}),
+            ...(photoHeight !== undefined ? { photoHeight } : {}),
+            model: completion?.model ?? ESPRESSO_LIMITS.MODEL,
+            durationMs,
+            hasReferenceImage: Boolean(refImage),
+          };
+        }, sharedSignal),
+      input.signal
     );
   }
 }

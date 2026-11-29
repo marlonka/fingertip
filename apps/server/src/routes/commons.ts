@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import type { Hono, MiddlewareHandler } from 'hono';
+import type { Hono } from 'hono';
 import { z } from 'zod';
 import {
   espressoLanguageSchema,
@@ -12,6 +12,7 @@ import {
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
 import { validateSafeRouteIdentifier } from '../lib/pathGuards.js';
+import { zodProblemHook } from '../lib/routeHelpers.js';
 
 export interface CommonsListFilter {
   readonly category?: PlateCategory;
@@ -25,7 +26,6 @@ export interface CommonsRouteDeps {
     filter: CommonsListFilter
   ) => Promise<readonly PlateSummary[]> | readonly PlateSummary[];
   readonly getPlateBySlug: (slug: string) => Promise<TactilePlate | null> | TactilePlate | null;
-  readonly rateLimit?: MiddlewareHandler;
 }
 
 const commonsQuerySchema = z.object({
@@ -63,71 +63,18 @@ const commonsQuerySchema = z.object({
     ),
 });
 
-function matchesSearchQuery(plate: PlateSummary, needle: string): boolean {
-  const fields: readonly string[] = [
-    plate.title,
-    plate.titleDe ?? '',
-    plate.prompt,
-    plate.overviewSummary,
-    plate.overviewSummaryDe ?? '',
-    plate.slug,
-    plate.category,
-  ];
-  for (const field of fields) {
-    if (field.toLowerCase().includes(needle)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function filterPlateSummaries(
-  plates: readonly PlateSummary[],
-  filter: CommonsListFilter
-): PlateSummary[] {
-  const needle = filter.q?.toLowerCase();
-  const matched: PlateSummary[] = [];
-
-  for (const plate of plates) {
-    if (filter.category !== undefined && plate.category !== filter.category) {
-      continue;
-    }
-    if (filter.language !== undefined && plate.language !== filter.language) {
-      continue;
-    }
-    if (needle !== undefined && !matchesSearchQuery(plate, needle)) {
-      continue;
-    }
-    matched.push(plate);
-    if (filter.limit !== undefined && matched.length >= filter.limit) {
-      break;
-    }
-  }
-
-  return matched;
-}
-
 export function registerCommonsRoutes(app: Hono, deps: CommonsRouteDeps): void {
-  const applyReadLimit: MiddlewareHandler = (c, next) =>
-    deps.rateLimit ? deps.rateLimit(c, next) : next();
-
   // GET /api/commons — lists public seeded & published PlateSummary[] at 0 Espresso calls
   app.get(
     '/api/commons',
-    applyReadLimit,
-    zValidator('query', commonsQuerySchema, (result, c) => {
-      if (!result.success) {
-        return problemResponse(c, {
-          type: 'https://fingertip.app/problems/validation-error',
-          title: 'Invalid commons query parameters',
-          status: 400,
-          detail: 'One or more query filters for /api/commons are invalid.',
-          instance: c.req.path,
-          code: 'validation_error',
-        });
-      }
-      return undefined;
-    }),
+    zValidator(
+      'query',
+      commonsQuerySchema,
+      zodProblemHook({
+        title: 'Invalid commons query parameters',
+        detail: 'One or more query filters for /api/commons are invalid.',
+      })
+    ),
     async (c) => {
       const query = c.req.valid('query');
       const filter: CommonsListFilter = {
@@ -137,8 +84,7 @@ export function registerCommonsRoutes(app: Hono, deps: CommonsRouteDeps): void {
         ...(query.limit !== undefined ? { limit: query.limit } : {}),
       };
 
-      const rawPlates = await deps.listPublicPlates(filter);
-      const plates = filterPlateSummaries(rawPlates, filter);
+      const plates = await deps.listPublicPlates(filter);
 
       c.header('Cache-Control', 'public, max-age=120');
       c.header('X-Total-Count', String(plates.length));
@@ -147,7 +93,7 @@ export function registerCommonsRoutes(app: Hono, deps: CommonsRouteDeps): void {
   );
 
   // GET /api/commons/:slug — returns full public TactilePlate at 0 Espresso calls
-  app.get('/api/commons/:slug', applyReadLimit, async (c) => {
+  app.get('/api/commons/:slug', async (c) => {
     const slug = validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema);
     if (!slug) {
       return problemResponse(c, {

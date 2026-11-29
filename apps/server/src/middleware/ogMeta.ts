@@ -11,8 +11,6 @@ export interface OgMetaDeps {
   ) => Promise<TactilePlate | null> | TactilePlate | null;
   readonly appOrigin: string;
   readonly webDistDir?: string;
-  readonly readIndexHtml?: () => Promise<string | null> | string | null;
-  readonly rateLimit?: MiddlewareHandler;
 }
 
 const HTML_ESCAPE_RE = /[&<>"']/g;
@@ -38,7 +36,7 @@ const RESERVED_EXACT: ReadonlySet<string> = new Set([
   '/readyz',
 ]);
 
-export function escapeHtml(raw: string): string {
+function escapeHtml(raw: string): string {
   return raw.replace(HTML_ESCAPE_RE, (ch) => {
     switch (ch) {
       case '&':
@@ -146,7 +144,7 @@ function stripExistingSocialMetaTags(html: string): string {
  * - Uses a neutral tactile specimen card image rather than leaking the revealed photo.
  * - Strictly HTML-escapes sender name, dedication text, and canonical URLs.
  */
-export function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: string): string {
+function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: string): string {
   const origin = normalizeOrigin(appOrigin);
   const identifier = plate.slug || plate.id;
   const shareUrl = `${origin}/feel/${encodeURIComponent(identifier)}`;
@@ -295,13 +293,6 @@ function createIndexHtmlLoader(deps: OgMetaDeps, resolvedDistDir: string | null)
   let indexReaderApp: Hono | null = null;
 
   return async (): Promise<string> => {
-    if (deps.readIndexHtml) {
-      const injected = await deps.readIndexHtml();
-      if (injected !== null && injected.length > 0) {
-        return injected;
-      }
-    }
-
     if (cachedDistHtml !== null) {
       return cachedDistHtml;
     }
@@ -339,11 +330,9 @@ export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
   const resolvedDistDir =
     deps.webDistDir && deps.webDistDir.trim().length > 0 ? path.resolve(deps.webDistDir) : null;
   const loadBaseIndexHtml = createIndexHtmlLoader(deps, resolvedDistDir);
-  const applyReadLimit: MiddlewareHandler = (c, next) =>
-    deps.rateLimit ? deps.rateLimit(c, next) : next();
 
   // SSR Open Graph injection for Living Tactile Postcards (/feel/:id)
-  app.get('/feel/:id', applyReadLimit, async (c) => {
+  app.get('/feel/:id', async (c) => {
     const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
     if (!id) {
       return problemResponse(c, {
@@ -376,11 +365,11 @@ export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
   };
 
   for (const spaRoute of SPA_EXACT_ROUTES) {
-    app.get(spaRoute, applyReadLimit, serveSpaShell);
+    app.get(spaRoute, serveSpaShell);
   }
 
   // Deep-linked public Commons plate route (/commons/:slug)
-  app.get('/commons/:slug', applyReadLimit, async (c) => {
+  app.get('/commons/:slug', async (c) => {
     const slug = validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema);
     if (!slug) {
       return problemResponse(c, {
@@ -398,7 +387,7 @@ export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
   // Hardened static asset serving from webDistDir (blocks dotfiles & traversal strictly)
   let staticMiddleware: MiddlewareHandler | null = null;
 
-  app.get('*', applyReadLimit, async (c, next) => {
+  app.get('*', async (c, next) => {
     const reqPath = c.req.path;
     if (isReservedPath(reqPath)) {
       return next();
