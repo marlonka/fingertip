@@ -46,6 +46,7 @@ import {
   matchExplicitVoiceShutdownCommand,
   resolveExploreHeaderStatus,
 } from '../pages/ExplorePage';
+import { requestPlaybackAudioSession } from '../platform/audioSession';
 import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 
@@ -574,5 +575,75 @@ describe('Gemini 3.8 Live client protocol & ExplorePage voice-first orchestratio
     expect(aliasRms / speechRms).toBeLessThan(0.03); // >30 dB anti-aliasing rejection at 12 kHz
     expect(rumbleRms / speechRms).toBeLessThan(0.45); // attenuates <85 Hz handling/haptic rumble
     expect(stereoSecondChRms).toBeGreaterThan(0.22); // stereo downmix keeps speech on secondary mic channel
+  });
+
+  it('10. Safari audio session never blocks live mic capture: play-and-record is held while capturing and playback returns afterwards', async () => {
+    // Mirrors WebKit MediaDevices::getUserMedia, which rejects before prompting unless the
+    // navigator.audioSession type override is absent ('auto') or 'play-and-record'.
+    const audioSession = { type: 'playback' };
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        audioSession,
+        mediaDevices: {
+          getUserMedia: async () => {
+            if (audioSession.type !== 'auto' && audioSession.type !== 'play-and-record') {
+              throw new DOMException('Incompatible audio session category', 'InvalidStateError');
+            }
+            return { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+          },
+        },
+      },
+    });
+
+    const sockets: FakeWebSocket[] = [];
+    const states: GeminiLiveState[] = [];
+    const onMicReady = vi.fn();
+    const client = new GeminiLiveClient({
+      tokenFetcher: async () => ({
+        token: 'tok_safari',
+        wsUrl: GEMINI_LIVE_CONSTANTS.WS_CONSTRAINED_URL,
+        model: GEMINI_LIVE_CONSTANTS.MODEL,
+        expiresAt: '2026-11-29T12:30:00Z',
+        newSessionExpiresAt: '2026-11-29T12:02:00Z',
+        voiceName: 'Aoede',
+      }),
+      webSocketFactory: (url) => {
+        const ws = new FakeWebSocket(url);
+        sockets.push(ws);
+        return ws as unknown as WebSocket;
+      },
+      audioContextFactory: () =>
+        ({
+          state: 'running',
+          currentTime: 1,
+          destination: {},
+          audioWorklet: { addModule: async () => undefined },
+          createMediaStreamSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+          resume: async () => undefined,
+          close: async () => undefined,
+        }) as unknown as AudioContext,
+      onStateChange: (s) => states.push(s),
+      onMicReady,
+    });
+
+    const connectPromise = client.connect();
+    await vi.advanceTimersByTimeAsync(1);
+    const ws = sockets.at(0)!;
+    ws.open();
+    ws.emitServer({ setupComplete: {} });
+    await connectPromise;
+    await vi.advanceTimersByTimeAsync(5);
+
+    expect(states.at(-1)).toBe('connected');
+    expect(onMicReady).toHaveBeenCalledTimes(1);
+
+    // A touch on the tactile canvas requests loudspeaker playback while the mic is live.
+    requestPlaybackAudioSession();
+    expect(audioSession.type).toBe('play-and-record');
+
+    client.disconnect();
+    requestPlaybackAudioSession();
+    expect(audioSession.type).toBe('playback');
   });
 });
