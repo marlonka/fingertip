@@ -491,4 +491,47 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     expect((await first).status).toBe(200);
     expect((await app.request('http://localhost/')).status).toBe(200);
   });
+
+  it('10. repeated wrong stage credentials lock that client out without affecting other clients', async () => {
+    const stageHostSecret = randomUUID();
+    const hub = createExperienceHub({
+      stageHostSecret,
+      allowedOrigins: ['https://fingertip.app'],
+      maxStageAuthFailures: 2,
+      resolveClientSubject: (req) => String(req.headers['x-test-client'] ?? 'unknown'),
+    });
+    const server = createServer();
+    hub.attach(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `ws://127.0.0.1:${String((server.address() as AddressInfo).port)}/ws/stage`;
+
+    // Resolves with the first server frame type, or rejects when the upgrade itself is refused
+    const attempt = (client: string, token: string): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(url, {
+          origin: 'https://fingertip.app',
+          headers: { 'x-test-client': client },
+        });
+        ws.once('open', () => ws.send(JSON.stringify({ type: 'auth', token })));
+        ws.once('message', (data) => {
+          resolve((JSON.parse(String(data)) as { type: string }).type);
+          ws.close();
+        });
+        ws.once('error', reject);
+      });
+
+    try {
+      expect(await attempt('guesser', 'wrong-1')).toBe('auth_error');
+      expect(await attempt('guesser', 'wrong-2')).toBe('auth_error');
+
+      // Out of guesses: the upgrade is refused before any credential is evaluated, even a correct one
+      await expect(attempt('guesser', stageHostSecret)).rejects.toThrow(/429/);
+
+      // The real host on another address is unaffected
+      expect(await attempt('host', stageHostSecret)).toBe('auth_ok');
+    } finally {
+      await hub.closeAll();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

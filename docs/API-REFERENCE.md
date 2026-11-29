@@ -119,7 +119,7 @@ Synchronized 1:1 with `apps/server/src/config.ts:6-23,163-216`:
 | `WEB_DIST_DIR` | Server | `./apps/web/dist` | Built SPA asset directory served by `ogMeta.ts` with dotfile and traversal guards. |
 | `TRUST_PROXY_CIDRS` | Server | Loopback + RFC1918 + `169.254/16` + `fc00::/7` | Comma-separated trusted reverse-proxy CIDRs for right-to-left `X-Forwarded-For` resolution. |
 | `LOG_LEVEL` | Server | `info` (`silent` in `test`) | Pino log verbosity (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`). |
-| `STAGE_HOST_SECRET` | Server Secret | *(unset)* | Shared secret required by `/ws/stage` first-frame `{ type: 'auth', token }` (never in query strings). |
+| `STAGE_HOST_SECRET` | Server Secret | *(unset)* | Shared secret required by `/ws/stage` first-frame `{ type: 'auth', token }` (never in query strings). Use a random value of at least 32 characters; wrong guesses are throttled per client (`10` per `60s`). |
 | `JUDGE_PASSCODE` | Server Secret | *(unset)* | Optional passcode gating billable AI/voice POST endpoints via `ft_judge` `HttpOnly` cookie. |
 | `ESPRESSO_BASE_URL` | Server Private | *(unset)* | Private F13 Espresso API base URL (`https://` required in production; zero embedded credentials; never committed). |
 | `ESPRESSO_API_KEY` | Server Secret | *(unset)* | Bearer key for F13 Espresso `/chat/completions` and `/models`. |
