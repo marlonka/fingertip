@@ -24,10 +24,7 @@ import {
   type GeminiLiveToolCall,
   type GeminiLiveToolResult,
 } from '../engine/geminiLiveClient';
-import {
-  fetchPlateBySlug,
-  streamExplore,
-} from '../platform/apiClient';
+import { streamExplore } from '../platform/apiClient';
 import { isNativeCapacitor } from '../platform/capacitorEnv';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
 import { usePlateStore } from '../state/plateStore';
@@ -88,6 +85,7 @@ export function resolveVoiceHairlineClass(input: {
   readonly isDrawing: boolean;
 }): string {
   if (
+    input.liveState === 'idle' ||
     input.liveState === 'connecting' ||
     input.liveState === 'reconnecting' ||
     input.micPaused
@@ -458,7 +456,6 @@ export function ExplorePage(): JSX.Element {
   const zoomApiRef = useRef<TactileCanvasZoomApi | null>(null);
   const liveClientRef = useRef<GeminiLiveClient | null>(null);
   const drawAbortRef = useRef<AbortController | null>(null);
-  const hydratedRef = useRef<boolean>(false);
   const connectingRef = useRef<boolean>(false);
   const autoConnectAttemptedRef = useRef<boolean>(false);
   const liveSpeakingRef = useRef<boolean>(false);
@@ -533,41 +530,11 @@ export function ExplorePage(): JSX.Element {
     }
   }, []);
 
-  // Hydrate initial anatomical F13 Espresso human-heart plate (fallback immediately, then live plate upgrade)
+  // Ensure the bundled F13 Espresso human-heart plate is active in store with zero network flash/remount
   useEffect(() => {
-    if (hydratedRef.current) {
-      return;
+    if (!usePlateStore.getState().currentPlate) {
+      setPlate(getFallbackPlate('human-heart'));
     }
-    const existing = usePlateStore.getState().currentPlate;
-    const fallback = getFallbackPlate('human-heart');
-    if (existing && existing.id !== fallback.id) {
-      hydratedRef.current = true;
-      return;
-    }
-
-    hydratedRef.current = true;
-    if (!existing) {
-      setPlate(fallback);
-    }
-
-    const ac = new AbortController();
-    void fetchPlateBySlug('human-heart', ac.signal)
-      .then((livePlate) => {
-        const latest = usePlateStore.getState().currentPlate;
-        if (!ac.signal.aborted && (!latest || latest.id === fallback.id)) {
-          setPlate(livePlate);
-        }
-      })
-      .catch(() => {
-        // Offline fallback plate remains active.
-      });
-
-    return () => {
-      ac.abort();
-      if (usePlateStore.getState().currentPlate?.id === fallback.id) {
-        hydratedRef.current = false;
-      }
-    };
   }, [getFallbackPlate, setPlate]);
 
   // Instantiate Gemini 3.8 Live client, wire bidirectional audio gates, auto-connect on native, clean teardown
@@ -710,7 +677,11 @@ export function ExplorePage(): JSX.Element {
     zoomFactor,
   });
 
-  const showConnectButton = liveState === 'idle' || liveState === 'error';
+  // On native Capacitor we auto-connect immediately on mount, so never flash the 48px
+  // "Tap to start voice" button while idle — show it only on error (or on web where
+  // browsers require a user gesture to unlock mic/audio).
+  const isNative = isNativeCapacitor();
+  const showConnectButton = liveState === 'error' || (!isNative && liveState === 'idle');
   const hairlineBgClass = resolveVoiceHairlineClass({
     liveState,
     liveSpeaking,

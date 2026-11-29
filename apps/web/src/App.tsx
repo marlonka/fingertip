@@ -1,22 +1,10 @@
-import { Suspense, lazy, useEffect, type JSX } from 'react';
+import { useEffect, type JSX } from 'react';
 import { Route, Switch } from 'wouter';
 import { F13_BRAND_SEED } from '@fingertip/shared';
+import { ExplorePage } from './pages/ExplorePage';
 import { getJudgeStatus } from './platform/apiClient';
 import { isNativeCapacitor } from './platform/capacitorEnv';
 import { useA11yStore } from './state/a11yStore';
-
-const ExplorePage = lazy(() => import('./pages/ExplorePage'));
-
-function RouteFallback(): JSX.Element {
-  return (
-    <div
-      data-ft-route-fallback="true"
-      className="flex min-h-[50dvh] items-center justify-center bg-[var(--ft-bg)] text-[length:var(--ft-min-body-size)] leading-[1.35] text-[var(--ft-ink-secondary)]"
-    >
-      Loading plate...
-    </div>
-  );
-}
 
 export function App(): JSX.Element {
   const setJudgeStatus = useA11yStore((s) => s.setJudgeStatus);
@@ -103,12 +91,10 @@ export function App(): JSX.Element {
         className="sr-only"
       />
 
-      <Suspense fallback={<RouteFallback />}>
-        <Switch>
-          <Route path="/">{() => <ExplorePage />}</Route>
-          <Route>{() => <ExplorePage />}</Route>
-        </Switch>
-      </Suspense>
+      <Switch>
+        <Route path="/">{() => <ExplorePage />}</Route>
+        <Route>{() => <ExplorePage />}</Route>
+      </Switch>
     </>
   );
 }
