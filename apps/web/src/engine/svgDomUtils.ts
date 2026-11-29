@@ -578,10 +578,26 @@ export interface AutoFrameSvgViewBoxOptions {
 }
 
 export const ZOOM_DETAIL_REVEAL_THRESHOLD = 1.6;
-const ZOOM_LOD_MIN = 1;
-const ZOOM_LOD_MAX = 8;
-const ZOOM_STROKE_EXPONENT = 0.72;
-const ZOOM_MIN_SCALED_STROKE_WIDTH = 0.3;
+export const TACTILE_ZOOM_MIN = 1;
+export const TACTILE_ZOOM_MAX = 8;
+export const ZOOM_STROKE_EXPONENT = 0.72;
+export const ZOOM_MIN_SCALED_STROKE_WIDTH = 0.3;
+
+export function clampTactileZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) {
+    return TACTILE_ZOOM_MIN;
+  }
+  return Math.min(TACTILE_ZOOM_MAX, Math.max(TACTILE_ZOOM_MIN, zoom));
+}
+
+type TactileDisplayTier = 'outer' | 'inner' | 'detail';
+
+interface TieredSvgElementEntry {
+  readonly element: Element;
+  readonly isDetail: boolean;
+}
+
+const tieredSvgNodeCache = new WeakMap<SVGSVGElement, readonly TieredSvgElementEntry[]>();
 
 export interface ZoomLodResult {
   readonly detailVisible: boolean;
@@ -896,8 +912,86 @@ function hideTactileClutterElement(el: Element): void {
 }
 
 function hideLodDetailElement(el: Element): void {
-  el.setAttribute('display', 'none');
-  el.setAttribute('data-ft-lod-hidden', 'true');
+  if (el.getAttribute('display') !== 'none') {
+    el.setAttribute('display', 'none');
+  }
+  if (el.getAttribute('data-ft-lod-hidden') !== 'true') {
+    el.setAttribute('data-ft-lod-hidden', 'true');
+  }
+}
+
+interface StyleTactileContourOptions {
+  readonly tier: TactileDisplayTier;
+  readonly targetStrokeWidth: number;
+  readonly minStrokeWidth?: number;
+  readonly maxStrokeWidth?: number;
+  readonly strokeOpacity: string | null;
+  readonly preserveFills: boolean;
+  readonly hideForLod: boolean;
+}
+
+function styleTactileContourElement(
+  el: Element,
+  svgEl: SVGSVGElement,
+  opts: StyleTactileContourOptions
+): void {
+  el.removeAttribute('data-ft-tactile-hidden');
+  el.setAttribute('data-ft-edge-tier', opts.tier);
+
+  if (opts.hideForLod) {
+    hideLodDetailElement(el);
+  } else {
+    el.removeAttribute('display');
+    el.removeAttribute('data-ft-lod-hidden');
+  }
+
+  const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
+  const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
+  const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
+
+  el.setAttribute('stroke', '#111111');
+  const needsStrokeOverride =
+    !hasDarkStroke ||
+    !Number.isFinite(existingSw) ||
+    existingSw <= 0 ||
+    (opts.minStrokeWidth !== undefined && existingSw < opts.minStrokeWidth) ||
+    (opts.maxStrokeWidth !== undefined && existingSw > opts.maxStrokeWidth);
+  if (needsStrokeOverride) {
+    setStrokeWidthSafely(el, opts.targetStrokeWidth);
+  }
+
+  if (opts.strokeOpacity === null) {
+    el.removeAttribute('stroke-opacity');
+  } else {
+    el.setAttribute('stroke-opacity', opts.strokeOpacity);
+  }
+  el.setAttribute('stroke-linecap', 'round');
+  el.setAttribute('stroke-linejoin', 'round');
+
+  if (!opts.preserveFills) {
+    el.setAttribute('fill', 'none');
+  }
+}
+
+function getCachedTieredNodes(svgEl: SVGSVGElement): readonly TieredSvgElementEntry[] {
+  const cached = tieredSvgNodeCache.get(svgEl);
+  if (cached) {
+    return cached;
+  }
+  const tieredNodes = svgEl.querySelectorAll('[data-ft-edge-tier]');
+  const entries: TieredSvgElementEntry[] = [];
+  for (let i = 0; i < tieredNodes.length; i += 1) {
+    const el = tieredNodes.item(i);
+    if (!el) {
+      continue;
+    }
+    entries.push({
+      element: el,
+      isDetail: el.getAttribute('data-ft-edge-tier') === 'detail',
+    });
+  }
+  tieredSvgNodeCache.set(svgEl, entries);
+  return entries;
 }
 
 function setStrokeWidthSafely(el: Element, widthPx: number): void {
@@ -1062,29 +1156,20 @@ export function simplifySvgForTactileDisplay(
   const targetDetailSw = Math.max(0.9, framedMinDim * 0.006);
   const maxDetailSw = Math.max(1.2, targetInnerSw * 0.85);
 
+  tieredSvgNodeCache.delete(svgEl);
+  const cachedEntries: TieredSvgElementEntry[] = [];
+
   if (outerSet) {
     for (const el of outerSet) {
-      el.removeAttribute('display');
-      el.removeAttribute('data-ft-tactile-hidden');
-      el.removeAttribute('data-ft-lod-hidden');
-      el.setAttribute('data-ft-edge-tier', 'outer');
-
-      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
-      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
-      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
-
-      el.setAttribute('stroke', '#111111');
-      if (!hasDarkStroke || !Number.isFinite(existingSw) || existingSw < enforcedOuterSw) {
-        setStrokeWidthSafely(el, enforcedOuterSw);
-      }
-
-      el.setAttribute('stroke-linecap', 'round');
-      el.setAttribute('stroke-linejoin', 'round');
-      el.removeAttribute('stroke-opacity');
-
-      if (!preserveFills) {
-        el.setAttribute('fill', 'none');
-      }
+      styleTactileContourElement(el, svgEl, {
+        tier: 'outer',
+        targetStrokeWidth: enforcedOuterSw,
+        minStrokeWidth: enforcedOuterSw,
+        strokeOpacity: null,
+        preserveFills,
+        hideForLod: false,
+      });
+      cachedEntries.push({ element: el, isDetail: false });
     }
   }
 
@@ -1093,29 +1178,15 @@ export function simplifySvgForTactileDisplay(
       if (outerSet?.has(el)) {
         continue;
       }
-      el.removeAttribute('display');
-      el.removeAttribute('data-ft-tactile-hidden');
-      el.removeAttribute('data-ft-lod-hidden');
-      el.setAttribute('data-ft-edge-tier', 'inner');
-
-      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
-      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
-      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
-
-      el.setAttribute('stroke', '#111111');
-      if (!hasDarkStroke || !Number.isFinite(existingSw) || existingSw <= 0) {
-        setStrokeWidthSafely(el, targetInnerSw);
-      } else if (existingSw > maxInnerSw) {
-        setStrokeWidthSafely(el, targetInnerSw);
-      }
-
-      el.setAttribute('stroke-opacity', '0.65');
-      el.setAttribute('stroke-linecap', 'round');
-      el.setAttribute('stroke-linejoin', 'round');
-
-      if (!preserveFills) {
-        el.setAttribute('fill', 'none');
-      }
+      styleTactileContourElement(el, svgEl, {
+        tier: 'inner',
+        targetStrokeWidth: targetInnerSw,
+        maxStrokeWidth: maxInnerSw,
+        strokeOpacity: '0.65',
+        preserveFills,
+        hideForLod: false,
+      });
+      cachedEntries.push({ element: el, isDetail: false });
     }
   }
 
@@ -1124,33 +1195,20 @@ export function simplifySvgForTactileDisplay(
       if (outerSet?.has(el) || innerSet?.has(el)) {
         continue;
       }
-      el.removeAttribute('data-ft-tactile-hidden');
-      el.setAttribute('data-ft-edge-tier', 'detail');
-
-      const existingStroke = getInheritedSvgAttr(el, 'stroke', svgEl);
-      const existingSw = Number.parseFloat(getInheritedSvgAttr(el, 'stroke-width', svgEl) ?? '0');
-      const hasDarkStroke = !isWhiteOrInvisibleColor(existingStroke);
-
-      el.setAttribute('stroke', '#111111');
-      if (
-        !hasDarkStroke ||
-        !Number.isFinite(existingSw) ||
-        existingSw <= 0 ||
-        existingSw > maxDetailSw
-      ) {
-        setStrokeWidthSafely(el, targetDetailSw);
-      }
-
-      el.setAttribute('stroke-opacity', '0.62');
-      el.setAttribute('stroke-linecap', 'round');
-      el.setAttribute('stroke-linejoin', 'round');
-
-      if (!preserveFills) {
-        el.setAttribute('fill', 'none');
-      }
-
-      hideLodDetailElement(el);
+      styleTactileContourElement(el, svgEl, {
+        tier: 'detail',
+        targetStrokeWidth: targetDetailSw,
+        maxStrokeWidth: maxDetailSw,
+        strokeOpacity: '0.62',
+        preserveFills,
+        hideForLod: true,
+      });
+      cachedEntries.push({ element: el, isDetail: true });
     }
+  }
+
+  if (cachedEntries.length > 0) {
+    tieredSvgNodeCache.set(svgEl, cachedEntries);
   }
 
   if (shouldAutoFrame) {
@@ -1173,29 +1231,35 @@ export function simplifySvgForTactileDisplay(
  *   dedicated `data-ft-lod-base-sw` attribute so it stays cleanly composable with `data-ft-base-sw`.
  */
 export function applyZoomLodToSvg(svgEl: SVGSVGElement, zoomFactor: number): ZoomLodResult {
-  const safeZoom = Number.isFinite(zoomFactor)
-    ? Math.min(ZOOM_LOD_MAX, Math.max(ZOOM_LOD_MIN, zoomFactor))
-    : ZOOM_LOD_MIN;
+  const safeZoom = clampTactileZoom(zoomFactor);
   const detailVisible = safeZoom >= ZOOM_DETAIL_REVEAL_THRESHOLD;
   const strokeDivisor = safeZoom > 1.001 ? Math.pow(safeZoom, ZOOM_STROKE_EXPONENT) : 1;
 
   let revealedCount = 0;
-  const tieredNodes = svgEl.querySelectorAll('[data-ft-edge-tier]');
+  const entries = getCachedTieredNodes(svgEl);
 
-  for (let i = 0; i < tieredNodes.length; i += 1) {
-    const el = tieredNodes.item(i);
-    if (!el || el.getAttribute('data-ft-tactile-hidden') === 'true') {
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (!entry) {
+      continue;
+    }
+    const { element: el, isDetail } = entry;
+    if (el.getAttribute('data-ft-tactile-hidden') === 'true') {
       continue;
     }
 
-    const tier = el.getAttribute('data-ft-edge-tier');
-    if (tier === 'detail') {
+    if (isDetail) {
       if (detailVisible) {
-        el.removeAttribute('display');
-        el.removeAttribute('data-ft-lod-hidden');
+        if (el.hasAttribute('display')) {
+          el.removeAttribute('display');
+        }
+        if (el.hasAttribute('data-ft-lod-hidden')) {
+          el.removeAttribute('data-ft-lod-hidden');
+        }
         revealedCount += 1;
       } else {
         hideLodDetailElement(el);
+        continue;
       }
     }
 

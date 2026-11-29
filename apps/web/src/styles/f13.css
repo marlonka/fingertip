@@ -332,9 +332,10 @@ dialog::backdrop {
   vector-effect: non-scaling-stroke;
 }
 
-/* Tactile 2-tier contours scale proportionally from framedMinDim viewBox units */
+/* Tactile contours scale proportionally from framedMinDim viewBox units */
 .f13-svg-host svg [data-ft-edge-tier="outer"],
-.f13-svg-host svg [data-ft-edge-tier="inner"] {
+.f13-svg-host svg [data-ft-edge-tier="inner"],
+.f13-svg-host svg [data-ft-edge-tier="detail"] {
   vector-effect: none;
 }
 

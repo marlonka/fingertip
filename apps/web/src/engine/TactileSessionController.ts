@@ -32,8 +32,10 @@ import {
   type FrameEdge,
 } from './orientationAids';
 import {
+  TACTILE_ZOOM_MIN,
   ZOOM_DETAIL_REVEAL_THRESHOLD,
   applyZoomLodToSvg,
+  clampTactileZoom,
   simplifySvgForTactileDisplay,
 } from './svgDomUtils';
 import { TactileEdgeIndex } from './svgPath2dExtractor';
@@ -114,8 +116,6 @@ const PROGRESS_PULSE_INTERVAL_MS = 4_500;
 const OUTER_CORRIDOR_VB_FRACTION = 0.036; // 3.6% of SVG min dimension for thick important outer lines
 const INNER_CORRIDOR_VB_FRACTION = 0.019; // 1.9% of SVG min dimension for crisp thin inner structural lines
 const DETAIL_CORRIDOR_VB_FRACTION = 0.015; // Tighter 1.5% corridor for revealed fine vector details
-const ZOOM_MIN = 1;
-const ZOOM_MAX = 8;
 const ZOOM_VECTOR_PRECISION_THRESHOLD = 2.0;
 const ZOOM_MAX_OUTER_CORRIDOR_MM = 1.9;
 const ZOOM_MAX_INNER_CORRIDOR_MM = 1.35;
@@ -157,9 +157,7 @@ export function computeZoomAdaptiveCorridors(
   pxPerMm: number,
   zoomFactor: number
 ): ZoomAdaptiveCorridors {
-  const safeZoom = Number.isFinite(zoomFactor)
-    ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
-    : ZOOM_MIN;
+  const safeZoom = clampTactileZoom(zoomFactor);
   const safeVbW = Math.max(1, Number.isFinite(vb.width) ? vb.width : 1);
   const safeVbH = Math.max(1, Number.isFinite(vb.height) ? vb.height : 1);
   const safeRectW = Math.max(1, Number.isFinite(rectWidthPx) && rectWidthPx > 0 ? rectWidthPx : 1);
@@ -282,9 +280,9 @@ export class TactileSessionController {
   private overBottomDock = false;
 
   // Imperative 120Hz pinch-to-zoom & LOD state (zero React state updates on pinch/move)
-  private zoomFactor = ZOOM_MIN;
+  private zoomFactor = TACTILE_ZOOM_MIN;
   private activeZoomViewBox: SvgViewBox | null = null;
-  private lastAppliedLodZoom = ZOOM_MIN;
+  private lastAppliedLodZoom = TACTILE_ZOOM_MIN;
   private lastDetailVisible = false;
   private lastZoomCueMs = Number.NEGATIVE_INFINITY;
   private lastZoomCueKey: string | null = null;
@@ -292,6 +290,7 @@ export class TactileSessionController {
   // Imperative 120Hz pointer state (never triggers React state updates)
   private activePointerId: number | null = null;
   private externalHoverActive = false;
+  private multiTouchSuppressed = false;
   private lastClientX = 0;
   private lastClientY = 0;
   private lastSampleMs = 0;
@@ -531,6 +530,7 @@ export class TactileSessionController {
     }
     this.svgEl = svgEl;
     this.plate = plate;
+    this.multiTouchSuppressed = false;
     this.bpm = plate.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM;
     this.cardiacPulseExplicitlyActive = false;
     const extractedEdges = this.edgeIndex.build(svgEl, plate.viewBox, plate.livingAid.regions);
@@ -694,6 +694,7 @@ export class TactileSessionController {
     }
 
     this.plate = null;
+    this.multiTouchSuppressed = false;
     this.lastSvgPoint = null;
     this.currentRegion = null;
     this.spatialPin = null;
@@ -718,9 +719,9 @@ export class TactileSessionController {
     this.lastOuterAudioMs = 0;
     this.lastBezelEdge = null;
     this.cachedSvgRectWidth = 0;
-    this.zoomFactor = ZOOM_MIN;
+    this.zoomFactor = TACTILE_ZOOM_MIN;
     this.activeZoomViewBox = null;
-    this.lastAppliedLodZoom = ZOOM_MIN;
+    this.lastAppliedLodZoom = TACTILE_ZOOM_MIN;
     this.lastDetailVisible = false;
     this.lastZoomCueMs = Number.NEGATIVE_INFINITY;
     this.lastZoomCueKey = null;
@@ -733,14 +734,12 @@ export class TactileSessionController {
    * Clamps zoom to [1, 8], invalidates cached layout rect, and reveals fine detail contours >= 1.6x.
    */
   setZoomState(zoomFactor: number, activeViewBox?: SvgViewBox): void {
-    const clamped = Number.isFinite(zoomFactor)
-      ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
-      : ZOOM_MIN;
+    const clamped = clampTactileZoom(zoomFactor);
     const nextDetailVisible = clamped >= ZOOM_DETAIL_REVEAL_THRESHOLD;
     const zoomDelta = Math.abs(clamped - this.zoomFactor);
     const lodBandChanged = nextDetailVisible !== this.lastDetailVisible;
     const strokeScaleNeedsUpdate =
-      Math.abs(clamped - this.lastAppliedLodZoom) >= 0.04 ||
+      Math.abs(Math.log2(clamped / this.lastAppliedLodZoom)) >= 0.14 ||
       (clamped <= 1.001 && this.lastAppliedLodZoom > 1.001);
 
     this.zoomFactor = clamped;
@@ -774,59 +773,24 @@ export class TactileSessionController {
   }
 
   /**
-   * Immediately cancels any active single-finger drag when a 2nd finger lands so pinch-to-zoom
-   * and two-finger pan never trigger phantom ridges, residual haptics, or stray region speech.
+   * Immediately cancels any active single-finger drag and latches multi-touch suppression
+   * when a 2nd+ finger lands so pinch-to-zoom and two-finger pan never trigger phantom ridges,
+   * residual haptics, or stray region speech.
    */
   pauseSingleFingerForMultiTouch(): void {
-    const hadActiveContact = this.isContactActive();
-    const prevPointerId = this.activePointerId;
-    const prevSvgPt = this.lastSvgPoint;
-    this.activePointerId = null;
-    this.externalHoverActive = false;
+    this.multiTouchSuppressed = true;
+    this.endActivePointerSession({
+      clearLastSvgPoint: true,
+      flushTrace: false,
+      onlyEmitIfContactWasActive: true,
+    });
+  }
 
-    if (prevPointerId !== null && this.svgEl) {
-      try {
-        if (this.svgEl.hasPointerCapture(prevPointerId)) {
-          this.svgEl.releasePointerCapture(prevPointerId);
-        }
-      } catch {
-        // Ignore synthetic or unsupported pointer capture release error.
-      }
-    }
-
-    this.cancelDwellTimers();
-    this.clearMotionIdleTimer();
-    this.audio.silenceContinuous();
-    this.haptics.stop();
-    this.activeEdgeTier = null;
-    this.activeEdgeContourId = null;
-    this.pendingOuterEdgeHit = false;
-    this.wasInsideDrawing = false;
-    this.resetBottomDockHover();
-    this.lastSvgPoint = null;
-    this.lastOuterAudioX = Number.NaN;
-    this.lastOuterAudioY = Number.NaN;
-    this.lastBezelEdge = null;
-    this.lastChartProgress = null;
-    this.lastChartRulerIndex = null;
-    this.lastChartMarkerId = null;
-    this.smoothVelocityPxPerSec = 0;
-
-    if (hadActiveContact && prevSvgPt && this.svgEl && this.plate) {
-      const vb = this.resolveActiveViewBox();
-      this.callbacks.onPointerFrame?.({
-        xNorm: Math.min(1, Math.max(0, (prevSvgPt.x - vb.x) / Math.max(1, vb.width))),
-        yNorm: Math.min(1, Math.max(0, (prevSvgPt.y - vb.y) / Math.max(1, vb.height))),
-        svgX: prevSvgPt.x,
-        svgY: prevSvgPt.y,
-        velocityPxPerSec: 0,
-        active: false,
-        regionId: this.currentRegion?.id,
-        hapticKind: 'none',
-        nearEdge: false,
-        edgeTier: null,
-      });
-    }
+  /**
+   * Releases the multi-touch suppression latch once all pointers have lifted or tracking resets.
+   */
+  resumeSingleFingerAfterMultiTouch(): void {
+    this.multiTouchSuppressed = false;
   }
 
   /**
@@ -837,21 +801,18 @@ export class TactileSessionController {
     if (this.disposed) {
       return;
     }
-    const clamped = Number.isFinite(zoomFactor)
-      ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomFactor))
-      : ZOOM_MIN;
+    const clamped = clampTactileZoom(zoomFactor);
     const nowMs = performance.now();
     const locale = this.getCurrentLocale();
-    const formattedZoom =
-      Math.abs(clamped - Math.round(clamped)) < 0.08
-        ? `${String(Math.round(clamped))}x`
-        : `${locale === 'de' ? clamped.toFixed(1).replace('.', ',') : clamped.toFixed(1)}x`;
-    const spoken =
-      kind === 'reset'
-        ? locale === 'de'
-          ? 'Ganzes Tastblatt'
-          : 'Full plate'
-        : formattedZoom;
+    let spoken: string;
+    if (kind === 'reset') {
+      spoken = locale === 'de' ? 'Ganzes Tastblatt' : 'Full plate';
+    } else if (Math.abs(clamped - Math.round(clamped)) < 0.08) {
+      spoken = `${String(Math.round(clamped))}x`;
+    } else {
+      const decimal = clamped.toFixed(1);
+      spoken = `${locale === 'de' ? decimal.replace('.', ',') : decimal}x`;
+    }
     const cueKey = `${kind}:${spoken}`;
 
     const minThrottle = kind === 'reset' ? ZOOM_CUE_RESET_THROTTLE_MS : ZOOM_CUE_THROTTLE_MS;
@@ -1662,7 +1623,7 @@ export class TactileSessionController {
       return;
     }
 
-    if (this.disposed || !this.svgEl || !this.plate) {
+    if (this.multiTouchSuppressed || this.disposed || !this.svgEl || !this.plate) {
       return;
     }
     if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
@@ -1954,6 +1915,7 @@ export class TactileSessionController {
     this.releaseActivePointerCapture();
     this.activePointerId = null;
     this.externalHoverActive = false;
+    this.multiTouchSuppressed = false;
     if (hadActiveContact) {
       this.endContact();
       return;
@@ -1982,6 +1944,7 @@ export class TactileSessionController {
     this.stopCardiacPacemaker();
     this.activePointerId = null;
     this.externalHoverActive = false;
+    this.multiTouchSuppressed = false;
     this.smoothVelocityPxPerSec = 0;
     this.activeEdgeTier = null;
     this.activeEdgeContourId = null;
@@ -2173,7 +2136,17 @@ export class TactileSessionController {
     this.processPointerSample(clientX, clientY, performance.now(), false);
   }
 
-  private endContact(): void {
+  private endActivePointerSession(options: {
+    readonly clearLastSvgPoint: boolean;
+    readonly flushTrace: boolean;
+    readonly onlyEmitIfContactWasActive?: boolean;
+  }): void {
+    const hadActiveContact = this.isContactActive();
+    const prevSvgPt = this.lastSvgPoint;
+    this.releaseActivePointerCapture();
+    this.activePointerId = null;
+    this.externalHoverActive = false;
+
     this.cancelDwellTimers();
     this.clearMotionIdleTimer();
     this.audio.silenceContinuous();
@@ -2192,12 +2165,24 @@ export class TactileSessionController {
     this.lastChartRulerIndex = null;
     this.lastChartMarkerId = null;
 
-    this.emitInactivePointerFrame();
-    this.flushTraceToStore();
+    if (prevSvgPt && (!options.onlyEmitIfContactWasActive || hadActiveContact)) {
+      this.emitInactivePointerFrame();
+    }
+    if (options.clearLastSvgPoint) {
+      this.lastSvgPoint = null;
+    }
+
+    if (options.flushTrace) {
+      this.flushTraceToStore();
+    }
+  }
+
+  private endContact(): void {
+    this.endActivePointerSession({ clearLastSvgPoint: false, flushTrace: true });
   }
 
   private onPointerDown(event: PointerEvent): void {
-    if (!this.svgEl || !this.plate || this.disposed) {
+    if (this.multiTouchSuppressed || !this.svgEl || !this.plate || this.disposed) {
       return;
     }
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) {
@@ -2239,9 +2224,7 @@ export class TactileSessionController {
     if (this.activePointerId !== event.pointerId) {
       return;
     }
-    this.releaseActivePointerCapture();
-    this.activePointerId = null;
-    this.endContact();
+    this.endActivePointerSession({ clearLastSvgPoint: false, flushTrace: true });
   }
 
   private processPointerSample(
@@ -2518,6 +2501,20 @@ export class TactileSessionController {
           : crossedInnerProx;
     }
 
+    const resolveTraceProximity = (
+      vectorFloor: number,
+      fieldFloor: number,
+      fallback: number
+    ): number => {
+      if (useVectorPrecisionZoom) {
+        return Math.max(vectorFloor, centerProximity);
+      }
+      if (hasFieldData) {
+        return Math.max(fieldFloor, fieldRidgeProximity);
+      }
+      return fallback;
+    };
+
     // 1. Chart Ruler Ticks (0%, 25%, 50%, 75%, 100%) across all depth layers on chart plates
     if (isChartMode) {
       this.processChartRulerTicks(svgPt.x, xNorm, pan, nowMs);
@@ -2582,11 +2579,7 @@ export class TactileSessionController {
         }
       }
       if (!this.hapticsOnly && !this.muted) {
-        const traceProx = useVectorPrecisionZoom
-          ? Math.max(0.35, centerProximity)
-          : hasFieldData
-            ? Math.max(0.65, fieldRidgeProximity)
-            : 0.9;
+        const traceProx = resolveTraceProximity(0.35, 0.65, 0.9);
         this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, true, true);
       }
       if (!onOuterEdge) {
@@ -2616,11 +2609,7 @@ export class TactileSessionController {
         );
       }
       if (!this.hapticsOnly && !this.muted) {
-        const traceProx = useVectorPrecisionZoom
-          ? Math.max(0.3, centerProximity)
-          : hasFieldData
-            ? Math.max(0.55, fieldRidgeProximity)
-            : 0.8;
+        const traceProx = resolveTraceProximity(0.3, 0.55, 0.8);
         this.audio.updateRidgeTrace(traceProx, yNorm, pan, isMoving ? velNorm : 0.28, false, true);
       }
       this.haptics.resetOuterRidgeTracking();

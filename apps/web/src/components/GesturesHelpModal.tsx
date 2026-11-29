@@ -72,10 +72,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Isolationsansicht zurücksetzen und zum ganzen Tastblatt zurückkehren.',
         },
         {
-          trigger: '3-Finger-Dreifachtipp',
-          action: 'OLED Screen Curtain (0-Nit-Bildschirmvorhang) umschalten.',
-        },
-        {
           trigger: 'Lautstärke hoch / runter (Schalter)',
           action:
             'Kameraauslöser oder Sprachfrage über unterstützte Schalter-Brücke auslösen (Alt+C / Alt+H auf Tastatur).',
@@ -131,10 +127,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
           action: 'Barrierefreie Bereichsliste umschalten.',
         },
         {
-          trigger: 'Alt+S',
-          action: 'OLED Screen Curtain umschalten.',
-        },
-        {
           trigger: '?',
           action: 'Diese Tast- und Tastaturhilfe öffnen.',
         },
@@ -185,10 +177,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       {
         trigger: '2-finger horizontal scrub',
         action: 'Reset isolation view and return to the full plate.',
-      },
-      {
-        trigger: '3-finger triple-tap',
-        action: 'Toggle OLED Screen Curtain for 0-nit private touch.',
       },
       {
         trigger: 'Volume Up / Down (switch)',
@@ -244,10 +232,6 @@ function getGesturesCopy(locale: AppLocale): GesturesModalCopy {
       {
         trigger: 'Alt+L',
         action: 'Toggle Accessible Region List.',
-      },
-      {
-        trigger: 'Alt+S',
-        action: 'Toggle OLED Screen Curtain.',
       },
       {
         trigger: '?',
