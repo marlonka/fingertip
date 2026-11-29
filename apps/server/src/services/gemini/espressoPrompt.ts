@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   ESPRESSO_LIMITS,
-  GEMINI_MODELS,
   type AppLocale,
   type DetectedImageMime,
   type EspressoLanguage,
@@ -9,11 +8,11 @@ import {
 } from '@fingertip/shared';
 import { applyTactileOutlinePromptStyle } from '../espresso.js';
 import type { GeminiClientTransport } from './client.js';
-import { detectEspressoKindHeuristic, extractDrawableSubject } from './decisionGate.js';
 import {
   GEMINI_TIMEOUTS_MS,
   SYSTEM_BOUNDARY_PREAMBLE,
-  buildRequestOptions,
+  detectEspressoKindHeuristic,
+  extractDrawableSubject,
   safeJsonParse,
   wrapUntrustedData,
 } from './shared.js';
@@ -24,10 +23,9 @@ export interface CompileEspressoPromptInput {
     readonly base64: string;
     readonly mimeType: DetectedImageMime;
   };
-  readonly targetMode: 'auto' | 'espresso_ref' | 'espresso_diagram';
-  readonly decisionKind?: 'drawing' | 'diagram' | 'chart' | 'map' | 'none';
+  readonly targetMode: 'auto' | 'espresso_ref' | 'espresso_diagram' | 'floorplan';
   readonly language: EspressoLanguage;
-  readonly appLocale: AppLocale;
+  readonly appLocale?: AppLocale;
   readonly labels?: boolean;
   readonly liveContextSnippets?: readonly string[];
   readonly signal?: AbortSignal;
@@ -38,14 +36,12 @@ export interface CompiledEspressoPrompt {
   readonly useReferenceImage: boolean;
   readonly kind: Exclude<PlateKind, 'scene_polygons' | 'braille'>;
   readonly title: string;
-  readonly titleDe?: string;
 }
 
 const compiledPromptSchema = z.object({
   prompt: z.string().trim().min(2).max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
   kind: z.enum(['drawing', 'diagram', 'chart', 'map']),
   title: z.string().trim().min(1).max(120),
-  titleDe: z.string().trim().min(1).max(120).optional(),
 });
 
 const COMPILED_PROMPT_JSON_SCHEMA: Record<string, unknown> = {
@@ -54,14 +50,13 @@ const COMPILED_PROMPT_JSON_SCHEMA: Record<string, unknown> = {
     prompt: { type: 'string' },
     kind: { type: 'string', enum: ['drawing', 'diagram', 'chart', 'map'] },
     title: { type: 'string' },
-    titleDe: { type: 'string' },
   },
   required: ['prompt', 'kind', 'title'],
 };
 
 function formatSubjectTitle(subject: string, fallbackTitle: string): string {
   const cleaned = subject
-    .replace(/^(?:a|an|the|einen|einem|einer|eine|ein|der|die|das)\s+/i, '')
+    .replace(/^(?:a|an|the)\s+/i, '')
     .replace(/\s+/g, ' ')
     .trim();
   const base = cleaned.length >= 2 ? cleaned : subject.trim();
@@ -73,10 +68,11 @@ function formatSubjectTitle(subject: string, fallbackTitle: string): string {
 }
 
 /**
- * Stage 1b: Surgical F13 Espresso prompt compiler (`gemini-4-neon`, fallback to `gemini-4-hydrogen`).
- * Enforces the critical Espresso Reference-Image routing invariant:
- * - Single object/product/artwork photos -> Lane 3a (`useReferenceImage: true`, Drawing mode + concise caption)
- * - Photographed textbook diagrams/charts/maps & spoken prompts -> Lane 3b (`useReferenceImage: false`, text-only)
+ * Surgical F13 Espresso prompt compiler (`gemini-4-neon`, `thinking_level: 'medium'`, `store: false`).
+ * Enforces Espresso Reference-Image routing invariants:
+ * - `'floorplan'` -> 2D architectural raised-line floor plan using reference image (zero text clutter)
+ * - `'espresso_ref'` -> single object/artwork/portrait drawing using reference image
+ * - `'espresso_diagram'` / text-only prompts -> text-only Espresso illustration/diagram/chart/map
  */
 export async function compileEspressoPrompt(
   transport: GeminiClientTransport,
@@ -84,17 +80,28 @@ export async function compileEspressoPrompt(
 ): Promise<CompiledEspressoPrompt> {
   const rawUser = (input.userPrompt ?? '').trim();
   const cleanSubject = extractDrawableSubject(rawUser);
-  const wantsLabels = input.labels === true;
-  const forceReference = Boolean(input.image) && input.targetMode === 'espresso_ref';
+  const isFloorPlan = input.targetMode === 'floorplan';
+  const wantsLabels = isFloorPlan ? false : input.labels === true;
+  const forceReference = Boolean(input.image) && (input.targetMode === 'espresso_ref' || isFloorPlan);
   const forceTextOnly = !input.image || input.targetMode === 'espresso_diagram';
 
-  const fallbackKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = forceReference
-    ? 'drawing'
-    : input.decisionKind && input.decisionKind !== 'none'
-      ? input.decisionKind
+  const fallbackKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = isFloorPlan
+    ? 'map'
+    : forceReference
+      ? 'drawing'
       : detectEspressoKindHeuristic(cleanSubject || rawUser || 'tactile silhouette');
 
   const fallbackPromptText = (() => {
+    if (isFloorPlan) {
+      const floorSubject =
+        cleanSubject.slice(0, 160) ||
+        'the photographed 2D building floor plan preserving exterior walls, interior rooms, corridors, stairs, elevators, and emergency exits';
+      return applyTactileOutlinePromptStyle(floorSubject, {
+        labels: false,
+        hasReferenceImage: Boolean(input.image),
+        styleMode: 'floorplan',
+      });
+    }
     if (forceReference) {
       const refSubject =
         cleanSubject.slice(0, 160) ||
@@ -122,11 +129,11 @@ export async function compileEspressoPrompt(
     });
   })();
 
-  const fallbackTitle = forceReference
-    ? input.appLocale === 'de'
-      ? 'Tast-Fotozeichnung'
-      : 'Tactile Photo Drawing'
-    : 'Tactile Vector Plate';
+  const fallbackTitle = isFloorPlan
+    ? 'Building Floor Plan'
+    : forceReference
+      ? 'Tactile Photo Drawing'
+      : 'Tactile Vector Plate';
 
   const fallback: CompiledEspressoPrompt = {
     prompt: fallbackPromptText,
@@ -139,36 +146,47 @@ export async function compileEspressoPrompt(
     return fallback;
   }
 
-  const instructions: string[] = forceReference
+  const instructions: string[] = isFloorPlan
     ? [
-        'Compile a concise, likeness-preserving F13 Espresso reference-image prompt (under 1,200 characters) optimized for blind tactile fingertip exploration and 2x to 8x pinch-to-zoom inspection.',
-        'This request attaches the user photograph as an Espresso reference image (which always returns a drawing of that exact picture).',
-        'Write a concise, faithful subject caption (8 to 28 words) capturing the authentic proportions, pose, and recognizable likeness visible in the reference photo:',
-        '- When a person or relative is photographed, explicitly name key recognizable portrait and facial cues visible in the photo (such as glasses, smile or expression, eyes, eyebrows, nose bridge, lips, hair contour and style, facial hair, collar, and shoulders).',
-        '- When a physical object, animal, or artwork is photographed, name its authentic silhouette, pose or angle, and key structural details.',
-        'Mandatory tactile vector line styling for this reference-image drawing:',
-        '- Clean raised-line tactile vector drawing on a pure #FFFFFF white background.',
-        '- ONE bold, unbroken, extra-thick black outer silhouette contour (~3.5x thicker than interior lines) framing the subject.',
-        '- Crisp, clean thinner black interior detail lines preserving facial features and structural details (do NOT artificially cap interior lines to 2 to 4, 4 to 7, or 4 to 8 lines; include fine clean interior contours so blind users can pinch-zoom to feel authentic details).',
-        wantsLabels
-          ? '- Zero hatching, zero cross-hatching, zero filled shading noise, zero decorative clutter.'
-          : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO cross-hatching, ZERO shading noise, and ZERO decorative clutter. Never write "labelled" or "labeled" in the prompt.',
-        'Always output kind="drawing" and a clear, concise title (plus German titleDe).',
+        'Inspect the photographed 2D building floor plan, evacuation map, or university campus map and compile a concise architectural F13 Espresso reference-image prompt (under 1,200 characters) plus a clear English title.',
+        'The original photograph will be attached as an Espresso reference image so Espresso preserves the exact top-down 2D architectural layout of the floor plan.',
+        'Describe the concrete architectural geometry visible in the photo (12 to 36 words): exterior building footprint shape, wings or courtyards, main corridors and hallways, distinct rooms, staircases, elevators, main entrances, and emergency exit doorways.',
+        'Mandatory raised-line tactile floor plan styling:',
+        '- Crisp top-down 2D architectural raised-line floor plan vector on pure #FFFFFF white background.',
+        '- Bold unbroken extra-thick black exterior building perimeter walls enclosing crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and emergency exits.',
+        '- STRICTLY ZERO text labels, ZERO legend text boxes, ZERO room numbers, ZERO callout arrows, ZERO leader lines, ZERO hatching, ZERO shading noise, and ZERO decorative clutter. Never ask Espresso to draw words, letters, or numbers (room names and legend entries will be mapped separately to audio).',
+        'Always output kind="map" and a concise English title naming the building or floor if visible (for example "Engineering Building Floor 2" or "Campus Building Floor Plan").',
       ]
-    : [
-        'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean illustration diagrams on a tall smartphone screen.',
-        'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual — never drift into abstract fluff.',
-        'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
-        '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
-        '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
-        '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
-        wantsLabels
-          ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
-          : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
-        'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map.',
-      ];
+    : forceReference
+      ? [
+          'Compile a concise, likeness-preserving English F13 Espresso reference-image prompt (under 1,200 characters) optimized for blind tactile fingertip exploration and 1x to 3x zoom inspection.',
+          'This request attaches the user photograph as an Espresso reference image (which always returns a drawing of that exact picture).',
+          'Write a concise, faithful subject caption (8 to 28 words) capturing the authentic proportions, pose, and recognizable likeness visible in the reference photo:',
+          '- When a person is photographed, name key recognizable portrait and facial cues visible in the photo (such as glasses, smile, eyes, eyebrows, nose bridge, lips, hair contour, and shoulders).',
+          '- When a physical object, animal, or artwork is photographed, name its authentic silhouette, pose or angle, and key structural details.',
+          'Mandatory tactile vector line styling for this reference-image drawing:',
+          '- Clean raised-line tactile vector drawing on a pure #FFFFFF white background.',
+          '- ONE bold, unbroken, extra-thick black outer silhouette contour (~3.5x thicker than interior lines) framing the subject.',
+          '- Crisp, clean thinner black interior detail lines preserving facial features and structural details (do NOT artificially cap interior lines to 2 to 4, 4 to 7, or 4 to 8 lines; include fine clean interior contours so blind users can zoom to feel authentic details).',
+          wantsLabels
+            ? '- Zero hatching, zero cross-hatching, zero filled shading noise, zero decorative clutter.'
+            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO cross-hatching, ZERO shading noise, and ZERO decorative clutter. Never write "labelled" or "labeled" in the prompt.',
+          'Always output kind="drawing" and a clear, concise English title.',
+        ]
+      : [
+          'Compile a crisp, English-only single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean educational illustration diagrams on a tall smartphone screen.',
+          'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual.',
+          'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
+          '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
+          '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
+          '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
+          wantsLabels
+            ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
+            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
+          'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map or building floor plan.',
+        ];
 
-  if (!forceReference) {
+  if (!isFloorPlan && !forceReference) {
     if (forceTextOnly && input.image) {
       instructions.push(
         'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a clean text-only Espresso illustration prompt with extra-thick primary outer outlines (~3.5x thicker) and 4 to 7 crisp thinner interior structural lines.'
@@ -207,10 +225,9 @@ export async function compileEspressoPrompt(
   }
 
   try {
-    const { outputText } = await transport.runNeonWithHydrogenFallback({
+    const { outputText } = await transport.runNeon({
       input: [{ type: 'user_input', content: blocks }],
       systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON only.`,
-      thinkingLevel: 'low',
       responseFormatSchema: COMPILED_PROMPT_JSON_SCHEMA,
       store: false,
       timeoutMs: GEMINI_TIMEOUTS_MS.VISION,
@@ -222,23 +239,25 @@ export async function compileEspressoPrompt(
       return fallback;
     }
 
-    const resolvedKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = forceReference
-      ? 'drawing'
-      : parsed.data.kind;
+    const resolvedKind: Exclude<PlateKind, 'scene_polygons' | 'braille'> = isFloorPlan
+      ? 'map'
+      : forceReference
+        ? 'drawing'
+        : parsed.data.kind;
     const useReferenceImage =
       Boolean(input.image) &&
-      (forceReference || (input.targetMode === 'auto' && resolvedKind === 'drawing'));
+      (isFloorPlan || forceReference || (input.targetMode === 'auto' && resolvedKind === 'drawing'));
     const styledPrompt = applyTactileOutlinePromptStyle(parsed.data.prompt, {
       labels: wantsLabels,
       hasReferenceImage: useReferenceImage,
+      styleMode: isFloorPlan ? 'floorplan' : 'default',
     });
 
     return {
       prompt: styledPrompt.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS),
       useReferenceImage,
-      kind: useReferenceImage ? 'drawing' : resolvedKind,
+      kind: isFloorPlan ? 'map' : useReferenceImage ? 'drawing' : resolvedKind,
       title: parsed.data.title.slice(0, 120),
-      ...(parsed.data.titleDe ? { titleDe: parsed.data.titleDe.slice(0, 120) } : {}),
     };
   } catch (err) {
     transport.logger?.warn?.(
@@ -251,6 +270,7 @@ export async function compileEspressoPrompt(
 
 /**
  * Auto-rephrase handler invoked once when text-only Espresso returns 422 unsupported_request.
+ * Strictly uses `gemini-4-neon` (`thinking_level: 'medium'`, `store: false`).
  */
 export async function rephraseRejectedEspressoPrompt(
   transport: GeminiClientTransport,
@@ -260,7 +280,7 @@ export async function rephraseRejectedEspressoPrompt(
   const baseSubject = extractDrawableSubject(
     originalPrompt
       .split(
-        /,\s*(?:clean raised-line tactile|tall upright 9:16 vertical portrait|ultra-simple raised-line tactile)/i
+        /,\s*(?:clean raised-line tactile|tall upright 9:16 vertical portrait|ultra-simple raised-line tactile|crisp top-down 2D architectural)/i
       )
       .at(0) ?? originalPrompt
   ).slice(0, 320);
@@ -280,23 +300,18 @@ export async function rephraseRejectedEspressoPrompt(
   }
 
   try {
-    const interaction = await transport.v1Client.interactions.create(
-      {
-        model: GEMINI_MODELS.HYDROGEN,
-        input: [
-          'The vector generator returned 422 unsupported_request because the phrasing did not name a concrete drawable picture.',
-          'Rewrite it into one concise concrete physical object or clear silhouette drawing phrase (e.g. "a sitting cat", "a sailing boat", "a green leaf"). Output ONLY the rewritten concrete subject phrase.',
-          wrapUntrustedData('rejected_prompt', baseSubject || originalPrompt.trim().slice(0, 500)),
-        ].join('\n'),
-        system_instruction: SYSTEM_BOUNDARY_PREAMBLE,
-        store: false,
-        generation_config: {
-          thinking_level: 'low',
-        },
-      },
-      buildRequestOptions(GEMINI_TIMEOUTS_MS.VOICE, options?.signal)
-    );
-    const rewritten = (interaction.output_text ?? '').replace(/\s+/g, ' ').trim();
+    const { outputText } = await transport.runNeon({
+      input: [
+        'The vector generator returned 422 unsupported_request because the phrasing did not name a concrete drawable picture.',
+        'Rewrite it into one concise concrete English physical object or clear silhouette drawing phrase (e.g. "a sitting cat", "a sailing boat", "a green leaf"). Output ONLY the rewritten concrete subject phrase.',
+        wrapUntrustedData('rejected_prompt', baseSubject || originalPrompt.trim().slice(0, 500)),
+      ].join('\n'),
+      systemInstruction: SYSTEM_BOUNDARY_PREAMBLE,
+      store: false,
+      timeoutMs: GEMINI_TIMEOUTS_MS.VOICE,
+      signal: options?.signal,
+    });
+    const rewritten = outputText.replace(/\s+/g, ' ').trim();
     if (rewritten.length >= 3 && rewritten.length <= ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
       const styled = applyTactileOutlinePromptStyle(rewritten, { labels: false });
       if (styled !== originalPrompt) {

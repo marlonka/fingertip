@@ -43,8 +43,9 @@ export interface GradiumServiceOptions {
 
 export interface GradiumSynthesizeSpeechOptions {
   readonly text: string;
-  readonly language: AppLocale;
+  readonly language?: AppLocale;
   readonly speechRate?: number;
+  readonly voiceVariant?: 'primary' | 'alt';
 }
 
 export class GradiumServiceError extends AppError {
@@ -117,9 +118,12 @@ function computeExpiresInSeconds(expiresAt?: string, expiresIn?: number): number
   return DEFAULT_TOKEN_TTL_SECONDS;
 }
 
-export function resolveGradiumVoiceId(language: AppLocale): string {
-  return language === 'de'
-    ? GRADIUM_CONSTANTS.VOICES.dePrimary
+export function resolveGradiumVoiceId(
+  _language?: AppLocale,
+  variant: 'primary' | 'alt' = 'primary'
+): string {
+  return variant === 'alt'
+    ? GRADIUM_CONSTANTS.VOICES.enAlt
     : GRADIUM_CONSTANTS.VOICES.enPrimary;
 }
 
@@ -144,8 +148,8 @@ export class GradiumService {
     return this.apiKey.length > 0;
   }
 
-  resolveVoiceId(language: AppLocale): string {
-    return resolveGradiumVoiceId(language);
+  resolveVoiceId(language?: AppLocale, variant: 'primary' | 'alt' = 'primary'): string {
+    return resolveGradiumVoiceId(language, variant);
   }
 
   async mintClientToken(request: VoiceTokenRequest): Promise<VoiceTokenResponse> {
@@ -253,7 +257,7 @@ export class GradiumService {
       );
     }
 
-    const voiceId = this.resolveVoiceId(opts.language);
+    const voiceId = this.resolveVoiceId('en', opts.voiceVariant ?? 'primary');
     const paddingBonus = mapSpeechRateToPaddingBonus(opts.speechRate ?? DEFAULT_SPEECH_RATE);
 
     let rawResponse;
@@ -272,7 +276,7 @@ export class GradiumService {
           only_audio: true,
           json_config: {
             padding_bonus: paddingBonus,
-            rewrite_rules: opts.language,
+            rewrite_rules: 'en',
             temp: 0.7,
           },
         }),
@@ -283,7 +287,7 @@ export class GradiumService {
     } catch (err) {
       const isTimeout = err instanceof AppError && err.status === 504;
       this.logger?.warn?.(
-        { language: opts.language, reason: err instanceof Error ? err.message : 'network_error' },
+        { language: 'en', reason: err instanceof Error ? err.message : 'network_error' },
         'Gradium REST TTS request failed'
       );
       throw new GradiumServiceError(
@@ -295,7 +299,7 @@ export class GradiumService {
 
     if (!rawResponse.ok) {
       this.logger?.warn?.(
-        { language: opts.language, status: rawResponse.status },
+        { language: 'en', status: rawResponse.status },
         'Gradium REST TTS endpoint rejected request'
       );
       if (rawResponse.status === 401) {
@@ -344,8 +348,9 @@ export class GradiumService {
   async transcribeAudio(
     audioBytes: Uint8Array,
     contentType: string,
-    language: AppLocale
+    _language: AppLocale = 'en'
   ): Promise<string> {
+    const language: AppLocale = 'en';
     if (!this.isConfigured()) {
       throw new GradiumServiceError(
         'Voice service is not configured on this server.',

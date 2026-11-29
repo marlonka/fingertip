@@ -19,9 +19,9 @@ import { problemResponse } from '../app.js';
 import { AppError, clampErrorStatus } from '../lib/errors.js';
 import type { AppLogger } from '../lib/logger.js';
 import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/routeHelpers.js';
+import type { EspressoStyleMode } from '../services/espresso.js';
 import {
   inferPlateCategory,
-  isExplicitTactileFeelIntent,
   type ClusterHint,
   type GeminiTriadService,
 } from '../services/gemini.js';
@@ -45,6 +45,7 @@ export interface EspressoGenerateRequest {
   readonly labels?: boolean;
   readonly language?: EspressoLanguage;
   readonly photo?: boolean;
+  readonly styleMode?: EspressoStyleMode;
   readonly referenceImage?: {
     readonly bytes: Uint8Array;
     readonly mimeType?: DetectedImageMime;
@@ -163,9 +164,16 @@ export function toSafeProblemDetails(err: unknown, instance: string): ProblemDet
   };
 }
 
+function shouldFetchExploreWebContext(prompt: string): boolean {
+  const lower = prompt.toLowerCase();
+  return /\b(chart|graph|statistics|trend|growth|2024|2025|2026|latest|current|today|renewable)\b/.test(
+    lower
+  );
+}
+
 function shouldFetchQuestionWebContext(question: string): boolean {
   const lower = question.toLowerCase();
-  return /\b(2024|2025|2026|latest|current|today|compare|average|statistics|how many|why does|aktuell|heute|vergleich|wie viele)\b/.test(
+  return /\b(2024|2025|2026|latest|current|today|compare|average|statistics|how many|why does)\b/.test(
     lower
   );
 }
@@ -192,48 +200,21 @@ async function runExplorePipeline(params: {
     type: 'stage',
     stage: 'analyze',
     elapsedMs: Date.now() - startedAtMs,
-    detail:
-      payload.appLocale === 'de'
-        ? 'Anfrage wird geprüft und eingeordnet.'
-        : 'Evaluating spatial utility and routing lane.',
+    detail: 'Preparing tactile illustration prompt.',
   });
-
-  const rawDecision = await deps.gemini.evaluateDecisionGate({
-    prompt: payload.prompt,
-    fallbackLocale: payload.appLocale,
-  });
-  throwIfAborted(signal);
-
-  // Never drop explicit blind feel/draw voice requests ("I want to feel a cat",
-  // "Show me the Eiffel Tower", "Draw a sailing boat") into text-only voice answers.
-  const decision =
-    rawDecision.lane === 'lane_1_voice' && isExplicitTactileFeelIntent(payload.prompt)
-      ? {
-          ...rawDecision,
-          lane: 'lane_3b_text_espresso' as const,
-          needsTactileSvg: true,
-          espressoKind:
-            rawDecision.espressoKind === 'none' ? ('drawing' as const) : rawDecision.espressoKind,
-        }
-      : rawDecision;
-
-  await emit({ type: 'decision', decision });
 
   let citations: VerifiedCitation[] = [];
   let liveSnippets: string[] = [];
 
-  if (payload.includeLiveWeb && decision.needsLiveWebContext) {
+  if (payload.includeLiveWeb && shouldFetchExploreWebContext(payload.prompt)) {
     await emit({
       type: 'stage',
       stage: 'ground',
       elapsedMs: Date.now() - startedAtMs,
-      detail:
-        payload.appLocale === 'de'
-          ? 'Aktuelle Quellen werden über Tavily geprüft.'
-          : 'Verifying live context via Tavily.',
+      detail: 'Verifying live context via Tavily.',
     });
     const bundle = await deps.tavily.searchParallelContext(payload.prompt, {
-      language: payload.appLocale,
+      language: 'en',
       timeRange: 'year',
       includeExtract: true,
       signal,
@@ -248,32 +229,15 @@ async function runExplorePipeline(params: {
     }
   }
 
-  // Lane 1 Smart Restraint: fast voice answer when pure text beats SVG
-  if (decision.lane === 'lane_1_voice') {
-    const voiceAnswer = await deps.gemini.answerVoiceDirect({
-      prompt: payload.prompt,
-      language: payload.appLocale,
-      liveContextSnippets: liveSnippets,
-    });
-    throwIfAborted(signal);
-    await emit({
-      type: 'voice_answer',
-      text: voiceAnswer.text,
-      brailleOffered: voiceAnswer.brailleOffered,
-      citations,
-    });
-    return;
-  }
-
-  // Lane 3b: Text-Only F13 Espresso generation (minimalist outer-contour tactile silhouette)
+  // Direct Gemini 4 Neon (medium) -> F13 Espresso tactile outline pipeline (English-only)
   const compiled = await deps.gemini.compileEspressoPrompt({
     userPrompt: payload.prompt,
     targetMode: 'auto',
-    decisionKind: decision.espressoKind,
-    language: payload.language,
-    appLocale: payload.appLocale,
+    language: 'en',
+    appLocale: 'en',
     labels: payload.labels,
     liveContextSnippets: liveSnippets,
+    signal,
   });
   throwIfAborted(signal);
 
@@ -281,10 +245,7 @@ async function runExplorePipeline(params: {
     type: 'stage',
     stage: 'espresso',
     elapsedMs: Date.now() - startedAtMs,
-    detail:
-      payload.appLocale === 'de'
-        ? 'Tast-Umriss wird über F13 Espresso erzeugt.'
-        : 'Generating tactile outline plate via F13 Espresso.',
+    detail: 'Generating tactile outline plate via F13 Espresso.',
   });
 
   const allowPhoto =
@@ -295,7 +256,7 @@ async function runExplorePipeline(params: {
     espressoResult = await deps.generateEspresso({
       prompt: compiled.prompt,
       labels: payload.labels,
-      language: payload.language,
+      language: 'en',
       photo: allowPhoto,
       signal,
     });
@@ -309,12 +270,14 @@ async function runExplorePipeline(params: {
       { path: '/api/explore' },
       'Espresso returned 422; auto-rephrasing prompt once via Gemini'
     );
-    const rephrased = await deps.gemini.rephraseRejectedEspressoPrompt(compiled.prompt);
+    const rephrased = await deps.gemini.rephraseRejectedEspressoPrompt(compiled.prompt, {
+      signal,
+    });
     throwIfAborted(signal);
     espressoResult = await deps.generateEspresso({
       prompt: rephrased,
       labels: payload.labels,
-      language: payload.language,
+      language: 'en',
       photo: allowPhoto,
       signal,
     });
@@ -325,10 +288,7 @@ async function runExplorePipeline(params: {
     type: 'stage',
     stage: 'sanitize',
     elapsedMs: Date.now() - startedAtMs,
-    detail:
-      payload.appLocale === 'de'
-        ? 'SVG wird sicherheitsgeprüft und indiziert.'
-        : 'Sanitizing SVG geometry and extracting semantic clusters.',
+    detail: 'Sanitizing SVG geometry and extracting semantic clusters.',
   });
 
   const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -338,23 +298,21 @@ async function runExplorePipeline(params: {
     type: 'stage',
     stage: 'bind',
     elapsedMs: Date.now() - startedAtMs,
-    detail:
-      payload.appLocale === 'de'
-        ? 'Taktile Bereiche und Audio-Signatur werden gebunden.'
-        : 'Binding tactile regions, flow paths, and audio signature.',
+    detail: 'Binding tactile regions, flow paths, and audio signature.',
   });
 
   const livingAid = await deps.gemini.bindLivingAidSpec({
     title: compiled.title,
     prompt: compiled.prompt,
     kind: compiled.kind,
-    appLocale: payload.appLocale,
+    appLocale: 'en',
     viewBox: sanitized.viewBox,
     clusterSummaryJson: sanitized.clusterSummaryJson,
     clusters: sanitized.clusters,
     textLabels: sanitized.textLabels,
     photoBytes: espressoResult.photoBytes ?? null,
     citations,
+    signal,
   });
   throwIfAborted(signal);
 
@@ -372,11 +330,10 @@ async function runExplorePipeline(params: {
     id: plateId,
     slug: buildSafeSlug(compiled.title, plateId),
     title: compiled.title,
-    ...(compiled.titleDe ? { titleDe: compiled.titleDe } : {}),
     prompt: payload.prompt,
     kind: compiled.kind,
     category: inferPlateCategory(compiled.kind, payload.prompt),
-    language: payload.language,
+    language: 'en',
     svg: sanitized.svg,
     viewBox: sanitized.viewBox,
     photoUrl,
@@ -492,7 +449,7 @@ export function registerExploreRoutes(app: Hono, deps: ExploreRouteDeps): void {
       fingerQueryRequestSchema,
       zodProblemHook({
         title: 'Invalid finger query',
-        detail: 'Provide a valid plateId, question, and language.',
+        detail: 'Provide a valid plateId and question.',
       })
     ),
     async (c) => {
@@ -514,7 +471,7 @@ export function registerExploreRoutes(app: Hono, deps: ExploreRouteDeps): void {
         const bundle = await deps.tavily.searchQuestionContext(
           payload.question,
           plate.title,
-          payload.language
+          'en'
         );
         liveCitations = bundle.citations;
       }
@@ -522,7 +479,7 @@ export function registerExploreRoutes(app: Hono, deps: ExploreRouteDeps): void {
       const response: FingerQueryResponse = await deps.gemini.answerFingerQuery({
         plate,
         question: payload.question,
-        language: payload.language,
+        language: 'en',
         activeRegionId: payload.activeRegionId,
         pointerNorm: payload.pointerNorm,
         previousInteractionId: payload.previousInteractionId,

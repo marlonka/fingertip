@@ -10,7 +10,6 @@ import { WebSocket } from 'ws';
 import {
   type ExploreSseEvent,
   type LensAnalyzeResponse,
-  type MapsPrewalkResponse,
   type PlateSummary,
   type ProblemDetails,
   type PublishArtifactResponse,
@@ -216,6 +215,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         .find((part) => part.startsWith('connect-src ')) ?? '';
     const connectTokens = connectDirective.split(/\s+/);
     expect(connectTokens).toContain('wss://api.gradium.ai');
+    expect(connectTokens).toContain('wss://generativelanguage.googleapis.com');
     expect(connectTokens).toContain('wss://fingertip.app');
     expect(connectTokens).not.toContain('ws:');
     expect(connectTokens).not.toContain('wss:');
@@ -454,6 +454,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         prompt: 'ceramic mug',
         language: 'en',
         appLocale: 'en',
+        mode: 'polygons',
       }),
     });
     expect(okRes.status).toBe(200);
@@ -935,71 +936,6 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(firstCardAfter?.dedication?.text).toBe('Trace the aortic arch first.');
   });
 
-  it('gates /api/maps/prewalk behind Judge Unlock, enforces text-only Espresso, and keeps <= 18-word Google Maps safety notice', async () => {
-    const recordedCalls: EspressoGenerateInput[] = [];
-    const { app } = createTestRuntime({
-      judgePasscode: 'berlin-judge-2026',
-      espressoHandler: async (input) => {
-        recordedCalls.push(input);
-        return {
-          rawSvg: SAMPLE_SVG,
-          photoBytes: null,
-          model: 'espresso',
-          durationMs: 14,
-          hasReferenceImage: Boolean(input.referenceImage),
-        };
-      },
-    });
-
-    const unauthRes = await app.request('http://localhost/api/maps/prewalk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        destination: 'Brandenburg Gate',
-        language: 'en',
-        appLocale: 'en',
-        includeLiveAlerts: false,
-      }),
-    });
-    expect(unauthRes.status).toBe(401);
-    expect(recordedCalls).toHaveLength(0);
-
-    const unlockRes = await app.request('http://localhost/api/auth/judge-unlock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: 'berlin-judge-2026' }),
-    });
-    expect(unlockRes.status).toBe(200);
-    const cookiePair = (unlockRes.headers.get('set-cookie') ?? '').split(';').at(0) ?? '';
-
-    for (const locale of ['en', 'de'] as const) {
-      const res = await app.request('http://localhost/api/maps/prewalk', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Cookie: cookiePair,
-        },
-        body: JSON.stringify({
-          destination: 'Alexanderplatz',
-          language: locale,
-          appLocale: locale,
-          includeLiveAlerts: false,
-        }),
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as MapsPrewalkResponse;
-      const wordCount = body.safetyNotice.trim().split(/\s+/).length;
-      expect(wordCount).toBeLessThanOrEqual(18);
-      expect(body.safetyNotice).toContain('Google Maps');
-    }
-
-    expect(recordedCalls).toHaveLength(2);
-    for (const call of recordedCalls) {
-      expect(call.referenceImage).toBeUndefined();
-      expect(call.photo).toBe(false);
-    }
-  });
-
   it('blocks disallowed hosts, private metadata IPs, and HTTP redirects in SafeHttpClient (SSRF guard)', async () => {
     let observedRedirectMode: RequestRedirect | undefined;
     let fetchCount = 0;
@@ -1177,6 +1113,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         prompt: 'hot mug on desk',
         language: 'en',
         appLocale: 'en',
+        mode: 'polygons',
       }),
     });
     expect(okRes.status).toBe(200);
@@ -1196,18 +1133,12 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const failingGemini = new GeminiTriadService({ apiKey: 'test-configured-key' });
     const internalGemini = failingGemini as unknown as {
       v1Client: { interactions: { create: () => Promise<never> } };
-      betaClient: { decisions: { create: () => Promise<{ answers: Record<string, never> }> } };
     };
     internalGemini.v1Client = {
       interactions: {
         create: async () => {
           throw new Error('upstream gemini outage');
         },
-      },
-    };
-    internalGemini.betaClient = {
-      decisions: {
-        create: async () => ({ answers: {} }),
       },
     };
 
@@ -1220,6 +1151,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         prompt: 'stove burner check',
         language: 'en',
         appLocale: 'en',
+        mode: 'polygons',
       }),
     });
     expect(lensFailRes.status).toBe(502);
@@ -1227,75 +1159,9 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const lensProblem = (await lensFailRes.json()) as ProblemDetails;
     expect(lensProblem.status).toBe(502);
     expect(lensProblem.code).toBe('gemini_segmentation_failed');
-
-    // Configured Gemini failing in Lane 1 voice direct MUST emit SSE error event with 502 (never silent fallback)
-    const voiceFailRes = await failingRuntime.app.request('http://localhost/api/explore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt: 'read this receipt aloud',
-        language: 'en',
-        appLocale: 'en',
-        labels: false,
-        photo: false,
-        includeLiveWeb: false,
-      }),
-    });
-    expect(voiceFailRes.status).toBe(200);
-    const sseEvents = parseSseEvents(await voiceFailRes.text());
-    const errEvent = sseEvents.find((e) => e.type === 'error');
-    expect(errEvent).toBeDefined();
-    if (errEvent && errEvent.type === 'error') {
-      expect(errEvent.problem.status).toBe(502);
-      expect(errEvent.problem.code).toBe('gemini_voice_failed');
-    }
-    expect(sseEvents.some((e) => e.type === 'voice_answer')).toBe(false);
-    expect(sseEvents.some((e) => e.type === 'done')).toBe(true);
   });
 
-  it('handles /api/voice/converse conversationally without drawing literal UI chatter and extracts clean visual draw subjects', async () => {
-    const runtime = createTestRuntime();
-
-    // Conversational chatter ("we should improve the UI") MUST stay dialogue, never trigger a literal drawing
-    const chatterRes = await runtime.app.request('http://localhost/api/voice/converse', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        transcript: 'Hey we should improve the UI and make the button cleaner',
-        language: 'en',
-        plateTitle: 'Human heart anatomical plate',
-      }),
-    });
-    expect(chatterRes.status).toBe(200);
-    const chatterBody = (await chatterRes.json()) as {
-      action: string;
-      spokenReply: string;
-      drawPrompt?: string;
-    };
-    expect(chatterBody.action).toBe('chat');
-    expect(chatterBody.drawPrompt).toBeUndefined();
-    expect(chatterBody.spokenReply.length).toBeGreaterThan(10);
-
-    // Explicit concrete draw request extracts a clean visual subject
-    const drawRes = await runtime.app.request('http://localhost/api/voice/converse', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        transcript: 'Can you draw a butterfly please?',
-        language: 'en',
-      }),
-    });
-    expect(drawRes.status).toBe(200);
-    const drawBody = (await drawRes.json()) as {
-      action: string;
-      drawSubject?: string;
-      drawPrompt?: string;
-    };
-    expect(drawBody.action).toBe('draw');
-    expect(drawBody.drawSubject?.toLowerCase()).toContain('butterfly');
-  });
-
-  it('supports Picture-to-Braille via mode="braille", Auto pure-text routing, and /api/lens/upgrade mode="braille" without calling Espresso', async () => {
+  it('supports Picture-to-Braille via mode="braille" and /api/lens/upgrade mode="braille" without calling Espresso', async () => {
     const recordedEspressoCalls: EspressoGenerateInput[] = [];
     const neonCalls: Array<{
       model?: string;
@@ -1303,27 +1169,17 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       system_instruction?: string;
     }> = [];
 
-    let decisionMode: 'pure_text' | 'hybrid_scene' = 'pure_text';
     let extractPayload: Record<string, unknown> = {
-      headline: 'Ibuprofen 400 mg Packungsbeilage erkannt.',
-      language: 'de',
-      fullText: 'Ibuprofen 400 mg\nStraße 12',
-      overviewSummary: 'Medicine package text in German with dosage and street address.',
-      overviewSummaryDe: 'Medikamententext auf Deutsch mit Dosierung und Straßenadresse.',
+      headline: 'Receipt total 4.50 EUR.',
+      language: 'en',
+      fullText: 'Total: 4.50 EUR',
+      overviewSummary: 'English cafe receipt showing total price.',
       blocks: [
         {
-          id: 'dosage_1',
-          label: 'Dosage',
-          labelDe: 'Dosierung',
-          text: 'Ibuprofen 400 mg',
+          id: 'total_1',
+          label: 'Total',
+          text: 'Total: 4.50 EUR',
           clockBearing: "12 o'clock",
-        },
-        {
-          id: 'addr_2',
-          label: 'Address',
-          labelDe: 'Adresse',
-          text: 'Straße 12',
-          clockBearing: "6 o'clock",
         },
       ],
     };
@@ -1338,11 +1194,6 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
             system_instruction?: string;
             response_format?: { schema?: { properties?: Record<string, unknown> } };
           }) => Promise<{ id: string; output_text: string }>;
-        };
-      };
-      betaClient: {
-        decisions: {
-          create: () => Promise<{ answers: Record<string, unknown> }>;
         };
       };
     };
@@ -1361,7 +1212,6 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
             output_text: JSON.stringify({
               headline: 'Hot mug beside printed menu.',
               overviewSummary: 'Tabletop with a hot coffee mug and a printed cafe menu.',
-              overviewSummaryDe: 'Tisch mit heißer Kaffeetasse und gedruckter Speisekarte.',
               suggestedUpgradeMode: 'none',
               objectCaption: 'cafe tabletop',
               regions: [
@@ -1400,63 +1250,6 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       },
     };
 
-    internalGemini.betaClient = {
-      decisions: {
-        create: async () => {
-          if (decisionMode === 'pure_text') {
-            return {
-              answers: {
-                utility_category: {
-                  type: 'choice',
-                  choice: 'pure_text_or_held_object',
-                  confidence: 0.94,
-                  probabilities: { pure_text_or_held_object: 0.94, spatial_hazard_scene: 0.02, other: 0.04 },
-                },
-                has_spatial_hazard: { type: 'noul', noul: 0.04, confidence: 0.96 },
-                needs_tactile_svg: { type: 'noul', noul: 0.12, confidence: 0.88 },
-                espresso_kind: {
-                  type: 'choice',
-                  choice: 'none',
-                  confidence: 0.95,
-                  probabilities: { none: 0.95, other: 0.05 },
-                },
-                frame_quality: {
-                  type: 'choice',
-                  choice: 'good',
-                  confidence: 0.92,
-                  probabilities: { good: 0.92, other: 0.08 },
-                },
-              },
-            };
-          }
-          return {
-            answers: {
-              utility_category: {
-                type: 'choice',
-                choice: 'spatial_hazard_scene',
-                confidence: 0.93,
-                probabilities: { spatial_hazard_scene: 0.93, other: 0.07 },
-              },
-              has_spatial_hazard: { type: 'noul', noul: 0.91, confidence: 0.91 },
-              needs_tactile_svg: { type: 'noul', noul: 0.95, confidence: 0.95 },
-              espresso_kind: {
-                type: 'choice',
-                choice: 'none',
-                confidence: 0.95,
-                probabilities: { none: 0.95, other: 0.05 },
-              },
-              frame_quality: {
-                type: 'choice',
-                choice: 'good',
-                confidence: 0.9,
-                probabilities: { good: 0.9, other: 0.1 },
-              },
-            },
-          };
-        },
-      },
-    };
-
     const runtime = createTestRuntime({
       geminiService: mockGemini,
       espressoHandler: async (input) => {
@@ -1471,15 +1264,15 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
       },
     });
 
-    // 1. Explicit mode: 'braille' returns a DIN 32976 German Braille plate with sanitized data-role attrs & prefixed pathIds
+    // 1. Explicit mode: 'braille' returns an ISO 17351 English Braille plate with sanitized data-role attrs & prefixed pathIds
     const brailleRes = await runtime.app.request('http://localhost/api/lens/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         imageBase64: VALID_PNG_DATA_URL,
-        prompt: 'Read dosage',
-        language: 'de',
-        appLocale: 'de',
+        prompt: 'Read receipt',
+        language: 'en',
+        appLocale: 'en',
         mode: 'braille',
       }),
     });
@@ -1492,16 +1285,16 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(brailleBody.plate.kind).toBe('braille');
     expect(brailleBody.plate.category).toBe('lens');
     expect(brailleBody.plate.livingAid.mode).toBe('braille');
-    expect(brailleBody.brailleDocument?.language).toBe('de');
-    expect(brailleBody.brailleDocument?.fullText).toBe('Ibuprofen 400 mg\nStraße 12');
-    expect(brailleBody.brailleDocument?.blocks).toHaveLength(2);
+    expect(brailleBody.brailleDocument?.language).toBe('en');
+    expect(brailleBody.brailleDocument?.fullText).toBe('Total: 4.50 EUR');
+    expect(brailleBody.brailleDocument?.blocks).toHaveLength(1);
     expect(brailleBody.plate.brailleDocument).toEqual(brailleBody.brailleDocument);
 
-    // German DIN 32976 capital sign (dots 4-6) must be compiled for leading uppercase 'I'
+    // English capital sign uses dot 6
     const firstRegion = brailleBody.plate.livingAid.regions.at(0);
-    expect(firstRegion?.labelDe).toContain('Punkte 4, 6');
+    expect(firstRegion?.label).toContain('dot 6');
     const expectedPrefix = `ft_${brailleBody.plate.id.slice(0, 16)}_`;
-    expect(firstRegion?.pathIds.length).toBe(2);
+    expect(firstRegion?.pathIds.length).toBeGreaterThan(0);
     for (const pid of firstRegion?.pathIds ?? []) {
       expect(pid.startsWith(expectedPrefix)).toBe(true);
       expect(brailleBody.plate.svg).toContain(`id="${pid}"`);
@@ -1511,45 +1304,21 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     expect(brailleBody.plate.svg).toContain('data-role="braille-cell"');
     expect(brailleBody.plate.svg).not.toContain('<text');
 
-    // 2. Auto mode routes pure-text (lane_1_voice, no hazard) directly to an English Braille plate
+    // 2. Polygons mode with hazard + text region preserves 1:1 scene_polygons AND sets hasReadableText=true;
+    //    POST /api/lens/upgrade mode="braille" then compiles Braille from stored opaque captureId
     extractPayload = {
-      headline: 'Receipt total 4.50 EUR.',
+      headline: 'Cafe menu prices extracted.',
       language: 'en',
-      fullText: 'Total: 4.50 EUR',
-      overviewSummary: 'English cafe receipt showing total price.',
-      overviewSummaryDe: 'Englischer Kassenbon mit Gesamtpreis.',
+      fullText: 'Espresso 3.50 EUR',
+      overviewSummary: 'Printed cafe menu showing espresso price.',
       blocks: [
         {
-          id: 'total_1',
-          label: 'Total',
-          labelDe: 'Summe',
-          text: 'Total: 4.50 EUR',
+          id: 'menu_1',
+          label: 'Menu',
+          text: 'Espresso 3.50 EUR',
         },
       ],
     };
-    const autoPureTextRes = await runtime.app.request('http://localhost/api/lens/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        imageBase64: VALID_PNG_DATA_URL,
-        language: 'en',
-        appLocale: 'en',
-        mode: 'auto',
-      }),
-    });
-    expect(autoPureTextRes.status).toBe(200);
-    const autoPureText = (await autoPureTextRes.json()) as LensAnalyzeResponse;
-    expect(autoPureText.lane).toBe('lane_1_voice');
-    expect(autoPureText.plate.kind).toBe('braille');
-    expect(autoPureText.plate.livingAid.mode).toBe('braille');
-    expect(autoPureText.hasReadableText).toBe(true);
-    expect(autoPureText.brailleDocument?.language).toBe('en');
-    // English capital sign uses dot 6 only (distinct from German dots 4-6)
-    expect(autoPureText.plate.livingAid.regions.at(0)?.label).toContain('dot 6');
-
-    // 3. Auto mode with hazard + text region preserves 1:1 scene_polygons AND sets hasReadableText=true;
-    //    POST /api/lens/upgrade mode="braille" then compiles Braille from stored opaque captureId
-    decisionMode = 'hybrid_scene';
     const hybridRes = await runtime.app.request('http://localhost/api/lens/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1557,7 +1326,7 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
         imageBase64: VALID_PNG_DATA_URL,
         language: 'en',
         appLocale: 'en',
-        mode: 'auto',
+        mode: 'polygons',
       }),
     });
     expect(hybridRes.status).toBe(200);
@@ -1584,14 +1353,14 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const upgraded = (await upgradeBrailleRes.json()) as { plate: TactilePlate };
     expect(upgraded.plate.kind).toBe('braille');
     expect(upgraded.plate.livingAid.mode).toBe('braille');
-    expect(upgraded.plate.brailleDocument?.fullText).toBe('Total: 4.50 EUR');
+    expect(upgraded.plate.brailleDocument?.fullText).toBe('Espresso 3.50 EUR');
     expect(upgraded.plate.svg).toContain('data-role="braille-dot"');
 
     // F13 Espresso MUST NEVER be invoked by Braille extraction or upgrade
     expect(recordedEspressoCalls).toHaveLength(0);
-    expect(neonCalls.length).toBeGreaterThanOrEqual(4);
+    expect(neonCalls.length).toBeGreaterThanOrEqual(3);
 
-    // 4. SQLite round-trip: GET /api/artifacts/:id restores full brailleDocument verbatim
+    // 3. SQLite round-trip: GET /api/artifacts/:id restores full brailleDocument verbatim
     const fetchedRes = await runtime.app.request(
       `http://localhost/api/artifacts/${brailleBody.plate.id}`,
       { method: 'GET' }
@@ -1732,18 +1501,12 @@ describe('server routes, security headers, auth, SSR OG, and WebSocket hub', () 
     const failingGemini = new GeminiTriadService({ apiKey: 'test-configured-key' });
     const internal = failingGemini as unknown as {
       v1Client: { interactions: { create: () => Promise<never> } };
-      betaClient: { decisions: { create: () => Promise<{ answers: Record<string, never> }> } };
     };
     internal.v1Client = {
       interactions: {
         create: async () => {
           throw new Error('upstream neon outage');
         },
-      },
-    };
-    internal.betaClient = {
-      decisions: {
-        create: async () => ({ answers: {} }),
       },
     };
 

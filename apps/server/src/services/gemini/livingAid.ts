@@ -3,6 +3,7 @@ import {
   TACTILE_CONSTANTS,
   chartComparisonMarkerSchema,
   chartLutPointSchema,
+  detectImageMagicBytes,
   flowPathSpecSchema,
   httpsUrlSchema,
   isValidOpenCubicFlowPath,
@@ -12,6 +13,7 @@ import {
   type AppLocale,
   type ChartComparisonMarker,
   type ChartLutPoint,
+  type DetectedImageMime,
   type FlowPathSpec,
   type LivingAidSpec,
   type PlateKind,
@@ -52,21 +54,22 @@ export interface BindLivingAidInput {
   readonly title: string;
   readonly prompt: string;
   readonly kind: PlateKind;
-  readonly appLocale: AppLocale;
+  readonly appLocale?: AppLocale;
   readonly viewBox: SvgViewBox;
   readonly clusterSummaryJson?: string;
   readonly clusters?: readonly ClusterHint[];
   readonly textLabels?: readonly string[];
   readonly photoBytes?: Uint8Array | null;
+  readonly referencePhotoBytes?: Uint8Array | null;
+  readonly referencePhotoMimeType?: DetectedImageMime;
+  readonly isFloorPlan?: boolean;
   readonly citations?: readonly VerifiedCitation[];
   readonly signal?: AbortSignal;
 }
 
 export interface SpatialClockBearing {
   readonly en: string;
-  readonly de: string;
   readonly zoneEn: string;
-  readonly zoneDe: string;
 }
 
 const LIVING_AID_JSON_SCHEMA: Record<string, unknown> = {
@@ -79,7 +82,6 @@ const LIVING_AID_JSON_SCHEMA: Record<string, unknown> = {
     baseBpm: { type: 'number' },
     sprintBpm: { type: 'number' },
     overviewSummary: { type: 'string' },
-    overviewSummaryDe: { type: 'string' },
     flowPaths: {
       type: 'array',
       items: {
@@ -145,9 +147,7 @@ const LIVING_AID_JSON_SCHEMA: Record<string, unknown> = {
         properties: {
           id: { type: 'string' },
           label: { type: 'string' },
-          labelDe: { type: 'string' },
           description: { type: 'string' },
-          descriptionDe: { type: 'string' },
           role: {
             type: 'string',
             enum: [
@@ -218,35 +218,35 @@ export function deriveSpatialClockBearing(nx: number, ny: number): SpatialClockB
   const dx = nx - 500;
   const dy = ny - 500;
   if (Math.hypot(dx, dy) < 120) {
-    return { en: 'center', de: 'Mitte', zoneEn: 'Central', zoneDe: 'Zentraler' };
+    return { en: 'center', zoneEn: 'Central' };
   }
   const deg = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
   const hour = Math.round(deg / 30) % 12 || 12;
   switch (hour) {
     case 12:
-      return { en: "12 o'clock", de: '12 Uhr', zoneEn: 'Upper center', zoneDe: 'Oberer Bereich' };
+      return { en: "12 o'clock", zoneEn: 'Upper center' };
     case 1:
-      return { en: "1 o'clock", de: '1 Uhr', zoneEn: 'Upper right', zoneDe: 'Oben rechts' };
+      return { en: "1 o'clock", zoneEn: 'Upper right' };
     case 2:
-      return { en: "2 o'clock", de: '2 Uhr', zoneEn: 'Upper right', zoneDe: 'Oben rechts' };
+      return { en: "2 o'clock", zoneEn: 'Upper right' };
     case 3:
-      return { en: "3 o'clock", de: '3 Uhr', zoneEn: 'Right side', zoneDe: 'Rechte Seite' };
+      return { en: "3 o'clock", zoneEn: 'Right side' };
     case 4:
-      return { en: "4 o'clock", de: '4 Uhr', zoneEn: 'Lower right', zoneDe: 'Unten rechts' };
+      return { en: "4 o'clock", zoneEn: 'Lower right' };
     case 5:
-      return { en: "5 o'clock", de: '5 Uhr', zoneEn: 'Lower right', zoneDe: 'Unten rechts' };
+      return { en: "5 o'clock", zoneEn: 'Lower right' };
     case 6:
-      return { en: "6 o'clock", de: '6 Uhr', zoneEn: 'Bottom', zoneDe: 'Unterer Bereich' };
+      return { en: "6 o'clock", zoneEn: 'Bottom' };
     case 7:
-      return { en: "7 o'clock", de: '7 Uhr', zoneEn: 'Lower left', zoneDe: 'Unten links' };
+      return { en: "7 o'clock", zoneEn: 'Lower left' };
     case 8:
-      return { en: "8 o'clock", de: '8 Uhr', zoneEn: 'Lower left', zoneDe: 'Unten links' };
+      return { en: "8 o'clock", zoneEn: 'Lower left' };
     case 9:
-      return { en: "9 o'clock", de: '9 Uhr', zoneEn: 'Left side', zoneDe: 'Linke Seite' };
+      return { en: "9 o'clock", zoneEn: 'Left side' };
     case 10:
-      return { en: "10 o'clock", de: '10 Uhr', zoneEn: 'Upper left', zoneDe: 'Oben links' };
+      return { en: "10 o'clock", zoneEn: 'Upper left' };
     default:
-      return { en: "11 o'clock", de: '11 Uhr', zoneEn: 'Upper left', zoneDe: 'Oben links' };
+      return { en: "11 o'clock", zoneEn: 'Upper left' };
   }
 }
 
@@ -549,20 +549,22 @@ export function buildCompactClusterJson(input: BindLivingAidInput): string {
 }
 
 export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAidSpec {
-  const cleanTitle = input.title.trim().replace(/!+/g, '') || 'Tactile illustration';
+  const cleanTitle =
+    input.title.trim().replace(/!+/g, '') ||
+    (input.isFloorPlan ? 'Building Floor Plan' : 'Tactile illustration');
   const lower = `${cleanTitle} ${input.prompt}`.toLowerCase();
   let mode: LivingAidSpec['mode'] = 'static';
-  if (input.kind === 'scene_polygons') {
+  if (input.isFloorPlan || input.kind === 'map') {
+    mode = 'map';
+  } else if (input.kind === 'scene_polygons') {
     mode = 'hazard_scene';
   } else if (input.kind === 'braille') {
     mode = 'braille';
   } else if (input.kind === 'chart') {
     mode = 'chart';
-  } else if (input.kind === 'map') {
-    mode = 'map';
-  } else if (/\b(heart|herz|aorta|ventricle|cardiac|circulation)\b/.test(lower)) {
+  } else if (/\b(heart|aorta|ventricle|cardiac|circulation)\b/.test(lower)) {
     mode = 'cardiac';
-  } else if (/\b(guitar|gitarre|violin|harp|cello|strings|saiten)\b/.test(lower)) {
+  } else if (/\b(guitar|violin|harp|cello|strings)\b/.test(lower)) {
     mode = 'strings';
   }
 
@@ -623,7 +625,13 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
   const regions: SemanticRegion[] = [];
   const usedLabels = new Set<string>();
   const defaultMaterial: SemanticRegion['material'] =
-    mode === 'strings' ? 'string' : mode === 'cardiac' ? 'organic' : 'paper';
+    mode === 'strings'
+      ? 'string'
+      : mode === 'cardiac'
+        ? 'organic'
+        : input.isFloorPlan
+          ? 'stone'
+          : 'paper';
 
   for (const cluster of prioritizedClusters.slice(0, 12)) {
     const cxNorm = toNormX(cluster.centroid.x);
@@ -633,42 +641,39 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
     const rawText = cluster.text?.trim();
 
     let label: string;
-    let labelDe: string;
     let description: string;
-    let descriptionDe: string;
     let neighborHint: string;
 
     if (rawText && rawText.length > 0) {
       label = rawText.slice(0, 110);
-      labelDe = label;
-      description = `${label} sits at ${bearing.en} on the ${cleanTitle} illustration, marked by raised tactile contours.`;
-      descriptionDe = `${label} liegt bei ${bearing.de} auf der Darstellung von ${cleanTitle} und ist als erhabene Kontur ertastbar.`;
+      description = `${label} sits at ${bearing.en} on the ${cleanTitle} plate, marked by raised tactile contours.`;
       neighborHint = `positioned near ${bearing.en} inside the outer contour`;
     } else if (isOuter) {
-      const baseLabel = `Outer contour of ${cleanTitle}`;
+      const baseLabel = input.isFloorPlan
+        ? `Exterior perimeter of ${cleanTitle}`
+        : `Outer contour of ${cleanTitle}`;
       label = usedLabels.has(baseLabel)
         ? `${bearing.zoneEn} outer boundary (${bearing.en})`
         : baseLabel;
-      labelDe = usedLabels.has(baseLabel)
-        ? `${bearing.zoneDe} Außenrand (${bearing.de})`
-        : `Außenkontur von ${cleanTitle}`;
-      description = `Bold thick outer contour of ${cleanTitle} spanning ${bearing.en === 'center' ? 'the main vertical frame' : bearing.en}, giving the unmistakable primary silhouette.`;
-      descriptionDe = `Kräftige dicke Außenkontur von ${cleanTitle} ${bearing.de === 'Mitte' ? 'über die Hauptfläche' : `bei ${bearing.de}`}, die die Hauptform klar abgrenzt.`;
+      description = input.isFloorPlan
+        ? `Bold thick exterior building wall of ${cleanTitle} spanning ${bearing.en === 'center' ? 'the main floor plan perimeter' : bearing.en}.`
+        : `Bold thick outer contour of ${cleanTitle} spanning ${bearing.en === 'center' ? 'the main vertical frame' : bearing.en}, giving the unmistakable primary silhouette.`;
       neighborHint = 'encloses the finer interior structural lines inside the shape';
     } else {
       const baseLabel =
         bearing.en === 'center'
-          ? 'Central interior structure'
-          : `${bearing.zoneEn} interior detail (${bearing.en})`;
+          ? input.isFloorPlan
+            ? 'Central corridor zone'
+            : 'Central interior structure'
+          : input.isFloorPlan
+            ? `${bearing.zoneEn} room or zone (${bearing.en})`
+            : `${bearing.zoneEn} interior detail (${bearing.en})`;
       label = usedLabels.has(baseLabel)
         ? `${bearing.zoneEn} structural line (${bearing.en})`
         : baseLabel;
-      labelDe =
-        bearing.de === 'Mitte'
-          ? 'Zentrale Innenstruktur'
-          : `${bearing.zoneDe} Innendetail (${bearing.de})`;
-      description = `Crisp thinner interior structural line of ${cleanTitle} at ${bearing.en}, contrasting clearly against the heavier outer boundary.`;
-      descriptionDe = `Feinere innere Struktur- und Tastlinie von ${cleanTitle} bei ${bearing.de}, deutlich abgesetzt von der kräftigen Außenkontur.`;
+      description = input.isFloorPlan
+        ? `Interior room or corridor wall of ${cleanTitle} at ${bearing.en}, framed inside the thicker exterior building wall.`
+        : `Crisp thinner interior structural line of ${cleanTitle} at ${bearing.en}, contrasting clearly against the heavier outer boundary.`;
       neighborHint = `inside the thick outer contour near ${bearing.en}`;
     }
 
@@ -677,9 +682,7 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
     const parsed = semanticRegionSchema.safeParse({
       id: cluster.id,
       label: label.slice(0, 110),
-      labelDe: labelDe.slice(0, 110),
       description: description.slice(0, 560),
-      descriptionDe: descriptionDe.slice(0, 560),
       role: isOuter
         ? 'contour'
         : (cluster.role ?? (rawText ? 'text' : cluster.closed ? 'region' : 'path')),
@@ -701,10 +704,11 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
     const cy = Math.round(input.viewBox.y + input.viewBox.height / 2);
     regions.push({
       id: 'plate_primary',
-      label: `Outer contour of ${cleanTitle}`.slice(0, 110),
-      labelDe: `Außenkontur von ${cleanTitle}`.slice(0, 110),
+      label: (input.isFloorPlan
+        ? `Exterior perimeter of ${cleanTitle}`
+        : `Outer contour of ${cleanTitle}`
+      ).slice(0, 110),
       description: `Bold primary tactile silhouette of ${cleanTitle} centered on the vertical canvas.`,
-      descriptionDe: `Kräftige äußere Tastkontur von ${cleanTitle}, mittig auf der vertikalen Fläche.`,
       role: 'contour',
       material: defaultMaterial,
       bbox: {
@@ -782,7 +786,6 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
   }
 
   const interiorBearingsEn: string[] = [];
-  const interiorBearingsDe: string[] = [];
   for (const r of regions) {
     if (r.role === 'contour') {
       continue;
@@ -790,23 +793,19 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
     const bEn = r.clockBearing ?? 'center';
     if (!interiorBearingsEn.includes(bEn)) {
       interiorBearingsEn.push(bEn);
-      const bDe = bEn === 'center' ? 'der Mitte' : bEn.replace(" o'clock", ' Uhr');
-      interiorBearingsDe.push(bDe);
     }
     if (interiorBearingsEn.length >= 3) {
       break;
     }
   }
 
-  const overviewSummary =
-    interiorBearingsEn.length > 0
+  const overviewSummary = input.isFloorPlan
+    ? interiorBearingsEn.length > 0
+      ? `${cleanTitle} shows bold exterior building perimeter walls framing interior rooms and corridors near ${interiorBearingsEn.join(', ')}. Sweep along the perimeter first, then explore inward or say zoom in to inspect rooms and exits.`
+      : `${cleanTitle} shows a raised-line 2D floor plan with bold exterior building perimeter walls and finer interior rooms and hallways. Sweep along the perimeter first, then move inward to feel corridors and exits.`
+    : interiorBearingsEn.length > 0
       ? `${cleanTitle} fills the upright canvas with a bold thick outer contour framing the main silhouette. Finer interior structural lines sit near ${interiorBearingsEn.join(', ')} so you can trace the outline first and then explore inner parts.`
       : `${cleanTitle} stands centered on the upright canvas with a bold thick outer contour defining its primary silhouette. Sweep slowly along the heavy outer ridge first, then move inward to feel finer structural details.`;
-
-  const overviewSummaryDe =
-    interiorBearingsDe.length > 0
-      ? `${cleanTitle} füllt die vertikale Fläche mit einer kräftigen dicken Außenkontur als Hauptform. Feinere innere Strukturdetails liegen bei ${interiorBearingsDe.join(', ')}, damit du erst den Umriss und danach das Innere ertasten kannst.`
-      : `${cleanTitle} liegt mittig auf der vertikalen Fläche mit einer kräftigen dicken Außenkontur für die Hauptform. Folge zuerst langsam der starken Außenlinie und bewege den Finger dann nach innen zu den feineren Details.`;
 
   return {
     mode,
@@ -819,7 +818,6 @@ export function synthesizeFallbackLivingAid(input: BindLivingAidInput): LivingAi
     comparisonMarkers,
     regions,
     overviewSummary,
-    overviewSummaryDe,
   };
 }
 
@@ -882,9 +880,6 @@ export function sanitizeLivingAidFromModel(
         validRegions.push({
           ...parsed.data,
           description: parsed.data.description.replace(/!+/g, '.').trim(),
-          ...(parsed.data.descriptionDe
-            ? { descriptionDe: parsed.data.descriptionDe.replace(/!+/g, '.').trim() }
-            : {}),
           ...(parsed.data.clockBearing
             ? { clockBearing: normalizeClockBearingText(parsed.data.clockBearing) }
             : {}),
@@ -979,12 +974,6 @@ export function sanitizeLivingAidFromModel(
       typeof obj['overviewSummary'] === 'string' && obj['overviewSummary'].trim().length > 0
         ? obj['overviewSummary'].replace(/!+/g, '.').trim().slice(0, 950)
         : fallback.overviewSummary,
-    ...(typeof obj['overviewSummaryDe'] === 'string' &&
-    obj['overviewSummaryDe'].trim().length > 0
-      ? { overviewSummaryDe: obj['overviewSummaryDe'].replace(/!+/g, '.').trim().slice(0, 950) }
-      : fallback.overviewSummaryDe
-        ? { overviewSummaryDe: fallback.overviewSummaryDe }
-        : {}),
   };
 
   const validated = livingAidSpecSchema.safeParse(candidate);
@@ -992,9 +981,10 @@ export function sanitizeLivingAidFromModel(
 }
 
 /**
- * Stage 1d: Zero-Rasterizer `LivingAidSpec` Binder (`gemini-4-neon`, fallback to `gemini-4-hydrogen`).
- * Grounded STRICTLY on optional aligned PNG + `< 15 KB` `[0..1000]` cluster JSON (NEVER raw 1MB SVG!).
- * Strictly validates every emitted directional `flowPath` via `isValidOpenCubicFlowPath`.
+ * Zero-Rasterizer `LivingAidSpec` Binder (`gemini-4-neon`, `thinking_level: 'medium'`, `store: false`).
+ * Grounded on `< 15 KB` `[0..1000]` cluster JSON plus optional aligned PNG and (for 2D floor plans)
+ * the original photographed floor-plan image so Gemini reads map legends, room numbers, room names,
+ * stairs, elevators, corridors, entrances, and emergency exits into `livingAid.regions`.
  */
 export async function bindLivingAidSpec(
   transport: GeminiClientTransport,
@@ -1014,35 +1004,78 @@ export async function bindLivingAidSpec(
           .join('\n')
       : '';
 
-  const textPrompt = [
-    `Bind a rich, spatially accurate LivingAidSpec for this blind-first tactile illustration (kind: ${input.kind}).`,
-    'How to read svg_cluster_summary: each cluster entry has id (exact SVG element/group id), tag, b ([minX, minY, maxX, maxY] in [0..1000]), optional sw (stroke width — heavier values mark the extra-thick primary outer contours), closed (true for closed contours), outerHint (true for primary outer silhouette walls), and clockPos ("top", "upper-left", "center", "lower-right", etc.). Use outerHint, sw, closed, and clockPos together to identify which cluster is the bold outer contour vs each interior structural landmark even when no photo or text labels are attached.',
-    'REQUIRED OUTPUT QUALITY:',
-    '1. overviewSummary (English) AND overviewSummaryDe (German): write exactly 2 calm, vivid spoken sentences (20 to 45 words each, strictly zero exclamation marks, zero emojis, zero markdown). Immediately describe the overall unmistakable 2D shape, where the bold thick outer outline sits on the tall canvas, and where the key interior structural parts sit by clock-face position (e.g. 12 o\'clock, 3 o\'clock, 6 o\'clock, center) so a blind explorer forms a clear mental picture before touching the screen.',
-    '2. regions: emit 5 to 9 well-separated, non-overlapping semantic regions covering the primary thick outer silhouette (role: "contour") plus the major top, middle, bottom, left, and right structural landmarks of the subject:',
-    '   - pathIds: copy exact cluster id strings from svg_cluster_summary.clusters whenever available so touch hit-testing and single-part highlighting align 1:1 with the real SVG paths.',
-    '   - bbox and centroid: emit ALL coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid closely matching the real cluster positions (the server projects them deterministically into SVG viewBox coordinates).',
-    '   - clockBearing (e.g. "12 o\'clock", "2 o\'clock", "3 o\'clock", "6 o\'clock", "9 o\'clock", "center") and concrete neighborHint (e.g. "just below the aortic arch", "inside the outer shell to the right of the center") on EVERY region.',
-    '   - label, labelDe, description (EN), and descriptionDe (DE) on EVERY region: each description must be 1 crisp, genuinely informative sentence (zero exclamation marks, zero emojis) describing BOTH how the structure feels/is shaped in 2D space AND what it is or does — NEVER write generic filler like "Part of the illustration" or "Region 1".',
-    '3. Domain living aids: for cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150. For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates. For charts, emit an ordered chartLut array of 6 to 24 key { x, y, value, label } points along the primary data curve in [0..1000] coordinates for continuous pitch sonification, and with live citations optionally emit comparisonMarkers using ONLY verified https:// URLs from the provided citations.',
-    wrapUntrustedData('plate_title', input.title.slice(0, 160)),
-    wrapUntrustedData('plate_prompt', input.prompt.slice(0, 1_000)),
-    wrapUntrustedData('svg_cluster_summary', compactClusterJson),
-    citationContext ? wrapUntrustedData('verified_citations', citationContext) : '',
-  ]
-    .filter((part) => part.length > 0)
-    .join('\n');
+  const hasOriginalFloorPlanPhoto = Boolean(
+    input.isFloorPlan &&
+      input.referencePhotoBytes &&
+      input.referencePhotoBytes.byteLength > 0 &&
+      input.referencePhotoBytes.byteLength <= ESPRESSO_LIMITS.MAX_REF_IMAGE_BYTES
+  );
+  const hasAlignedEspressoPhoto = Boolean(
+    input.photoBytes &&
+      input.photoBytes.byteLength > 0 &&
+      input.photoBytes.byteLength <= ESPRESSO_LIMITS.MAX_REF_IMAGE_BYTES
+  );
+
+  const textPrompt = input.isFloorPlan
+    ? [
+        'Bind a spatially accurate English-only LivingAidSpec (mode: "map") for this photographed 2D building floor plan or campus map converted into a clean text-free tactile vector plate.',
+        hasOriginalFloorPlanPhoto
+          ? hasAlignedEspressoPhoto
+            ? 'Attached images: Image 1 is the ORIGINAL photographed 2D building floor plan containing the printed map legend, symbols, room numbers, room names, stairs, elevators, corridors, entrances, and emergency exits. Image 2 is the aligned text-free raised-line vector preview corresponding 1:1 to svg_cluster_summary.'
+            : 'Attached image: The ORIGINAL photographed 2D building floor plan containing the printed map legend, symbols, room numbers, room names, stairs, elevators, corridors, entrances, and emergency exits.'
+          : 'Use svg_cluster_summary to identify the exterior perimeter walls and interior rooms, corridors, and emergency exits.',
+        'CRITICAL FLOOR PLAN LEGEND & ROOM MAPPING INSTRUCTIONS (ENGLISH ONLY):',
+        '1. Carefully read the printed map legend, color/symbol key, room numbers, room names, departments, hallways/corridors, lobbies, staircases, elevators, restrooms, main entrances, and emergency exits from the original floor plan photo.',
+        '2. Map every distinct room, corridor, entrance, stair, elevator, and emergency exit accurately onto livingAid.regions in [0..1000] x [0..1000] normalized coordinates aligned to the corresponding SVG geometry in svg_cluster_summary (emit 8 to 24 well-separated regions covering the perimeter plus all major rooms, corridors, stairs, elevators, and exits).',
+        '3. pathIds: copy exact cluster id strings from svg_cluster_summary.clusters whenever matching wall/room clusters exist so fingertip touch and 3x voice zoom highlight the exact room or corridor.',
+        '4. label (English ONLY): keep each region label ultra-concise (1 to 4 words, e.g. "Room 204", "Main Entrance", "Emergency Exit East", "North Stairs", "Elevator", "Central Corridor", "Lecture Hall B") so fast Gradium touch narration speaks instantaneously under the moving finger.',
+        '5. description (English ONLY): write 1 calm, practical orientation and security sentence (zero exclamation marks, zero emojis, zero markdown) stating what the room or landmark is, how it connects to corridors, and its nearest stairs or emergency exit.',
+        '6. clockBearing (e.g. "12 o\'clock", "3 o\'clock", "6 o\'clock", "center") and concrete neighborHint (e.g. "along the north corridor next to Elevator 1 and Emergency Exit") on EVERY region.',
+        '7. overviewSummary (English ONLY): write 2 calm spoken sentences (25 to 55 words, zero exclamation marks, zero markdown) orienting a blind user to the building shape, main entrance, primary corridor spine, stairs/elevators, and emergency exits by clock-face bearing.',
+        wrapUntrustedData('plate_title', input.title.slice(0, 160)),
+        wrapUntrustedData('plate_prompt', input.prompt.slice(0, 1_000)),
+        wrapUntrustedData('svg_cluster_summary', compactClusterJson),
+      ]
+        .filter((part) => part.length > 0)
+        .join('\n')
+    : [
+        `Bind a rich, spatially accurate English-only LivingAidSpec for this blind-first tactile illustration (kind: ${input.kind}).`,
+        'How to read svg_cluster_summary: each cluster entry has id (exact SVG element/group id), tag, b ([minX, minY, maxX, maxY] in [0..1000]), optional sw (stroke width — heavier values mark the extra-thick primary outer contours), closed (true for closed contours), outerHint (true for primary outer silhouette walls), and clockPos ("top", "upper-left", "center", "lower-right", etc.). Use outerHint, sw, closed, and clockPos together to identify which cluster is the bold outer contour vs each interior structural landmark even when no photo or text labels are attached.',
+        'REQUIRED OUTPUT QUALITY (ENGLISH ONLY):',
+        '1. overviewSummary (English): write exactly 2 calm, vivid spoken sentences (20 to 45 words total, strictly zero exclamation marks, zero emojis, zero markdown). Immediately describe the overall unmistakable 2D shape, where the bold thick outer outline sits on the tall canvas, and where the key interior structural parts sit by clock-face position (e.g. 12 o\'clock, 3 o\'clock, 6 o\'clock, center) so a blind explorer forms a clear mental picture before touching the screen.',
+        '2. regions: emit 5 to 9 well-separated, non-overlapping semantic regions covering the primary thick outer silhouette (role: "contour") plus the major top, middle, bottom, left, and right structural landmarks of the subject:',
+        '   - pathIds: copy exact cluster id strings from svg_cluster_summary.clusters whenever available so touch hit-testing and single-part highlighting align 1:1 with the real SVG paths.',
+        '   - bbox and centroid: emit ALL coordinates strictly in the [0..1000] x [0..1000] normalized cluster grid closely matching the real cluster positions (the server projects them deterministically into SVG viewBox coordinates).',
+        '   - clockBearing (e.g. "12 o\'clock", "2 o\'clock", "3 o\'clock", "6 o\'clock", "9 o\'clock", "center") and concrete neighborHint (e.g. "just below the aortic arch", "inside the outer shell to the right of the center") on EVERY region.',
+        '   - label (concise 1 to 4 English words for fast touch narration) and description (1 crisp, genuinely informative English sentence, zero exclamation marks, zero emojis) describing BOTH how the structure feels/is shaped in 2D space AND what it is or does — NEVER write generic filler like "Part of the illustration" or "Region 1".',
+        '3. Domain living aids: for cardiac/anatomy flow, emit 1-4 directional open cubic Bezier flowPaths strictly matching "M x y C x1 y1 x2 y2 x3 y3" in [0..1000] coordinates (NEVER closed Z paths) with baseBpm 72 and sprintBpm 150. For stringed instruments (guitar, violin, harp), emit all 6 playable strings (E2 82.41, A2 110, D3 146.83, G3 196, B3 246.94, E4 329.63) as straight line paths "M x1 y1 L x2 y2" in [0..1000] coordinates. For charts, emit an ordered chartLut array of 6 to 24 key { x, y, value, label } points along the primary data curve in [0..1000] coordinates for continuous pitch sonification, and with live citations optionally emit comparisonMarkers using ONLY verified https:// URLs from the provided citations.',
+        wrapUntrustedData('plate_title', input.title.slice(0, 160)),
+        wrapUntrustedData('plate_prompt', input.prompt.slice(0, 1_000)),
+        wrapUntrustedData('svg_cluster_summary', compactClusterJson),
+        citationContext ? wrapUntrustedData('verified_citations', citationContext) : '',
+      ]
+        .filter((part) => part.length > 0)
+        .join('\n');
 
   const blocks: Array<
     | { type: 'text'; text: string }
-    | { type: 'image'; data: string; mime_type: 'image/png'; resolution: 'low' }
+    | { type: 'image'; data: string; mime_type: DetectedImageMime; resolution: 'low' | 'high' }
   > = [{ type: 'text', text: textPrompt }];
 
-  if (
-    input.photoBytes &&
-    input.photoBytes.byteLength > 0 &&
-    input.photoBytes.byteLength <= ESPRESSO_LIMITS.MAX_REF_IMAGE_BYTES
-  ) {
+  if (hasOriginalFloorPlanPhoto && input.referencePhotoBytes) {
+    const refMime =
+      input.referencePhotoMimeType ?? detectImageMagicBytes(input.referencePhotoBytes);
+    if (refMime) {
+      blocks.push({
+        type: 'image',
+        data: Buffer.from(input.referencePhotoBytes).toString('base64'),
+        mime_type: refMime,
+        resolution: 'high',
+      });
+    }
+  }
+
+  if (hasAlignedEspressoPhoto && input.photoBytes) {
     blocks.push({
       type: 'image',
       data: Buffer.from(input.photoBytes).toString('base64'),
@@ -1052,10 +1085,9 @@ export async function bindLivingAidSpec(
   }
 
   try {
-    const { outputText } = await transport.runNeonWithHydrogenFallback({
+    const { outputText } = await transport.runNeon({
       input: [{ type: 'user_input', content: blocks }],
       systemInstruction: `${SYSTEM_BOUNDARY_PREAMBLE} Return strict JSON conforming to the LivingAidSpec schema.`,
-      thinkingLevel: 'medium',
       responseFormatSchema: LIVING_AID_JSON_SCHEMA,
       store: false,
       timeoutMs: GEMINI_TIMEOUTS_MS.VISION,

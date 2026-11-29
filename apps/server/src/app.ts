@@ -23,7 +23,6 @@ export interface ServerAppDeps {
   readonly registerRateLimiters?: RouteRegistrar;
   readonly registerExploreRoutes?: RouteRegistrar;
   readonly registerLensRoutes?: RouteRegistrar;
-  readonly registerMapsRoutes?: RouteRegistrar;
   readonly registerVoiceRoutes?: RouteRegistrar;
   readonly registerArtifactRoutes?: RouteRegistrar;
   readonly registerCommonsRoutes?: RouteRegistrar;
@@ -93,6 +92,7 @@ function buildConnectSrc(allowedOrigins: Iterable<string>, isProd: boolean): str
     "'self'",
     'https://api.gradium.ai',
     'wss://api.gradium.ai',
+    'wss://generativelanguage.googleapis.com',
   ]);
   if (!isProd) {
     sources.add('ws:');
@@ -265,10 +265,9 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
     return c.json(payload, 200);
   });
 
-  // Plug in Phase-1 route groups cleanly without editing this file
+  // Plug in route groups cleanly without editing this file
   deps.registerExploreRoutes?.(app);
   deps.registerLensRoutes?.(app);
-  deps.registerMapsRoutes?.(app);
   deps.registerVoiceRoutes?.(app);
   deps.registerArtifactRoutes?.(app);
   deps.registerCommonsRoutes?.(app);

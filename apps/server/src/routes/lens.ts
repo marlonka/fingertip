@@ -11,10 +11,11 @@ import {
   lensUpgradeRequestSchema,
   renderMacroBraillePlateSvg,
   stripImageDataUrlPrefix,
-  type AppLocale,
   type BrailleDocument,
   type DetectedImageMime,
   type LensAnalyzeResponse,
+  type PlateCategory,
+  type RoutingLane,
   type TactilePlate,
 } from '@fingertip/shared';
 import { problemResponse } from '../app.js';
@@ -113,17 +114,13 @@ async function buildAndSaveBraillePlate(params: {
     firstBlock?.label.trim().slice(0, 120) ||
     extracted.headline.trim().slice(0, 120) ||
     prompt?.trim().slice(0, 120) ||
-    (extracted.language === 'de' ? 'Blindenschrift-Text' : 'Braille Text');
-  const plateTitleDe = firstBlock?.labelDe?.trim().slice(0, 120);
+    'Braille Text';
 
   const plate: TactilePlate = {
     id: plateId,
     slug: buildSafeSlug(plateTitle, plateId),
     title: plateTitle,
-    ...(plateTitleDe ? { titleDe: plateTitleDe } : {}),
-    prompt:
-      prompt?.trim() ||
-      (extracted.language === 'de' ? 'Kamera-zu-Blindenschrift' : 'Picture to Braille'),
+    prompt: prompt?.trim() || 'Picture to Braille',
     kind: 'braille',
     category: inferPlateCategory('braille', prompt ?? plateTitle),
     language: extracted.language,
@@ -138,7 +135,6 @@ async function buildAndSaveBraillePlate(params: {
       comparisonMarkers: [],
       regions: prefixedRegions,
       overviewSummary: extracted.overviewSummary,
-      overviewSummaryDe: extracted.overviewSummaryDe,
     },
     brailleDocument,
     citations: [],
@@ -157,11 +153,23 @@ async function buildAndSaveEspressoPlate(params: {
   readonly compiled: CompiledEspressoPrompt;
   readonly espressoResult: EspressoGenerateResult;
   readonly resolvedKind: Exclude<TactilePlate['kind'], 'scene_polygons'>;
-  readonly language: TactilePlate['language'];
-  readonly appLocale: AppLocale;
+  readonly categoryOverride?: PlateCategory;
   readonly startedAtMs: number;
+  readonly referencePhotoBytes?: Uint8Array | null;
+  readonly referencePhotoMimeType?: DetectedImageMime;
+  readonly isFloorPlan?: boolean;
 }): Promise<TactilePlate> {
-  const { deps, compiled, espressoResult, resolvedKind, language, appLocale, startedAtMs } = params;
+  const {
+    deps,
+    compiled,
+    espressoResult,
+    resolvedKind,
+    categoryOverride,
+    startedAtMs,
+    referencePhotoBytes,
+    referencePhotoMimeType,
+    isFloorPlan,
+  } = params;
   const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const sanitized = deps.sanitizeSvg(espressoResult.svg, { diagramId: plateId });
 
@@ -169,12 +177,15 @@ async function buildAndSaveEspressoPlate(params: {
     title: compiled.title,
     prompt: compiled.prompt,
     kind: resolvedKind,
-    appLocale,
+    appLocale: 'en',
     viewBox: sanitized.viewBox,
     clusterSummaryJson: sanitized.clusterSummaryJson,
     clusters: sanitized.clusters,
     textLabels: sanitized.textLabels,
     photoBytes: espressoResult.photoBytes ?? null,
+    ...(referencePhotoBytes ? { referencePhotoBytes } : {}),
+    ...(referencePhotoMimeType ? { referencePhotoMimeType } : {}),
+    ...(isFloorPlan ? { isFloorPlan: true } : {}),
   });
 
   let photoUrl: string | null = null;
@@ -190,11 +201,10 @@ async function buildAndSaveEspressoPlate(params: {
     id: plateId,
     slug: buildSafeSlug(compiled.title, plateId),
     title: compiled.title,
-    ...(compiled.titleDe ? { titleDe: compiled.titleDe } : {}),
     prompt: compiled.prompt,
     kind: resolvedKind,
-    category: inferPlateCategory(resolvedKind, compiled.prompt),
-    language,
+    category: categoryOverride ?? inferPlateCategory(resolvedKind, compiled.prompt),
+    language: 'en',
     svg: sanitized.svg,
     viewBox: sanitized.viewBox,
     photoUrl,
@@ -204,7 +214,7 @@ async function buildAndSaveEspressoPlate(params: {
     ...(espressoResult.photoHeight !== undefined
       ? { photoHeight: espressoResult.photoHeight }
       : {}),
-    livingAid,
+    livingAid: isFloorPlan ? { ...livingAid, mode: 'map' } : livingAid,
     citations: [],
     isPublic: false,
     isSeeded: false,
@@ -262,20 +272,63 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
       });
 
       try {
-        if (payload.mode === 'braille') {
-          const [decision, extracted] = await Promise.all([
-            deps.gemini.evaluateDecisionGate({
-              prompt: payload.prompt,
-              image: { base64: cleanBase64, mimeType: verifiedMime },
-              fallbackLocale: payload.appLocale,
-            }),
-            deps.gemini.extractTextForBraille({
-              base64: cleanBase64,
+        if (payload.mode === 'floorplan') {
+          // Primary 1-step F13 Espresso 2D Floor Plan + Gemini 4 Neon Legend/Room Audio pipeline
+          const compiled = await deps.gemini.compileEspressoPrompt({
+            userPrompt: payload.prompt,
+            image: { base64: cleanBase64, mimeType: verifiedMime },
+            targetMode: 'floorplan',
+            language: 'en',
+            appLocale: 'en',
+            labels: false,
+          });
+
+          const espressoResult = await deps.generateEspresso({
+            prompt: compiled.prompt,
+            labels: false,
+            language: 'en',
+            photo: true,
+            styleMode: 'floorplan',
+            referenceImage: {
+              bytes: decodedBytes,
               mimeType: verifiedMime,
-              prompt: payload.prompt,
-              appLocale: payload.appLocale,
-            }),
-          ]);
+            },
+          });
+
+          const plate = await buildAndSaveEspressoPlate({
+            deps,
+            compiled,
+            espressoResult,
+            resolvedKind: 'map',
+            categoryOverride: 'floorplan',
+            startedAtMs,
+            referencePhotoBytes: decodedBytes,
+            referencePhotoMimeType: verifiedMime,
+            isFloorPlan: true,
+          });
+
+          const headline = `${compiled.title} floor plan ready. Sweep to feel walls and rooms, or say zoom in on any room or exit.`;
+
+          const response: LensAnalyzeResponse = {
+            captureId,
+            lane: 'lane_3a_ref_drawing',
+            frameQuality: 'good',
+            headline,
+            plate,
+            canUpgradeToEspresso: false,
+            suggestedUpgradeMode: 'none',
+          };
+
+          return c.json(response, 200);
+        }
+
+        if (payload.mode === 'braille') {
+          const extracted = await deps.gemini.extractTextForBraille({
+            base64: cleanBase64,
+            mimeType: verifiedMime,
+            prompt: payload.prompt,
+            appLocale: 'en',
+          });
 
           const { plate, brailleDocument } = await buildAndSaveBraillePlate({
             deps,
@@ -287,8 +340,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           const response: LensAnalyzeResponse = {
             captureId,
             lane: 'lane_1_voice',
-            frameQuality: decision.frameQuality ?? 'good',
-            ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+            frameQuality: 'good',
             headline: extracted.headline,
             plate,
             canUpgradeToEspresso: false,
@@ -302,26 +354,19 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
 
         if (payload.mode === 'espresso_ref') {
           // 1-step direct F13 Espresso Reference-Image Drawing flow (Lane 3a)
-          const [decision, compiled] = await Promise.all([
-            deps.gemini.evaluateDecisionGate({
-              prompt: payload.prompt,
-              image: { base64: cleanBase64, mimeType: verifiedMime },
-              fallbackLocale: payload.appLocale,
-            }),
-            deps.gemini.compileEspressoPrompt({
-              userPrompt: payload.prompt,
-              image: { base64: cleanBase64, mimeType: verifiedMime },
-              targetMode: 'espresso_ref',
-              language: payload.language,
-              appLocale: payload.appLocale,
-              labels: false,
-            }),
-          ]);
+          const compiled = await deps.gemini.compileEspressoPrompt({
+            userPrompt: payload.prompt,
+            image: { base64: cleanBase64, mimeType: verifiedMime },
+            targetMode: 'espresso_ref',
+            language: 'en',
+            appLocale: 'en',
+            labels: false,
+          });
 
           const espressoResult = await deps.generateEspresso({
             prompt: compiled.prompt,
             labels: false,
-            language: payload.language,
+            language: 'en',
             photo: true,
             referenceImage: {
               bytes: decodedBytes,
@@ -334,23 +379,15 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             compiled,
             espressoResult,
             resolvedKind: 'drawing',
-            language: payload.language,
-            appLocale: payload.appLocale,
             startedAtMs,
           });
 
-          const displayTitle =
-            payload.appLocale === 'de' ? compiled.titleDe || compiled.title : compiled.title;
-          const headline =
-            payload.appLocale === 'de'
-              ? `${displayTitle} als Tastzeichnung bereit. Fahre über den Umriss und zoome für Details.`
-              : `${displayTitle} tactile drawing ready. Sweep the contour and pinch to zoom for details.`;
+          const headline = `${compiled.title} tactile drawing ready. Sweep the contour and pinch to zoom for details.`;
 
           const response: LensAnalyzeResponse = {
             captureId,
             lane: 'lane_3a_ref_drawing',
-            frameQuality: decision.frameQuality ?? 'good',
-            ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+            frameQuality: 'good',
             headline,
             plate,
             canUpgradeToEspresso: false,
@@ -360,66 +397,13 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           return c.json(response, 200);
         }
 
-        let decision;
-        let segmented;
-        if (payload.mode === 'auto') {
-          decision = await deps.gemini.evaluateDecisionGate({
-            prompt: payload.prompt,
-            image: { base64: cleanBase64, mimeType: verifiedMime },
-            fallbackLocale: payload.appLocale,
-          });
-
-          if (decision.lane === 'lane_1_voice') {
-            const extracted = await deps.gemini.extractTextForBraille({
-              base64: cleanBase64,
-              mimeType: verifiedMime,
-              prompt: payload.prompt,
-              appLocale: payload.appLocale,
-            });
-            const { plate, brailleDocument } = await buildAndSaveBraillePlate({
-              deps,
-              extracted,
-              prompt: payload.prompt,
-              startedAtMs,
-            });
-
-            const response: LensAnalyzeResponse = {
-              captureId,
-              lane: 'lane_1_voice',
-              frameQuality: decision.frameQuality ?? 'good',
-              ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
-              headline: extracted.headline,
-              plate,
-              canUpgradeToEspresso: false,
-              suggestedUpgradeMode: 'none',
-              hasReadableText: extracted.fullText.trim().length > 0,
-              brailleDocument,
-            };
-
-            return c.json(response, 200);
-          }
-
-          segmented = await deps.gemini.segmentScenePolygons({
-            base64: cleanBase64,
-            mimeType: verifiedMime,
-            prompt: payload.prompt,
-            appLocale: payload.appLocale,
-          });
-        } else {
-          [decision, segmented] = await Promise.all([
-            deps.gemini.evaluateDecisionGate({
-              prompt: payload.prompt,
-              image: { base64: cleanBase64, mimeType: verifiedMime },
-              fallbackLocale: payload.appLocale,
-            }),
-            deps.gemini.segmentScenePolygons({
-              base64: cleanBase64,
-              mimeType: verifiedMime,
-              prompt: payload.prompt,
-              appLocale: payload.appLocale,
-            }),
-          ]);
-        }
+        // Polygons / auto / espresso_diagram 1:1 scene geometry segmentation
+        const segmented = await deps.gemini.segmentScenePolygons({
+          base64: cleanBase64,
+          mimeType: verifiedMime,
+          prompt: payload.prompt,
+          appLocale: 'en',
+        });
 
         const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
         const sanitized = deps.sanitizeSvg(segmented.rawSvg, { diagramId: plateId });
@@ -434,7 +418,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
         const plateTitle =
           segmented.objectCaption?.trim().slice(0, 120) ||
           payload.prompt?.trim().slice(0, 120) ||
-          (payload.appLocale === 'de' ? 'Kameraszene 1:1' : 'Live Scene Geometry');
+          'Live Scene Geometry';
 
         const plate: TactilePlate = {
           id: plateId,
@@ -443,7 +427,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           prompt: payload.prompt ?? 'Static camera scene geometry',
           kind: 'scene_polygons',
           category: 'lens',
-          language: payload.language,
+          language: 'en',
           svg: sanitized.svg,
           viewBox: sanitized.viewBox,
           photoUrl: null,
@@ -455,7 +439,6 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             comparisonMarkers: [],
             regions: prefixedRegions,
             overviewSummary: segmented.overviewSummary,
-            overviewSummaryDe: segmented.overviewSummaryDe,
           },
           citations: [],
           isPublic: false,
@@ -468,31 +451,28 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
 
         // Geometry Truth Rule: personal tabletop/stove hazards remain 1:1 polygons
         let suggestedUpgradeMode: LensAnalyzeResponse['suggestedUpgradeMode'] = 'none';
-        if (
-          payload.mode === 'polygons' ||
-          segmented.hasHazard ||
-          decision.lane === 'lane_2_polygons'
-        ) {
+        if (payload.mode === 'polygons' || segmented.hasHazard) {
           suggestedUpgradeMode = 'none';
         } else if (payload.mode === 'espresso_diagram') {
-          suggestedUpgradeMode = 'espresso_diagram';
-        } else if (decision.lane === 'lane_3a_ref_drawing') {
-          suggestedUpgradeMode = 'espresso_ref';
-        } else if (decision.lane === 'lane_3b_text_espresso') {
           suggestedUpgradeMode = 'espresso_diagram';
         } else {
           suggestedUpgradeMode = segmented.suggestedUpgradeMode;
         }
 
-        const hasReadableText =
-          segmented.regions.some((region) => region.role === 'text') ||
-          decision.lane === 'lane_1_voice';
+        const lane: RoutingLane = segmented.hasHazard
+          ? 'lane_2_polygons'
+          : suggestedUpgradeMode === 'espresso_ref'
+            ? 'lane_3a_ref_drawing'
+            : suggestedUpgradeMode === 'espresso_diagram'
+              ? 'lane_3b_text_espresso'
+              : 'lane_2_polygons';
+
+        const hasReadableText = segmented.regions.some((region) => region.role === 'text');
 
         const response: LensAnalyzeResponse = {
           captureId,
-          lane: segmented.hasHazard ? 'lane_2_polygons' : decision.lane,
-          frameQuality: decision.frameQuality ?? 'good',
-          ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+          lane,
+          frameQuality: 'good',
           headline: segmented.headline,
           plate,
           canUpgradeToEspresso: suggestedUpgradeMode !== 'none',
@@ -566,7 +546,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             base64: captureBase64,
             mimeType: verifiedMime,
             prompt: payload.caption ?? capture.prompt,
-            appLocale: payload.appLocale,
+            appLocale: 'en',
           });
           const { plate } = await buildAndSaveBraillePlate({
             deps,
@@ -581,8 +561,8 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           userPrompt: payload.caption ?? capture.prompt,
           image: { base64: captureBase64, mimeType: verifiedMime },
           targetMode: payload.mode,
-          language: payload.language,
-          appLocale: payload.appLocale,
+          language: 'en',
+          appLocale: 'en',
           labels: payload.labels,
         });
 
@@ -592,7 +572,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           espressoResult = await deps.generateEspresso({
             prompt: compiled.prompt,
             labels: payload.labels,
-            language: payload.language,
+            language: 'en',
             photo: payload.photo,
             referenceImage: {
               bytes: capture.bytes,
@@ -608,7 +588,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             espressoResult = await deps.generateEspresso({
               prompt: compiled.prompt,
               labels: payload.labels,
-              language: payload.language,
+              language: 'en',
               photo: allowPhoto,
             });
           } catch (firstErr) {
@@ -619,7 +599,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             espressoResult = await deps.generateEspresso({
               prompt: rephrased,
               labels: payload.labels,
-              language: payload.language,
+              language: 'en',
               photo: allowPhoto,
             });
           }
@@ -631,8 +611,6 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           compiled,
           espressoResult,
           resolvedKind,
-          language: payload.language,
-          appLocale: payload.appLocale,
           startedAtMs,
         });
 

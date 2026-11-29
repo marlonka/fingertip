@@ -25,11 +25,11 @@ import {
   type SanitizedSvgSummary,
 } from './routes/explore.js';
 import { registerLensRoutes } from './routes/lens.js';
-import { registerMapsRoutes } from './routes/maps.js';
 import { registerVoiceRoutes } from './routes/voice.js';
 import { sanitizeSvg } from './security/svgSanitizer.js';
 import { EspressoService } from './services/espresso.js';
 import { GeminiTriadService, type ClusterHint } from './services/gemini.js';
+import { GeminiLiveTokenService } from './services/geminiLive.js';
 import { GradiumService } from './services/gradium.js';
 import { TavilyService } from './services/tavily.js';
 import {
@@ -45,6 +45,7 @@ export interface BackendCoreRuntime {
   readonly artifactStore: ArtifactStore;
   readonly espressoService: EspressoService;
   readonly geminiService: GeminiTriadService;
+  readonly geminiLiveService: GeminiLiveTokenService;
   readonly tavilyService: TavilyService;
   readonly gradiumService: GradiumService;
   readonly experienceHub: ExperienceHub;
@@ -57,6 +58,7 @@ export interface CreateBackendCoreOptions extends Partial<ServerAppDeps> {
   readonly config?: ServerConfig;
   readonly espressoService?: EspressoService;
   readonly geminiService?: GeminiTriadService;
+  readonly geminiLiveService?: GeminiLiveTokenService;
   readonly tavilyService?: TavilyService;
   readonly gradiumService?: GradiumService;
   readonly hydrateSeedPlates?: boolean;
@@ -229,8 +231,8 @@ function adaptSanitizedSvg(
   const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
   const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
 
-  // Map finalizedClusters directly so /api/explore, /api/lens/upgrade, and /api/maps/prewalk
-  // all receive full strokeWidth/closed/outerHint/clockPos metadata even on ID-less Espresso SVGs.
+  // Map finalizedClusters directly so /api/explore and /api/lens/* receive full
+  // strokeWidth/closed/outerHint/clockPos metadata even on ID-less Espresso SVGs.
   const clusters: ClusterHint[] = result.finalizedClusters.slice(0, 64).map((cluster) => {
     const minX = toSvgX(cluster.bboxNorm.minX);
     const minY = toSvgY(cluster.bboxNorm.minY);
@@ -290,6 +292,13 @@ export function createBackendCoreRuntime(
   const geminiService =
     options.geminiService ??
     new GeminiTriadService({
+      apiKey: config.geminiApiKey,
+      logger,
+    });
+
+  const geminiLiveService =
+    options.geminiLiveService ??
+    new GeminiLiveTokenService({
       apiKey: config.geminiApiKey,
       logger,
     });
@@ -374,7 +383,7 @@ export function createBackendCoreRuntime(
       skip: (c) => c.req.method !== 'GET',
     });
 
-    // Heavy generation tier (20/min/IP): Espresso/Lens/Maps generation POSTs
+    // Heavy generation & ephemeral Live token tier (20/min/IP): Espresso, Lens, and Gemini Live token POSTs
     const generationPostLimiter = createRateLimitMiddleware({
       windowMs: 60_000,
       maxRequests: 20,
@@ -413,7 +422,7 @@ export function createBackendCoreRuntime(
     app.use('/api/*', venueReadLimiter);
     app.use('/api/explore', generationPostLimiter);
     app.use('/api/lens/*', generationPostLimiter);
-    app.use('/api/maps/*', generationPostLimiter);
+    app.use('/api/live/*', generationPostLimiter);
     app.use('/api/voice/*', voicePostLimiter);
     app.use('/api/explore/query', voicePostLimiter);
     app.use('/api/auth/judge-unlock', judgeUnlockLimiter);
@@ -498,25 +507,12 @@ export function createBackendCoreRuntime(
           logger,
         });
       }),
-    registerMapsRoutes:
-      options.registerMapsRoutes ??
-      ((targetApp) => {
-        registerMapsRoutes(targetApp, {
-          gemini: geminiService,
-          tavily: tavilyService,
-          generateEspresso: generateEspressoAdapter,
-          sanitizeSvg: adaptSanitizedSvg,
-          savePlate: savePlateAdapter,
-          isJudgeAuthorized,
-          logger,
-        });
-      }),
     registerVoiceRoutes:
       options.registerVoiceRoutes ??
       ((targetApp) => {
         registerVoiceRoutes(targetApp, {
           gradium: gradiumService,
-          gemini: geminiService,
+          geminiLive: geminiLiveService,
           isJudgeAuthorized,
           logger,
         });
@@ -576,6 +572,7 @@ export function createBackendCoreRuntime(
     artifactStore,
     espressoService,
     geminiService,
+    geminiLiveService,
     tavilyService,
     gradiumService,
     experienceHub,
