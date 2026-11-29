@@ -42,6 +42,8 @@ export interface GeminiLiveClientOptions {
 const LIVE_WORKLET_URL = '/worklets/live-mic-capture.js';
 const LIVE_WORKLET_NAME = 'live-mic-capture';
 const DEFAULT_HANGOVER_MS = 260;
+const MODEL_SPEECH_HANGOVER_MS = 420;
+const MODEL_TURN_DRAIN_FALLBACK_MS = 1_200;
 const SETUP_TIMEOUT_MS = 12_000;
 const MAX_RECONNECT_ATTEMPTS = 6;
 const RECONNECT_BASE_DELAY_MS = 400;
@@ -184,10 +186,15 @@ export class GeminiLiveClient {
   private resumptionHandle: string | null = null;
   private messageQueue: Promise<void> = Promise.resolve();
 
-  // Anti-Gradium-Trick mic gate state
+  // Anti-Gradium + Anti-Self-Echo mic gate state
   private externalSpeechActive = false;
   private hangoverActive = false;
   private hangoverTimer: ReturnType<typeof setTimeout> | null = null;
+  private modelSpeechGateActive = false;
+  private modelTurnComplete = true;
+  private modelTurnDrainTimer: ReturnType<typeof setTimeout> | null = null;
+  private modelSpeechHangoverActive = false;
+  private modelSpeechHangoverTimer: ReturnType<typeof setTimeout> | null = null;
   private micPaused = false;
 
   // 16 kHz mic capture pipeline
@@ -266,8 +273,12 @@ export class GeminiLiveClient {
     this.clearReconnectTimer();
     this.clearSetupTimer();
     this.clearHangoverTimer();
+    this.clearModelSpeechTimers();
     this.externalSpeechActive = false;
     this.hangoverActive = false;
+    this.modelSpeechGateActive = false;
+    this.modelTurnComplete = true;
+    this.modelSpeechHangoverActive = false;
     this.micPaused = false;
 
     if (this.tokenAbort) {
@@ -368,7 +379,62 @@ export class GeminiLiveClient {
   }
 
   private isMicGated(): boolean {
-    return this.externalSpeechActive || this.hangoverActive || this.micPaused;
+    return (
+      this.externalSpeechActive ||
+      this.hangoverActive ||
+      this.modelSpeechGateActive ||
+      this.modelSpeechHangoverActive ||
+      this.micPaused
+    );
+  }
+
+  private clearModelSpeechTimers(): void {
+    if (this.modelTurnDrainTimer !== null) {
+      globalThis.clearTimeout(this.modelTurnDrainTimer);
+      this.modelTurnDrainTimer = null;
+    }
+    if (this.modelSpeechHangoverTimer !== null) {
+      globalThis.clearTimeout(this.modelSpeechHangoverTimer);
+      this.modelSpeechHangoverTimer = null;
+    }
+  }
+
+  /**
+   * Half-duplex speakerphone echo gate: mutes the 16 kHz mic worklet the instant Gemini Live
+   * begins playing 24 kHz audio so loudspeaker output never loops back into Gemini's VAD.
+   */
+  private enterModelSpeechGate(): void {
+    this.clearModelSpeechTimers();
+    this.modelSpeechHangoverActive = false;
+    this.modelTurnComplete = false;
+    if (!this.modelSpeechGateActive) {
+      const wasGated = this.isMicGated();
+      this.modelSpeechGateActive = true;
+      this.syncWorkletGate();
+      if (!wasGated) {
+        this.sendAudioStreamEnd();
+      }
+    }
+  }
+
+  private releaseModelSpeechGate(withHangover: boolean): void {
+    this.clearModelSpeechTimers();
+    const wasActive = this.modelSpeechGateActive;
+    this.modelSpeechGateActive = false;
+
+    if (!withHangover || !wasActive || this.manualDisconnect) {
+      this.modelSpeechHangoverActive = false;
+      this.syncWorkletGate();
+      return;
+    }
+
+    this.modelSpeechHangoverActive = true;
+    this.syncWorkletGate();
+    this.modelSpeechHangoverTimer = globalThis.setTimeout(() => {
+      this.modelSpeechHangoverTimer = null;
+      this.modelSpeechHangoverActive = false;
+      this.syncWorkletGate();
+    }, MODEL_SPEECH_HANGOVER_MS);
   }
 
   private syncWorkletGate(): void {
@@ -461,6 +527,10 @@ export class GeminiLiveClient {
     const epoch = ++this.connectionEpoch;
     this.setupComplete = false;
     this.clearSetupTimer();
+    this.clearModelSpeechTimers();
+    this.modelSpeechGateActive = false;
+    this.modelTurnComplete = true;
+    this.modelSpeechHangoverActive = false;
     this.closeSocketCleanly();
     this.inFlightToolIds.clear();
     this.cancelledToolIds.clear();
@@ -793,6 +863,7 @@ export class GeminiLiveClient {
   private handleServerContent(content: Record<string, unknown>): void {
     // Instant barge-in: stop all active/queued output buffers immediately.
     if (content.interrupted === true) {
+      this.modelTurnComplete = true;
       this.stopAllOutputAudio();
     }
 
@@ -832,6 +903,11 @@ export class GeminiLiveClient {
     }
 
     if (content.turnComplete === true) {
+      this.modelTurnComplete = true;
+      if (this.activeOutputSources.size === 0 && this.modelSpeechGateActive) {
+        this.releaseModelSpeechGate(true);
+        this.setModelSpeaking(false);
+      }
       this.options.onTurnComplete?.();
     }
   }
@@ -954,9 +1030,11 @@ export class GeminiLiveClient {
       source.buffer = buffer;
       source.connect(ctx.destination);
 
-      const startAt = Math.max(ctx.currentTime + 0.015, this.nextPlayTime);
+      const leadSec = this.activeOutputSources.size === 0 ? 0.06 : 0.015;
+      const startAt = Math.max(ctx.currentTime + leadSec, this.nextPlayTime);
       this.nextPlayTime = startAt + buffer.duration;
 
+      this.enterModelSpeechGate();
       this.activeOutputSources.add(source);
 
       const boundSource = source;
@@ -969,7 +1047,19 @@ export class GeminiLiveClient {
         this.activeOutputSources.delete(boundSource);
         if (this.activeOutputSources.size === 0) {
           this.nextPlayTime = 0;
-          this.setModelSpeaking(false);
+          if (this.modelTurnComplete) {
+            this.releaseModelSpeechGate(true);
+            this.setModelSpeaking(false);
+          } else if (this.modelTurnDrainTimer === null) {
+            this.modelTurnDrainTimer = globalThis.setTimeout(() => {
+              this.modelTurnDrainTimer = null;
+              if (this.activeOutputSources.size === 0) {
+                this.modelTurnComplete = true;
+                this.releaseModelSpeechGate(true);
+                this.setModelSpeaking(false);
+              }
+            }, MODEL_TURN_DRAIN_FALLBACK_MS);
+          }
         }
       };
 
@@ -1011,6 +1101,8 @@ export class GeminiLiveClient {
     }
     this.activeOutputSources.clear();
     this.nextPlayTime = 0;
+    this.modelTurnComplete = true;
+    this.releaseModelSpeechGate(false);
     this.setModelSpeaking(false);
   }
 

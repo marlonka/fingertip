@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ActivityHandling,
   Behavior,
   Modality,
   type AuthToken,
@@ -158,6 +159,7 @@ describe('Gemini 3.8 Live token, F13 Espresso floorplan directive, and Neon lege
     const liveCfg = capturedParams.at(0)?.config?.liveConnectConstraints?.config;
     expect(liveCfg?.responseModalities).toEqual([Modality.AUDIO]);
     expect(liveCfg?.sessionResumption).toEqual({ handle: 'resume_handle_abc123' });
+    expect(liveCfg?.realtimeInputConfig?.activityHandling).toBe(ActivityHandling.NO_INTERRUPTION);
     expect(liveCfg).not.toHaveProperty('thinkingConfig');
     expect(liveCfg).not.toHaveProperty('thinkingLevel');
     expect(liveCfg).not.toHaveProperty('proactiveAudio');

@@ -1,4 +1,5 @@
 import {
+  ActivityHandling,
   Behavior,
   EndSensitivity,
   GoogleGenAI,
@@ -348,6 +349,7 @@ export class GeminiLiveTokenService {
                 },
               },
               realtimeInputConfig: {
+                activityHandling: ActivityHandling.NO_INTERRUPTION,
                 automaticActivityDetection: {
                   disabled: false,
                   startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
