@@ -29,26 +29,29 @@
     },
     {
       "id": "explore-voice-to-tactile",
-      "name": "Explore: Voice/Text -> Gemini 4 Triad -> Espresso -> saxes -> Tactile Engine",
-      "description": "Primary SSE creation and conversational companion flow turning a spoken or typed request into a sanitized SVG + LivingAidSpec + 120Hz tactile plate.",
+      "name": "Explore: Gemini 3.8 Live Voice -> Gemini 4 Neon -> Espresso -> saxes -> Tactile Engine",
+      "description": "Primary voice-first live companion and SSE creation flow turning a spoken or typed request into a sanitized SVG + LivingAidSpec + 120Hz tactile plate.",
       "steps": [
         { "module": "packages/shared/src/schemas.ts", "symbol": "exploreRequestSchema", "status": "active" },
         { "module": "packages/shared/src/types.ts", "symbol": "ExploreSseEvent", "status": "active" },
+        { "route": "POST /api/live/token", "status": "active" },
         { "route": "POST /api/explore", "status": "active" },
-        { "route": "POST /api/voice/converse", "status": "active" },
+        { "module": "apps/server/src/routes/voice.ts", "status": "active" },
         { "module": "apps/server/src/routes/explore.ts", "status": "active" },
+        { "module": "apps/server/src/services/geminiLive.ts", "status": "active" },
         { "module": "apps/server/src/services/gemini.ts", "status": "active" },
-        { "module": "apps/server/src/services/gemini/decisionGate.ts", "status": "active" },
         { "module": "apps/server/src/services/gemini/voiceCompanion.ts", "status": "active" },
         { "module": "apps/server/src/services/espresso.ts", "status": "active" },
         { "module": "apps/server/src/security/svgSanitizer.ts", "status": "active" },
-        { "module": "apps/web/src/engine/TactileSessionController.ts", "status": "active" }
+        { "module": "apps/web/src/engine/geminiLiveClient.ts", "status": "active" },
+        { "module": "apps/web/src/engine/TactileSessionController.ts", "status": "active" },
+        { "module": "apps/web/src/pages/ExplorePage.tsx", "status": "active" }
       ]
     },
     {
       "id": "lens-camera-to-polygons",
-      "name": "Lens: Camera Capture -> Magic Bytes -> Gemini Polygons / Espresso Ref / Braille",
-      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to polygons, direct Espresso reference drawing, or Picture-to-Braille.",
+      "name": "Lens: Camera Capture -> Magic Bytes -> 2D Floor Plan / Espresso Ref / Braille",
+      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to 2D floor plans, direct Espresso reference drawings, or Picture-to-Braille.",
       "steps": [
         { "module": "packages/shared/src/imageMagic.ts", "status": "active" },
         { "module": "packages/shared/src/schemas.ts", "symbol": "imageBase64InputSchema", "status": "active" },
@@ -56,30 +59,30 @@
         { "module": "packages/shared/src/schemas.ts", "symbol": "lensUpgradeRequestSchema", "status": "active" },
         { "route": "POST /api/lens/analyze", "status": "active" },
         { "route": "POST /api/lens/upgrade", "status": "active" },
-        { "module": "apps/server/src/routes/lens.ts", "status": "active" }
+        { "module": "apps/server/src/routes/lens.ts", "status": "active" },
+        { "module": "apps/web/src/components/FloorPlanCameraOverlay.tsx", "status": "active" }
       ]
     },
     {
       "id": "stage-constellation-ws",
-      "name": "Live 300-Phone /ws/experience -> Authenticated /ws/stage Constellation",
+      "name": "Live /ws/experience -> Authenticated /ws/stage Constellation Hub",
       "description": "Audience phones stream 12Hz touches to N->1 hub; stage host authenticates via in-frame timingSafeEqual secret within 3s.",
       "steps": [
         { "module": "packages/shared/src/schemas.ts", "symbol": "audienceClientMessageSchema", "status": "active" },
         { "module": "packages/shared/src/schemas.ts", "symbol": "stageHostMessageSchema", "status": "active" },
         { "module": "apps/server/src/ws/experienceHub.ts", "status": "active" },
-        { "module": "apps/web/src/pages/ExperiencePhonePage.tsx", "status": "active" },
-        { "module": "apps/web/src/pages/ExperienceStagePage.tsx", "status": "active" }
+        { "module": "apps/web/src/platform/apiClient.ts", "status": "active" }
       ]
     },
     {
       "id": "din-braille-swell-export",
-      "name": "DIN 32976 Braille & 3-Layer Swell-Paper / 3D STL Export",
-      "description": "Pure-TS Braille dot geometry + chart sonification LUT feeding 3-layer swell-paper SVG and lazy Three.js relief/STL.",
+      "name": "DIN 32976 Braille & Raised-Ink Tactile Field Rendering",
+      "description": "Pure-TS Braille dot geometry + chart sonification LUT feeding the 256x256 Raised-Ink tactile field and SVG canvas.",
       "steps": [
         { "module": "packages/shared/src/braille.ts", "status": "active" },
         { "module": "packages/shared/src/chartLut.ts", "status": "active" },
-        { "module": "apps/web/src/export/swellPaperCompiler.ts", "status": "active" },
-        { "module": "apps/web/src/engine/ThreeReliefCanvas.tsx", "status": "active" }
+        { "module": "apps/web/src/engine/tactileField.ts", "status": "active" },
+        { "module": "apps/web/src/components/TactileSvgCanvas.tsx", "status": "active" }
       ]
     }
   ],
@@ -110,14 +113,6 @@
       "anchors": [
         "apps/web/src/engine/nativeHapticsTypes.ts",
         "apps/web/src/engine/TactileSessionController.ts"
-      ]
-    },
-    {
-      "id": "lazy-three-bundle-budget",
-      "status": "active",
-      "rule": "Three.js and ThreeReliefCanvas.tsx must be loaded strictly via React.lazy() to stay within <= 110 KB critical-path JS.",
-      "anchors": [
-        "apps/web/src/engine/ThreeReliefCanvas.tsx"
       ]
     }
   ]
