@@ -1,15 +1,15 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "d5ac00adb839f55b",
+  "graphDigest": "9ab93c4084d8b9da",
   "counts": {
     "modules": 81,
     "endpoints": 20,
     "wsChannels": 3,
     "envVars": 19,
     "partners": 4,
-    "dbTables": 3,
+    "dbTables": 4,
     "assets": 27,
-    "edges": 493,
+    "edges": 494,
     "errors": 10,
     "warnings": 0
   },
@@ -172,8 +172,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "d2ebd919fa23ecc5",
-      "loc": 350,
+      "sha256": "fdabba8313d229dc",
+      "loc": 362,
       "exports": [],
       "externalPackages": [
         "@google/genai",
@@ -761,7 +761,7 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "ac582d4420969272",
+      "sha256": "e94ef86c2651c9c9",
       "loc": 577,
       "exports": [
         {
@@ -856,8 +856,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "69ddfb29d2e35281",
-      "loc": 504,
+      "sha256": "0bb43c650913a56c",
+      "loc": 563,
       "exports": [
         {
           "name": "applyTactileOutlinePromptStyle",
@@ -928,8 +928,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "37e04fdfd16acf0f",
-      "loc": 81,
+      "sha256": "e99b25a1103cbd25",
+      "loc": 82,
       "exports": [
         {
           "name": "GeminiClientTransport",
@@ -958,8 +958,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "1799c99da1198dff",
-      "loc": 303,
+      "sha256": "8a3fd6bc812614c5",
+      "loc": 284,
       "exports": [
         {
           "name": "CompiledEspressoPrompt",
@@ -988,8 +988,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "826e56d60c40d08c",
-      "loc": 1044,
+      "sha256": "2b64ec3259ef1c4b",
+      "loc": 1045,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1158,8 +1158,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "81cbca92aee6baaf",
-      "loc": 402,
+      "sha256": "0cf7757fc543d1c9",
+      "loc": 405,
       "exports": [
         {
           "name": "buildGeminiLiveSystemInstruction",
@@ -1349,8 +1349,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "7c710ca718c2031f",
-      "loc": 387,
+      "sha256": "70abf0933dc7e052",
+      "loc": 419,
       "exports": [],
       "externalPackages": [
         "react",
@@ -1487,8 +1487,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "3ed9bd92d66b9aa8",
-      "loc": 2920,
+      "sha256": "8fccf4cdd176584b",
+      "loc": 2922,
       "exports": [
         {
           "name": "ComputeTalkBackBoundsInput",
@@ -1557,8 +1557,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "0457dd9aabcb5f97",
-      "loc": 1190,
+      "sha256": "5e13c232282eaa5e",
+      "loc": 1331,
       "exports": [
         {
           "name": "GeminiLiveClient",
@@ -1861,7 +1861,7 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "5ae4ebfa76f856d4",
+      "sha256": "34d5cecc5713d825",
       "loc": 1192,
       "exports": [
         {
@@ -2113,8 +2113,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "f08cd24cdde63c24",
-      "loc": 2877,
+      "sha256": "8e18870268351cf4",
+      "loc": 2786,
       "exports": [
         {
           "name": "computeZoomAdaptiveCorridors",
@@ -2167,8 +2167,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "4fe5979388a20984",
-      "loc": 888,
+      "sha256": "0877d2198891c013",
+      "loc": 1004,
       "exports": [
         {
           "name": "createExploreToolHandler",
@@ -3723,6 +3723,11 @@
       "name": "plates"
     },
     {
+      "id": "table:under",
+      "kind": "db_table",
+      "name": "under"
+    },
+    {
       "id": "tests/e2e/smoke.spec.ts",
       "kind": "module",
       "workspace": "tests",
@@ -3760,7 +3765,7 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "model:espresso",
-      "line": 74
+      "line": 75
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3773,19 +3778,19 @@
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 135
+      "line": 136
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 344
+      "line": 356
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
       "to": "route:POST /api/live/token",
       "kind": "CALLS_ROUTE",
-      "line": 128
+      "line": 129
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3794,7 +3799,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 16
+      "line": 17
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3803,7 +3808,7 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3812,7 +3817,7 @@
       "symbols": [
         "SafeHttpClient"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3823,7 +3828,7 @@
         "TACTILE_FLOORPLAN_DIRECTIVE",
         "applyTactileOutlinePromptStyle"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3832,7 +3837,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 26
+      "line": 27
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3841,7 +3846,7 @@
       "symbols": [
         "GeminiLiveTokenService"
       ],
-      "line": 27
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3850,7 +3855,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 31
+      "line": 32
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3859,7 +3864,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 32
+      "line": 33
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3869,7 +3874,7 @@
         "GEMINI_LIVE_CONSTANTS",
         "GEMINI_MODELS"
       ],
-      "line": 9
+      "line": 10
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3878,7 +3883,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 17
+      "line": 18
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3888,7 +3893,7 @@
         "EspressoGenerateInput",
         "EspressoGenerateOutput"
       ],
-      "line": 19
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3897,7 +3902,7 @@
       "symbols": [
         "LiveAuthTokensClient"
       ],
-      "line": 27
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -3908,7 +3913,7 @@
         "LiveTokenResponse",
         "ProblemDetails"
       ],
-      "line": 9
+      "line": 10
     },
     {
       "from": "apps/server/__tests__/liveAndFloorplan.test.ts",
@@ -5722,7 +5727,7 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 33
+      "line": 34
     },
     {
       "from": "apps/server/src/services/gemini/espressoPrompt.ts",
@@ -5987,7 +5992,7 @@
       "symbols": [
         "AppError"
       ],
-      "line": 18
+      "line": 19
     },
     {
       "from": "apps/server/src/services/geminiLive.ts",
@@ -5996,7 +6001,7 @@
       "symbols": [
         "GEMINI_LIVE_CONSTANTS"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/server/src/services/geminiLive.ts",
@@ -6006,14 +6011,21 @@
         "LiveTokenRequest",
         "LiveTokenResponse"
       ],
-      "line": 12
+      "line": 13
     },
     {
       "from": "apps/server/src/services/geminiLive.ts",
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 284
+      "line": 286
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "table:under",
+      "kind": "TOUCHES_TABLE",
+      "op": "UPDATE",
+      "line": 207
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -6553,7 +6565,7 @@
       "symbols": [
         "*"
       ],
-      "line": 1539
+      "line": 1537
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6562,7 +6574,7 @@
       "symbols": [
         "F13FiducialDots"
       ],
-      "line": 58
+      "line": 59
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6573,7 +6585,7 @@
         "localizeClockBearing",
         "sortRegionsPerceptually"
       ],
-      "line": 26
+      "line": 27
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6583,7 +6595,7 @@
         "extractRaycastSegmentsFromSvg",
         "renderRaycastShadowCanvas"
       ],
-      "line": 32
+      "line": 33
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6598,7 +6610,7 @@
         "createEmptyFallbackSvg",
         "parseAndCloneAllowlistedSvg"
       ],
-      "line": 37
+      "line": 38
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6607,7 +6619,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 46
+      "line": 47
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6616,7 +6628,7 @@
       "symbols": [
         "resolveAssetUrl"
       ],
-      "line": 47
+      "line": 48
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6625,7 +6637,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 48
+      "line": 49
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6635,7 +6647,7 @@
         "setTalkBackCanvasRegion",
         "subscribeTalkBackDirectHover"
       ],
-      "line": 49
+      "line": 50
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6644,7 +6656,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 55
+      "line": 56
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6653,7 +6665,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 56
+      "line": 57
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6662,7 +6674,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 57
+      "line": 58
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6672,7 +6684,7 @@
         "FLOW_PATH_REGEX",
         "TACTILE_CONSTANTS"
       ],
-      "line": 13
+      "line": 14
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6681,7 +6693,7 @@
       "symbols": [
         "FrameEdge"
       ],
-      "line": 26
+      "line": 27
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6690,7 +6702,7 @@
       "symbols": [
         "RaycastSegment"
       ],
-      "line": 32
+      "line": 33
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6701,7 +6713,7 @@
         "TactileSessionController",
         "TactileSpatialPin"
       ],
-      "line": 21
+      "line": 22
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6711,7 +6723,7 @@
         "CanvasRegionBounds",
         "DirectHoverEvent"
       ],
-      "line": 49
+      "line": 50
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6720,7 +6732,7 @@
       "symbols": [
         "TactileDepthLayer"
       ],
-      "line": 55
+      "line": 56
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -6732,7 +6744,7 @@
         "SvgViewBox",
         "TactilePlate"
       ],
-      "line": 13
+      "line": 14
     },
     {
       "from": "apps/web/src/engine/geminiLiveClient.ts",
@@ -7176,7 +7188,7 @@
       "symbols": [
         "GradiumClient"
       ],
-      "line": 20
+      "line": 19
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7185,7 +7197,7 @@
       "symbols": [
         "HapticScheduler"
       ],
-      "line": 21
+      "line": 20
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7202,7 +7214,7 @@
         "localizeClockBearing",
         "sortRegionsPerceptually"
       ],
-      "line": 23
+      "line": 22
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7215,7 +7227,7 @@
         "clampTactileZoom",
         "simplifySvgForTactileDisplay"
       ],
-      "line": 35
+      "line": 34
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7224,7 +7236,7 @@
       "symbols": [
         "TactileEdgeIndex"
       ],
-      "line": 42
+      "line": 41
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7235,7 +7247,7 @@
         "clientPointToSvgPoint",
         "getActiveSvgViewBox"
       ],
-      "line": 43
+      "line": 42
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7244,7 +7256,7 @@
       "symbols": [
         "TactileAudioEngine"
       ],
-      "line": 49
+      "line": 48
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7253,7 +7265,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 12
+      "line": 11
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7262,7 +7274,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 13
+      "line": 12
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7271,7 +7283,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 18
+      "line": 17
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7280,7 +7292,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 19
+      "line": 18
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7299,7 +7311,7 @@
       "symbols": [
         "WordTiming"
       ],
-      "line": 20
+      "line": 19
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7309,7 +7321,7 @@
         "TactileEdgeTier",
         "TactileHapticsPluginInterface"
       ],
-      "line": 22
+      "line": 21
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7318,7 +7330,7 @@
       "symbols": [
         "FrameEdge"
       ],
-      "line": 23
+      "line": 22
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7327,7 +7339,7 @@
       "symbols": [
         "SpatialHitResult"
       ],
-      "line": 43
+      "line": 42
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7336,7 +7348,7 @@
       "symbols": [
         "VoiceChimeKind"
       ],
-      "line": 49
+      "line": 48
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7346,7 +7358,7 @@
         "SpeechVerbosity",
         "TactileDepthLayer"
       ],
-      "line": 13
+      "line": 12
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7355,7 +7367,7 @@
       "symbols": [
         "WonderTracePoint"
       ],
-      "line": 18
+      "line": 17
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7365,7 +7377,6 @@
         "AppLocale",
         "HapticTelemetryKind",
         "SemanticRegion",
-        "SurfaceMaterial",
         "SvgPoint",
         "SvgViewBox",
         "TactilePlate"
