@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
   <tr>
     <td width="33%" valign="top">
       <a href="./docs/images/app-heart-1x.png"><img src="./docs/images/app-heart-1x.png" width="100%" alt="Live Fingertip mobile screenshot showing the bundled anatomical Human Heart vector plate on pure white paper with a Signal Yellow bottom voice hairline." /></a>
-      <p align="center"><sub><b>Anatomic Heart</b> · Ready on launch</sub></p>
+      <p align="center"><sub><b>Anatomical Heart</b> · Ready on launch</sub></p>
     </td>
     <td width="33%" valign="top">
       <a href="./docs/images/app-eiffel-1x.png"><img src="./docs/images/app-eiffel-1x.png" width="100%" alt="Live Fingertip mobile screenshot showing a voice-requested upright F13 Espresso Eiffel Tower vector plate on pure white paper." /></a>
@@ -70,7 +70,8 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
   <a href="#security">Security</a> ·
   <a href="#what-comes-next">What comes next</a> ·
   <a href="#get-started">Get started</a> ·
-  <a href="#resources">Resources</a>
+  <a href="#resources">Resources</a> ·
+  <a href="#aikido-security-report">Aikido report</a>
 </p>
 
 <br />
@@ -78,8 +79,8 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 <table>
   <tr>
     <td width="25%" valign="top">
-      <p><b>Weeks to seconds</b></p>
-      Instead of waiting weeks for someone to emboss a physical relief, ask aloud for anything you wish to know and feel it moments later.
+      <p><b>Weeks to minutes</b></p>
+      Instead of waiting weeks for someone to emboss a physical relief, ask aloud for anything you wish to know and feel it in a minute or two.
     </td>
     <td width="25%" valign="top">
       <p><b>More than outer lines</b></p>
@@ -102,11 +103,11 @@ https://github.com/user-attachments/assets/00d92221-7bf5-4a62-b18d-9c94377cf73f
 
 For blind and visually impaired people, the visual world has always arrived second-hand. Screen readers unlocked text decades ago, yet when someone wanted to understand the arch of the Eiffel Tower, the chambers of a human heart, or how the bridge and strings sit across an acoustic guitar, they could only listen to another person describe it in words — or wait weeks for an accessibility lab to emboss a single physical swell-paper relief.
 
-**Fingertip opens up a completely different experience.** Simply speak what you are curious about to the phone already in your hand. Within seconds, flat glass becomes silent tactile paper you can explore yourself:
+**Fingertip opens up a completely different experience.** Simply speak what you are curious about to the phone already in your hand. In a minute or two, flat glass becomes silent tactile paper you can explore yourself:
 
 - **It truly *feels* different — far beyond tracing an outline.** Empty space stays completely quiet so form emerges out of stillness. Bold outer walls answer with crisp, unmistakable haptic ridges, finer interior geometry softens into subtle inner cues, and a gentle pitch sweep shifts with height as your finger moves — letting you sense curve, balance, and proportion with your own hand.
 - **Every element speaks right under your finger.** Move across the aortic arch, the summit spire, or a guitar's sound hole, and **Gradium** immediately speaks what you are touching — fusing physical movement and spoken meaning into one clear mental image.
-- **Steer everything by voice, even zooming in.** Talk naturally to **Gemini 3.8 Live** to request any new illustration, say *"Zoom in on the aortic arch"* to inspect intricate details up close, ask questions about what you are feeling, or pause anytime — with zero menus or buttons fighting screen readers.
+- **Steer everything by voice, even zooming in.** Talk naturally to **Gemini 3.8 Live** to request any new illustration, say *"Zoom in on the aortic arch"* to inspect intricate details up close, ask questions about what you are feeling, or pause anytime — with no menus or clutter fighting screen readers (on the web, a single bottom tap unlocks browser audio and the microphone first).
 
 None of this is possible on flat pixel images, which are silent grids that blur the moment you zoom and carry no knowledge of where one structure ends and another begins. Because **Gemini 4 Neon** works invisibly in the background to guide **F13 Espresso**'s native SVG model and bind every region to spoken anatomy, every plate is living vector geometry — crisp at `1x`, `3x`, or `8x` magnification, and secured end-to-end by **Aikido Security**.
 
@@ -151,7 +152,7 @@ Fingertip is built blind-first, and it stays that way. But the thing it does —
 
 | Who | Why it matters to them | What they would do with it |
 | --- | --- | --- |
-| **Blind and low-vision people** | At least 2.2 billion people live with a vision impairment, most of them over 50. A tactile graphic today means a specialist, special paper and a wait. | Ask for anything they are curious about and explore it alone, at home, in seconds. |
+| **Blind and low-vision people** | At least 2.2 billion people live with a vision impairment, most of them over 50. A tactile graphic today means a specialist, special paper and a wait. | Ask for anything they are curious about and explore it alone, at home, in a minute or two. |
 | **Schools, teachers and universities** | Many blind pupils learn in mainstream classrooms next to sighted classmates, and a single transcribed STEM textbook can cost $5,000–$6,000 and take a semester to arrive. | Say *"draw the human heart"* in the middle of a lesson, so a blind pupil explores the same figure at the same moment as the rest of the class. |
 | **Government and the public sector** | Public bodies in the EU must already make their websites and apps accessible (Directive (EU) 2016/2102, BITV 2.0 in Germany), and the UN CRPD commits states to equal access to information. A line of alt text meets the letter of that duty for a map or a chart, but not the point of it. | Make what they publish feelable: station and building floor plans, district and election maps, statistics charts, evacuation routes, forms and signage. |
 | **Publishers** | The European Accessibility Act has applied to new e-books since June 2025, with a transition period for existing offerings until 2030. Dense figures are the expensive part of compliance. | Convert textbook figures into touch-explorable vectors at a cost per figure rather than per specialist-week. |
@@ -165,13 +166,14 @@ Sources and the full evidence base — demographics, legal scope, competitor pri
 
 ## Architecture
 
-Clients never hold API keys. Conversational voice connects directly to **Gemini 3.8 Live** via single-use server-locked tokens, while **Gemini 4 Neon**, **F13 Espresso**, **Gradium**, **Tavily**, and our **saxes** SVG sanitizer run inside our Aikido-hardened Hono proxy on Google Cloud Run.
+Clients never hold API keys. Conversational voice connects directly to **Gemini 3.8 Live** via single-use server-locked tokens, and touch narration connects directly to **Gradium** via short-lived WebSocket tokens (with a server-side REST WAV fallback). **Gemini 4 Neon**, **F13 Espresso**, **Tavily**, token minting, and our **saxes** SVG sanitizer run inside our Aikido-hardened Hono proxy on Google Cloud Run.
 
 ```mermaid
 flowchart LR
     U["Blind or Low-Vision<br/>Explorer"] --> APP["Fingertip App<br/>Web &amp; Android APK"]
 
     APP <-->|"Ephemeral WSS Token"| LIVE["Gemini 3.8 Live<br/>Voice &amp; App Control"]
+    APP <-->|"Short-Lived WSS Token<br/>(Touch Element Voice)"| GRA["Gradium TTS"]
     APP <-->|"HTTPS / SSE"| API["Hono API Proxy<br/>Cloud Run · europe-west3"]
 
     subgraph SEC["Server-Side Security Boundary (Aikido-Hardened)"]
@@ -182,7 +184,7 @@ flowchart LR
     API -->|"Background Prompting<br/>&amp; Region Binding"| NEON["Gemini 4 Neon"]
     API -->|"9:16 Native SVG"| F13["F13 Espresso"]
     F13 --> SAN --> API
-    API <-->|"Touch Element Voice"| GRA["Gradium TTS"]
+    API <-->|"Token Mint &amp; REST WAV Fallback"| GRA
     API -->|"Live Fact Grounding"| TAV["Tavily"]
 ```
 
@@ -206,7 +208,7 @@ flowchart LR
 
 Fingertip targets Aikido Security's **Most Secure Build** track — see [SECURITY.md](./SECURITY.md) for the complete threat model.
 
-- **Zero client secrets:** `ESPRESSO_API_KEY`, `ESPRESSO_BASE_URL`, `GEMINI_API_KEY`, and `GRADIUM_API_KEY` stay strictly server-side; CI asserts zero secret strings appear in `apps/web/dist`.
+- **Zero client secrets:** `ESPRESSO_API_KEY`, `ESPRESSO_BASE_URL`, `GEMINI_API_KEY`, `GRADIUM_API_KEY`, `TAVILY_API_KEY`, `STAGE_HOST_SECRET`, and `JUDGE_PASSCODE` stay strictly server-side; CI verifies none of the partner key or stage secret identifiers appear in `apps/web/dist`.
 - **6-layer SVG sanitization:** Every generated vector passes a streaming `saxes` XML allowlist re-serializer on the server and mounts via `DOMParser('image/svg+xml')` on the client (zero `dangerouslySetInnerHTML`).
 - **Network & prompt boundaries:** Exact-host SSRF guards, strict CSP/HSTS/CORS, split rate limiters, and `<untrusted_data>` isolation against prompt injection.
 - **Verified gates:** `0` TypeScript errors, `0` ESLint security warnings, `0` `npm audit` vulnerabilities, `0` `gitleaks` leaks, and SHA-40 pinned GitHub Actions with **Aikido Safe Chain** and **OSV-Scanner**.
@@ -247,7 +249,7 @@ npm run dev                        # API on :3000, Web SPA on :5173
 ```
 
 <details>
-<summary><b>Environment variables (<code>.env.example</code> — server-side only)</b></summary>
+<summary><b>Environment variables (<code>.env.example</code>)</b></summary>
 
 | Variable | Required | Purpose |
 | --- | :---: | --- |
@@ -258,7 +260,8 @@ npm run dev                        # API on :3000, Web SPA on :5173
 | `TAVILY_API_KEY` | Optional | Server-side key for Tavily fact grounding of chart and current-data drawing prompts; without it grounding is skipped (`check-env.sh --strict` still expects it) |
 | `APP_ORIGIN` | Prod | Primary CORS allowlist (`http://localhost:3000` locally) |
 | `DB_PATH` | Optional | SQLite path (defaults to `./data/fingertip.sqlite`) |
-| `VITE_API_BASE_URL` | APK only | Sole public `VITE_*` var pointing native APK builds to Cloud Run |
+| `JUDGE_PASSCODE` | Optional | Server-side lockdown passcode gating billable AI and voice routes (at least 12 characters in production) |
+| `VITE_API_BASE_URL` | APK only | Sole public client-side `VITE_*` var pointing native APK builds to Cloud Run |
 
 </details>
 
@@ -300,7 +303,7 @@ How the list reached zero:
 - **Fixed in code:** a committed Gradle lockfile ([#9](https://github.com/marlonka/fingertip/pull/9)), signing secrets and APK publishing restricted to `main` with stricter secret scanning ([#11](https://github.com/marlonka/fingertip/pull/11)), signed and expiring judge cookies ([#12](https://github.com/marlonka/fingertip/pull/12)), storage, upload and voice concurrency limits ([#13](https://github.com/marlonka/fingertip/pull/13)), throttled stage logins ([#14](https://github.com/marlonka/fingertip/pull/14)), unguessable plate links ([#16](https://github.com/marlonka/fingertip/pull/16)), a minimum judge passcode length ([#17](https://github.com/marlonka/fingertip/pull/17)), hidden SVG content kept away from touch and audio ([#18](https://github.com/marlonka/fingertip/pull/18)), and a blank app-switcher snapshot on iOS ([#19](https://github.com/marlonka/fingertip/pull/19)).
 - **Accepted and ignored in Aikido with a written reason:** these are design decisions that remain in the code.
   - The demo is public and account-free. Generation and voice routes are open behind rate, concurrency and storage limits, and `JUDGE_PASSCODE` is an optional lockdown switch.
-  - Plates have no owner, so an unlisted plate is protected by its 64-bit random link.
+  - Plates have no owner, so an unlisted plate is protected by its 16-hex random link.
   - The rolling `apk-latest` build is debug-signed with a SHA-256 integrity checksum. No release keystore is configured.
   - WebSocket capacity limits are global rather than per IP because a venue audience shares one address, and rate-limit state lives in the single pinned instance.
 - **Closed as not applicable:** findings on code that had already been deleted, and one false positive (the Android launcher activity has to be exported).
