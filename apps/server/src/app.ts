@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
@@ -40,6 +40,12 @@ const DEFAULT_ORIGINS: readonly string[] = [
 
 const JUDGE_COOKIE_NAME = 'ft_judge';
 const JUDGE_UNLOCK_MAX_BODY_BYTES = 4 * 1024;
+const JUDGE_SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
+// Per-process signing key. Judge cookies carry their own signed deadline, are never derived from
+// the passcode, and stop verifying when the process restarts.
+const JUDGE_COOKIE_SIGNING_KEY = randomBytes(32);
+const JUDGE_COOKIE_TOKEN_PATTERN = /^v2\.(\d{1,12})\.([0-9a-f]{64})$/;
+const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function sha256Buffer(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
@@ -51,8 +57,32 @@ export function constantTimeEquals(provided: string, expected: string): boolean 
   return timingSafeEqual(a, b);
 }
 
-function computeJudgeCookieToken(passcode: string): string {
-  return createHash('sha256').update(`fingertip-judge-v1:${passcode}`, 'utf8').digest('hex');
+function signJudgeSession(expiresAtSeconds: number): string {
+  return createHmac('sha256', JUDGE_COOKIE_SIGNING_KEY)
+    .update(`fingertip-judge-v2:${String(expiresAtSeconds)}`, 'utf8')
+    .digest('hex');
+}
+
+function issueJudgeCookieToken(nowMs: number): { token: string; expiresAtSeconds: number } {
+  const expiresAtSeconds = Math.floor(nowMs / 1000) + JUDGE_SESSION_MAX_AGE_SECONDS;
+  return {
+    token: `v2.${String(expiresAtSeconds)}.${signJudgeSession(expiresAtSeconds)}`,
+    expiresAtSeconds,
+  };
+}
+
+function isValidJudgeCookieToken(token: string, nowMs: number): boolean {
+  const match = JUDGE_COOKIE_TOKEN_PATTERN.exec(token);
+  const rawExpiry = match?.[1];
+  const signature = match?.[2];
+  if (rawExpiry === undefined || signature === undefined) {
+    return false;
+  }
+  const expiresAtSeconds = Number(rawExpiry);
+  if (expiresAtSeconds * 1000 <= nowMs) {
+    return false;
+  }
+  return constantTimeEquals(signature, signJudgeSession(expiresAtSeconds));
 }
 
 function readCookieValue(cookieHeader: string | undefined, name: string): string | null {
@@ -76,7 +106,8 @@ function readCookieValue(cookieHeader: string | undefined, name: string): string
 
 export function isJudgeSessionAuthorized(
   cookieHeader: string | undefined,
-  judgePasscode: string | undefined
+  judgePasscode: string | undefined,
+  nowMs: number = Date.now()
 ): boolean {
   if (!judgePasscode || judgePasscode.trim().length === 0) {
     return true;
@@ -85,7 +116,7 @@ export function isJudgeSessionAuthorized(
   if (!provided) {
     return false;
   }
-  return constantTimeEquals(provided, computeJudgeCookieToken(judgePasscode));
+  return isValidJudgeCookieToken(provided, nowMs);
 }
 
 function buildConnectSrc(allowedOrigins: Iterable<string>, isProd: boolean): string[] {
@@ -263,13 +294,14 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
       });
     }
 
-    const token = computeJudgeCookieToken(passcode);
-    const maxAgeSeconds = 60 * 60 * 12;
-    const expiresAt = new Date(Date.now() + maxAgeSeconds * 1000).toISOString();
-    const secureFlag = isProd ? '; Secure' : '';
+    const { token, expiresAtSeconds } = issueJudgeCookieToken(Date.now());
+    const expiresAt = new Date(expiresAtSeconds * 1000).toISOString();
+    // Secure everywhere except plain-http loopback development, whatever NODE_ENV says.
+    const isLoopbackDev = !isProd && LOOPBACK_HOSTNAMES.has(new URL(c.req.url).hostname);
+    const secureFlag = isLoopbackDev ? '' : '; Secure';
     c.header(
       'Set-Cookie',
-      `${JUDGE_COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${String(maxAgeSeconds)}${secureFlag}`
+      `${JUDGE_COOKIE_NAME}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${String(JUDGE_SESSION_MAX_AGE_SECONDS)}${secureFlag}`
     );
 
     const payload: JudgeUnlockResponse = {

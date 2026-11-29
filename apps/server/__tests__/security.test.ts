@@ -14,6 +14,7 @@ import {
   liveTokenRequestSchema,
   plateSlugSchema,
 } from '@fingertip/shared';
+import { isJudgeSessionAuthorized } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createBackendCoreRuntime, type BackendCoreRuntime } from '../src/index.js';
 import { createRateLimitMiddleware } from '../src/middleware/rateLimit.js';
@@ -339,5 +340,44 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
       await hub.closeAll();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('7. judge cookies expire server-side, cannot have their deadline extended, and are Secure off loopback', async () => {
+    const passcode = 'berlin-sec-2026';
+    const rt = createBackendCoreRuntime({
+      // Deliberately not production: a public host must still get a Secure cookie.
+      config: loadConfig({ NODE_ENV: 'development', DB_PATH: ':memory:', JUDGE_PASSCODE: passcode }),
+      hydrateSeedPlates: false,
+      geminiService: new GeminiTriadService({ apiKey: '' }),
+      geminiLiveService: new GeminiLiveTokenService({ apiKey: '' }),
+      tavilyService: new TavilyService({ apiKey: '' }),
+      gradiumService: new GradiumService({ apiKey: '' }),
+    });
+    activeRuntimes.push(rt);
+
+    const unlock = async (url: string): Promise<string> => {
+      const res = await rt.app.request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      expect(res.status).toBe(200);
+      return res.headers.get('set-cookie') ?? '';
+    };
+
+    const publicSetCookie = await unlock('https://demo.example/api/auth/judge-unlock');
+    expect(publicSetCookie).toContain('; Secure');
+    expect(await unlock('http://localhost:3000/api/auth/judge-unlock')).not.toContain('Secure');
+
+    const cookie = publicSetCookie.split(';').at(0) ?? '';
+    const twelveHoursMs = 12 * 60 * 60 * 1000;
+    expect(isJudgeSessionAuthorized(cookie, passcode)).toBe(true);
+    expect(isJudgeSessionAuthorized(cookie, passcode, Date.now() + twelveHoursMs - 60_000)).toBe(true);
+    expect(isJudgeSessionAuthorized(cookie, passcode, Date.now() + twelveHoursMs + 60_000)).toBe(false);
+
+    // Pushing the embedded deadline out without the signing key must not buy more time
+    const [prefix, expiry, signature] = cookie.split('.');
+    const extended = `${prefix ?? ''}.${String(Number(expiry) + 86_400)}.${signature ?? ''}`;
+    expect(isJudgeSessionAuthorized(extended, passcode)).toBe(false);
   });
 });
