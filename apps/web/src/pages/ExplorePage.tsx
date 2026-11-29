@@ -1081,6 +1081,18 @@ export function ExplorePage(): JSX.Element {
     void startLiveSession();
   }, [startLiveSession]);
 
+  // A touch pointerdown is not a user activation (iOS Safari grants it on pointerup/click), so
+  // audio contexts resumed there stay suspended until the resume is repeated on these events.
+  const handleActivationGesture = useCallback(() => {
+    void controllerRef.current?.unlockAudio().catch(() => undefined);
+    liveClientRef.current?.resumeOutputAudio();
+  }, []);
+
+  const handleWorkspaceClick = useCallback(() => {
+    handleActivationGesture();
+    handleFirstWorkspaceGesture();
+  }, [handleActivationGesture, handleFirstWorkspaceGesture]);
+
   const headerStatus = resolveExploreHeaderStatus({
     liveState,
     liveSpeaking,
@@ -1109,7 +1121,8 @@ export function ExplorePage(): JSX.Element {
     <AppShell fullViewport statusText={headerStatus}>
       <div
         onPointerDownCapture={handleFirstWorkspaceGesture}
-        onClickCapture={handleFirstWorkspaceGesture}
+        onPointerUpCapture={handleActivationGesture}
+        onClickCapture={handleWorkspaceClick}
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--ft-bg)]"
       >
         <h1 className="sr-only">Fingertip tactile canvas</h1>
