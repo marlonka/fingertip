@@ -7,6 +7,8 @@ import {
   type DetectedImageMime,
 } from '@fingertip/shared';
 
+export type CameraFacingMode = 'environment' | 'user';
+
 export interface CapturedPhoto {
   readonly imageBase64: string;
   readonly width: number;
@@ -18,6 +20,23 @@ export interface CapturedPhoto {
 const DEFAULT_MAX_EDGE_PX = 1024;
 const DEFAULT_JPEG_QUALITY = 0.8;
 const MAX_RAW_FILE_BYTES = ESPRESSO_LIMITS.MAX_REF_IMAGE_BYTES * 5;
+
+class CameraBridgeError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'CameraBridgeError';
+  }
+}
+
+interface DrawableEncodingParams {
+  readonly naturalWidth: number;
+  readonly naturalHeight: number;
+  readonly draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+  readonly preferredMime: DetectedImageMime;
+  readonly maxEdgePx: number;
+  readonly quality: number;
+  readonly source: CapturedPhoto['source'];
+}
 
 export function isNativeCapacitor(): boolean {
   try {
@@ -76,10 +95,43 @@ function encodeCanvasWithinLimit(
 
   const fallbackUrl = canvas.toDataURL('image/jpeg', 0.4);
   const fallbackBytes = decodeBase64ToBytes(fallbackUrl);
-  if (fallbackBytes === null || detectImageMagicBytes(fallbackBytes) === null) {
-    throw new Error('Could not encode captured image. Capture a closer frame and try again.');
+  const fallbackDetected = fallbackBytes !== null ? detectImageMagicBytes(fallbackBytes) : null;
+  if (
+    fallbackBytes === null ||
+    fallbackDetected === null ||
+    fallbackBytes.byteLength > ESPRESSO_LIMITS.MAX_REF_IMAGE_BYTES
+  ) {
+    throw new CameraBridgeError(
+      'Could not encode captured image within the 5 MB limit. Capture a closer frame and try again.'
+    );
   }
-  return { dataUrl: fallbackUrl, mimeType: 'image/jpeg' };
+  return { dataUrl: fallbackUrl, mimeType: fallbackDetected };
+}
+
+function encodeDrawableToCapturedPhoto(params: DrawableEncodingParams): CapturedPhoto {
+  const maxEdge = clampEdge(params.maxEdgePx);
+  const clampedQuality = clampQuality(params.quality);
+  const scaled = computeScaledSize(params.naturalWidth, params.naturalHeight, maxEdge);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = scaled.width;
+  canvas.height = scaled.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new CameraBridgeError('Canvas 2D context is unavailable on this device.');
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, scaled.width, scaled.height);
+  params.draw(ctx, scaled.width, scaled.height);
+
+  const encoded = encodeCanvasWithinLimit(canvas, params.preferredMime, clampedQuality);
+  return {
+    imageBase64: encoded.dataUrl,
+    width: scaled.width,
+    height: scaled.height,
+    mimeType: encoded.mimeType,
+    source: params.source,
+  };
 }
 
 async function decodeFileToImageSource(
@@ -135,31 +187,18 @@ export async function resizeImageFileToDataUrl(
     throw new Error('Unsupported file format. Use a PNG, JPEG or WebP photo up to 5 MB.');
   }
 
-  const maxEdge = clampEdge(maxEdgePx);
-  const clampedQuality = clampQuality(quality);
   const source = await decodeFileToImageSource(file);
 
   try {
-    const scaled = computeScaledSize(source.width, source.height, maxEdge);
-    const canvas = document.createElement('canvas');
-    canvas.width = scaled.width;
-    canvas.height = scaled.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas 2D context is unavailable on this device.');
-    }
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, scaled.width, scaled.height);
-    source.draw(ctx, scaled.width, scaled.height);
-
-    const encoded = encodeCanvasWithinLimit(canvas, detectedMime, clampedQuality);
-    return {
-      imageBase64: encoded.dataUrl,
-      width: scaled.width,
-      height: scaled.height,
-      mimeType: encoded.mimeType,
+    return encodeDrawableToCapturedPhoto({
+      naturalWidth: source.width,
+      naturalHeight: source.height,
+      draw: source.draw,
+      preferredMime: detectedMime,
+      maxEdgePx,
+      quality,
       source: 'file',
-    };
+    });
   } finally {
     source.close();
   }
@@ -213,80 +252,152 @@ async function captureViaNativeCapacitor(): Promise<CapturedPhoto> {
   };
 }
 
-async function captureViaWebcam(): Promise<CapturedPhoto> {
-  if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    throw new Error('Camera capture is unavailable in this browser. Choose an image file instead.');
+export function stopMediaStream(stream: MediaStream | null | undefined): void {
+  if (!stream) {
+    return;
+  }
+  for (const track of stream.getTracks()) {
+    try {
+      track.stop();
+    } catch {
+      // Ignore already-stopped media tracks.
+    }
+  }
+}
+
+export async function openLiveCameraStream(
+  facingMode: CameraFacingMode = 'environment'
+): Promise<MediaStream> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== 'function'
+  ) {
+    throw new CameraBridgeError(
+      'Camera capture is unavailable in this browser. Choose an image file instead.'
+    );
   }
 
   let stream: MediaStream | null = null;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 1280 },
-        height: { ideal: 960 },
-      },
-      audio: false,
-    });
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
+        audio: false,
+      });
+    } catch (primaryErr: unknown) {
+      const errName = primaryErr instanceof DOMException ? primaryErr.name : '';
+      if (errName === 'OverconstrainedError' || errName === 'ConstraintNotSatisfiedError') {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      } else {
+        throw primaryErr;
+      }
+    }
 
-    const video = document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = stream;
+    if (stream.getVideoTracks().length === 0) {
+      stopMediaStream(stream);
+      throw new CameraBridgeError(
+        'Camera stream returned no video track. Choose an image file instead.'
+      );
+    }
+
+    return stream;
+  } catch (err: unknown) {
+    stopMediaStream(stream);
+    if (err instanceof CameraBridgeError) {
+      throw err;
+    }
+    throw new CameraBridgeError(
+      'Camera access was not granted. Choose a PNG, JPEG or WebP file instead.',
+      { cause: err }
+    );
+  }
+}
+
+export function captureFrameFromVideo(
+  videoEl: HTMLVideoElement,
+  maxEdgePx = DEFAULT_MAX_EDGE_PX,
+  quality = DEFAULT_JPEG_QUALITY
+): CapturedPhoto {
+  const naturalW = videoEl.videoWidth;
+  const naturalH = videoEl.videoHeight;
+  if (
+    !Number.isFinite(naturalW) ||
+    !Number.isFinite(naturalH) ||
+    naturalW < 16 ||
+    naturalH < 16 ||
+    videoEl.readyState < 2
+  ) {
+    throw new CameraBridgeError(
+      'Camera preview is not ready yet. Wait a moment and capture again.'
+    );
+  }
+
+  return encodeDrawableToCapturedPhoto({
+    naturalWidth: naturalW,
+    naturalHeight: naturalH,
+    draw: (ctx, width, height) => ctx.drawImage(videoEl, 0, 0, width, height),
+    preferredMime: 'image/jpeg',
+    maxEdgePx,
+    quality,
+    source: 'webcam',
+  });
+}
+
+async function captureViaWebcam(): Promise<CapturedPhoto> {
+  let stream: MediaStream | null = null;
+  let video: HTMLVideoElement | null = null;
+  try {
+    stream = await openLiveCameraStream('environment');
+
+    const videoEl = document.createElement('video');
+    video = videoEl;
+    videoEl.muted = true;
+    videoEl.playsInline = true;
+    videoEl.srcObject = stream;
 
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => {
-        reject(new Error('Camera preview timed out. Choose an image file instead.'));
+        reject(new CameraBridgeError('Camera preview timed out. Choose an image file instead.'));
       }, 6_000);
-      video.onloadedmetadata = () => {
+      videoEl.onloadedmetadata = () => {
         window.clearTimeout(timer);
         resolve();
       };
-      video.onerror = () => {
+      videoEl.onerror = () => {
         window.clearTimeout(timer);
-        reject(new Error('Camera stream failed to initialize. Choose an image file instead.'));
+        reject(
+          new CameraBridgeError('Camera stream failed to initialize. Choose an image file instead.')
+        );
       };
     });
 
-    await video.play();
+    await videoEl.play();
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
 
-    const naturalW = video.videoWidth || 1024;
-    const naturalH = video.videoHeight || 768;
-    const scaled = computeScaledSize(naturalW, naturalH, DEFAULT_MAX_EDGE_PX);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = scaled.width;
-    canvas.height = scaled.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas 2D context is unavailable.');
-    }
-    ctx.drawImage(video, 0, 0, scaled.width, scaled.height);
-    const encoded = encodeCanvasWithinLimit(canvas, 'image/jpeg', DEFAULT_JPEG_QUALITY);
-
-    return {
-      imageBase64: encoded.dataUrl,
-      width: scaled.width,
-      height: scaled.height,
-      mimeType: encoded.mimeType,
-      source: 'webcam',
-    };
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('Choose an image file')) {
+    return captureFrameFromVideo(videoEl, DEFAULT_MAX_EDGE_PX, DEFAULT_JPEG_QUALITY);
+  } catch (err: unknown) {
+    if (err instanceof CameraBridgeError) {
       throw err;
     }
-    throw new Error('Camera access was not granted. Choose a PNG, JPEG or WebP file instead.', {
-      cause: err,
-    });
+    throw new CameraBridgeError(
+      'Camera access was not granted. Choose a PNG, JPEG or WebP file instead.',
+      { cause: err }
+    );
   } finally {
-    if (stream) {
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
+    if (video) {
+      video.srcObject = null;
     }
+    stopMediaStream(stream);
   }
 }
 

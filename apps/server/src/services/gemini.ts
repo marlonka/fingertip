@@ -2732,10 +2732,13 @@ export class GeminiTriadService {
 
     const fallbackPromptText = (() => {
       if (forceReference) {
-        return applyTactileOutlinePromptStyle(
-          cleanSubject.slice(0, 120) || 'the photographed object',
-          { labels: wantsLabels }
-        );
+        const refSubject =
+          cleanSubject.slice(0, 160) ||
+          'the photographed subject preserving authentic likeness, pose, facial contours, and key structural details';
+        return applyTactileOutlinePromptStyle(refSubject, {
+          labels: wantsLabels,
+          hasReferenceImage: true,
+        });
       }
       const subject = cleanSubject || rawUser;
       if (subject.length > 0) {
@@ -2755,11 +2758,16 @@ export class GeminiTriadService {
       });
     })();
 
+    let fallbackTitle = 'Tactile Vector Plate';
+    if (forceReference) {
+      fallbackTitle = input.appLocale === 'de' ? 'Tast-Fotozeichnung' : 'Tactile Photo Drawing';
+    }
+
     const fallback: CompiledEspressoPrompt = {
       prompt: fallbackPromptText,
       useReferenceImage: forceReference,
       kind: fallbackKind,
-      title: formatSubjectTitle(cleanSubject || rawUser, 'Tactile Vector Plate'),
+      title: formatSubjectTitle(cleanSubject || rawUser, fallbackTitle),
     };
 
     if (!this.v1Client) {
@@ -2777,31 +2785,45 @@ export class GeminiTriadService {
       required: ['prompt', 'kind', 'title'],
     };
 
-    const instructions: string[] = [
-      'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean illustration diagrams on a tall smartphone screen.',
-      'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual — never drift into abstract fluff.',
-      'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
-      '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
-      '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
-      '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
-      wantsLabels
-        ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
-        : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
-      'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map.',
-    ];
+    const instructions: string[] = forceReference
+      ? [
+          'Compile a concise, likeness-preserving F13 Espresso reference-image prompt (under 1,200 characters) optimized for blind tactile fingertip exploration and 2x to 8x pinch-to-zoom inspection.',
+          'This request attaches the user photograph as an Espresso reference image (which always returns a drawing of that exact picture).',
+          'Write a concise, faithful subject caption (8 to 28 words) capturing the authentic proportions, pose, and recognizable likeness visible in the reference photo:',
+          '- When a person or relative is photographed, explicitly name key recognizable portrait and facial cues visible in the photo (such as glasses, smile or expression, eyes, eyebrows, nose bridge, lips, hair contour and style, facial hair, collar, and shoulders).',
+          '- When a physical object, animal, or artwork is photographed, name its authentic silhouette, pose or angle, and key structural details.',
+          'Mandatory tactile vector line styling for this reference-image drawing:',
+          '- Clean raised-line tactile vector drawing on a pure #FFFFFF white background.',
+          '- ONE bold, unbroken, extra-thick black outer silhouette contour (~3.5x thicker than interior lines) framing the subject.',
+          '- Crisp, clean thinner black interior detail lines preserving facial features and structural details (do NOT artificially cap interior lines to 2 to 4, 4 to 7, or 4 to 8 lines; include fine clean interior contours so blind users can pinch-zoom to feel authentic details).',
+          wantsLabels
+            ? '- Zero hatching, zero cross-hatching, zero filled shading noise, zero decorative clutter.'
+            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO cross-hatching, ZERO shading noise, and ZERO decorative clutter. Never write "labelled" or "labeled" in the prompt.',
+          'Always output kind="drawing" and a clear, concise title (plus German titleDe).',
+        ]
+      : [
+          'Compile a crisp, single-picture F13 Espresso prompt (under 1,200 characters) optimized for blind tactile fingertip exploration of clean illustration diagrams on a tall smartphone screen.',
+          'First extract the concrete visual subject from any natural spoken phrasing (e.g. "I want to feel a cat" -> "a cat", "Show me the Eiffel Tower" -> "the Eiffel Tower", "Explain how a volcano works" -> "cross-section diagram of an erupting volcano"). Stay strictly concrete and visual — never drift into abstract fluff.',
+          'Mandatory blind tactile visual hierarchy for EVERY compiled illustration prompt:',
+          '- Canonical, uncluttered side-view, front-view, or cross-section framing on pure #FFFFFF white background, in tall upright 9:16 vertical portrait composition with tight margins filling the frame vertically.',
+          '- Extra-thick, bold, unbroken black primary structural outlines (~3.5x thicker than interior lines) defining the unmistakable main silhouette and major anatomical or structural boundaries.',
+          '- 4 to 7 crisp, noticeably thinner black interior structural lines for key secondary landmarks so fingertips immediately feel the contrast between major outer walls and fine inner detail.',
+          wantsLabels
+            ? '- Zero hatching, zero cross-hatching, zero filled shading textures, zero decorative clutter.'
+            : '- STRICTLY ZERO text labels, ZERO callout arrows, ZERO leader lines, ZERO legends, ZERO hatching, ZERO decorative clutter, and ZERO filled shading textures. Never write "labelled" or "labeled" in the prompt.',
+          'Espresso kind rules: explicitly prefer clean tactile "drawing" for concrete physical objects, animals, vehicles, landmarks, instruments, and artworks, and "diagram" for scientific, anatomical, biological, physics, mechanical, or educational cross-sections and schematics. Use "chart" ("line chart of ..." / "bar chart of ..." with inline figures) only for explicit data charts, and "map" only when the user explicitly asks for a geographic map.',
+        ];
 
-    if (forceReference) {
-      instructions.push(
-        'This request will attach the user photo as an Espresso reference image (which always draws that exact picture). Output kind="drawing" and a concise subject caption (3 to 10 words) paired with the extra-thick outer-contour tactile illustration style.'
-      );
-    } else if (forceTextOnly && input.image) {
-      instructions.push(
-        'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a clean text-only Espresso illustration prompt with extra-thick primary outer outlines (~3.5x thicker) and 4 to 7 crisp thinner interior structural lines.'
-      );
-    } else {
-      instructions.push(
-        'For scientific or anatomical concepts, prefer clean cross-section or canonical view "diagram" framing. For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline while keeping lines bold and uncluttered.'
-      );
+    if (!forceReference) {
+      if (forceTextOnly && input.image) {
+        instructions.push(
+          'This request will be sent TEXT-ONLY to Espresso (never attaching the photo, because reference images force Drawing mode). Transcribe the photographed diagram, chart data, or map into a clean text-only Espresso illustration prompt with extra-thick primary outer outlines (~3.5x thicker) and 4 to 7 crisp thinner interior structural lines.'
+        );
+      } else {
+        instructions.push(
+          'For scientific or anatomical concepts, prefer clean cross-section or canonical view "diagram" framing. For trend or time-series charts, explicitly start with "line chart of ..." and embed verified figures from the live context inline while keeping lines bold and uncluttered.'
+        );
+      }
     }
 
     if (rawUser.length > 0) {
@@ -2850,6 +2872,7 @@ export class GeminiTriadService {
         Boolean(input.image) && (forceReference || (input.targetMode === 'auto' && resolvedKind === 'drawing'));
       const styledPrompt = applyTactileOutlinePromptStyle(parsed.data.prompt, {
         labels: wantsLabels,
+        hasReferenceImage: useReferenceImage,
       });
 
       return {
