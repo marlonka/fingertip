@@ -627,6 +627,48 @@ function parseSvgViewBoxMinDim(svgEl: SVGSVGElement): { minDim: number; diag: nu
   };
 }
 
+export interface SvgAffineMatrix {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+  readonly e: number;
+  readonly f: number;
+}
+
+/**
+ * Affine matrix mapping `el` user space into the outermost `<svg>` user space, or `null` when the
+ * SVG is not rendered or the runtime has no CTM support (jsdom/SSR).
+ *
+ * Both ends use `getScreenCTM()`: `getCTM()` on the outermost `<svg>` is the viewBox transform in
+ * Chromium/WebKit but identity in Firefox, while descendants include that transform in every
+ * engine, so a `getCTM()` ratio leaks the viewBox scale and offset into Firefox results.
+ */
+export function resolveElementToRootSvgMatrix(el: Element, svgEl: Element): SvgAffineMatrix | null {
+  const rootGraphic = svgEl as Partial<SVGGraphicsElement>;
+  const elGraphic = el as Partial<SVGGraphicsElement>;
+  if (
+    typeof rootGraphic.getScreenCTM !== 'function' ||
+    typeof elGraphic.getScreenCTM !== 'function'
+  ) {
+    return null;
+  }
+  try {
+    const rootCtm = rootGraphic.getScreenCTM();
+    const elCtm = elGraphic.getScreenCTM();
+    if (!rootCtm || !elCtm) {
+      return null;
+    }
+    const rel = rootCtm.inverse().multiply(elCtm);
+    if (![rel.a, rel.b, rel.c, rel.d, rel.e, rel.f].every(Number.isFinite)) {
+      return null;
+    }
+    return { a: rel.a, b: rel.b, c: rel.c, d: rel.d, e: rel.e, f: rel.f };
+  } catch {
+    return null;
+  }
+}
+
 function measureElementRootBBox(
   el: Element,
   svgEl: SVGSVGElement
@@ -654,20 +696,13 @@ function measureElementRootBBox(
       { x: box.x, y: box.y + box.height },
     ];
 
-    let transformed = corners;
-    if (typeof svgEl.getCTM === 'function' && typeof graphic.getCTM === 'function') {
-      const rootCtm = svgEl.getCTM();
-      const elCtm = graphic.getCTM();
-      if (rootCtm && elCtm) {
-        const rel = rootCtm.inverse().multiply(elCtm);
-        if ([rel.a, rel.b, rel.c, rel.d, rel.e, rel.f].every(Number.isFinite)) {
-          transformed = corners.map((pt) => ({
-            x: rel.a * pt.x + rel.c * pt.y + rel.e,
-            y: rel.b * pt.x + rel.d * pt.y + rel.f,
-          }));
-        }
-      }
-    }
+    const rel = resolveElementToRootSvgMatrix(el, svgEl);
+    const transformed = rel
+      ? corners.map((pt) => ({
+          x: rel.a * pt.x + rel.c * pt.y + rel.e,
+          y: rel.b * pt.x + rel.d * pt.y + rel.f,
+        }))
+      : corners;
 
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
