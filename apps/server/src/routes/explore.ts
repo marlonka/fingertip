@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   exploreRequestSchema,
   fingerQueryRequestSchema,
+  type DetectedImageMime,
   type EspressoLanguage,
   type ExploreSseEvent,
   type FingerQueryResponse,
@@ -46,6 +47,7 @@ export interface EspressoGenerateRequest {
   readonly photo?: boolean;
   readonly referenceImage?: {
     readonly bytes: Uint8Array;
+    readonly mimeType?: DetectedImageMime;
   };
   readonly signal?: AbortSignal;
 }

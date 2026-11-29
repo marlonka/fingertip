@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="svg-title svg-desc">
+  <title id="svg-title">Fingertip Tactile Vector Explorer (dark theme)</title>
+  <desc id="svg-desc">Two-column visual showing Fingertip on a smartphone displaying a semantic vector Human Heart with a fingertip touch-ripple on the Aorta boundary, connected live to three telemetry cards: F13 Espresso native SVG geometry inspector, Haptic Boundary Engine oscilloscope waveform, and Gradium realtime voice narration.</desc>
+  <defs>
+    <pattern id="hero_dark_BgDots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1" fill="#2b313a" fill-opacity="0.55"/>
+    </pattern>
+    <pattern id="hero_dark_CanvasGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#1c222c" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="hero_dark_TopAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="55%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <clipPath id="hero_dark_OuterClip">
+      <rect x="1" y="1" width="1198" height="618" rx="20"/>
+    </clipPath>
+    <clipPath id="hero_dark_PhoneCanvasClip">
+      <rect x="64" y="114" width="368" height="346" rx="18"/>
+    </clipPath>
+    <pattern id="hero_dark_HatchLV" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#fb7185" stroke-width="1.1" stroke-opacity="0.24"/>
+    </pattern>
+    <pattern id="hero_dark_HatchRV" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="4.5" cy="4.5" r="1.15" fill="#60a5fa" fill-opacity="0.26"/>
+    </pattern>
+    <radialGradient id="hero_dark_TouchGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Framed Showcase Surface -->
+  <g clip-path="url(#hero_dark_OuterClip)">
+    <rect x="0" y="0" width="1200" height="620" fill="#111318"/>
+    <rect x="0" y="0" width="1200" height="620" fill="url(#hero_dark_BgDots)"/>
+    <!-- Crisp 3px editorial gradient accent rule along top edge -->
+    <rect x="0" y="0" width="1200" height="3.5" fill="url(#hero_dark_TopAccent)"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="618" rx="20" fill="none" stroke="#2b313a" stroke-width="1.5"/>
+
+  <!-- ====================================================================== -->
+  <!-- LEFT COLUMN: SMARTPHONE MOCKUP WITH TACTILE VECTOR HEART               -->
+  <!-- ====================================================================== -->
+  <g id="phone-mockup">
+    <!-- Outer smartphone chassis bezel -->
+    <rect x="36" y="28" width="424" height="564" rx="44" fill="#1b2029" stroke="#363f4e" stroke-width="2"/>
+    <!-- Inner screen glass -->
+    <rect x="50" y="42" width="396" height="536" rx="33" fill="#161b22" stroke="#2b313a" stroke-width="1"/>
+    <!-- Dynamic Island notch -->
+    <rect x="200" y="52" width="96" height="18" rx="9" fill="#07090d"/>
+    <circle cx="276" cy="61" r="3.5" fill="#1e293b"/>
+
+    <!-- App Header Bar -->
+    <g>
+      <circle cx="74" cy="92" r="5" fill="#3b82f6"/>
+      <text x="86" y="96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#f2f1ee">Human Heart</text>
+      <rect x="280" y="80" width="152" height="24" rx="12" fill="#172542"/>
+      <text x="356" y="96" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#93c5fd">F13 SVG · 6 REGIONS</text>
+    </g>
+
+    <!-- Tactile Vector Canvas Surface -->
+    <rect x="64" y="114" width="368" height="346" rx="18" fill="#0c0f14" stroke="#2b313a" stroke-width="1"/>
+    <g clip-path="url(#hero_dark_PhoneCanvasClip)">
+      <rect x="64" y="114" width="368" height="346" fill="url(#hero_dark_CanvasGrid)"/>
+      <!-- Subtle axis crosshairs aligned with touch point -->
+      <line x1="64" y1="186.1" x2="432" y2="186.1" stroke="#f59e0b" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="294.0" y1="114" x2="294.0" y2="460" stroke="#f59e0b" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 4"/>
+
+      <!-- Vector Human Heart -->
+      <g transform="translate(91.0, 128.0) scale(1.02)">
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <!-- 1. Venous back vessels -->
+      <path d="M 76 206 L 76 244 Q 90 249 104 244 L 104 218 Z" fill="#162a47" stroke="#60a5fa" stroke-width="2"/>
+      <path d="M 106 89 L 126 88 L 124 107 L 106 106 Q 103 97 106 89 Z" fill="#1b3358" stroke="#7dd3fc" stroke-width="1.8"/>
+      <path d="M 76 38 C 78 66, 78 96, 76 124 L 108 124 C 106 96, 106 66, 108 38 Q 92 43 76 38 Z" fill="#162a47" stroke="#60a5fa" stroke-width="2.1"/>
+      <ellipse cx="92" cy="38" rx="16" ry="4.2" fill="#0c0f14" stroke="#60a5fa" stroke-width="1.8"/>
+
+      <!-- 2. Aortic Arch + Active Tactile Halo (tucks naturally behind foreground chambers & pulmonary trunk) -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="#531d21" stroke="#f87171" stroke-width="2.3"/>
+      
+      <!-- Active tactile highlight halo on Aorta contour -->
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#fbbf24" stroke-width="6.5" stroke-opacity="0.28" stroke-linejoin="round"/>
+      <path d="M 122 134 C 112 98, 114 60, 134 45 L 128 21 Q 134 17 141 20 L 146 40 C 149 39, 152 38.5, 155 38 L 155 14 Q 161 11 167 14 L 167 38 C 170 38.5, 173 39.5, 176 40.5 L 182 18 Q 188 16 193 20 L 187 46 C 206 58, 212 76, 210 96 L 204 140 L 180 140 L 182 96 C 183 74, 170 62, 154 65 C 138 68, 138 96, 148 134 Z" fill="none" stroke="#fbbf24" stroke-width="2.6" stroke-linejoin="round"/>
+
+      <!-- 3. Left & Right Atria -->
+      <path d="M 226 124 L 252 119 Q 255 126 252 132 L 228 136 Z" fill="#3c1c28" stroke="#fb7185" stroke-width="1.8"/>
+      <path d="M 230 142 L 254 140 Q 257 146 254 152 L 228 154 Z" fill="#3c1c28" stroke="#fb7185" stroke-width="1.8"/>
+      <path d="M 184 116 C 212 112, 232 124, 236 146 C 238 162, 226 176, 204 178 C 190 168, 182 146, 184 116 Z" fill="#3c1c28" stroke="#fb7185" stroke-width="2"/>
+      <path d="M 76 116 C 50 128, 42 158, 52 188 C 60 209, 84 216, 114 202 C 122 178, 122 142, 108 116 Z" fill="#172b48" stroke="#60a5fa" stroke-width="2.1"/>
+
+      <!-- 4. Anterior Ventricles + Tactile Texture Overlays (cleanly seat over lower atria & IVC) -->
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="#1c2f4f" stroke="#60a5fa" stroke-width="2.2"/>
+      <path d="M 58 182 C 50 216, 70 252, 112 269 C 132 277, 150 282, 166 282 C 158 242, 148 196, 136 154 C 114 156, 84 168, 58 182 Z" fill="url(#hero_dark_HatchRV)" stroke="none"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="#431a25" stroke="#fb7185" stroke-width="2.2"/>
+      <path d="M 136 154 C 166 151, 204 154, 228 166 C 248 198, 238 248, 202 273 C 188 282, 176 285, 166 282 C 158 242, 148 196, 136 154 Z" fill="url(#hero_dark_HatchLV)" stroke="none"/>
+      <!-- Interventricular septum tactile contour -->
+      <path d="M 136 154 C 148 196, 158 242, 166 282" fill="none" stroke="#f2f1ee" stroke-opacity="0.38" stroke-width="2" stroke-dasharray="4 3"/>
+
+      <!-- 5. Foreground Pulmonary Artery Trunk (crosses cleanly over ascending Aorta root) -->
+      <path d="M 118 160 C 122 132, 130 108, 148 94 C 162 83, 190 82, 236 86 L 236 109 C 198 106, 174 109, 162 121 C 152 131, 148 145, 148 162 Z" fill="#1b3358" stroke="#7dd3fc" stroke-width="2.2"/>
+      <ellipse cx="236" cy="97.5" rx="4.2" ry="11.5" fill="#0c0f14" stroke="#7dd3fc" stroke-width="1.8"/>
+      
+      
+      <!-- Concentric fingertip touch-ripple on Aorta boundary -->
+      <g>
+        <circle cx="199" cy="57" r="30" fill="url(#hero_dark_TouchGlow)"/>
+        <circle cx="199" cy="57" r="24" fill="none" stroke="#fbbf24" stroke-width="1.3" stroke-opacity="0.40"/>
+        <circle cx="199" cy="57" r="15.5" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-opacity="0.72"/>
+        <circle cx="199" cy="57" r="7.5" fill="#fbbf24" fill-opacity="0.95"/>
+        <circle cx="199" cy="57" r="3" fill="#ffffff"/>
+      </g>
+    </g>
+      </g>
+
+      <!-- Clean Non-Overlapping Anatomical Callouts -->
+      <!-- Superior Vena Cava (top-left) -->
+      <line x1="142" y1="176" x2="170" y2="188" stroke="#8c96a6" stroke-width="1.2"/>
+      <text x="76" y="179" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.2" font-weight="600" fill="#9ca3af">VENA CAVA</text>
+
+      <!-- Highlighted Aorta Badge (top-right) -->
+      <line x1="334" y1="152" x2="306.0" y2="176.1" stroke="#f59e0b" stroke-width="1.5"/>
+      <rect x="334" y="138" width="82" height="24" rx="7" fill="#2c200b" stroke="#f59e0b" stroke-width="1.2"/>
+      <text x="375" y="154" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#fcd34d">AORTA</text>
+
+      <!-- Pulmonary Artery (mid-right, generous right margin) -->
+      <line x1="328" y1="229" x2="342" y2="229" stroke="#8c96a6" stroke-width="1.2"/>
+      <text x="346" y="233" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#9ca3af">PULM. ART.</text>
+
+      <!-- Right Ventricle (bottom-left) -->
+      <line x1="148" y1="418" x2="180" y2="380" stroke="#8c96a6" stroke-width="1.2"/>
+      <text x="76" y="434" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.2" font-weight="600" fill="#9ca3af">RIGHT VENTRICLE</text>
+
+      <!-- Left Ventricle (bottom-right) -->
+      <line x1="334" y1="418" x2="306" y2="386" stroke="#8c96a6" stroke-width="1.2"/>
+      <text x="316" y="434" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.2" font-weight="600" fill="#9ca3af">LEFT VENTRICLE</text>
+
+      <!-- Live coordinate tag in top-left of canvas -->
+      <rect x="74" y="124" width="114" height="21" rx="6" fill="#161b22" fill-opacity="0.92" stroke="#2b313a" stroke-width="1"/>
+      <text x="131" y="138" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#9ca3af">(x: 199, y: 57)</text>
+    </g>
+
+    <!-- Bottom Live Status Dock -->
+    <g>
+      <text x="68" y="484" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" letter-spacing="0.8" fill="#9ca3af">ACTIVE BOUNDARY · AORTIC ARCH</text>
+
+      <!-- Haptic Live Pill -->
+      <rect x="64" y="496" width="206" height="36" rx="10" fill="#2c200b" stroke="#f59e0b" stroke-width="1.1"/>
+      <circle cx="82" cy="514" r="4.5" fill="#f59e0b"/>
+      <text x="95" y="518" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#fcd34d">HAPTIC: EDGE + PULSE</text>
+
+      <!-- Voice Live Pill -->
+      <rect x="282" y="496" width="150" height="36" rx="10" fill="#0e2b22" stroke="#10b981" stroke-width="1.1"/>
+      <circle cx="300" cy="514" r="4.5" fill="#10b981"/>
+      <text x="313" y="518" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#6ee7b7">VOICE: LIVE</text>
+
+      <!-- Subtle home indicator -->
+      <rect x="194" y="556" width="108" height="4.5" rx="2.25" fill="#3b4352"/>
+    </g>
+  </g>
+
+  <!-- Tactile Telemetry Signal Bridge (connects phone edge to 3 live cards) -->
+  <g fill="none" stroke-width="1.5">
+    <path d="M 460 187 L 476 187 L 476 114 L 492 114" stroke="#3b82f6" stroke-dasharray="4 3"/>
+    <path d="M 460 187 L 476 187 L 476 307 L 492 307" stroke="#f59e0b" stroke-dasharray="4 3"/>
+    <path d="M 460 187 L 476 187 L 476 503 L 492 503" stroke="#10b981" stroke-dasharray="4 3"/>
+    <circle cx="460" cy="187" r="4" fill="#f59e0b"/>
+    <circle cx="492" cy="114" r="3.5" fill="#3b82f6"/>
+    <circle cx="492" cy="307" r="3.5" fill="#f59e0b"/>
+    <circle cx="492" cy="503" r="3.5" fill="#10b981"/>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- RIGHT COLUMN: 3 STACKED LIVE TELEMETRY CARDS                           -->
+  <!-- ====================================================================== -->
+
+  <!-- CARD 01: F13 ESPRESSO NATIVE SVG -->
+  <g id="card-01-svg">
+    <rect x="492" y="28" width="672" height="172" rx="16" fill="#161b22" stroke="#2b313a" stroke-width="1.2"/>
+    <!-- Header row -->
+    <circle cx="516" cy="52" r="4.5" fill="#3b82f6"/>
+    <text x="530" y="56" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#60a5fa">01 · F13 ESPRESSO NATIVE SVG</text>
+    <rect x="946" y="40" width="196" height="24" rx="12" fill="#172542"/>
+    <text x="1044" y="56" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#93c5fd">PARSED ESPRESSO · 55-LANG</text>
+
+    <!-- Recessed DOM Inspector Well -->
+    <rect x="514" y="74" width="628" height="108" rx="10" fill="#0c0f14" stroke="#2b313a" stroke-width="1"/>
+    <!-- Highlighted active row (line 03) -->
+    <rect x="515" y="124" width="626" height="27" fill="#272115"/>
+    <rect x="515" y="124" width="3.5" height="27" fill="#f59e0b"/>
+
+    <!-- Line 01 -->
+    <text x="528" y="96" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7e8899">01</text>
+    <text x="556" y="96" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7dd3fc">&lt;svg <tspan fill="#c4b5fd">viewBox</tspan>=<tspan fill="#fcd34d">"0 0 280 300"</tspan> <tspan fill="#c4b5fd">role</tspan>=<tspan fill="#fcd34d">"img"</tspan>&gt;</text>
+
+    <!-- Line 02 (indented child element) -->
+    <text x="528" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7e8899">02</text>
+    <text x="572" y="118" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7dd3fc">&lt;path <tspan fill="#c4b5fd">id</tspan>=<tspan fill="#fcd34d">"left-ventricle"</tspan> <tspan fill="#c4b5fd">data-texture</tspan>=<tspan fill="#fcd34d">"ventricle-soft"</tspan> <tspan fill="#c4b5fd">d</tspan>=<tspan fill="#fcd34d">"M136 154..."</tspan>/&gt;</text>
+
+    <!-- Line 03 (Active Hit Target!) -->
+    <text x="528" y="142" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#fbbf24">03</text>
+    <text x="572" y="142" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#7dd3fc">&lt;path <tspan fill="#c4b5fd">id</tspan>=<tspan fill="#fbbf24">"aorta"</tspan> <tspan fill="#c4b5fd">data-texture</tspan>=<tspan fill="#fbbf24">"arterial-pulse"</tspan> <tspan fill="#c4b5fd">d</tspan>=<tspan fill="#fcd34d">"M122 134 C..."</tspan>/&gt;</text>
+
+    <!-- Line 04 -->
+    <text x="528" y="167" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7e8899">04</text>
+    <text x="572" y="167" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" fill="#7dd3fc">&lt;text <tspan fill="#c4b5fd">x</tspan>=<tspan fill="#fcd34d">"206"</tspan> <tspan fill="#c4b5fd">y</tspan>=<tspan fill="#fcd34d">"48"</tspan> <tspan fill="#c4b5fd">lang</tspan>=<tspan fill="#fcd34d">"en"</tspan>&gt;<tspan fill="#f2f1ee" font-weight="700">Aorta</tspan>&lt;/text&gt;</text>
+  </g>
+
+  <!-- CARD 02: HAPTIC BOUNDARY ENGINE -->
+  <g id="card-02-haptics">
+    <rect x="492" y="218" width="672" height="178" rx="16" fill="#161b22" stroke="#2b313a" stroke-width="1.2"/>
+    <!-- Header row -->
+    <circle cx="516" cy="242" r="4.5" fill="#f59e0b"/>
+    <text x="530" y="246" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#fbbf24">02 · HAPTIC BOUNDARY ENGINE</text>
+    <rect x="954" y="230" width="188" height="24" rx="12" fill="#2c200b"/>
+    <text x="1048" y="246" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#fcd34d">BOUNDARY TICK · TEXTURE</text>
+
+    <!-- Oscilloscope Well -->
+    <rect x="514" y="262" width="628" height="118" rx="10" fill="#0c0f14" stroke="#2b313a" stroke-width="1"/>
+    <!-- Subtle horizontal baseline + vertical zone dividers -->
+    <line x1="524" y1="330" x2="1132" y2="330" stroke="#1c222c" stroke-width="1"/>
+    <line x1="731" y1="266" x2="731" y2="376" stroke="#3b4352" stroke-width="1" stroke-dasharray="3 3"/>
+    <line x1="791" y1="266" x2="791" y2="376" stroke="#3b4352" stroke-width="1" stroke-dasharray="3 3"/>
+
+    <!-- Amber highlight band over Boundary Crossing Tick -->
+    <rect x="731" y="263" width="60" height="116" fill="#f59e0b" fill-opacity="0.10"/>
+
+    <!-- 3-Stage Oscilloscope Waveform -->
+    <path d="M 528.0 330.0 L 530.9 335.4 L 533.8 337.4 L 536.7 335.7 L 539.6 332.7 L 542.5 330.6 L 545.4 329.0 L 548.3 326.6 L 551.2 323.7 L 554.1 322.7 L 557.0 325.6 L 560.0 331.4 L 562.9 336.3 L 565.8 337.3 L 568.7 335.0 L 571.6 332.1 L 574.5 330.2 L 577.4 328.6 L 580.3 325.9 L 583.2 323.2 L 586.1 323.0 L 589.0 326.8 L 591.9 332.8 L 594.8 336.9 L 597.7 337.0 L 600.6 334.3 L 603.5 331.6 L 606.4 329.9 L 609.3 328.1 L 612.2 325.2 L 615.1 322.8 L 618.0 323.5 L 620.9 328.1 L 623.9 334.0 L 626.8 337.3 L 629.7 336.5 L 632.6 333.6 L 635.5 331.1 L 638.4 329.5 L 641.3 327.5 L 644.2 324.5 L 647.1 322.6 L 650.0 324.3 L 652.9 329.5 L 655.8 335.1 L 658.7 337.4 L 661.6 335.9 L 664.5 332.9 L 667.4 330.7 L 670.3 329.2 L 673.2 326.9 L 676.1 323.9 L 679.0 322.6 L 681.9 325.3 L 684.8 330.9 L 687.8 336.0 L 690.7 337.4 L 693.6 335.2 L 696.5 332.3 L 699.4 330.3 L 702.3 328.7 L 705.2 326.2 L 708.1 323.3 L 711.0 322.8 L 713.9 326.4 L 716.8 332.3 L 719.7 336.7 L 722.6 337.1 L 725.5 334.5 L 728.4 331.7 L 731.3 330.0" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 731.3 330.0 L 739.3 333.0 L 749.4 325.0 L 756.4 299.0 L 762.9 357.0 L 769.4 314.0 L 775.4 338.0 L 791.1 330.0" fill="none" stroke="#f59e0b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 791.1 336.0 L 793.5 330.8 L 795.9 325.8 L 798.3 321.5 L 800.7 318.0 L 803.1 315.5 L 805.5 314.2 L 807.9 315.1 L 810.3 317.5 L 812.6 319.9 L 815.0 322.4 L 817.4 324.8 L 819.8 327.2 L 822.2 329.6 L 824.6 332.0 L 827.0 328.5 L 829.4 325.5 L 831.8 323.4 L 834.2 322.5 L 836.6 322.9 L 839.0 324.6 L 841.4 327.2 L 843.7 330.6 L 846.1 332.6 L 848.5 333.4 L 850.9 334.2 L 853.3 334.9 L 855.7 335.6 L 858.1 336.2 L 860.5 336.7 L 862.9 337.2 L 865.3 337.6 L 867.7 337.9 L 870.1 338.1 L 872.4 338.3 L 874.8 338.4 L 877.2 338.5 L 879.6 338.5 L 882.0 338.4 L 884.4 338.2 L 886.8 338.0 L 889.2 337.8 L 891.6 337.5 L 894.0 337.2 L 896.4 336.9 L 898.8 336.5 L 901.2 336.1 L 903.5 334.2 L 905.9 329.1 L 908.3 324.3 L 910.7 320.2 L 913.1 317.0 L 915.5 314.9 L 917.9 314.0 L 920.3 315.9 L 922.7 318.3 L 925.1 320.8 L 927.5 323.2 L 929.9 325.6 L 932.2 328.0 L 934.6 330.4 L 937.0 330.8 L 939.4 327.5 L 941.8 324.7 L 944.2 323.0 L 946.6 322.5 L 949.0 323.3 L 951.4 325.4 L 953.8 328.3 L 956.2 331.8 L 958.6 332.8 L 961.0 333.7 L 963.3 334.5 L 965.7 335.2 L 968.1 335.8 L 970.5 336.4 L 972.9 336.9 L 975.3 337.3 L 977.7 337.7 L 980.1 338.0 L 982.5 338.2 L 984.9 338.4 L 987.3 338.5 L 989.7 338.5 L 992.0 338.4 L 994.4 338.3 L 996.8 338.2 L 999.2 338.0 L 1001.6 337.7 L 1004.0 337.4 L 1006.4 337.1 L 1008.8 336.7 L 1011.2 336.4 L 1013.6 336.0 L 1016.0 332.5 L 1018.4 327.4 L 1020.8 322.8 L 1023.1 319.0 L 1025.5 316.2 L 1027.9 314.5 L 1030.3 314.3 L 1032.7 316.7 L 1035.1 319.1 L 1037.5 321.6 L 1039.9 324.0 L 1042.3 326.4 L 1044.7 328.8 L 1047.1 331.2 L 1049.5 329.7 L 1051.8 326.5 L 1054.2 324.0 L 1056.6 322.7 L 1059.0 322.6 L 1061.4 323.9 L 1063.8 326.3 L 1066.2 329.4 L 1068.6 332.2 L 1071.0 333.1 L 1073.4 334.0 L 1075.8 334.7 L 1078.2 335.4 L 1080.6 336.0 L 1082.9 336.6 L 1085.3 337.1 L 1087.7 337.5 L 1090.1 337.8 L 1092.5 338.1 L 1094.9 338.3 L 1097.3 338.4 L 1099.7 338.5 L 1102.1 338.5 L 1104.5 338.4 L 1106.9 338.3 L 1109.3 338.1 L 1111.6 337.9 L 1114.0 337.6 L 1116.4 337.3 L 1118.8 337.0 L 1121.2 336.6 L 1123.6 336.2 L 1126.0 336.0" fill="none" stroke="#f87171" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Peak marker on Boundary Tick (clean air gap below badge!) -->
+    <circle cx="756.4" cy="299" r="4" fill="#f59e0b"/>
+    <rect x="695" y="268" width="132" height="19" rx="5" fill="#2c200b" stroke="#f59e0b" stroke-width="0.9"/>
+    <text x="761" y="281" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#fcd34d">BOUNDARY TICK</text>
+
+    <!-- Zone micro-captions at bottom of oscilloscope -->
+    <text x="628" y="370" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#60a5fa">Left Ventricle · Micro-Texture</text>
+    <text x="761" y="370" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#fbbf24">Edge</text>
+    <text x="962" y="370" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#f87171">Aorta · Rhythmic Arterial Pulse</text>
+  </g>
+
+  <!-- CARD 03: GRADIUM REALTIME VOICE -->
+  <g id="card-03-voice">
+    <rect x="492" y="414" width="672" height="178" rx="16" fill="#161b22" stroke="#2b313a" stroke-width="1.2"/>
+    <!-- Header row -->
+    <circle cx="516" cy="438" r="4.5" fill="#10b981"/>
+    <text x="530" y="442" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11.5" font-weight="700" letter-spacing="1.1" fill="#34d399">03 · GRADIUM REALTIME VOICE</text>
+    <rect x="888" y="426" width="254" height="24" rx="12" fill="#0e2b22"/>
+    <text x="1015" y="442" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#6ee7b7">FINGERTIP-SYNCED TTS · HANDS-FREE STT</text>
+
+    <!-- Left Speech Waveform Box -->
+    <rect x="514" y="462" width="154" height="64" rx="10" fill="#0c0f14" stroke="#2b313a" stroke-width="1"/>
+      <rect x="528.0" y="488.0" width="5" height="12" rx="2.5" fill="#60a5fa"/>
+      <rect x="537.5" y="483.0" width="5" height="22" rx="2.5" fill="#34d399"/>
+      <rect x="547.0" y="477.0" width="5" height="34" rx="2.5" fill="#34d399"/>
+      <rect x="556.5" y="484.0" width="5" height="20" rx="2.5" fill="#60a5fa"/>
+      <rect x="566.0" y="474.0" width="5" height="40" rx="2.5" fill="#34d399"/>
+      <rect x="575.5" y="480.0" width="5" height="28" rx="2.5" fill="#34d399"/>
+      <rect x="585.0" y="486.0" width="5" height="16" rx="2.5" fill="#60a5fa"/>
+      <rect x="594.5" y="476.0" width="5" height="36" rx="2.5" fill="#34d399"/>
+      <rect x="604.0" y="472.0" width="5" height="44" rx="2.5" fill="#34d399"/>
+      <rect x="613.5" y="482.0" width="5" height="24" rx="2.5" fill="#60a5fa"/>
+      <rect x="623.0" y="479.0" width="5" height="30" rx="2.5" fill="#34d399"/>
+      <rect x="632.5" y="485.0" width="5" height="18" rx="2.5" fill="#34d399"/>
+      <rect x="642.0" y="481.0" width="5" height="26" rx="2.5" fill="#60a5fa"/>
+      <rect x="651.5" y="487.0" width="5" height="14" rx="2.5" fill="#34d399"/>
+
+    <!-- Right Quote Bubble -->
+    <rect x="680" y="462" width="462" height="64" rx="10" fill="#0c0f14" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="698" y="489" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#f2f1ee">“Aorta — carries oxygen-rich blood from</text>
+    <text x="698" y="511" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#f2f1ee">the left ventricle to the body.”</text>
+
+    <!-- Bottom Interactive Follow-Up Row -->
+    <rect x="514" y="538" width="322" height="34" rx="9" fill="#1e2532" stroke="#2b313a" stroke-width="1"/>
+    <circle cx="532" cy="555" r="4" fill="#3b82f6"/>
+    <text x="544" y="559" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#9ca3af">Voice Q&amp;A: “Where does this go next?”</text>
+
+    <rect x="850" y="538" width="292" height="34" rx="9" fill="#1e2532" stroke="#2b313a" stroke-width="1"/>
+    <text x="996" y="559" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#9ca3af">STREAMING TTS · SEMANTIC VAD</text>
+  </g>
+</svg>

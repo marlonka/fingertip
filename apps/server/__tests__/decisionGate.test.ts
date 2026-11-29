@@ -351,6 +351,41 @@ describe('blind tactile prompt compiler (outer-contour silhouette & natural spee
       expect(compiled.prompt.toLowerCase()).not.toContain('labelled');
     }
   );
+
+  it('compiles reference-image portrait prompts without artificial line caps and respects labels flag', async () => {
+    const gemini = new GeminiTriadService({ apiKey: '' });
+    const dummyImage = { base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', mimeType: 'image/png' as const };
+
+    const unlabeled = await gemini.compileEspressoPrompt({
+      userPrompt: '',
+      image: dummyImage,
+      targetMode: 'espresso_ref',
+      language: 'en',
+      appLocale: 'en',
+      labels: false,
+    });
+    expect(unlabeled.kind).toBe('drawing');
+    expect(unlabeled.useReferenceImage).toBe(true);
+    expect(unlabeled.prompt).toContain('thick black outer silhouette contour');
+    expect(unlabeled.prompt).toContain('facial contours');
+    expect(unlabeled.prompt).toContain('strictly zero text labels');
+    expect(unlabeled.prompt).not.toMatch(/4 to [78]|2 to 4/i);
+
+    const labeled = await gemini.compileEspressoPrompt({
+      userPrompt: 'smiling relative with glasses',
+      image: dummyImage,
+      targetMode: 'espresso_ref',
+      language: 'de',
+      appLocale: 'de',
+      labels: true,
+    });
+    expect(labeled.kind).toBe('drawing');
+    expect(labeled.useReferenceImage).toBe(true);
+    expect(labeled.prompt.toLowerCase()).toContain('smiling relative with glasses');
+    expect(labeled.prompt).toContain('thick black outer silhouette contour');
+    expect(labeled.prompt).not.toContain('strictly zero text labels');
+    expect(labeled.prompt).not.toMatch(/4 to [78]|2 to 4/i);
+  });
 });
 
 describe('extractTextForBraille (Gemini 4 Neon v1 UserInputStep, 403 Hydrogen fallback, EN/DE & empty text)', () => {

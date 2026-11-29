@@ -11,6 +11,7 @@ import {
   lensUpgradeRequestSchema,
   renderMacroBraillePlateSvg,
   stripImageDataUrlPrefix,
+  type AppLocale,
   type BrailleDocument,
   type DetectedImageMime,
   type LensAnalyzeResponse,
@@ -22,6 +23,7 @@ import { boundedBodyLimit, requireJudgeUnlock, zodProblemHook } from '../lib/rou
 import {
   inferPlateCategory,
   type BrailleExtractResult,
+  type CompiledEspressoPrompt,
   type GeminiTriadService,
 } from '../services/gemini.js';
 import {
@@ -150,6 +152,70 @@ async function buildAndSaveBraillePlate(params: {
   return { plate, brailleDocument };
 }
 
+async function buildAndSaveEspressoPlate(params: {
+  readonly deps: LensRouteDeps;
+  readonly compiled: CompiledEspressoPrompt;
+  readonly espressoResult: EspressoGenerateResult;
+  readonly resolvedKind: Exclude<TactilePlate['kind'], 'scene_polygons'>;
+  readonly language: TactilePlate['language'];
+  readonly appLocale: AppLocale;
+  readonly startedAtMs: number;
+}): Promise<TactilePlate> {
+  const { deps, compiled, espressoResult, resolvedKind, language, appLocale, startedAtMs } = params;
+  const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const sanitized = deps.sanitizeSvg(espressoResult.svg, { diagramId: plateId });
+
+  const livingAid = await deps.gemini.bindLivingAidSpec({
+    title: compiled.title,
+    prompt: compiled.prompt,
+    kind: resolvedKind,
+    appLocale,
+    viewBox: sanitized.viewBox,
+    clusterSummaryJson: sanitized.clusterSummaryJson,
+    clusters: sanitized.clusters,
+    textLabels: sanitized.textLabels,
+    photoBytes: espressoResult.photoBytes ?? null,
+  });
+
+  let photoUrl: string | null = null;
+  if (
+    espressoResult.photoBytes &&
+    espressoResult.photoBytes.byteLength > 0 &&
+    deps.savePhotoBytes
+  ) {
+    photoUrl = await deps.savePhotoBytes(espressoResult.photoBytes, plateId);
+  }
+
+  const plate: TactilePlate = {
+    id: plateId,
+    slug: buildSafeSlug(compiled.title, plateId),
+    title: compiled.title,
+    ...(compiled.titleDe ? { titleDe: compiled.titleDe } : {}),
+    prompt: compiled.prompt,
+    kind: resolvedKind,
+    category: inferPlateCategory(resolvedKind, compiled.prompt),
+    language,
+    svg: sanitized.svg,
+    viewBox: sanitized.viewBox,
+    photoUrl,
+    ...(espressoResult.photoWidth !== undefined
+      ? { photoWidth: espressoResult.photoWidth }
+      : {}),
+    ...(espressoResult.photoHeight !== undefined
+      ? { photoHeight: espressoResult.photoHeight }
+      : {}),
+    livingAid,
+    citations: [],
+    isPublic: false,
+    isSeeded: false,
+    generationMs: espressoResult.generationMs ?? Date.now() - startedAtMs,
+    createdAt: new Date().toISOString(),
+  };
+
+  await deps.savePlate(plate);
+  return plate;
+}
+
 export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
   app.post(
     '/api/lens/analyze',
@@ -229,6 +295,66 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             suggestedUpgradeMode: 'none',
             hasReadableText: extracted.fullText.trim().length > 0,
             brailleDocument,
+          };
+
+          return c.json(response, 200);
+        }
+
+        if (payload.mode === 'espresso_ref') {
+          // 1-step direct F13 Espresso Reference-Image Drawing flow (Lane 3a)
+          const [decision, compiled] = await Promise.all([
+            deps.gemini.evaluateDecisionGate({
+              prompt: payload.prompt,
+              image: { base64: cleanBase64, mimeType: verifiedMime },
+              fallbackLocale: payload.appLocale,
+            }),
+            deps.gemini.compileEspressoPrompt({
+              userPrompt: payload.prompt,
+              image: { base64: cleanBase64, mimeType: verifiedMime },
+              targetMode: 'espresso_ref',
+              language: payload.language,
+              appLocale: payload.appLocale,
+              labels: false,
+            }),
+          ]);
+
+          const espressoResult = await deps.generateEspresso({
+            prompt: compiled.prompt,
+            labels: false,
+            language: payload.language,
+            photo: true,
+            referenceImage: {
+              bytes: decodedBytes,
+              mimeType: verifiedMime,
+            },
+          });
+
+          const plate = await buildAndSaveEspressoPlate({
+            deps,
+            compiled,
+            espressoResult,
+            resolvedKind: 'drawing',
+            language: payload.language,
+            appLocale: payload.appLocale,
+            startedAtMs,
+          });
+
+          const displayTitle =
+            payload.appLocale === 'de' ? compiled.titleDe || compiled.title : compiled.title;
+          const headline =
+            payload.appLocale === 'de'
+              ? `${displayTitle} als Tastzeichnung bereit. Fahre über den Umriss und zoome für Details.`
+              : `${displayTitle} tactile drawing ready. Sweep the contour and pinch to zoom for details.`;
+
+          const response: LensAnalyzeResponse = {
+            captureId,
+            lane: 'lane_3a_ref_drawing',
+            frameQuality: decision.frameQuality ?? 'good',
+            ...(decision.coachingTip ? { coachingTip: decision.coachingTip } : {}),
+            headline,
+            plate,
+            canUpgradeToEspresso: false,
+            suggestedUpgradeMode: 'none',
           };
 
           return c.json(response, 200);
@@ -348,8 +474,6 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           decision.lane === 'lane_2_polygons'
         ) {
           suggestedUpgradeMode = 'none';
-        } else if (payload.mode === 'espresso_ref') {
-          suggestedUpgradeMode = 'espresso_ref';
         } else if (payload.mode === 'espresso_diagram') {
           suggestedUpgradeMode = 'espresso_diagram';
         } else if (decision.lane === 'lane_3a_ref_drawing') {
@@ -381,6 +505,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
         deps.logger?.error?.(
           {
             path: '/api/lens/analyze',
+            mode: payload.mode,
             reason: err instanceof Error ? err.message : 'lens_analyze_failed',
           },
           'Lens scene analysis failed'
@@ -471,6 +596,7 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
             photo: payload.photo,
             referenceImage: {
               bytes: capture.bytes,
+              mimeType: verifiedMime,
             },
           });
         } else {
@@ -499,58 +625,17 @@ export function registerLensRoutes(app: Hono, deps: LensRouteDeps): void {
           }
         }
 
-        const plateId = `pl_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-        const sanitized = deps.sanitizeSvg(espressoResult.svg, { diagramId: plateId });
-
-        let photoUrl: string | null = null;
-        if (
-          espressoResult.photoBytes &&
-          espressoResult.photoBytes.byteLength > 0 &&
-          deps.savePhotoBytes
-        ) {
-          photoUrl = await deps.savePhotoBytes(espressoResult.photoBytes, plateId);
-        }
-
         const resolvedKind = payload.mode === 'espresso_ref' ? 'drawing' : compiled.kind;
-        const livingAid = await deps.gemini.bindLivingAidSpec({
-          title: compiled.title,
-          prompt: compiled.prompt,
-          kind: resolvedKind,
+        const plate = await buildAndSaveEspressoPlate({
+          deps,
+          compiled,
+          espressoResult,
+          resolvedKind,
+          language: payload.language,
           appLocale: payload.appLocale,
-          viewBox: sanitized.viewBox,
-          clusterSummaryJson: sanitized.clusterSummaryJson,
-          clusters: sanitized.clusters,
-          textLabels: sanitized.textLabels,
-          photoBytes: espressoResult.photoBytes ?? null,
+          startedAtMs,
         });
 
-        const plate: TactilePlate = {
-          id: plateId,
-          slug: buildSafeSlug(compiled.title, plateId),
-          title: compiled.title,
-          ...(compiled.titleDe ? { titleDe: compiled.titleDe } : {}),
-          prompt: compiled.prompt,
-          kind: resolvedKind,
-          category: inferPlateCategory(resolvedKind, compiled.prompt),
-          language: payload.language,
-          svg: sanitized.svg,
-          viewBox: sanitized.viewBox,
-          photoUrl,
-          ...(espressoResult.photoWidth !== undefined
-            ? { photoWidth: espressoResult.photoWidth }
-            : {}),
-          ...(espressoResult.photoHeight !== undefined
-            ? { photoHeight: espressoResult.photoHeight }
-            : {}),
-          livingAid,
-          citations: [],
-          isPublic: false,
-          isSeeded: false,
-          generationMs: espressoResult.generationMs ?? Date.now() - startedAtMs,
-          createdAt: new Date().toISOString(),
-        };
-
-        await deps.savePlate(plate);
         return c.json({ plate }, 200);
       } catch (err) {
         deps.logger?.error?.(
