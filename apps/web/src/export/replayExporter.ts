@@ -10,6 +10,7 @@ import {
 } from '../engine/svgPath2dExtractor';
 import { resolveAssetUrl } from '../platform/apiClient';
 import type { WonderTracePoint } from '../state/plateStore';
+import { sanitizeFilenameSlug } from './filenameSlug';
 
 export interface WonderReelResult {
   blob: Blob;
@@ -63,11 +64,6 @@ function clamp01(value: number): number {
 function easeExpoOut(t: number): number {
   const clamped = clamp01(t);
   return clamped >= 1 ? 1 : 1 - Math.pow(2, -10 * clamped);
-}
-
-function sanitizeSlug(slug: string): string {
-  const cleaned = slug.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-  return cleaned.length > 0 ? cleaned : 'tactile-plate';
 }
 
 function resolveShareUrl(plate: TactilePlate, explicitUrl?: string): string {
@@ -980,7 +976,7 @@ export async function exportWonderReel(
 ): Promise<WonderReelResult> {
   const locale: AppLocale = options?.locale ?? 'en';
   const shareUrl = resolveShareUrl(plate, options?.shareUrl);
-  const slug = sanitizeSlug(plate.slug);
+  const slug = sanitizeFilenameSlug(plate.slug, 'tactile-plate');
 
   if (typeof document === 'undefined') {
     throw new Error('Wonder Reel export requires a browser document context.');

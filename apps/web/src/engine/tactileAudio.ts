@@ -1,37 +1,9 @@
-import {
-  TACTILE_CONSTANTS,
-  type SurfaceMaterial,
-  type SvgPoint,
-} from '@fingertip/shared';
-import { FourierTimbreSynth } from './fourierTimbre';
 import type { FrameEdge } from './orientationAids';
 
 export type VoiceChimeKind = 'mic_open' | 'confirm' | 'arrival';
 
-interface MaterialFrictionPreset {
-  readonly id: number;
-  readonly brightness: number;
-  readonly resonance: number;
-  readonly grainHz: number;
-  readonly grainDepth: number;
-  readonly gain: number;
-}
-
-const MATERIAL_PRESETS: Record<SurfaceMaterial, MaterialFrictionPreset> = {
-  smooth: { id: 0, brightness: 1050, resonance: 0.9, grainHz: 24, grainDepth: 0.12, gain: 0.34 },
-  paper: { id: 1, brightness: 2650, resonance: 1.6, grainHz: 78, grainDepth: 0.38, gain: 0.42 },
-  metal: { id: 2, brightness: 4100, resonance: 5.5, grainHz: 112, grainDepth: 0.32, gain: 0.36 },
-  organic: { id: 3, brightness: 920, resonance: 1.3, grainHz: 32, grainDepth: 0.24, gain: 0.44 },
-  water: { id: 4, brightness: 1650, resonance: 3.4, grainHz: 46, grainDepth: 0.36, gain: 0.40 },
-  wood: { id: 5, brightness: 1380, resonance: 2.2, grainHz: 58, grainDepth: 0.48, gain: 0.46 },
-  stone: { id: 6, brightness: 2950, resonance: 1.9, grainHz: 96, grainDepth: 0.56, gain: 0.42 },
-  hazard: { id: 7, brightness: 2200, resonance: 3.8, grainHz: 145, grainDepth: 0.65, gain: 0.46 },
-  string: { id: 8, brightness: 3400, resonance: 4.8, grainHz: 120, grainDepth: 0.28, gain: 0.32 },
-};
-
 // -14 dB ducking gain while Gradium TTS speaks
 const VOICE_DUCK_GAIN = Math.pow(10, -14 / 20);
-const WORKLET_URL = '/worklets/tactile-friction.js';
 const MAX_PLUCK_BUFFER_CACHE = 32;
 // D major pentatonic spanning ~293 Hz (bottom, yNorm = 1) to 880 Hz (top, yNorm = 0)
 const SPATIAL_BEACON_PENTATONIC_HZ: readonly number[] = [
@@ -69,13 +41,12 @@ function setSafariAudioSessionType(type: 'playback' | 'play-and-record'): void {
 
 /**
  * Sub-10ms Web Audio tactile synthesizer:
- * - Static AudioWorklet velocity-coupled surface friction
- * - 18ms woodblock ridge tick + 80Hz chassis thump
+ * - 2-tier outer silhouette knock & inner structural tap + Raised-Ink spatial ridge trace
  * - Karplus-Strong plucked acoustic strings
- * - <15ms Fourier contour harmonic synth
- * - Continuous chart x-pitch glide
+ * - Continuous chart x-pitch glide & ruler detents
  * - 72-150 BPM cardiac lub-dub pulse
- * - Sonoice sonar & 90Hz bezel frame knock
+ * - Sonar beacon & 90Hz bezel frame knock
+ * - Braille navigation earcons & Talk-button dock seam cues
  * - -14 dB synth ducking while Gradium speaks
  * - iOS Safari navigator.audioSession loudspeaker guard
  */
@@ -84,9 +55,6 @@ export class TactileAudioEngine {
   private masterGain: GainNode | null = null;
   private synthBus: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
-  private frictionNode: AudioWorkletNode | null = null;
-  private frictionPanner: StereoPannerNode | null = null;
-  private fourierSynth: FourierTimbreSynth | null = null;
 
   private chartOsc: OscillatorNode | null = null;
   private chartHarmOsc: OscillatorNode | null = null;
@@ -102,8 +70,6 @@ export class TactileAudioEngine {
   private ridgeGain: GainNode | null = null;
   private ridgePanner: StereoPannerNode | null = null;
 
-  private workletLoaded = false;
-  private workletLoadingPromise: Promise<boolean> | null = null;
   private readonly pluckBufferCache = new Map<string, AudioBuffer>();
   private shutterNoiseBuffer: AudioBuffer | null = null;
   private muted = false;
@@ -155,7 +121,6 @@ export class TactileAudioEngine {
       this.compressor = compressor;
       this.masterGain = masterGain;
       this.synthBus = synthBus;
-      this.fourierSynth = new FourierTimbreSynth(ctx, synthBus);
       return ctx;
     } catch {
       return null;
@@ -203,49 +168,7 @@ export class TactileAudioEngine {
       }
     }
 
-    await this.ensureWorkletLoaded();
     return this.ctx;
-  }
-
-  async ensureWorkletLoaded(): Promise<boolean> {
-    if (this.workletLoaded) {
-      return true;
-    }
-    if (!this.ctx || !this.ctx.audioWorklet || !this.synthBus) {
-      return false;
-    }
-    if (this.workletLoadingPromise) {
-      return this.workletLoadingPromise;
-    }
-
-    this.workletLoadingPromise = (async () => {
-      try {
-        await this.ctx!.audioWorklet.addModule(WORKLET_URL);
-        if (this.disposed || !this.ctx || !this.synthBus) {
-          return false;
-        }
-        const node = new AudioWorkletNode(this.ctx, 'tactile-friction-processor', {
-          numberOfInputs: 0,
-          numberOfOutputs: 1,
-          outputChannelCount: [2],
-        });
-
-        const dest = this.createPannedDest(this.ctx, this.synthBus, 0);
-        node.connect(dest);
-        this.frictionPanner = dest !== this.synthBus ? (dest as StereoPannerNode) : null;
-
-        this.frictionNode = node;
-        this.workletLoaded = true;
-        return true;
-      } catch {
-        this.workletLoaded = false;
-        return false;
-      } finally {
-        this.workletLoadingPromise = null;
-      }
-    })();
-
-    return this.workletLoadingPromise;
   }
 
   enterMicCaptureMode(): void {
@@ -272,98 +195,6 @@ export class TactileAudioEngine {
     if (this.ctx && this.synthBus) {
       this.synthBus.gain.setTargetAtTime(target, this.ctx.currentTime, speaking ? 0.02 : 0.08);
     }
-    if (this.ctx && this.frictionNode) {
-      const duckParam = this.frictionNode.parameters.get('ducking');
-      duckParam?.setTargetAtTime(target, this.ctx.currentTime, 0.025);
-    }
-  }
-
-  updateFriction(
-    material: SurfaceMaterial,
-    velocityPxPerSec: number,
-    pan = 0,
-    active = true
-  ): void {
-    if (!this.ctx || !this.frictionNode || this.muted) {
-      return;
-    }
-    const now = this.ctx.currentTime;
-    const preset = MATERIAL_PRESETS[material];
-    const moving = active && velocityPxPerSec >= TACTILE_CONSTANTS.MOTION_ACTIVE_MIN_PX_PER_SEC;
-    const velNorm = moving ? Math.min(1, velocityPxPerSec / 360) : 0;
-
-    const params = this.frictionNode.parameters;
-    params.get('velocity')?.setTargetAtTime(velNorm, now, 0.012);
-    params.get('gain')?.setTargetAtTime(moving ? preset.gain : 0, now, 0.015);
-    params.get('brightness')?.setTargetAtTime(preset.brightness, now, 0.02);
-    params.get('resonance')?.setTargetAtTime(preset.resonance, now, 0.02);
-    params.get('grainHz')?.setTargetAtTime(preset.grainHz, now, 0.02);
-    params.get('grainDepth')?.setTargetAtTime(preset.grainDepth, now, 0.02);
-    params.get('materialId')?.setValueAtTime(preset.id, now);
-
-    if (this.frictionPanner) {
-      this.frictionPanner.pan.setTargetAtTime(Math.min(0.85, Math.max(-0.85, pan)), now, 0.02);
-    }
-  }
-
-  /**
-   * 18ms woodblock ridge notch + 80Hz chassis thump (works on iOS Safari without vibrate API).
-   */
-  playEdgeTick(intensity = 0.85, pan = 0): void {
-    if (!this.ctx || !this.synthBus || this.muted) {
-      return;
-    }
-    const now = this.ctx.currentTime;
-    const clamped = Math.min(1, Math.max(0.15, intensity));
-
-    // 1. 18ms crisp woodblock ridge tick (~1380 Hz)
-    const tickOsc = this.ctx.createOscillator();
-    const tickFilter = this.ctx.createBiquadFilter();
-    const tickGain = this.ctx.createGain();
-    tickOsc.type = 'triangle';
-    tickOsc.frequency.setValueAtTime(1420, now);
-    tickOsc.frequency.exponentialRampToValueAtTime(920, now + 0.018);
-    tickFilter.type = 'bandpass';
-    tickFilter.frequency.setValueAtTime(1350, now);
-    tickFilter.Q.setValueAtTime(3.2, now);
-    tickGain.gain.setValueAtTime(0.0001, now);
-    tickGain.gain.linearRampToValueAtTime(0.28 * clamped, now + 0.002);
-    tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
-
-    // 2. 80Hz chassis tactile thump
-    const thumpOsc = this.ctx.createOscillator();
-    const thumpGain = this.ctx.createGain();
-    thumpOsc.type = 'sine';
-    thumpOsc.frequency.setValueAtTime(92, now);
-    thumpOsc.frequency.exponentialRampToValueAtTime(64, now + 0.042);
-    thumpGain.gain.setValueAtTime(0.0001, now);
-    thumpGain.gain.linearRampToValueAtTime(0.32 * clamped, now + 0.003);
-    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
-
-    const synthBus = this.synthBus;
-    const dest = this.createPannedDest(this.ctx, synthBus, pan, now);
-
-    tickOsc.connect(tickFilter);
-    tickFilter.connect(tickGain);
-    tickGain.connect(dest);
-    thumpOsc.connect(thumpGain);
-    thumpGain.connect(dest);
-
-    thumpOsc.onended = () => {
-      tickOsc.disconnect();
-      tickFilter.disconnect();
-      tickGain.disconnect();
-      thumpOsc.disconnect();
-      thumpGain.disconnect();
-      if (dest !== synthBus) {
-        dest.disconnect();
-      }
-    };
-
-    tickOsc.start(now);
-    tickOsc.stop(now + 0.022);
-    thumpOsc.start(now);
-    thumpOsc.stop(now + 0.05);
   }
 
   /**
@@ -1023,31 +854,6 @@ export class TactileAudioEngine {
     };
 
     src.start(now);
-  }
-
-  updateContourTimbre(
-    contourKey: string,
-    points: readonly SvgPoint[],
-    velocityNorm: number,
-    pan = 0,
-    baseHz = 220
-  ): void {
-    if (!this.fourierSynth || this.muted) {
-      return;
-    }
-    this.fourierSynth.update(contourKey, points, velocityNorm, pan, baseHz);
-  }
-
-  triggerContourAccent(
-    contourKey: string,
-    points: readonly SvgPoint[],
-    pan = 0,
-    baseHz = 240
-  ): void {
-    if (!this.fourierSynth || this.muted) {
-      return;
-    }
-    this.fourierSynth.triggerAccent(contourKey, points, pan, baseHz);
   }
 
   /**
@@ -1896,18 +1702,8 @@ export class TactileAudioEngine {
     }
   }
 
-  silenceContourTimbre(): void {
-    this.fourierSynth?.silence();
-  }
-
   silenceSurfaceContinuous(): void {
     this.silenceRidgeTrace();
-    if (this.ctx && this.frictionNode) {
-      const now = this.ctx.currentTime;
-      this.frictionNode.parameters.get('velocity')?.setTargetAtTime(0, now, 0.015);
-      this.frictionNode.parameters.get('gain')?.setTargetAtTime(0, now, 0.015);
-    }
-    this.fourierSynth?.silence();
   }
 
   silenceContinuous(): void {
@@ -1920,20 +1716,6 @@ export class TactileAudioEngine {
   dispose(): void {
     this.disposed = true;
     this.silenceContinuous();
-    this.fourierSynth?.dispose();
-    this.fourierSynth = null;
-
-    if (this.frictionNode) {
-      try {
-        this.frictionNode.port.postMessage({ type: 'dispose' });
-        this.frictionNode.disconnect();
-      } catch {
-        // Ignore worklet teardown error.
-      }
-      this.frictionNode = null;
-    }
-    this.frictionPanner?.disconnect();
-    this.frictionPanner = null;
 
     if (this.ridgeOsc) {
       try {
@@ -2009,6 +1791,5 @@ export class TactileAudioEngine {
     }
     this.pluckBufferCache.clear();
     this.shutterNoiseBuffer = null;
-    this.workletLoaded = false;
   }
 }

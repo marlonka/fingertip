@@ -3,8 +3,6 @@ import {
   type AppLocale,
   type ExploreRequest,
   type ExploreSseEvent,
-  type FingerQueryRequest,
-  type FingerQueryResponse,
   type JudgeUnlockRequest,
   type JudgeUnlockResponse,
   type LensAnalyzeRequest,
@@ -639,21 +637,6 @@ export async function fetchMapsPrewalk(
       body: JSON.stringify(req),
     },
     ESPRESSO_TIMEOUT_MS,
-    signal
-  );
-}
-
-export async function askFingerQuery(
-  req: FingerQueryRequest,
-  signal?: AbortSignal
-): Promise<FingerQueryResponse> {
-  return fetchJson<FingerQueryResponse>(
-    '/api/explore/query',
-    {
-      method: 'POST',
-      body: JSON.stringify(req),
-    },
-    HEAVY_AI_TIMEOUT_MS,
     signal
   );
 }

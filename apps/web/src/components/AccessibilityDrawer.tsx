@@ -6,7 +6,6 @@ import { useA11yStore, type SpeechVerbosity } from '../state/a11yStore';
 export interface AccessibilityDrawerProps {
   open: boolean;
   onClose: () => void;
-  onOpenGesturesHelp?: () => void;
   previousFocusRef?: MutableRefObject<HTMLElement | null>;
 }
 

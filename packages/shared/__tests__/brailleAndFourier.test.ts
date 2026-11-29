@@ -3,11 +3,6 @@ import {
   buildBraillePlateRegions,
   buildSortedChartLut,
   compileBrailleCells,
-  computeFrequencyDomainEnergy,
-  computePowerSpectrum,
-  computeTimeDomainEnergy,
-  extractContourHarmonics,
-  fftRadix2,
   maskToDotNumbers,
   maskToUnicodeBraille,
   renderMacroBraillePlateSvg,
@@ -243,92 +238,7 @@ describe('DIN 32976 / ISO 17351 Marburg-Medium Braille compiler', () => {
   });
 });
 
-describe('Radix-2 FFT, contour harmonic descriptors, and chart LUT DSP', () => {
-  it('preserves Parseval energy invariance and rejects invalid FFT lengths', () => {
-    const n = 256;
-    const real = new Float64Array(n);
-    const imag = new Float64Array(n);
-
-    for (let i = 0; i < n; i += 1) {
-      const t = (2 * Math.PI * i) / n;
-      real.fill(1.25 + 2.0 * Math.cos(3 * t) - 0.7 * Math.sin(11 * t), i, i + 1);
-      imag.fill(0.5 * Math.sin(5 * t) + 0.3 * Math.cos(19 * t), i, i + 1);
-    }
-
-    const timeEnergy = computeTimeDomainEnergy(real, imag);
-    const spectrum = fftRadix2(real, imag);
-    const freqEnergy = computeFrequencyDomainEnergy(spectrum.real, spectrum.imag);
-
-    expect(Math.abs(timeEnergy - freqEnergy) / timeEnergy).toBeLessThan(1e-10);
-    expect(() => fftRadix2(new Float64Array(12))).toThrow(RangeError);
-    expect(() => fftRadix2(new Float64Array(8), new Float64Array(4))).toThrow(RangeError);
-  });
-
-  it('concentrates a pure sinusoid into its exact symmetric frequency bins', () => {
-    const n = 128;
-    const targetBin = 7;
-    const signal = new Float64Array(n);
-    for (let i = 0; i < n; i += 1) {
-      signal.fill(Math.cos((2 * Math.PI * targetBin * i) / n), i, i + 1);
-    }
-
-    const { real, imag } = fftRadix2(signal);
-    const power = computePowerSpectrum(real, imag);
-
-    const posPower = power.at(targetBin) ?? 0;
-    const negPower = power.at(n - targetBin) ?? 0;
-    let totalPower = 0;
-    let maxLeakage = 0;
-
-    for (let k = 0; k < n; k += 1) {
-      const binPower = power.at(k) ?? 0;
-      totalPower += binPower;
-      if (k !== targetBin && k !== n - targetBin && binPower > maxLeakage) {
-        maxLeakage = binPower;
-      }
-    }
-
-    expect(posPower).toBeCloseTo((n / 2) ** 2, 6);
-    expect(negPower).toBeCloseTo((n / 2) ** 2, 6);
-    expect((posPower + negPower) / totalPower).toBeGreaterThan(0.999999);
-    expect(maxLeakage).toBeLessThan(1e-10);
-  });
-
-  it('distinguishes smooth circles from jagged polygons by circularity and roughness', () => {
-    const circlePts: SvgPoint[] = [];
-    for (let i = 0; i <= 128; i += 1) {
-      const theta = (2 * Math.PI * i) / 128;
-      circlePts.push({ x: 500 + Math.cos(theta) * 200, y: 500 + Math.sin(theta) * 200 });
-    }
-
-    const starPts: SvgPoint[] = [];
-    const starSpikes = 6;
-    for (let i = 0; i <= starSpikes * 2; i += 1) {
-      const theta = (Math.PI * i) / starSpikes;
-      const radius = i % 2 === 0 ? 220 : 75;
-      starPts.push({ x: 500 + Math.cos(theta) * radius, y: 500 + Math.sin(theta) * radius });
-    }
-
-    const squarePts: SvgPoint[] = [
-      { x: 100, y: 100 },
-      { x: 400, y: 100 },
-      { x: 400, y: 400 },
-      { x: 100, y: 400 },
-      { x: 100, y: 100 },
-    ];
-
-    const circle = extractContourHarmonics(circlePts, 64, 12);
-    const star = extractContourHarmonics(starPts, 64, 12);
-    const square = extractContourHarmonics(squarePts, 64, 12);
-
-    expect(circle.circularity).toBeGreaterThan(0.9);
-    expect(circle.roughness).toBeLessThan(0.05);
-    expect(star.roughness).toBeGreaterThan(circle.roughness + 0.15);
-    expect(star.circularity).toBeLessThan(circle.circularity - 0.15);
-    expect(square.roughness).toBeGreaterThan(circle.roughness);
-    expect(square.circularity).toBeLessThan(circle.circularity);
-  });
-
+describe('Chart LUT DSP', () => {
   it('sorts unsorted chart points into a monotonic LUT with exact interpolation and clamping', () => {
     const unsorted: SvgPoint[] = [
       { x: 100, y: 300 },

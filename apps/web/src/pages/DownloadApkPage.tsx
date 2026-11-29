@@ -217,7 +217,6 @@ export function DownloadApkPage() {
           <section className="grid grid-cols-1 border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col items-center justify-center border-b-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[var(--ft-surface-inset)] p-[20px] md:border-b-0 md:border-r-[length:var(--ft-hairline-width)] md:p-8">
               <div
-                data-curtain-hide="true"
                 className="relative max-w-full border-[length:var(--ft-hairline-width)] border-[var(--ft-hairline)] bg-[#FFFFFF] p-[16px]"
               >
                 <F13FiducialDots variant="outer" />

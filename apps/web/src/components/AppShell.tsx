@@ -16,8 +16,6 @@ import { usePlateStore } from '../state/plateStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { FingertipMark } from './F13Icons';
 
-export const OPEN_GESTURES_HELP_EVENT = 'fingertip:openGesturesHelp';
-
 export type AppPrimaryTab = 'explore' | 'lens' | 'maps' | 'commons';
 
 export interface AppShellProps {

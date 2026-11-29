@@ -184,9 +184,11 @@ async function assertGesturesHelpModal(
     helpDialog.getByRole('heading', { name: 'Touch & keyboard guide' })
   ).toBeVisible();
   await expect(helpDialog).toContainText(/Magic Tap/i);
-  await expect(helpDialog).toContainText(/Screen Curtain/i);
+  await expect(helpDialog).toContainText(/Speak plate overview/i);
+  await expect(helpDialog).toContainText(/Silence speech/i);
   await expect(helpDialog).toContainText(/Around me/i);
   await expect(helpDialog).toContainText(/directional sonar beacon/i);
+  await expect(helpDialog).not.toContainText(/Screen Curtain/i);
   await expect(helpDialog).not.toContainText(/Sonoice/i);
   await expect(helpDialog).not.toContainText(/500%\s*zoom/i);
 

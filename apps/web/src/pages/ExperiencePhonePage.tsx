@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import {
   EXPERIENCE_WS_LIMITS,
-  PLATE_SLUG_REGEX,
   type AppLocale,
   type AudienceClientMessage,
   type AudienceServerMessage,
@@ -12,6 +11,12 @@ import {
 import { announceToAT } from '../platform/a11yAnnouncer';
 import { fetchPlateBySlug, getWsUrl, resolveSafeShareUrl } from '../platform/apiClient';
 import { subscribeHardwareActions } from '../platform/hardwareKeys';
+import {
+  isBoundedString,
+  isFiniteNumberInRange,
+  isPlainRecord,
+  isValidPlateSlug,
+} from '../platform/wsGuards';
 import { useA11yStore } from '../state/a11yStore';
 import { usePlateStore, type WonderTracePoint } from '../state/plateStore';
 import type {
@@ -83,24 +88,8 @@ function quantizeUnit(value: number): number {
   return Math.round(clamped * 1000) / 1000;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isExperiencePhase(value: unknown): value is ExperiencePhase {
   return typeof value === 'string' && VALID_EXPERIENCE_PHASES.has(value as ExperiencePhase);
-}
-
-function isBoundedString(value: unknown, minLen: number, maxLen: number): value is string {
-  return typeof value === 'string' && value.length >= minLen && value.length <= maxLen;
-}
-
-function isValidPlateSlug(value: unknown): value is string {
-  return typeof value === 'string' && PLATE_SLUG_REGEX.test(value);
-}
-
-function isFiniteNumberInRange(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 
 function parseAudienceServerMessage(raw: string): AudienceServerMessage | null {

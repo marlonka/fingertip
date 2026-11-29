@@ -6,6 +6,7 @@ import {
   type BrailleLayoutResult,
   type TactilePlate,
 } from '@fingertip/shared';
+import { sanitizeFilenameSlug } from './filenameSlug';
 
 export interface SwellPaperCompileOptions {
   locale?: AppLocale;
@@ -81,15 +82,6 @@ function escapeXml(value: string): string {
 
 function fmt(value: number): string {
   return Number(value.toFixed(3)).toString();
-}
-
-function sanitizeFilenameSlug(raw: string): string {
-  const cleaned = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
-  return cleaned.length > 0 ? cleaned : 'fingertip-plate';
 }
 
 function isWhitespaceCode(code: number): boolean {
