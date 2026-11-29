@@ -20,13 +20,12 @@ RUN npm run build --workspace=@fingertip/shared \
 
 FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
 RUN apk upgrade --no-cache \
- && mkdir -p /app /data/photos \
+ && mkdir -p /app /data \
  && chown -R node:node /app /data
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
-    DB_PATH=/data/fingertip.sqlite \
-    PHOTOS_DIR=/data/photos
+    DB_PATH=/data/fingertip.sqlite
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/packages/shared/package.json ./packages/shared/

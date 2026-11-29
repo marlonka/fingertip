@@ -11,7 +11,6 @@ primary_region = "fra"
   NODE_ENV = "production"
   PORT = "3000"
   DB_PATH = "/data/fingertip.sqlite"
-  PHOTOS_DIR = "/data/photos"
 
 [[mounts]]
   source = "fingertip_data"
