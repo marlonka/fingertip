@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import {
-  SUPPORTED_APP_LOCALES,
   TACTILE_CONSTANTS,
   type AppLocale,
   type ThemeId,
@@ -33,6 +32,7 @@ export interface A11yState {
 }
 
 const LOCKED_THEME: ThemeId = 'f13-signature';
+const LOCKED_LOCALE: AppLocale = 'en';
 
 const A11Y_STORAGE = {
   theme: 'ft.a11y.theme',
@@ -70,10 +70,6 @@ function safeStorageSet(key: string, value: string): void {
   }
 }
 
-function isAppLocale(value: string | null): value is AppLocale {
-  return value !== null && (SUPPORTED_APP_LOCALES as readonly string[]).includes(value);
-}
-
 function isSpeechVerbosity(value: string | null): value is SpeechVerbosity {
   return value !== null && (SPEECH_VERBOSITY_VALUES as readonly string[]).includes(value);
 }
@@ -97,6 +93,7 @@ function normalizeSpeechRate(rate: number): number {
 function applyF13SignatureThemeToDocument(): void {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.theme = LOCKED_THEME;
+    document.documentElement.lang = LOCKED_LOCALE;
     document
       .querySelector('meta[name="color-scheme"]')
       ?.setAttribute('content', 'light');
@@ -124,22 +121,6 @@ function resolveInitialTactileDepth(): TactileDepthLayer {
   return isTactileDepthLayer(stored) ? stored : 'regions';
 }
 
-function resolveInitialLocale(): AppLocale {
-  if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    const paramLocale = params.get('lang') ?? params.get('locale');
-    if (isAppLocale(paramLocale)) {
-      return paramLocale;
-    }
-  }
-  const stored = safeStorageGet(A11Y_STORAGE.locale);
-  if (isAppLocale(stored)) {
-    return stored;
-  }
-  // English default for international Berlin demo; switchable via ?lang=de, Menu, or voice.
-  return 'en';
-}
-
 function resolveInitialDeviceShortEdgeMm(): number {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -165,15 +146,14 @@ function resolveInitialReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-const initialLocale = resolveInitialLocale();
-
-// Always enforce F13 Signature Contrast light paper regardless of OS dark-mode settings.
+// Always enforce F13 Signature Contrast light paper and English locale.
 safeStorageSet(A11Y_STORAGE.theme, LOCKED_THEME);
+safeStorageSet(A11Y_STORAGE.locale, LOCKED_LOCALE);
 applyF13SignatureThemeToDocument();
 
 export const useA11yStore = create<A11yState>((set) => ({
   theme: LOCKED_THEME,
-  locale: initialLocale,
+  locale: LOCKED_LOCALE,
   regionListMode: false,
   vectorPhotoBlend: 0,
   reducedMotion: resolveInitialReducedMotion(),
@@ -185,9 +165,9 @@ export const useA11yStore = create<A11yState>((set) => ({
   verbosity: resolveInitialVerbosity(),
   tactileDepth: resolveInitialTactileDepth(),
 
-  setLocale(l: AppLocale) {
-    safeStorageSet(A11Y_STORAGE.locale, l);
-    set({ locale: l });
+  setLocale(_l: AppLocale) {
+    safeStorageSet(A11Y_STORAGE.locale, LOCKED_LOCALE);
+    set({ locale: LOCKED_LOCALE });
   },
 
   setRegionListMode(v: boolean) {
@@ -198,8 +178,8 @@ export const useA11yStore = create<A11yState>((set) => ({
     set({ vectorPhotoBlend: clampRange(Math.round(v), 0, 100, 0) });
   },
 
-  setDrawerOpen(v: boolean) {
-    set({ drawerOpen: Boolean(v) });
+  setDrawerOpen(_v: boolean) {
+    set({ drawerOpen: false });
   },
 
   setJudgeStatus(required: boolean, unlocked: boolean) {
