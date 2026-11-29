@@ -224,6 +224,8 @@ The first version of Fingertip was built in a single day at the Big Berlin Hacka
 
 ## Get started
 
+Vibration needs an Android phone: the APK uses the native haptics motor, and Chrome on Android falls back to basic web vibration. Laptop browsers and every browser on iPhone or iPad cannot vibrate, so there a drawing is explored by tone and spoken names only.
+
 Try the live app at [<redacted-cloud-run-url>](https://<redacted-cloud-run-url>), install the [Android APK (`apk-latest`)](https://github.com/marlonka/fingertip/releases/download/apk-latest/fingertip.apk), or run locally on Node `26` LTS:
 
 ```sh
