@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "e12350c009adebab",
+  "graphDigest": "cbd226d85e5f51c6",
   "counts": {
     "modules": 97,
     "endpoints": 25,
@@ -901,7 +901,7 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "eebf847bb0fe63b9",
+      "sha256": "d27318391071813a",
       "loc": 420,
       "exports": [
         {
@@ -963,8 +963,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "5875c0161286c188",
-      "loc": 3660,
+      "sha256": "414e1cb09e4f1c4b",
+      "loc": 3657,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1359,8 +1359,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "d4f4690f681cf87c",
-      "loc": 759,
+      "sha256": "70f00158fadbe434",
+      "loc": 876,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1513,8 +1513,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "788e6a6f43fa5d1b",
-      "loc": 353,
+      "sha256": "ef71574b823375bb",
+      "loc": 337,
       "exports": [
         {
           "name": "default",
@@ -1592,8 +1592,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "a9cb0c2f3d9ce671",
-      "loc": 2741,
+      "sha256": "e7b543ee0b4b79a2",
+      "loc": 2873,
       "exports": [
         {
           "name": "ComputeTalkBackBoundsInput",
@@ -1934,8 +1934,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "ea2bc10295f3ce53",
-      "loc": 1129,
+      "sha256": "5ae4ebfa76f856d4",
+      "loc": 1192,
       "exports": [
         {
           "name": "applyZoomLodToSvg",
@@ -1951,6 +1951,10 @@
         },
         {
           "name": "buildPathIdToRegionMap",
+          "kind": "function"
+        },
+        {
+          "name": "clampTactileZoom",
           "kind": "function"
         },
         {
@@ -2014,7 +2018,23 @@
           "kind": "const"
         },
         {
+          "name": "TACTILE_ZOOM_MAX",
+          "kind": "const"
+        },
+        {
+          "name": "TACTILE_ZOOM_MIN",
+          "kind": "const"
+        },
+        {
           "name": "ZOOM_DETAIL_REVEAL_THRESHOLD",
+          "kind": "const"
+        },
+        {
+          "name": "ZOOM_MIN_SCALED_STROKE_WIDTH",
+          "kind": "const"
+        },
+        {
+          "name": "ZOOM_STROKE_EXPONENT",
           "kind": "const"
         },
         {
@@ -2030,8 +2050,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "ad84bf7ffa6b7bd4",
-      "loc": 2194,
+      "sha256": "3724660e59822de3",
+      "loc": 2221,
       "exports": [
         {
           "name": "ExtractedTactileEdges",
@@ -2170,8 +2190,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "57b488cc380d629d",
-      "loc": 2783,
+      "sha256": "b009dbf17594b2e8",
+      "loc": 2770,
       "exports": [
         {
           "name": "computeZoomAdaptiveCorridors",
@@ -2546,8 +2566,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "362c540b74dd32d6",
-      "loc": 898,
+      "sha256": "1d2aaaad27ed7e55",
+      "loc": 983,
       "exports": [
         {
           "name": "default",
@@ -2626,8 +2646,8 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "d6669417d5661c05",
-      "loc": 794,
+      "sha256": "c290a91f24e27c95",
+      "loc": 795,
       "exports": [
         {
           "name": "analyzeLens",
@@ -2742,8 +2762,8 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "8e62be80fa88e3ac",
-      "loc": 350,
+      "sha256": "890ae04ddfb929d2",
+      "loc": 372,
       "exports": [
         {
           "name": "CameraFacingMode",
@@ -7236,7 +7256,7 @@
       "symbols": [
         "*"
       ],
-      "line": 1299
+      "line": 1385
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7245,7 +7265,7 @@
       "symbols": [
         "*"
       ],
-      "line": 58
+      "line": 62
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7254,7 +7274,7 @@
       "symbols": [
         "F13FiducialDots"
       ],
-      "line": 56
+      "line": 60
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7282,6 +7302,10 @@
       "kind": "IMPORTS",
       "symbols": [
         "SVG_NS",
+        "TACTILE_ZOOM_MIN",
+        "ZOOM_MIN_SCALED_STROKE_WIDTH",
+        "ZOOM_STROKE_EXPONENT",
+        "clampTactileZoom",
         "createEmptyFallbackSvg",
         "parseAndCloneAllowlistedSvg"
       ],
@@ -7303,7 +7327,7 @@
       "symbols": [
         "announceToAT"
       ],
-      "line": 44
+      "line": 48
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7312,7 +7336,7 @@
       "symbols": [
         "resolveAssetUrl"
       ],
-      "line": 45
+      "line": 49
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7321,7 +7345,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 46
+      "line": 50
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7331,7 +7355,7 @@
         "setTalkBackCanvasRegion",
         "subscribeTalkBackDirectHover"
       ],
-      "line": 47
+      "line": 51
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7340,7 +7364,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 53
+      "line": 57
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7349,7 +7373,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 54
+      "line": 58
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7358,7 +7382,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 55
+      "line": 59
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7407,7 +7431,7 @@
         "CanvasRegionBounds",
         "DirectHoverEvent"
       ],
-      "line": 47
+      "line": 51
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7416,7 +7440,7 @@
       "symbols": [
         "TactileDepthLayer"
       ],
-      "line": 53
+      "line": 57
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -7913,8 +7937,10 @@
       "to": "apps/web/src/engine/svgDomUtils.ts",
       "kind": "IMPORTS",
       "symbols": [
+        "TACTILE_ZOOM_MIN",
         "ZOOM_DETAIL_REVEAL_THRESHOLD",
         "applyZoomLodToSvg",
+        "clampTactileZoom",
         "simplifySvgForTactileDisplay"
       ],
       "line": 34
@@ -7926,7 +7952,7 @@
       "symbols": [
         "TactileEdgeIndex"
       ],
-      "line": 39
+      "line": 41
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7938,7 +7964,7 @@
         "getActiveSvgViewBox",
         "sortRegionsPerceptually"
       ],
-      "line": 40
+      "line": 42
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7947,7 +7973,7 @@
       "symbols": [
         "TactileAudioEngine"
       ],
-      "line": 47
+      "line": 49
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -7956,7 +7982,7 @@
       "symbols": [
         "VoiceCuePlayer"
       ],
-      "line": 48
+      "line": 50
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -8039,7 +8065,7 @@
       "symbols": [
         "SpatialHitResult"
       ],
-      "line": 40
+      "line": 42
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -8048,7 +8074,7 @@
       "symbols": [
         "VoiceChimeKind"
       ],
-      "line": 47
+      "line": 49
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -8057,7 +8083,7 @@
       "symbols": [
         "VoiceCueId"
       ],
-      "line": 48
+      "line": 50
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
@@ -8950,6 +8976,7 @@
       "symbols": [
         "captureFrameFromVideo",
         "captureFromCameraOrFile",
+        "isNativeCapacitor",
         "openLiveCameraStream",
         "resizeImageFileToDataUrl",
         "stopMediaStream"
@@ -8963,7 +8990,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 32
+      "line": 33
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8972,7 +8999,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 33
+      "line": 34
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8981,7 +9008,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 34
+      "line": 35
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8990,7 +9017,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 35
+      "line": 36
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -8999,7 +9026,7 @@
       "symbols": [
         "CorePageProps"
       ],
-      "line": 36
+      "line": 37
     },
     {
       "from": "apps/web/src/pages/LensPage.tsx",
@@ -9147,31 +9174,31 @@
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 808
+      "line": 809
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "CALLS_ROUTE",
-      "line": 851
+      "line": 852
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 787
+      "line": 788
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 840
+      "line": 841
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 855
+      "line": 856
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
@@ -9183,37 +9210,37 @@
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/explore/query",
       "kind": "CALLS_ROUTE",
-      "line": 649
+      "line": 650
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 603
+      "line": 604
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 618
+      "line": 619
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/maps/prewalk",
       "kind": "CALLS_ROUTE",
-      "line": 634
+      "line": 635
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/voice/converse",
       "kind": "CALLS_ROUTE",
-      "line": 766
+      "line": 767
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/voice/token",
       "kind": "CALLS_ROUTE",
-      "line": 669
+      "line": 670
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
