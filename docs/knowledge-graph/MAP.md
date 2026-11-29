@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `9879234b4e569714` (schema `1.0.0`)
+- **Graph Digest:** `e00a6e78f50c748c` (schema `1.0.0`)
 - **Nodes:** 79 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 27 static assets
-- **Edges:** 467 total · **Diagnostics:** 10 errors, 0 warnings
+- **Edges:** 476 total · **Diagnostics:** 10 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -74,8 +74,10 @@ flowchart LR
   L_shared_contract --> X_partners
   L_test --> L_server_bootstrap
   L_test --> L_server_lib
+  L_test --> L_server_middleware
   L_test --> L_server_security
   L_test --> L_server_service
+  L_test --> L_server_ws
   L_test --> L_shared_contract
   L_test --> L_web_cold_state
   L_test --> L_web_component
@@ -113,12 +115,12 @@ flowchart LR
 | Module | Layer | LOC | Exports | Fan-In | Fan-Out | Tests |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `apps/server/__tests__/liveAndExplore.test.ts` | `test` | 376 | 0 | 0 | 13 | 0 |
-| `apps/server/__tests__/security.test.ts` | `test` | 146 | 0 | 0 | 9 | 0 |
-| `apps/server/src/app.ts` | `server-bootstrap` | 257 | 5 | 10 | 3 | 2 |
+| `apps/server/__tests__/security.test.ts` | `test` | 311 | 0 | 0 | 12 | 0 |
+| `apps/server/src/app.ts` | `server-bootstrap` | 272 | 5 | 10 | 3 | 2 |
 | `apps/server/src/config.ts` | `server-bootstrap` | 194 | 5 | 6 | 0 | 2 |
-| `apps/server/src/db/artifactStore.ts` | `server-db` | 437 | 5 | 2 | 4 | 0 |
+| `apps/server/src/db/artifactStore.ts` | `server-db` | 438 | 5 | 2 | 4 | 0 |
 | `apps/server/src/db/sqlite.ts` | `server-db` | 104 | 2 | 2 | 0 | 0 |
-| `apps/server/src/index.ts` | `server-bootstrap` | 606 | 5 | 4 | 27 | 2 |
+| `apps/server/src/index.ts` | `server-bootstrap` | 612 | 5 | 4 | 27 | 2 |
 | `apps/server/src/lib/errors.ts` | `server-lib` | 175 | 12 | 11 | 1 | 0 |
 | `apps/server/src/lib/espressoQueue.ts` | `server-lib` | 160 | 2 | 1 | 2 | 0 |
 | `apps/server/src/lib/httpClient.ts` | `server-lib` | 389 | 6 | 4 | 1 | 1 |
@@ -127,12 +129,12 @@ flowchart LR
 | `apps/server/src/lib/routeHelpers.ts` | `server-lib` | 58 | 3 | 4 | 1 | 0 |
 | `apps/server/src/lib/singleFlight.ts` | `server-lib` | 121 | 2 | 3 | 0 | 0 |
 | `apps/server/src/middleware/ogMeta.ts` | `server-middleware` | 361 | 2 | 1 | 4 | 0 |
-| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 332 | 5 | 1 | 2 | 0 |
-| `apps/server/src/routes/artifacts.ts` | `server-route` | 168 | 3 | 1 | 8 | 0 |
+| `apps/server/src/middleware/rateLimit.ts` | `server-middleware` | 343 | 5 | 2 | 2 | 1 |
+| `apps/server/src/routes/artifacts.ts` | `server-route` | 171 | 3 | 1 | 8 | 1 |
 | `apps/server/src/routes/commons.ts` | `server-route` | 115 | 3 | 1 | 5 | 0 |
 | `apps/server/src/routes/explore.ts` | `server-route` | 440 | 8 | 2 | 9 | 1 |
 | `apps/server/src/routes/voice.ts` | `server-route` | 280 | 2 | 1 | 8 | 1 |
-| `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1753 | 6 | 3 | 3 | 1 |
+| `apps/server/src/security/svgSanitizer.ts` | `server-security` | 1766 | 6 | 3 | 3 | 1 |
 | `apps/server/src/services/espresso.ts` | `server-service` | 457 | 8 | 4 | 7 | 1 |
 | `apps/server/src/services/gemini.ts` | `server-service` | 55 | 1 | 6 | 10 | 2 |
 | `apps/server/src/services/gemini/client.ts` | `server-service` | 82 | 4 | 5 | 3 | 0 |
@@ -143,7 +145,7 @@ flowchart LR
 | `apps/server/src/services/geminiLive.ts` | `server-service` | 479 | 8 | 5 | 3 | 2 |
 | `apps/server/src/services/gradium.ts` | `server-service` | 448 | 6 | 4 | 5 | 2 |
 | `apps/server/src/services/tavily.ts` | `server-service` | 484 | 5 | 4 | 5 | 2 |
-| `apps/server/src/ws/experienceHub.ts` | `server-ws` | 786 | 5 | 2 | 4 | 0 |
+| `apps/server/src/ws/experienceHub.ts` | `server-ws` | 804 | 5 | 3 | 4 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 192 | 0 | 0 | 0 | 0 |
 | `apps/web/public/worklets/tactile-friction.js` | `web-hot-path` | 56 | 0 | 0 | 0 | 0 |
@@ -186,7 +188,7 @@ flowchart LR
 | `packages/shared/src/chartLut.ts` | `shared-contract` | 71 | 2 | 1 | 1 | 0 |
 | `packages/shared/src/constants.ts` | `shared-contract` | 144 | 13 | 6 | 0 | 0 |
 | `packages/shared/src/imageMagic.ts` | `shared-contract` | 82 | 5 | 1 | 1 | 0 |
-| `packages/shared/src/index.ts` | `shared-contract` | 7 | 0 | 76 | 7 | 4 |
+| `packages/shared/src/index.ts` | `shared-contract` | 7 | 0 | 77 | 7 | 4 |
 | `packages/shared/src/schemas.ts` | `shared-contract` | 276 | 30 | 1 | 1 | 0 |
 | `packages/shared/src/types.ts` | `shared-contract` | 358 | 40 | 3 | 1 | 0 |
 | `scripts/seedPlates.ts` | `script` | 1989 | 0 | 0 | 3 | 0 |
@@ -207,7 +209,7 @@ flowchart LR
 | `GET /healthz` | `apps/server/src/app.ts` | `apps/server/__tests__/security.test.ts` |
 | `GET /index.html` | `apps/server/src/middleware/ogMeta.ts` | _none_ |
 | `GET /readyz` | `apps/server/src/app.ts` | _none_ |
-| `POST /api/artifacts/publish` | `apps/server/src/routes/artifacts.ts` | `apps/web/src/platform/apiClient.ts` |
+| `POST /api/artifacts/publish` | `apps/server/src/routes/artifacts.ts` | `apps/server/__tests__/security.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/auth/judge-unlock` | `apps/server/src/app.ts` | `apps/server/__tests__/liveAndExplore.test.ts`, `apps/server/__tests__/security.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/explore` | `apps/server/src/routes/explore.ts` | `apps/server/__tests__/liveAndExplore.test.ts`, `apps/web/src/platform/apiClient.ts` |
 | `POST /api/explore/query` | `apps/server/src/routes/explore.ts` | _none_ |
@@ -242,8 +244,8 @@ flowchart LR
 ### WebSocket Channels
 | Channel | Handled By | Connected By |
 | --- | --- | --- |
-| `/ws/experience` | `apps/server/src/index.ts`, `apps/server/src/ws/experienceHub.ts` | `apps/web/src/platform/apiClient.ts` |
-| `/ws/stage` | `apps/server/src/ws/experienceHub.ts` | `apps/web/src/platform/apiClient.ts` |
+| `/ws/experience` | `apps/server/__tests__/security.test.ts`, `apps/server/src/index.ts`, `apps/server/src/ws/experienceHub.ts` | `apps/web/src/platform/apiClient.ts` |
+| `/ws/stage` | `apps/server/__tests__/security.test.ts`, `apps/server/src/ws/experienceHub.ts` | `apps/web/src/platform/apiClient.ts` |
 | `wss://api.gradium.ai` | _none_ | `apps/web/src/__tests__/geminiLiveCore.test.ts` |
 
 ### External Partners & Models
@@ -289,6 +291,4 @@ flowchart LR
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/renewable-chart.png` | Referenced public asset "/plates/renewable-chart.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/solar-system.png` | Referenced public asset "/plates/solar-system.png" does not exist under apps/web/public/. |
 | **ERROR** | `MISSING_STATIC_ASSET` | `asset:/plates/water-cycle.png` | Referenced public asset "/plates/water-cycle.png" does not exist under apps/web/public/. |
-| **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/routes/artifacts.ts` | Security/core node (server-route) has 0 incoming TESTS edges. |
 | **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/routes/commons.ts` | Security/core node (server-route) has 0 incoming TESTS edges. |
-| **INFO** | `UNTESTED_CRITICAL_NODE` | `apps/server/src/ws/experienceHub.ts` | Security/core node (server-ws) has 0 incoming TESTS edges. |
