@@ -561,6 +561,23 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
     }
   }
 
+  // Map iteration is insertion-ordered, so the first unauthenticated entry is the oldest one.
+  function evictOldestPendingStageClient(): boolean {
+    for (const [ws, state] of stageClients.entries()) {
+      if (state.authenticated) {
+        continue;
+      }
+      if (state.authTimer !== null) {
+        clearTimeout(state.authTimer);
+        state.authTimer = null;
+      }
+      stageClients.delete(ws);
+      ws.terminate();
+      return true;
+    }
+    return false;
+  }
+
   function onStageConnection(ws: WebSocket): void {
     const state: StageClientState = {
       id: randomUUID(),
@@ -758,7 +775,9 @@ export function createExperienceHub(deps: ExperienceHubDeps): ExperienceHub {
         return;
       }
 
-      if (stageClients.size >= maxStageSockets) {
+      // Sockets that never authenticated must not be able to hold every slot and lock the real
+      // stage host out: when full, drop the oldest pending one before refusing the upgrade.
+      if (stageClients.size >= maxStageSockets && !evictOldestPendingStageClient()) {
         rejectUpgrade(socket, 503, 'Service Unavailable');
         return;
       }

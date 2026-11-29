@@ -164,12 +164,12 @@ See also [../SECURITY.md](../SECURITY.md) and [API-REFERENCE.md](./API-REFERENCE
 ## 5. Testing Pyramid, Verified Baselines & Exact CI Workflows
 
 ### Verified Quality Baselines
-- **Vitest Unit & Security Suite:** **4 test files / 11 high-signal tests passing**.
+- **Vitest Unit & Security Suite:** **4 test files / 14 high-signal tests passing**.
 - **Security Scans:** **`0` `npm audit` vulnerabilities**, **`0` gitleaks leaks**, `eslint . --max-warnings=0` clean.
 
 ### Automated Verification Pyramid
-1. **Vitest `5.1.2` Unit + Security Suite (4 files / 11 tests, zero open sockets):**
-   - `apps/server/__tests__/security.test.ts` — Adversarial `saxes` sanitizer payloads (`<script>`, `<foreignObject>`, `<style>`/`@import`, `<a href="javascript:...">`, remote `<image>`, `<use>`, SMIL `<animate>`, `on*` handlers, inline `style` with `url(javascript:...)`, `<!DOCTYPE ... <!ENTITY`, depth bombs), shared-schema magic-byte and slug guards, and in-memory Hono `app.request()` checks of production CSP, CORS allowlist, judge auth cookies, and rate limiting.
+1. **Vitest `5.1.2` Unit + Security Suite (4 files / 14 tests):**
+   - `apps/server/__tests__/security.test.ts` — Adversarial `saxes` sanitizer payloads (`<script>`, `<foreignObject>`, `<style>`/`@import`, `<a href="javascript:...">`, remote `<image>`, `<use>`, SMIL `<animate>`, `on*` handlers, inline `style` with `url(javascript:...)`, `<!DOCTYPE ... <!ENTITY`, depth bombs), shared-schema magic-byte and slug guards, and in-memory Hono `app.request()` checks of production CSP, CORS allowlist, judge auth cookies, rate limiting (including IPv6 `/64` bucketing), the judge-gated copy-on-write publish route, the capped login body, and stage-socket auth lockout protection.
    - `apps/server/__tests__/liveAndExplore.test.ts` — `POST /api/live/token` auth and `gemini-3.8-live` protocol invariants, the F13 Espresso tactile outline directive with one retry on `502`, and the `POST /api/explore` pipeline on `:memory:` `node:sqlite`.
    - `apps/web/src/__tests__/geminiLiveCore.test.ts` — `GeminiLiveClient` protocol gates, the six Live tool dispatches from `ExplorePage`, safe voice shutdown commands, and `MicPcmResampler` anti-aliasing.
    - `apps/web/src/__tests__/tactileEngine.test.ts` — Raised-ink distance-field silence on open paper, the monotonic Weber-Fechner ridge curve, `3x` voice zoom corridors, TalkBack direct-touch bounds, and single-voice `a11yAnnouncer` laws.
