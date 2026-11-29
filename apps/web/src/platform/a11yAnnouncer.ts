@@ -1,10 +1,13 @@
 import { useVoiceStore } from '../state/voiceStore';
 
 export type A11yAnnouncementPriority = 'normal' | 'high';
+export type A11yAnnouncementChannel = 'canvas' | 'chrome';
 
 export interface A11yAnnounceOptions {
   readonly allowDuringGradiumSpeech?: boolean;
   readonly allowDuringListening?: boolean;
+  readonly channel?: A11yAnnouncementChannel;
+  readonly forceFallback?: boolean;
 }
 
 interface AriaNotifyTarget {
@@ -24,7 +27,7 @@ let pendingAssertiveTimer: number | null = null;
  * Cancels any pending live-region fallback announcements and empties the live regions
  * so VoiceOver / TalkBack never speak stale queued status text into an open microphone.
  */
-export function clearPendingLiveRegions(): void {
+export function cancelPendingATAnnouncements(): void {
   if (typeof window !== 'undefined') {
     if (pendingPoliteTimer !== null) {
       window.clearTimeout(pendingPoliteTimer);
@@ -47,10 +50,46 @@ export function clearPendingLiveRegions(): void {
   }
 }
 
+/**
+ * Backward-compatible alias for cancelling queued `#ft-live-polite` / `#ft-live-assertive` timers.
+ */
+export function clearPendingLiveRegions(): void {
+  cancelPendingATAnnouncements();
+}
+
+function getAnnouncementSuppression(
+  priority: A11yAnnouncementPriority,
+  options?: A11yAnnounceOptions
+): 'mic' | 'suppressed' | null {
+  const { speaking, muted, listening } = useVoiceStore.getState();
+  const channel: A11yAnnouncementChannel = options?.channel ?? 'chrome';
+
+  // Law 1 (Mic-silence): never speak into an active microphone (even for high priority,
+  // forceFallback, or allowDuringGradiumSpeech). Canvas events never bypass mic-silence;
+  // chrome preserves explicit allowDuringListening opt-in for critical mic alerts.
+  if (listening && (channel === 'canvas' || !options?.allowDuringListening)) {
+    return 'mic';
+  }
+
+  // Law 2 (Canvas single-voice): while Fingertip's Gradium voice is unmuted, OS screen
+  // readers stay silent on canvas events (including high-priority frame bumps) unless
+  // forceFallback is explicitly set (e.g. hapticsOnly or Gradium fallback).
+  if (channel === 'canvas') {
+    return !options?.forceFallback && !muted ? 'suppressed' : null;
+  }
+
+  // Law 3 (Chrome anti-double-speak): never talk over live Gradium narration for normal chrome chatter.
+  if (speaking && priority !== 'high' && !options?.allowDuringGradiumSpeech) {
+    return 'suppressed';
+  }
+
+  return null;
+}
+
 function scheduleLiveRegionFallback(
   message: string,
   priority: A11yAnnouncementPriority,
-  allowDuringListening: boolean
+  options?: A11yAnnounceOptions
 ): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return;
@@ -78,7 +117,12 @@ function scheduleLiveRegionFallback(
     } else {
       pendingPoliteTimer = null;
     }
-    if (useVoiceStore.getState().listening && !allowDuringListening) {
+    const suppression = getAnnouncementSuppression(priority, options);
+    if (suppression === 'mic') {
+      cancelPendingATAnnouncements();
+      return;
+    }
+    if (suppression === 'suppressed') {
       return;
     }
     const targetRegion = document.getElementById(regionId);
@@ -115,17 +159,12 @@ export function announceToAT(
     return;
   }
 
-  // Anti-mic-bleed law: never let VoiceOver/TalkBack speak into an open microphone unless explicitly allowed.
-  if (useVoiceStore.getState().listening && !options?.allowDuringListening) {
+  const suppression = getAnnouncementSuppression(priority, options);
+  if (suppression === 'mic') {
+    cancelPendingATAnnouncements();
     return;
   }
-
-  // Anti-double-speak law: never talk over live Gradium narration for normal announcements.
-  if (
-    useVoiceStore.getState().speaking &&
-    priority !== 'high' &&
-    !options?.allowDuringGradiumSpeech
-  ) {
+  if (suppression === 'suppressed') {
     return;
   }
 
@@ -133,6 +172,7 @@ export function announceToAT(
   const now = Date.now();
   if (
     normalized === lastMessage &&
+    now >= lastTimestamp &&
     now - lastTimestamp < DEDUPE_WINDOW_MS &&
     (priority === lastPriority || lastPriority === 'high')
   ) {
@@ -158,5 +198,5 @@ export function announceToAT(
   }
 
   // Progressive fallback strictly when ariaNotify is unsupported (never fire both).
-  scheduleLiveRegionFallback(normalized, priority, Boolean(options?.allowDuringListening));
+  scheduleLiveRegionFallback(normalized, priority, options);
 }
