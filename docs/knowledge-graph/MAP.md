@@ -2,9 +2,9 @@
 
 > Auto-generated deterministically by `.agents/skills/knowledge-graph/scripts/kg.mjs build`. Do not edit by hand — edit `docs/knowledge-graph/contracts.json` for semantic flows/invariants and re-run `kg.mjs build`.
 
-- **Graph Digest:** `29160831940305d0` (schema `1.0.0`)
-- **Nodes:** 78 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 18 static assets
-- **Edges:** 457 total · **Diagnostics:** 2 errors, 0 warnings
+- **Graph Digest:** `763e0f3f35bc12e5` (schema `1.0.0`)
+- **Nodes:** 79 modules · 18 HTTP endpoints · 3 WS channels · 19 env vars · 4 partners · 3 DB tables · 18 static assets
+- **Edges:** 461 total · **Diagnostics:** 2 errors, 0 warnings
 
 ## 1. Live Dependency Topology
 
@@ -27,7 +27,7 @@ flowchart LR
   L_web_engine_contract["web-engine-contract (1)"]
   L_web_hot_path["web-hot-path (14)"]
   L_web_page["web-page (3)"]
-  L_web_platform["web-platform (6)"]
+  L_web_platform["web-platform (7)"]
   X_http["HTTP Endpoints (18)"]
   X_ws["WebSocket Channels (3)"]
   X_partners["External Partners (4)"]
@@ -147,31 +147,32 @@ flowchart LR
 | `apps/server/src/ws/experienceHub.ts` | `server-ws` | 804 | 5 | 3 | 4 | 1 |
 | `apps/web/capacitor.config.ts` | `web-config` | 18 | 1 | 0 | 0 | 0 |
 | `apps/web/public/worklets/live-mic-capture.js` | `web-hot-path` | 192 | 0 | 0 | 0 | 0 |
-| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 535 | 0 | 0 | 8 | 0 |
-| `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 296 | 0 | 0 | 11 | 0 |
+| `apps/web/src/__tests__/geminiLiveCore.test.ts` | `test` | 600 | 0 | 0 | 9 | 0 |
+| `apps/web/src/__tests__/tactileEngine.test.ts` | `test` | 358 | 0 | 0 | 11 | 0 |
 | `apps/web/src/App.tsx` | `web-page` | 72 | 2 | 1 | 3 | 0 |
 | `apps/web/src/components/AppShell.tsx` | `web-component` | 104 | 3 | 1 | 1 | 0 |
 | `apps/web/src/components/F13Icons.tsx` | `web-component` | 114 | 4 | 2 | 0 | 0 |
 | `apps/web/src/components/TactileGeneratingStage.tsx` | `web-component` | 77 | 3 | 1 | 0 | 0 |
 | `apps/web/src/components/TactileSvgCanvas.tsx` | `web-component` | 2922 | 14 | 4 | 19 | 2 |
-| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1826 | 8 | 4 | 4 | 1 |
+| `apps/web/src/engine/geminiLiveClient.ts` | `web-hot-path` | 1855 | 8 | 4 | 5 | 1 |
 | `apps/web/src/engine/gradiumClient.ts` | `web-hot-path` | 1166 | 3 | 2 | 5 | 0 |
 | `apps/web/src/engine/hapticScheduler.ts` | `web-hot-path` | 493 | 4 | 2 | 6 | 1 |
 | `apps/web/src/engine/nativeHaptics.ts` | `web-hot-path` | 108 | 8 | 1 | 4 | 0 |
 | `apps/web/src/engine/nativeHapticsTypes.ts` | `web-engine-contract` | 88 | 12 | 11 | 1 | 1 |
 | `apps/web/src/engine/nativeHapticsWeb.ts` | `web-hot-path` | 199 | 1 | 1 | 2 | 0 |
 | `apps/web/src/engine/orientationAids.ts` | `web-hot-path` | 503 | 12 | 6 | 2 | 0 |
-| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 642 | 4 | 2 | 3 | 0 |
-| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 1151 | 23 | 7 | 1 | 1 |
-| `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 2073 | 7 | 2 | 4 | 1 |
+| `apps/web/src/engine/raycastShadow.ts` | `web-hot-path` | 624 | 4 | 2 | 3 | 0 |
+| `apps/web/src/engine/svgDomUtils.ts` | `web-hot-path` | 1184 | 25 | 7 | 1 | 1 |
+| `apps/web/src/engine/svgPath2dExtractor.ts` | `web-hot-path` | 2054 | 7 | 2 | 4 | 1 |
 | `apps/web/src/engine/svgSemanticizer.ts` | `web-hot-path` | 777 | 4 | 3 | 5 | 1 |
-| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1428 | 2 | 2 | 1 | 0 |
+| `apps/web/src/engine/tactileAudio.ts` | `web-hot-path` | 1425 | 2 | 2 | 2 | 0 |
 | `apps/web/src/engine/tactileField.ts` | `web-hot-path` | 2359 | 5 | 3 | 2 | 1 |
 | `apps/web/src/engine/TactileSessionController.ts` | `web-hot-path` | 2592 | 7 | 4 | 20 | 1 |
 | `apps/web/src/main.tsx` | `web-page` | 13 | 0 | 0 | 1 | 0 |
-| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1082 | 10 | 2 | 15 | 1 |
+| `apps/web/src/pages/ExplorePage.tsx` | `web-page` | 1093 | 10 | 2 | 15 | 1 |
 | `apps/web/src/platform/a11yAnnouncer.ts` | `web-platform` | 178 | 6 | 4 | 1 | 1 |
 | `apps/web/src/platform/apiClient.ts` | `web-platform` | 492 | 9 | 4 | 2 | 0 |
+| `apps/web/src/platform/audioSession.ts` | `web-platform` | 50 | 2 | 3 | 0 | 1 |
 | `apps/web/src/platform/capacitorEnv.ts` | `web-platform` | 49 | 5 | 4 | 0 | 0 |
 | `apps/web/src/platform/hardwareKeys.ts` | `web-platform` | 209 | 4 | 2 | 0 | 0 |
 | `apps/web/src/platform/talkBackBridge.ts` | `web-platform` | 199 | 4 | 2 | 0 | 0 |
