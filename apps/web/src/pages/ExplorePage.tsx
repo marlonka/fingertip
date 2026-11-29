@@ -392,13 +392,19 @@ export function ExplorePage({ onOpenExport, onOpenJudgeUnlock }: CorePageProps):
       setLastSpokenText(clean);
       const ctrl = controllerRef.current;
       if (useVoiceStore.getState().muted || !ctrl) {
-        announceToAT(clean, 'normal', undefined, { allowDuringGradiumSpeech: true });
+        announceToAT(clean, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+        });
         return;
       }
       try {
         await ctrl.speakText(clean, lang, 'barge_in');
       } catch {
-        announceToAT(clean, 'normal', undefined, { allowDuringGradiumSpeech: true });
+        announceToAT(clean, 'normal', undefined, {
+          channel: 'canvas',
+          forceFallback: true,
+        });
       }
     },
     [setLastSpokenText]
