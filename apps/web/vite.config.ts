@@ -12,10 +12,6 @@ export default defineConfig({
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
-      '/data': {
-        target: 'http://127.0.0.1:3000',
-        changeOrigin: true,
-      },
       '/ws': {
         target: 'ws://127.0.0.1:3000',
         ws: true,
@@ -41,11 +37,6 @@ export default defineConfig({
               name: 'vendor-react',
               test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
               priority: 20,
-            },
-            {
-              name: 'vendor-three',
-              test: /node_modules[\\/]three[\\/]/,
-              priority: 30,
             },
           ],
         },

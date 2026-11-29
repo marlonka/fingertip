@@ -2,13 +2,9 @@ import { useEffect, type JSX } from 'react';
 import { Route, Switch } from 'wouter';
 import { F13_BRAND_SEED } from '@fingertip/shared';
 import { ExplorePage } from './pages/ExplorePage';
-import { getJudgeStatus } from './platform/apiClient';
 import { isNativeCapacitor } from './platform/capacitorEnv';
-import { useA11yStore } from './state/a11yStore';
 
 export function App(): JSX.Element {
-  const setJudgeStatus = useA11yStore((s) => s.setJudgeStatus);
-
   // Lock English locale, pure light F13 signature theme, and document title
   useEffect(() => {
     document.documentElement.lang = 'en';
@@ -19,23 +15,6 @@ export function App(): JSX.Element {
       metaTheme.setAttribute('content', F13_BRAND_SEED.themes['f13-signature'].background);
     }
   }, []);
-
-  // Query judge gate status on startup (silent on offline)
-  useEffect(() => {
-    let cancelled = false;
-    void getJudgeStatus()
-      .then((res) => {
-        if (!cancelled) {
-          setJudgeStatus(res.required, res.unlocked);
-        }
-      })
-      .catch(() => {
-        // Offline or local dev without judge gate.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [setJudgeStatus]);
 
   // Capacitor 8 Android hardware back-button handler (lazy-loaded only on native)
   useEffect(() => {

@@ -25,7 +25,6 @@ import {
   computeSonoiceSignal,
   detectBezelEdge,
   formatAroundMeCallout,
-  formatCompassHint,
   formatRegionSpokenText,
   localizeClockBearing,
   sortRegionsPerceptually,
@@ -241,9 +240,7 @@ export class TactileSessionController {
   private isolatedRegionId: string | null = null;
   private verbosity: SpeechVerbosity = 'concise';
   private cardiacPulseExplicitlyActive = false;
-  private spatialPin: TactileSpatialPin | null = null;
   private disposed = false;
-  private holdToAskSeq = 0;
 
   // Cached SVG & bottom dock layout rects invalidated by ResizeObserver / scroll / zoom (zero getBoundingClientRect on pointermove)
   private cachedSvgRect: DOMRect | null = null;
@@ -357,13 +354,6 @@ export class TactileSessionController {
         onWord: (timing) => {
           this.handleSpokenWordSync(timing);
         },
-        onMicStateChange: (active) => {
-          if (active) {
-            this.audio.enterMicCaptureMode();
-          } else {
-            this.audio.exitMicCaptureMode();
-          }
-        },
       }
     );
 
@@ -414,13 +404,6 @@ export class TactileSessionController {
     if (!el) {
       this.resetBottomDockHover();
     }
-  }
-
-  triggerTalkButtonPress(): void {
-    if (this.disposed) {
-      return;
-    }
-    this.haptics.fireDockPress();
   }
 
   playVoiceChime(kind: VoiceChimeKind): void {
@@ -665,7 +648,6 @@ export class TactileSessionController {
     this.multiTouchSuppressed = false;
     this.lastSvgPoint = null;
     this.currentRegion = null;
-    this.spatialPin = null;
     this.cardiacPulseExplicitlyActive = false;
     this.lastSpokenLabelRegionId = null;
     this.lastSpokenDetailRegionId = null;
@@ -734,10 +716,6 @@ export class TactileSessionController {
       this.lastDetailVisible = lod.detailVisible;
       this.lastAppliedLodZoom = clamped;
     }
-  }
-
-  getZoomFactor(): number {
-    return this.zoomFactor;
   }
 
   /**
@@ -898,94 +876,6 @@ export class TactileSessionController {
     if (verbosity === 'concise' || verbosity === 'detailed') {
       this.verbosity = verbosity;
     }
-  }
-
-  lockSpatialPin(): TactileSpatialPin | null {
-    if (this.disposed || !this.plate) {
-      return null;
-    }
-    const vb = this.svgEl
-      ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
-      : this.plate.viewBox;
-
-    let targetPoint: SvgPoint | null = this.lastSvgPoint;
-    let targetRegion: SemanticRegion | null = this.currentRegion;
-
-    if (!targetPoint) {
-      const activeId = usePlateStore.getState().activeRegionId;
-      if (activeId) {
-        targetRegion = this.semanticizer.getRegionById(activeId) ?? targetRegion;
-      }
-      if (targetRegion) {
-        targetPoint = targetRegion.centroid;
-      }
-    }
-
-    if (!targetPoint) {
-      return null;
-    }
-
-    const xNorm = Math.min(1, Math.max(0, (targetPoint.x - vb.x) / Math.max(1, vb.width)));
-    const yNorm = Math.min(1, Math.max(0, (targetPoint.y - vb.y) / Math.max(1, vb.height)));
-    const locale = this.getCurrentLocale();
-
-    const pin: TactileSpatialPin = {
-      xNorm,
-      yNorm,
-      svgX: targetPoint.x,
-      svgY: targetPoint.y,
-      ...(targetRegion
-        ? {
-            regionId: targetRegion.id,
-            label: this.getRegionLabel(targetRegion, locale),
-          }
-        : {}),
-    };
-
-    this.spatialPin = pin;
-    const pan = (xNorm - 0.5) * 1.7;
-    if (!this.hapticsOnly && !this.muted) {
-      this.audio.playPinConfirmChime(pan);
-    }
-    this.haptics.fireEdgeTick(0.62, 0.74, 14);
-    return pin;
-  }
-
-  getSpatialPin(): TactileSpatialPin | null {
-    return this.spatialPin;
-  }
-
-  clearSpatialPin(): void {
-    this.spatialPin = null;
-  }
-
-  announceVerification(regionIds: readonly string[]): void {
-    if (this.disposed || !this.plate || regionIds.length === 0) {
-      return;
-    }
-    let firstRegion: SemanticRegion | null = null;
-    for (const id of regionIds) {
-      firstRegion =
-        this.semanticizer.getRegionById(id) ??
-        this.plate.livingAid.regions.find((r) => r.id === id) ??
-        null;
-      if (firstRegion) {
-        break;
-      }
-    }
-
-    const vb = this.svgEl
-      ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
-      : this.plate.viewBox;
-    const xNorm = firstRegion
-      ? Math.min(1, Math.max(0, (firstRegion.centroid.x - vb.x) / Math.max(1, vb.width)))
-      : 0.5;
-    const pan = (xNorm - 0.5) * 1.7;
-
-    if (!this.hapticsOnly && !this.muted) {
-      this.audio.playVerifyBeacon(pan);
-    }
-    this.haptics.fireEdgeTick(0.58, 0.66, 16);
   }
 
   /**
@@ -1346,36 +1236,6 @@ export class TactileSessionController {
   }
 
   /**
-   * Distinct Braille navigation earcon + haptic detent for stepping cells, spaces, and line breaks.
-   */
-  playBrailleCue(kind: 'next' | 'space' | 'newline', pan = 0): void {
-    if (this.disposed) {
-      return;
-    }
-    if (kind === 'next') {
-      this.haptics.fireBrailleDotPulse(0.55);
-    } else if (kind === 'space') {
-      this.haptics.fireEdgeTick(0.28, 0.35, 18, performance.now(), 'inner');
-    } else {
-      this.haptics.fireBrailleDotPulse(0.75);
-    }
-    if (this.hapticsOnly || this.muted) {
-      return;
-    }
-    if (this.audio.getContext()?.state === 'running') {
-      this.audio.playBrailleCue(kind, pan);
-      return;
-    }
-    void this.unlockAudio()
-      .then(() => {
-        if (!this.disposed && !this.hapticsOnly && !this.muted) {
-          this.audio.playBrailleCue(kind, pan);
-        }
-      })
-      .catch(() => undefined);
-  }
-
-  /**
    * Blind-first generation indicator:
    * gentle haptic progress pulse (plus optional non-speech sonar pulse when idle)
    * during background Espresso rendering without pre-baked mp3 voice interruptions.
@@ -1433,76 +1293,6 @@ export class TactileSessionController {
   }
 
   /**
-   * Completion haptic cue for blind users: cancels progress pulse and fires a crisp
-   * double haptic pulse on Pixel/Android LRA (no pre-baked mp3 voice playback).
-   */
-  async announceGenerationComplete(_locale?: AppLocale): Promise<boolean> {
-    this.stopProgressPulse();
-    if (this.disposed) {
-      return false;
-    }
-    this.haptics.fireOuterEdgeHit(1.0);
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        if (!this.disposed) {
-          this.haptics.fireEdgeTick(0.95, 0.85, 36);
-        }
-      }, 140);
-    }
-    return false;
-  }
-
-  setAutoVoiceTurnHandler(handler: (() => void) | null): void {
-    this.gradium.setAutoTurnEndCallback(handler);
-  }
-
-  async startHoldToAsk(
-    _locale: AppLocale,
-    keywords?: string[],
-    options?: { bargeIn?: boolean; autoEndOnSilence?: boolean }
-  ): Promise<void> {
-    if (this.disposed) {
-      return;
-    }
-    if (options?.bargeIn !== false) {
-      this.stopGuidedTour();
-      // Immediate barge-in cancel of any pending/active narration as soon as user starts speaking
-      this.cancelDwellTimers();
-      this.gradium.stopSpeech();
-    }
-    const seq = ++this.holdToAskSeq;
-    await this.unlockAudio();
-    if (this.disposed || this.holdToAskSeq !== seq) {
-      return;
-    }
-    const plateKeywords = this.semanticizer.getKeywords();
-    const merged = keywords && keywords.length > 0 ? [...keywords, ...plateKeywords] : [...plateKeywords];
-    await this.gradium.startHoldToAsk('en', merged, options);
-  }
-
-  async stopHoldToAsk(): Promise<string> {
-    this.holdToAskSeq += 1;
-    return this.gradium.stopHoldToAsk();
-  }
-
-  getCompassHint(targetRegionId: string, currentPoint?: SvgPoint): string {
-    const region = this.semanticizer.getRegionById(targetRegionId);
-    if (!region || !this.plate) {
-      return 'Region not found.';
-    }
-    this.compassTargetId = region.id;
-    const vb = this.svgEl
-      ? getActiveSvgViewBox(this.svgEl, this.plate.viewBox)
-      : this.plate.viewBox;
-    const origin: SvgPoint = currentPoint ??
-      this.lastSvgPoint ?? {
-        x: vb.x + vb.width / 2,
-        y: vb.y + vb.height / 2,
-      };
-    return formatCompassHint(region, origin, vb, 'en');
-  }
-
-  /**
    * Routes external Android TalkBack direct-hover events (`ACTION_HOVER_ENTER` /
    * `ACTION_HOVER_MOVE` / `ACTION_HOVER_EXIT` intercepted inside the tactile canvas bounds)
    * through the exact same tactile physics, 2-tier ridge haptics, spatial audio, dwell
@@ -1551,7 +1341,6 @@ export class TactileSessionController {
 
   dispose(): void {
     this.disposed = true;
-    this.holdToAskSeq += 1;
     this.stopGuidedTour();
     this.stopProgressPulse();
     this.detach();
@@ -1875,7 +1664,6 @@ export class TactileSessionController {
     this.lastChartMarkerId = null;
     this.audio.suspendForBackground();
     this.gradium.stopSpeech();
-    void this.gradium.stopHoldToAsk();
     this.haptics.stop();
     if (hadActiveContact) {
       this.emitInactivePointerFrame();
