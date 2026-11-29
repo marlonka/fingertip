@@ -28,6 +28,9 @@ import type {
   HapticCapabilities,
   TactileHapticsPluginInterface,
 } from '../engine/nativeHapticsTypes';
+import { applyZoomLodToSvg, simplifySvgForTactileDisplay } from '../engine/svgDomUtils';
+import { extractTactileEdgeContours } from '../engine/svgPath2dExtractor';
+import { SvgSemanticizer } from '../engine/svgSemanticizer';
 import { buildTactileField } from '../engine/tactileField';
 import { announceToAT, clearPendingLiveRegions } from '../platform/a11yAnnouncer';
 import { useVoiceStore } from '../state/voiceStore';
@@ -111,9 +114,126 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
     const cor1x = computeZoomAdaptiveCorridors(vb1x, 390, 700, 5.5, 1);
     const cor3x = computeZoomAdaptiveCorridors(vb3x.viewBox, 390, 700, 5.5, 3);
     expect(cor1x.useVectorPrecision).toBe(false);
+    expect(cor1x.includeDetailContours).toBe(true);
     expect(cor3x.useVectorPrecision).toBe(true);
     expect(cor3x.includeDetailContours).toBe(true);
     expect(cor3x.outerCorridorSvg).toBeLessThan(cor1x.outerCorridorSvg);
+
+    // Unlisted detail lines outside a matched closed region still map to their nearest region
+    // (never silent regionIndex -1) while blank paper remains silent and detail lines stay non-major.
+    const multiDetailSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">',
+      '  <rect id="r_aorta" x="120" y="120" width="260" height="260" fill="none" stroke="#111111" stroke-width="10" data-ft-edge-tier="outer"/>',
+      '  <line id="unlisted_detail_spur" x1="430" y1="250" x2="520" y2="250" stroke="#111111" stroke-width="2" data-ft-edge-tier="detail"/>',
+      '</svg>',
+    ].join('');
+    const detailField = buildTactileField({
+      svgMarkup: multiDetailSvg,
+      viewBox: vb1x,
+      regions: [HEART_REGION],
+    });
+    const onUnlistedDetail = detailField.query({ x: 475, y: 250 });
+    const onBlankPaper = detailField.query({ x: 760, y: 760 });
+    expect(onUnlistedDetail.insideDrawing).toBe(true);
+    expect(onUnlistedDetail.regionIndex).toBe(0);
+    expect(onUnlistedDetail.majorEdgeDistSvg).toBeGreaterThan(20);
+    expect(onBlankPaper.insideDrawing).toBe(false);
+    expect(onBlankPaper.regionIndex).toBe(-1);
+
+    // SvgSemanticizer nearest-region fallback resolves high-zoom edge hits cleanly
+    const sem = new SvgSemanticizer();
+    sem.build(null, SAMPLE_PLATE);
+    expect(sem.findNearestRegionAtPoint({ x: 475, y: 250 })?.id).toBe('aortic_arch');
+
+    // Full-SVG 1x visibility: >12 uniform-stroke paths, short details (<4% diag), and crossed "X" lines
+    // must all stay visible (zero display="none" LOD hiding) at both 1x and 3x zoom.
+    const makeMockEl = (
+      tag: string,
+      attrs: Record<string, string>,
+      parent: MockSvgEl | null = null
+    ): MockSvgEl => {
+      const attrMap = new Map<string, string>(Object.entries(attrs));
+      const el: MockSvgEl = {
+        localName: tag,
+        parentElement: parent,
+        children: [],
+        getAttribute: (name: string) => attrMap.get(name) ?? null,
+        setAttribute: (name: string, value: string) => {
+          attrMap.set(name, value);
+        },
+        removeAttribute: (name: string) => {
+          attrMap.delete(name);
+        },
+        hasAttribute: (name: string) => attrMap.has(name),
+        querySelectorAll: (selector: string) => {
+          const matches: MockSvgEl[] = [];
+          const wantTiered = selector === '[data-ft-edge-tier]';
+          const allowedTags = new Set(selector.split(',').map((s) => s.trim().toLowerCase()));
+          for (const child of el.children) {
+            if (wantTiered ? child.hasAttribute('data-ft-edge-tier') : allowedTags.has(child.localName)) {
+              matches.push(child);
+            }
+          }
+          return Object.assign(matches, {
+            item: (idx: number) => matches[idx] ?? null,
+          });
+        },
+      };
+      if (parent) {
+        parent.children.push(el);
+      }
+      return el;
+    };
+    interface MockSvgEl {
+      localName: string;
+      parentElement: MockSvgEl | null;
+      children: MockSvgEl[];
+      getAttribute: (name: string) => string | null;
+      setAttribute: (name: string, value: string) => void;
+      removeAttribute: (name: string) => void;
+      hasAttribute: (name: string) => boolean;
+      querySelectorAll: (selector: string) => MockSvgEl[] & { item: (idx: number) => MockSvgEl | null };
+    }
+
+    const mockSvg = makeMockEl('svg', { viewBox: '0 0 800 800' });
+    makeMockEl('rect', { id: 'outer_frame', x: '80', y: '80', width: '640', height: '640', fill: 'none', stroke: '#111111', 'stroke-width': '4' }, mockSvg);
+    for (let i = 0; i < 12; i += 1) {
+      const y = 130 + i * 42;
+      makeMockEl('line', { id: `inner_${String(i)}`, x1: '140', y1: String(y), x2: '660', y2: String(y), stroke: '#111111', 'stroke-width': '4' }, mockSvg);
+    }
+    // Crossed X sharing identical bbox + length must NOT be deduplicated as fill+stroke twins
+    makeMockEl('line', { id: 'cross_a', x1: '200', y1: '200', x2: '400', y2: '400', stroke: '#111111', 'stroke-width': '4' }, mockSvg);
+    makeMockEl('line', { id: 'cross_b', x1: '200', y1: '400', x2: '400', y2: '200', stroke: '#111111', 'stroke-width': '4' }, mockSvg);
+    // Short detail stroke (< 4% of 1131 diagonal = 45px, > 0.3% = 3.4px)
+    makeMockEl('line', { id: 'short_eye', x1: '300', y1: '150', x2: '322', y2: '150', stroke: '#111111', 'stroke-width': '3' }, mockSvg);
+
+    const extracted = extractTactileEdgeContours(mockSvg as unknown as SVGSVGElement, vb1x, [HEART_REGION]);
+    const allIds = [
+      ...extracted.outerContours,
+      ...extracted.innerContours,
+      ...extracted.detailContours,
+    ].map((c) => c.id);
+    expect(extracted.discardedElements).toHaveLength(0);
+    expect(allIds).toContain('cross_a');
+    expect(allIds).toContain('cross_b');
+    expect(allIds).toContain('short_eye');
+    expect(allIds).toHaveLength(16);
+
+    simplifySvgForTactileDisplay(mockSvg as unknown as SVGSVGElement, {
+      outerElements: new Set(extracted.outerContours.map((c) => c.element!).filter(Boolean)),
+      innerElements: new Set(extracted.innerContours.map((c) => c.element!).filter(Boolean)),
+      detailElements: new Set(extracted.detailContours.map((c) => c.element!).filter(Boolean)),
+      discardedElements: new Set(extracted.discardedElements),
+      autoFrameViewBox: false,
+    });
+    for (const child of mockSvg.children) {
+      expect(child.getAttribute('display')).not.toBe('none');
+    }
+    const lod1x = applyZoomLodToSvg(mockSvg as unknown as SVGSVGElement, 1);
+    expect(lod1x.detailVisible).toBe(true);
+    for (const child of mockSvg.children) {
+      expect(child.getAttribute('display')).not.toBe('none');
+    }
   });
 
   it('10. TalkBack direct-touch bounds pause over overlays, external voice suppresses Gradium while keeping haptics, and a11yAnnouncer guards single-voice', () => {

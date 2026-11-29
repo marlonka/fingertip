@@ -33,7 +33,6 @@ import {
 } from './orientationAids';
 import {
   TACTILE_ZOOM_MIN,
-  ZOOM_DETAIL_REVEAL_THRESHOLD,
   applyZoomLodToSvg,
   clampTactileZoom,
   simplifySvgForTactileDisplay,
@@ -197,7 +196,7 @@ export function computeZoomAdaptiveCorridors(
     outerCorridorSvg,
     innerCorridorSvg,
     detailCorridorSvg,
-    includeDetailContours: safeZoom >= ZOOM_DETAIL_REVEAL_THRESHOLD,
+    includeDetailContours: true,
     useVectorPrecision: safeZoom >= ZOOM_VECTOR_PRECISION_THRESHOLD,
   };
 }
@@ -258,7 +257,7 @@ export class TactileSessionController {
   private zoomFactor = TACTILE_ZOOM_MIN;
   private activeZoomViewBox: SvgViewBox | null = null;
   private lastAppliedLodZoom = TACTILE_ZOOM_MIN;
-  private lastDetailVisible = false;
+  private lastDetailVisible = true;
   private lastZoomCueMs = Number.NEGATIVE_INFINITY;
   private lastZoomCueKey: string | null = null;
 
@@ -526,6 +525,10 @@ export class TactileSessionController {
         if (contour.element) {
           detailElements.add(contour.element);
         }
+        if (contour.bbox.minX < contourMinX) contourMinX = contour.bbox.minX;
+        if (contour.bbox.minY < contourMinY) contourMinY = contour.bbox.minY;
+        if (contour.bbox.maxX > contourMaxX) contourMaxX = contour.bbox.maxX;
+        if (contour.bbox.maxY > contourMaxY) contourMaxY = contour.bbox.maxY;
       }
       const discardedElements = new Set<Element>(extractedEdges.discardedElements);
       const preserveStructuredVisuals = plate.kind === 'map' || plate.kind === 'chart';
@@ -687,7 +690,7 @@ export class TactileSessionController {
     this.zoomFactor = TACTILE_ZOOM_MIN;
     this.activeZoomViewBox = null;
     this.lastAppliedLodZoom = TACTILE_ZOOM_MIN;
-    this.lastDetailVisible = false;
+    this.lastDetailVisible = true;
     this.lastZoomCueMs = Number.NEGATIVE_INFINITY;
     this.lastZoomCueKey = null;
     this.semanticizer.clear();
@@ -695,12 +698,12 @@ export class TactileSessionController {
   }
 
   /**
-   * Imperatively updates 120Hz pinch-to-zoom state and SVG progressive LOD (zero React state updates).
-   * Clamps zoom to [1, 8], invalidates cached layout rect, and reveals fine detail contours >= 1.6x.
+   * Imperatively updates 120Hz pinch-to-zoom state and SVG stroke scaling (zero React state updates).
+   * Clamps zoom to [1, 8], invalidates cached layout rect, and keeps all drawn contours visible.
    */
   setZoomState(zoomFactor: number, activeViewBox?: SvgViewBox): void {
     const clamped = clampTactileZoom(zoomFactor);
-    const nextDetailVisible = clamped >= ZOOM_DETAIL_REVEAL_THRESHOLD;
+    const nextDetailVisible = true;
     const zoomDelta = Math.abs(clamped - this.zoomFactor);
     const lodBandChanged = nextDetailVisible !== this.lastDetailVisible;
     const strokeScaleNeedsUpdate =
@@ -2380,6 +2383,21 @@ export class TactileSessionController {
       onOuterEdge || crossedOuter ? 'outer' : onInnerEdge || crossedInner ? 'inner' : null;
     const activeContourId = hasIndexedContours ? edgeHit.contourId : null;
 
+    // Resolve semantic region consistently across TactileField AND exact vector TactileEdgeIndex hits
+    // (including fine detail contours and high-zoom 2x-8x sub-cell positions where edgeHit is sharper than 256x256).
+    let resolvedRegion: SemanticRegion | null = hit.region;
+    if (!isIsolated && !isBrailleMode && edgeHit && activeTierResult !== null) {
+      const edgeRegion = edgeHit.regionId ? this.semanticizer.getRegionById(edgeHit.regionId) : null;
+      if (
+        edgeRegion &&
+        (!resolvedRegion || (resolvedRegion.role === 'contour' && edgeRegion.role !== 'contour'))
+      ) {
+        resolvedRegion = edgeRegion;
+      } else if (!resolvedRegion) {
+        resolvedRegion = this.semanticizer.findNearestRegionAtPoint(svgPt);
+      }
+    }
+
     // Anti-tunneling across adjacent Braille dots during rapid single-frame sweeps
     const minVbDim = Math.max(1, Math.min(vb.width, vb.height));
     let jumpedToNewBrailleDot = false;
@@ -2686,7 +2704,7 @@ export class TactileSessionController {
 
       // 4. Hazard Pulse (hot mug / spillable object in Lens Lane 2)
       if (hit.nearHazard) {
-        const severity = hit.region?.hazardLevel === 'caution' ? 'caution' : 'hot';
+        const severity = resolvedRegion?.hazardLevel === 'caution' ? 'caution' : 'hot';
         if (
           !this.hapticsOnly &&
           !this.muted &&
@@ -2702,7 +2720,7 @@ export class TactileSessionController {
       if (this.compassTargetId && !this.hapticsOnly && !this.muted) {
         const targetRegion = this.semanticizer.getRegionById(this.compassTargetId);
         if (targetRegion) {
-          if (hit.region?.id === targetRegion.id) {
+          if (resolvedRegion?.id === targetRegion.id) {
             this.compassTargetId = null;
           } else {
             const sonar = computeSonoiceSignal(svgPt, targetRegion.centroid, vb);
@@ -2717,17 +2735,17 @@ export class TactileSessionController {
 
       // 6. Discrete Region Transitions + Prompt Crisp Landmark Voice Naming
       const prevRegionId = this.currentRegion?.id ?? null;
-      const nextRegionId = hit.region?.id ?? null;
+      const nextRegionId = resolvedRegion?.id ?? null;
 
       if (prevRegionId !== nextRegionId) {
-        this.currentRegion = hit.region;
+        this.currentRegion = resolvedRegion;
         this.cancelDwellTimers();
         this.lastSpokenLabelRegionId = null;
         this.lastSpokenDetailRegionId = null;
 
         // Discrete cold-path update ONLY on region boundary transition
         usePlateStore.getState().setActiveRegion(nextRegionId);
-        this.callbacks.onRegionChange?.(hit.region);
+        this.callbacks.onRegionChange?.(resolvedRegion);
 
         // Instant barge-in stop if finger sweeps away from previous landmark to another
         if (!this.hapticsOnly && prevRegionId !== null && nextRegionId !== null) {
@@ -2736,8 +2754,8 @@ export class TactileSessionController {
       }
 
       const doubleTapRegion = isBrailleMode
-        ? (hit.region ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb))
-        : hit.region;
+        ? (resolvedRegion ?? this.resolveBrailleCellRegionAtPoint(svgPt, vb))
+        : resolvedRegion;
 
       if (triggerDoubleTapDetail && doubleTapRegion && !this.isSpeechSuppressed()) {
         this.cancelDwellTimers();
@@ -2751,13 +2769,13 @@ export class TactileSessionController {
           : this.formatRegionDetailSpeech(doubleTapRegion, locale);
         this.callbacks.onRegionSpeak?.(doubleTapRegion, 'detail');
         void this.gradium.speak(detail, locale, 'barge_in');
-      } else if (hit.region && !this.isSpeechSuppressed()) {
+      } else if (resolvedRegion && !this.isSpeechSuppressed()) {
         if (isBrailleMode) {
           // Anti-spoiler Braille gate: cancel dwell on any sweep; only allow calm 900 ms stationary dwell.
           if (velocity > BRAILLE_STATIONARY_MAX_VELOCITY_PX_PER_SEC) {
             this.cancelDwellTimers();
           } else {
-            this.scheduleRegionDwellSpeech(hit.region, velocity);
+            this.scheduleRegionDwellSpeech(resolvedRegion, velocity);
           }
         } else if (velocity > FAST_SWEEP_SILENCE_VELOCITY_PX_PER_SEC) {
           // Fast sweep (> 360 px/s): ZERO TTS — sharp outer/inner haptics + raised-wire audio only
@@ -2769,7 +2787,7 @@ export class TactileSessionController {
           }
           if (velocity <= PROMPT_LABEL_MAX_VELOCITY_PX_PER_SEC) {
             // Prompt landmark label (<= 300 px/s, 55 ms debounce) + slow trace/dwell (< 175 px/s, 650 ms detail)
-            this.scheduleRegionDwellSpeech(hit.region, velocity);
+            this.scheduleRegionDwellSpeech(resolvedRegion, velocity);
           }
         }
       }
@@ -2785,7 +2803,7 @@ export class TactileSessionController {
         tMs: Math.round(nowMs - this.traceStartMs),
         xNorm: Number(xNorm.toFixed(4)),
         yNorm: Number(yNorm.toFixed(4)),
-        regionId: isFrameDepth ? undefined : hit.region?.id,
+        regionId: isFrameDepth ? undefined : resolvedRegion?.id,
         hapticKind: this.lastHapticKind,
       };
       if (this.traceLog.length >= MAX_INTERNAL_TRACE_POINTS) {
@@ -2802,7 +2820,7 @@ export class TactileSessionController {
       svgY: svgPt.y,
       velocityPxPerSec: Math.round(velocity),
       active: true,
-      regionId: isFrameDepth ? undefined : hit.region?.id,
+      regionId: isFrameDepth ? undefined : resolvedRegion?.id,
       hapticKind: this.lastHapticKind,
       nearEdge: activeTierResult !== null || bezelEdge !== null,
       edgeTier: activeTierResult,

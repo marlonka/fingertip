@@ -539,6 +539,58 @@ export class SvgSemanticizer {
     return this.regionById.get(regionId) ?? null;
   }
 
+  /**
+   * Resolves the smallest enclosing (or nearest) indexed semantic region at `point`.
+   * Intended strictly as a fallback when a pointer is actively touching a verified SVG contour.
+   */
+  findNearestRegionAtPoint(point: SvgPoint): SemanticRegion | null {
+    if (this.indexedItems.length === 0 || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return null;
+    }
+
+    let bestEnclosing: SemanticRegion | null = null;
+    let bestEnclosingScore = Number.POSITIVE_INFINITY;
+    let bestNear: SemanticRegion | null = null;
+    let bestNearDist = Number.POSITIVE_INFINITY;
+
+    for (const item of this.indexedItems) {
+      const region = item.region;
+      if (region.role === 'non_rendered') {
+        continue;
+      }
+      const { bbox, centroid } = region;
+      const inside =
+        point.x >= bbox.minX &&
+        point.x <= bbox.maxX &&
+        point.y >= bbox.minY &&
+        point.y <= bbox.maxY;
+
+      if (inside) {
+        const w = Math.max(1, bbox.maxX - bbox.minX);
+        const h = Math.max(1, bbox.maxY - bbox.minY);
+        const diag = Math.max(1, Math.hypot(w, h));
+        const priorityBoost = region.role === 'poi' || region.role === 'touch_button' ? 0.25 : 1;
+        const normDist = Math.hypot(point.x - centroid.x, point.y - centroid.y) / diag;
+        const score = w * h * priorityBoost * (0.65 + 0.35 * normDist);
+        if (score < bestEnclosingScore) {
+          bestEnclosingScore = score;
+          bestEnclosing = region;
+        }
+      } else if (!bestEnclosing) {
+        const dx = point.x < bbox.minX ? bbox.minX - point.x : point.x > bbox.maxX ? point.x - bbox.maxX : 0;
+        const dy = point.y < bbox.minY ? bbox.minY - point.y : point.y > bbox.maxY ? point.y - bbox.maxY : 0;
+        const dist =
+          Math.hypot(dx, dy) + Math.hypot(point.x - centroid.x, point.y - centroid.y) * 0.05;
+        if (dist < bestNearDist) {
+          bestNearDist = dist;
+          bestNear = region;
+        }
+      }
+    }
+
+    return bestEnclosing ?? bestNear;
+  }
+
   getKeywords(): readonly string[] {
     return this.keywords;
   }

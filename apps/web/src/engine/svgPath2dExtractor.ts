@@ -117,14 +117,14 @@ const EXPLICIT_OUTER_REGEX =
 const EXPLICIT_INNER_REGEX = /(?:inner|interior|septum|divider|detail|valve|soundhole|bridge)/i;
 const WHITE_COLORS = new Set(['#fff', '#ffffff', 'white', 'rgb(255,255,255)']);
 
-// Strict 2-tier tactile contour budget at 1x + zoom-progressive detail contour budget (>= 1.6x)
+// Full-drawing 2-tier tactile contour classification (bold outer walls + crisp inner & fine detail contours)
 const MIN_LENGTH_DIAG_FRACTION = 0.04;
-const MIN_DETAIL_LENGTH_DIAG_FRACTION = 0.008;
+const MIN_DETAIL_LENGTH_DIAG_FRACTION = 0.003;
 const MAX_OUTER_CONTOURS = 4;
 const MAX_EXPLICIT_OUTER_CONTOURS = 20;
-const MAX_INNER_CONTOURS = 8;
-const MAX_DETAIL_CONTOURS = 64;
-const MAX_SCAN_ELEMENTS = 480;
+const MAX_INNER_CONTOURS = 64;
+const MAX_DETAIL_CONTOURS = 256;
+const MAX_SCAN_ELEMENTS = 1_000;
 const MAX_PATH_COMMANDS = 4_000;
 const MAX_SAMPLED_POINTS_PER_ELEMENT = 128;
 
@@ -1169,16 +1169,6 @@ function computeBboxIntersectionArea(a: SvgBBox, b: SvgBBox): number {
   return ix * iy;
 }
 
-function computeBboxIoU(a: SvgBBox, b: SvgBBox): number {
-  const inter = computeBboxIntersectionArea(a, b);
-  if (inter <= 0) {
-    return 0;
-  }
-  const areaA = Math.max(1, (a.maxX - a.minX) * (a.maxY - a.minY));
-  const areaB = Math.max(1, (b.maxX - b.minX) * (b.maxY - b.minY));
-  return inter / Math.max(1, areaA + areaB - inter);
-}
-
 function computeMedian(values: readonly number[]): number {
   if (values.length === 0) {
     return 0;
@@ -1285,13 +1275,45 @@ function isCalloutDotCandidate(
 function areFillStrokeTwins(a: CandidateContour, b: CandidateContour, viewBoxDiag: number): boolean {
   const bboxTol = Math.max(1.5, viewBoxDiag * 0.003);
   const lenTol = Math.max(2, Math.max(a.totalLength, b.totalLength) * 0.08);
-  return (
-    Math.abs(a.bbox.minX - b.bbox.minX) <= bboxTol &&
-    Math.abs(a.bbox.minY - b.bbox.minY) <= bboxTol &&
-    Math.abs(a.bbox.maxX - b.bbox.maxX) <= bboxTol &&
-    Math.abs(a.bbox.maxY - b.bbox.maxY) <= bboxTol &&
-    Math.abs(a.totalLength - b.totalLength) <= lenTol
-  );
+  if (
+    Math.abs(a.bbox.minX - b.bbox.minX) > bboxTol ||
+    Math.abs(a.bbox.minY - b.bbox.minY) > bboxTol ||
+    Math.abs(a.bbox.maxX - b.bbox.maxX) > bboxTol ||
+    Math.abs(a.bbox.maxY - b.bbox.maxY) > bboxTol ||
+    Math.abs(a.totalLength - b.totalLength) > lenTol
+  ) {
+    return false;
+  }
+
+  // Exact fill-layer + stroke-layer twin on the same closed contour
+  const isFillAndStrokePair =
+    a.isClosed &&
+    b.isClosed &&
+    ((a.hasDarkStroke && !b.hasDarkStroke && b.hasVisibleFill) ||
+      (b.hasDarkStroke && !a.hasDarkStroke && a.hasVisibleFill));
+  if (isFillAndStrokePair) {
+    return true;
+  }
+
+  // For stroked pairs, verify endpoint & midpoint proximity so crossed strokes (e.g. "X") stay distinct
+  const aStart = a.flatPoints[0];
+  const aEnd = a.flatPoints[a.flatPoints.length - 1];
+  const aMid = a.flatPoints[Math.floor(a.flatPoints.length / 2)];
+  const bStart = b.flatPoints[0];
+  const bEnd = b.flatPoints[b.flatPoints.length - 1];
+  const bMid = b.flatPoints[Math.floor(b.flatPoints.length / 2)];
+  if (!aStart || !aEnd || !aMid || !bStart || !bEnd || !bMid) {
+    return false;
+  }
+  const ptTol = Math.max(2.5, bboxTol * 2.5);
+  const sameDir =
+    Math.hypot(aStart.x - bStart.x, aStart.y - bStart.y) <= ptTol &&
+    Math.hypot(aEnd.x - bEnd.x, aEnd.y - bEnd.y) <= ptTol;
+  const revDir =
+    Math.hypot(aStart.x - bEnd.x, aStart.y - bEnd.y) <= ptTol &&
+    Math.hypot(aEnd.x - bStart.x, aEnd.y - bStart.y) <= ptTol;
+  const midClose = Math.hypot(aMid.x - bMid.x, aMid.y - bMid.y) <= ptTol * 1.5;
+  return (sameDir || revDir) && midClose;
 }
 
 function isBetterTwinCandidate(cand: CandidateContour, existing: CandidateContour): boolean {
@@ -1469,6 +1491,7 @@ function classifyContoursFromRoot(
             (endPt && isNearAnyPoint(endPt, textAnchors, viewBoxDiag * 0.11))
         );
       const touchesCalloutDot =
+        textAnchors.length > 0 &&
         calloutDots.length > 0 &&
         totalLength < viewBoxDiag * 0.36 &&
         Boolean(
@@ -1548,31 +1571,24 @@ function classifyContoursFromRoot(
     filteredShortDetails.push(cand);
   }
 
-  // Deduplicate overlaid fill+stroke twins on primary 1x candidates (exact 1x behavior)
-  const dedupTol = Math.max(2, viewBoxDiag * 0.015);
-  const dedupMap = new Map<string, CandidateContour>();
+  // Deduplicate overlaid fill+stroke twins on primary candidates without dropping distinct crossing strokes
+  const candidates: CandidateContour[] = [];
   for (const cand of rawCandidates) {
-    const sig = [
-      Math.round(cand.bbox.minX / dedupTol),
-      Math.round(cand.bbox.minY / dedupTol),
-      Math.round(cand.bbox.maxX / dedupTol),
-      Math.round(cand.bbox.maxY / dedupTol),
-      Math.round(cand.totalLength / (dedupTol * 2)),
-    ].join(':');
-    const existing = dedupMap.get(sig);
-    if (!existing) {
-      dedupMap.set(sig, cand);
+    const twinIdx = candidates.findIndex((existing) =>
+      areFillStrokeTwins(cand, existing, viewBoxDiag)
+    );
+    if (twinIdx === -1) {
+      candidates.push(cand);
       continue;
     }
-    if (isBetterTwinCandidate(cand, existing)) {
+    const existing = candidates[twinIdx];
+    if (existing && isBetterTwinCandidate(cand, existing)) {
       discardedElements.push(existing.element);
-      dedupMap.set(sig, cand);
+      candidates[twinIdx] = cand;
     } else {
       discardedElements.push(cand.element);
     }
   }
-
-  const candidates = Array.from(dedupMap.values());
 
   // Deduplicate overlaid fill+stroke twins on short detail candidates (tight tolerance preserves close eyes/pupils)
   const shortDetailCandidates: CandidateContour[] = [];
@@ -1805,14 +1821,6 @@ function classifyContoursFromRoot(
   for (const item of scoredInner) {
     if (innerPicked.length >= MAX_INNER_CONTOURS) {
       detailOverflow.push(item.cand);
-      continue;
-    }
-    // Avoid picking near-duplicate overlapping clutter siblings when plenty of distinct lines exist
-    const redundantOverlap = innerPicked.some(
-      (kept) => computeBboxIoU(kept.bbox, item.cand.bbox) > 0.76
-    );
-    if (redundantOverlap) {
-      discardedElements.push(item.cand.element);
       continue;
     }
     innerPicked.push(item.cand);
@@ -2366,9 +2374,10 @@ export function extractSvgPath2dPrimitives(
 
   try {
     const extracted = extractTactileEdgeContours(svgMarkup, undefined, regions);
-    const limit = Math.min(extracted.allKeptContours.length, maxPrimitives);
+    const combinedContours = [...extracted.allKeptContours, ...extracted.detailContours];
+    const limit = Math.min(combinedContours.length, maxPrimitives);
     for (let i = 0; i < limit; i += 1) {
-      const contour = extracted.allKeptContours[i];
+      const contour = combinedContours[i];
       if (!contour?.element) {
         continue;
       }
