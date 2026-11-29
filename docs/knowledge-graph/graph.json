@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "graphDigest": "5b3bbd55c665d5dc",
+  "graphDigest": "ff2c0d8201c9cd6e",
   "counts": {
-    "modules": 110,
-    "endpoints": 24,
+    "modules": 92,
+    "endpoints": 23,
     "wsChannels": 3,
     "envVars": 19,
     "partners": 4,
     "dbTables": 3,
-    "assets": 26,
-    "edges": 733,
-    "errors": 13,
+    "assets": 27,
+    "edges": 611,
+    "errors": 20,
     "warnings": 0
   },
   "workspaces": [
@@ -58,7 +58,6 @@
       "BuildBraillePlateRegionsOptions": "packages/shared/src/braille.ts",
       "ChartComparisonMarker": "packages/shared/src/types.ts",
       "ChartLutPoint": "packages/shared/src/types.ts",
-      "DecisionGateResult": "packages/shared/src/types.ts",
       "DetectedImageMime": "packages/shared/src/imageMagic.ts",
       "ESPRESSO_LANGUAGES": "packages/shared/src/constants.ts",
       "ESPRESSO_LIMITS": "packages/shared/src/constants.ts",
@@ -72,6 +71,7 @@
       "FingerQueryRequest": "packages/shared/src/types.ts",
       "FingerQueryResponse": "packages/shared/src/types.ts",
       "FlowPathSpec": "packages/shared/src/types.ts",
+      "GEMINI_LIVE_CONSTANTS": "packages/shared/src/constants.ts",
       "GEMINI_MODELS": "packages/shared/src/constants.ts",
       "GRADIUM_CONSTANTS": "packages/shared/src/constants.ts",
       "HapticTelemetryKind": "packages/shared/src/types.ts",
@@ -81,12 +81,11 @@
       "LensAnalyzeRequest": "packages/shared/src/types.ts",
       "LensAnalyzeResponse": "packages/shared/src/types.ts",
       "LensUpgradeRequest": "packages/shared/src/types.ts",
+      "LiveTokenRequest": "packages/shared/src/types.ts",
+      "LiveTokenResponse": "packages/shared/src/types.ts",
       "LivingAidSpec": "packages/shared/src/types.ts",
       "MAX_BASE64_IMAGE_STRING_LEN": "packages/shared/src/imageMagic.ts",
       "MacroBrailleSvgOptions": "packages/shared/src/braille.ts",
-      "MapsGroundingChunk": "packages/shared/src/types.ts",
-      "MapsPrewalkRequest": "packages/shared/src/types.ts",
-      "MapsPrewalkResponse": "packages/shared/src/types.ts",
       "PLATE_SLUG_REGEX": "packages/shared/src/constants.ts",
       "PlateCategory": "packages/shared/src/types.ts",
       "PlateDedication": "packages/shared/src/types.ts",
@@ -142,8 +141,8 @@
       "judgeUnlockRequestSchema": "packages/shared/src/schemas.ts",
       "lensAnalyzeRequestSchema": "packages/shared/src/schemas.ts",
       "lensUpgradeRequestSchema": "packages/shared/src/schemas.ts",
+      "liveTokenRequestSchema": "packages/shared/src/schemas.ts",
       "livingAidSpecSchema": "packages/shared/src/schemas.ts",
-      "mapsPrewalkRequestSchema": "packages/shared/src/schemas.ts",
       "maskToDotNumbers": "packages/shared/src/braille.ts",
       "maskToUnicodeBraille": "packages/shared/src/braille.ts",
       "normalizedPointSchema": "packages/shared/src/schemas.ts",
@@ -168,16 +167,30 @@
   },
   "nodes": [
     {
-      "id": "apps/server/__tests__/decisionGate.test.ts",
+      "id": "apps/server/__tests__/espresso.test.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "052d0b9e1cf812c7",
-      "loc": 799,
+      "sha256": "dfcff344155f34c9",
+      "loc": 214,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "bf536416dfa7b823",
+      "loc": 500,
       "exports": [],
       "externalPackages": [
         "@google/genai",
+        "node:crypto",
         "vitest"
       ]
     },
@@ -187,8 +200,8 @@
       "workspace": "server",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "00d16d6facf1956f",
-      "loc": 1768,
+      "sha256": "60dec4e90bc77553",
+      "loc": 1542,
       "exports": [],
       "externalPackages": [
         "node:crypto",
@@ -217,26 +230,13 @@
       ]
     },
     {
-      "id": "apps/server/__tests__/voiceConverse.test.ts",
-      "kind": "module",
-      "workspace": "server",
-      "layer": "test",
-      "isEntrypoint": true,
-      "sha256": "3bd91af1ac9d72de",
-      "loc": 317,
-      "exports": [],
-      "externalPackages": [
-        "vitest"
-      ]
-    },
-    {
       "id": "apps/server/src/app.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "1acc9c528c14de31",
-      "loc": 260,
+      "sha256": "4af482178bacfce6",
+      "loc": 259,
       "exports": [
         {
           "name": "constantTimeEquals",
@@ -377,8 +377,8 @@
       "workspace": "server",
       "layer": "server-bootstrap",
       "isEntrypoint": true,
-      "sha256": "3ef19cded12c63a3",
-      "loc": 651,
+      "sha256": "0e2d4691bf78cc9c",
+      "loc": 647,
       "exports": [
         {
           "name": "BackendCoreRuntime",
@@ -630,8 +630,8 @@
       "workspace": "server",
       "layer": "server-middleware",
       "isEntrypoint": false,
-      "sha256": "8df13bbaf52946f0",
-      "loc": 373,
+      "sha256": "081784ed021cd47b",
+      "loc": 362,
       "exports": [
         {
           "name": "OgMetaDeps",
@@ -744,8 +744,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "0576e73543c87cc7",
-      "loc": 488,
+      "sha256": "adc0ce563409af4a",
+      "loc": 448,
       "exports": [
         {
           "name": "buildSafeSlug",
@@ -794,8 +794,8 @@
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "242cd520a3a27eb4",
-      "loc": 602,
+      "sha256": "ac582d4420969272",
+      "loc": 577,
       "exports": [
         {
           "name": "LensRouteDeps",
@@ -821,37 +821,13 @@
       ]
     },
     {
-      "id": "apps/server/src/routes/maps.ts",
-      "kind": "module",
-      "workspace": "server",
-      "layer": "server-route",
-      "isEntrypoint": false,
-      "sha256": "8d13f01610a7edc8",
-      "loc": 159,
-      "exports": [
-        {
-          "name": "MapsRouteDeps",
-          "kind": "interface"
-        },
-        {
-          "name": "registerMapsRoutes",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "@hono/zod-validator",
-        "hono",
-        "node:crypto"
-      ]
-    },
-    {
       "id": "apps/server/src/routes/voice.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "server-route",
       "isEntrypoint": false,
-      "sha256": "1bc6906ef505ca5a",
-      "loc": 314,
+      "sha256": "a24cdf75686a64ee",
+      "loc": 280,
       "exports": [
         {
           "name": "registerVoiceRoutes",
@@ -913,8 +889,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "0d9f0946f3b87988",
-      "loc": 480,
+      "sha256": "69ddfb29d2e35281",
+      "loc": 504,
       "exports": [
         {
           "name": "applyTactileOutlinePromptStyle",
@@ -947,6 +923,14 @@
         {
           "name": "EspressoServiceOptions",
           "kind": "interface"
+        },
+        {
+          "name": "EspressoStyleMode",
+          "kind": "type"
+        },
+        {
+          "name": "TACTILE_FLOORPLAN_DIRECTIVE",
+          "kind": "const"
         }
       ],
       "externalPackages": [
@@ -959,8 +943,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "a0b0f61ede8709de",
-      "loc": 119,
+      "sha256": "33eb2fe63b2a2a7c",
+      "loc": 72,
       "exports": [
         {
           "name": "GeminiTriadService",
@@ -977,8 +961,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "dbe88a83defc43d6",
-      "loc": 113,
+      "sha256": "37e04fdfd16acf0f",
+      "loc": 81,
       "exports": [
         {
           "name": "GeminiClientTransport",
@@ -1002,79 +986,13 @@
       ]
     },
     {
-      "id": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "module",
-      "workspace": "server",
-      "layer": "server-service",
-      "isEntrypoint": false,
-      "sha256": "dd8c9db1da3731e6",
-      "loc": 736,
-      "exports": [
-        {
-          "name": "buildCoachingTip",
-          "kind": "function"
-        },
-        {
-          "name": "DecisionGateInput",
-          "kind": "interface"
-        },
-        {
-          "name": "detectEspressoKindHeuristic",
-          "kind": "function"
-        },
-        {
-          "name": "detectLanguageHeuristic",
-          "kind": "function"
-        },
-        {
-          "name": "evaluateDecisionFallback",
-          "kind": "function"
-        },
-        {
-          "name": "evaluateDecisionGate",
-          "kind": "function"
-        },
-        {
-          "name": "extractDrawableSubject",
-          "kind": "function"
-        },
-        {
-          "name": "inferPlateCategory",
-          "kind": "function"
-        },
-        {
-          "name": "isExplicitTactileFeelIntent",
-          "kind": "function"
-        },
-        {
-          "name": "ResolvedDecisionGate",
-          "kind": "interface"
-        },
-        {
-          "name": "resolveDecisionGateAnswers",
-          "kind": "function"
-        },
-        {
-          "name": "StrippedVoiceDrawSubject",
-          "kind": "interface"
-        },
-        {
-          "name": "stripVoiceDrawWrappers",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "@google/genai"
-      ]
-    },
-    {
       "id": "apps/server/src/services/gemini/espressoPrompt.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "8c88dd808394b6b1",
-      "loc": 288,
+      "sha256": "1799c99da1198dff",
+      "loc": 303,
       "exports": [
         {
           "name": "CompiledEspressoPrompt",
@@ -1103,8 +1021,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "e6c2da5a2df9bdd7",
-      "loc": 1013,
+      "sha256": "826e56d60c40d08c",
+      "loc": 1044,
       "exports": [
         {
           "name": "BindLivingAidInput",
@@ -1142,54 +1060,28 @@
       "externalPackages": []
     },
     {
-      "id": "apps/server/src/services/gemini/maps.ts",
-      "kind": "module",
-      "workspace": "server",
-      "layer": "server-service",
-      "isEntrypoint": false,
-      "sha256": "076390c99270be3b",
-      "loc": 254,
-      "exports": [
-        {
-          "name": "extractMapsGroundingChunks",
-          "kind": "function"
-        },
-        {
-          "name": "planPrewalkMap",
-          "kind": "function"
-        },
-        {
-          "name": "PrewalkLandmark",
-          "kind": "interface"
-        },
-        {
-          "name": "PrewalkMapPlanInput",
-          "kind": "interface"
-        },
-        {
-          "name": "PrewalkMapPlanResult",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "zod"
-      ]
-    },
-    {
       "id": "apps/server/src/services/gemini/shared.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "c8f0325f8532d7bf",
-      "loc": 110,
+      "sha256": "f4c23d3fd7b3e56f",
+      "loc": 251,
       "exports": [
         {
           "name": "buildRequestOptions",
           "kind": "function"
         },
         {
+          "name": "detectEspressoKindHeuristic",
+          "kind": "function"
+        },
+        {
           "name": "escapeXml",
+          "kind": "function"
+        },
+        {
+          "name": "extractDrawableSubject",
           "kind": "function"
         },
         {
@@ -1201,7 +1093,7 @@
           "kind": "interface"
         },
         {
-          "name": "isNeonForbiddenError",
+          "name": "inferPlateCategory",
           "kind": "function"
         },
         {
@@ -1235,8 +1127,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "e214d21f666e44c5",
-      "loc": 628,
+      "sha256": "a3b8f5845cfdc489",
+      "loc": 584,
       "exports": [
         {
           "name": "BrailleExtractResult",
@@ -1277,43 +1169,15 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "993fe3cdb523fcfe",
-      "loc": 850,
+      "sha256": "9ee1fa81b9611169",
+      "loc": 232,
       "exports": [
         {
           "name": "answerFingerQuery",
           "kind": "function"
         },
         {
-          "name": "answerVoiceDirect",
-          "kind": "function"
-        },
-        {
-          "name": "AnswerVoiceDirectInput",
-          "kind": "interface"
-        },
-        {
-          "name": "converseVoiceTurn",
-          "kind": "function"
-        },
-        {
           "name": "FingerQueryInput",
-          "kind": "interface"
-        },
-        {
-          "name": "VoiceConverseAction",
-          "kind": "type"
-        },
-        {
-          "name": "VoiceConverseInput",
-          "kind": "interface"
-        },
-        {
-          "name": "VoiceConverseResult",
-          "kind": "interface"
-        },
-        {
-          "name": "VoiceDirectAnswerResult",
           "kind": "interface"
         }
       ],
@@ -1322,13 +1186,55 @@
       ]
     },
     {
+      "id": "apps/server/src/services/geminiLive.ts",
+      "kind": "module",
+      "workspace": "server",
+      "layer": "server-service",
+      "isEntrypoint": false,
+      "sha256": "81cbca92aee6baaf",
+      "loc": 402,
+      "exports": [
+        {
+          "name": "buildGeminiLiveSystemInstruction",
+          "kind": "function"
+        },
+        {
+          "name": "GEMINI_LIVE_FUNCTION_DECLARATIONS",
+          "kind": "const"
+        },
+        {
+          "name": "GeminiLiveServiceError",
+          "kind": "class"
+        },
+        {
+          "name": "GeminiLiveServiceLogger",
+          "kind": "interface"
+        },
+        {
+          "name": "GeminiLiveTokenService",
+          "kind": "class"
+        },
+        {
+          "name": "GeminiLiveTokenServiceOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "LiveAuthTokensClient",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": [
+        "@google/genai"
+      ]
+    },
+    {
       "id": "apps/server/src/services/gradium.ts",
       "kind": "module",
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "312a49eecd87c1c3",
-      "loc": 443,
+      "sha256": "684f7e7394af200a",
+      "loc": 448,
       "exports": [
         {
           "name": "GradiumService",
@@ -1365,8 +1271,8 @@
       "workspace": "server",
       "layer": "server-service",
       "isEntrypoint": false,
-      "sha256": "0822cf6eceb5e5e8",
-      "loc": 487,
+      "sha256": "c1e6f45b0910a041",
+      "loc": 484,
       "exports": [
         {
           "name": "BerlinBvgAlertsResult",
@@ -1449,6 +1355,17 @@
       ]
     },
     {
+      "id": "apps/web/public/worklets/live-mic-capture.js",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": true,
+      "sha256": "5ebe604af8d4c45a",
+      "loc": 89,
+      "exports": [],
+      "externalPackages": []
+    },
+    {
       "id": "apps/web/public/worklets/tactile-friction.js",
       "kind": "module",
       "workspace": "web",
@@ -1478,8 +1395,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "7727794a14dcf6c3",
-      "loc": 411,
+      "sha256": "ce1fa84ba05fe610",
+      "loc": 364,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1491,8 +1408,8 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "d1088663aa6b05d9",
-      "loc": 276,
+      "sha256": "de411f461fb8a071",
+      "loc": 340,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1504,8 +1421,21 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "ac9358fff160f020",
-      "loc": 646,
+      "sha256": "716cec03b1394dae",
+      "loc": 729,
+      "exports": [],
+      "externalPackages": [
+        "vitest"
+      ]
+    },
+    {
+      "id": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "test",
+      "isEntrypoint": true,
+      "sha256": "0f564dd5f11c7a1d",
+      "loc": 666,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -1530,7 +1460,7 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "09c51a41d723009b",
+      "sha256": "ef75da824f73a0ef",
       "loc": 615,
       "exports": [],
       "externalPackages": [
@@ -1543,10 +1473,12 @@
       "workspace": "web",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "c4b5681bb229f732",
-      "loc": 588,
+      "sha256": "6150440a46d554ab",
+      "loc": 1138,
       "exports": [],
       "externalPackages": [
+        "react",
+        "react-dom/server",
         "vitest"
       ]
     },
@@ -1569,8 +1501,8 @@
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": true,
-      "sha256": "045c09bed36b3d29",
-      "loc": 456,
+      "sha256": "895b9f57f9f0770f",
+      "loc": 103,
       "exports": [
         {
           "name": "App",
@@ -1588,44 +1520,14 @@
       ]
     },
     {
-      "id": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-component",
-      "isEntrypoint": false,
-      "sha256": "068211f00dae65e2",
-      "loc": 236,
-      "exports": [
-        {
-          "name": "AccessibilityDrawer",
-          "kind": "function"
-        },
-        {
-          "name": "AccessibilityDrawerProps",
-          "kind": "interface"
-        },
-        {
-          "name": "default",
-          "kind": "const"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
       "id": "apps/web/src/components/AppShell.tsx",
       "kind": "module",
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "082bb837ab40dfb2",
-      "loc": 453,
+      "sha256": "1502d656f9ca653c",
+      "loc": 104,
       "exports": [
-        {
-          "name": "AppPrimaryTab",
-          "kind": "type"
-        },
         {
           "name": "AppShell",
           "kind": "function"
@@ -1637,83 +1539,6 @@
         {
           "name": "default",
           "kind": "const"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "wouter"
-      ]
-    },
-    {
-      "id": "apps/web/src/components/BrailleReaderBar.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-component",
-      "isEntrypoint": false,
-      "sha256": "cce37fd359d1056e",
-      "loc": 600,
-      "exports": [
-        {
-          "name": "ALL_BRAILLE_BLOCK_ID",
-          "kind": "const"
-        },
-        {
-          "name": "BrailleReaderBar",
-          "kind": "function"
-        },
-        {
-          "name": "BrailleReaderBarProps",
-          "kind": "interface"
-        },
-        {
-          "name": "computeWordStarts",
-          "kind": "function"
-        },
-        {
-          "name": "default",
-          "kind": "const"
-        },
-        {
-          "name": "extractCurrentWord",
-          "kind": "function"
-        },
-        {
-          "name": "findNextWordIndex",
-          "kind": "function"
-        },
-        {
-          "name": "findPrevWordIndex",
-          "kind": "function"
-        },
-        {
-          "name": "formatBrailleCellSummary",
-          "kind": "function"
-        },
-        {
-          "name": "FormattedBrailleCell",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
-      "id": "apps/web/src/components/ElapsedStopwatch.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-component",
-      "isEntrypoint": false,
-      "sha256": "961c521dfdc65752",
-      "loc": 48,
-      "exports": [
-        {
-          "name": "ElapsedStopwatch",
-          "kind": "function"
-        },
-        {
-          "name": "ElapsedStopwatchProps",
-          "kind": "interface"
         }
       ],
       "externalPackages": [
@@ -1751,82 +1576,33 @@
       ]
     },
     {
-      "id": "apps/web/src/components/GesturesHelpModal.tsx",
+      "id": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
       "kind": "module",
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "e254de38d7eb1388",
-      "loc": 329,
+      "sha256": "9ff3fd5962c5a2ff",
+      "loc": 414,
       "exports": [
         {
           "name": "default",
           "kind": "const"
         },
         {
-          "name": "GesturesHelpModal",
+          "name": "FloorPlanCameraApi",
+          "kind": "interface"
+        },
+        {
+          "name": "FloorPlanCameraOverlay",
           "kind": "function"
         },
         {
-          "name": "GesturesHelpModalProps",
+          "name": "FloorPlanCameraOverlayProps",
           "kind": "interface"
         }
       ],
       "externalPackages": [
         "react"
-      ]
-    },
-    {
-      "id": "apps/web/src/components/ShareFabricateModal.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-component",
-      "isEntrypoint": false,
-      "sha256": "b6784786a5526c63",
-      "loc": 786,
-      "exports": [
-        {
-          "name": "JudgeUnlockModal",
-          "kind": "function"
-        },
-        {
-          "name": "JudgeUnlockModalProps",
-          "kind": "interface"
-        },
-        {
-          "name": "ShareFabricateModal",
-          "kind": "function"
-        },
-        {
-          "name": "ShareFabricateModalProps",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
-      "id": "apps/web/src/components/SharpQrCode.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-component",
-      "isEntrypoint": false,
-      "sha256": "e1f85de37c59b900",
-      "loc": 62,
-      "exports": [
-        {
-          "name": "SharpQrCode",
-          "kind": "function"
-        },
-        {
-          "name": "SharpQrCodeProps",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "uqr"
       ]
     },
     {
@@ -1835,8 +1611,8 @@
       "workspace": "web",
       "layer": "web-component",
       "isEntrypoint": false,
-      "sha256": "7b8d2871adc98bd5",
-      "loc": 2777,
+      "sha256": "3ed9bd92d66b9aa8",
+      "loc": 2920,
       "exports": [
         {
           "name": "ComputeTalkBackBoundsInput",
@@ -1844,6 +1620,18 @@
         },
         {
           "name": "computeTalkBackCanvasBounds",
+          "kind": "function"
+        },
+        {
+          "name": "ComputeVoiceZoomInput",
+          "kind": "interface"
+        },
+        {
+          "name": "ComputeVoiceZoomOutput",
+          "kind": "interface"
+        },
+        {
+          "name": "computeVoiceZoomViewBox",
           "kind": "function"
         },
         {
@@ -1857,6 +1645,18 @@
         {
           "name": "serializeTalkBackBoundsKey",
           "kind": "function"
+        },
+        {
+          "name": "TactileCanvasZoomApi",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileCanvasZoomResult",
+          "kind": "interface"
+        },
+        {
+          "name": "TactileCanvasZoomTarget",
+          "kind": "interface"
         },
         {
           "name": "TactileSvgCanvas",
@@ -1876,13 +1676,45 @@
       ]
     },
     {
+      "id": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "module",
+      "workspace": "web",
+      "layer": "web-hot-path",
+      "isEntrypoint": false,
+      "sha256": "0457dd9aabcb5f97",
+      "loc": 1190,
+      "exports": [
+        {
+          "name": "GeminiLiveClient",
+          "kind": "class"
+        },
+        {
+          "name": "GeminiLiveClientOptions",
+          "kind": "interface"
+        },
+        {
+          "name": "GeminiLiveState",
+          "kind": "type"
+        },
+        {
+          "name": "GeminiLiveToolCall",
+          "kind": "interface"
+        },
+        {
+          "name": "GeminiLiveToolResult",
+          "kind": "interface"
+        }
+      ],
+      "externalPackages": []
+    },
+    {
       "id": "apps/web/src/engine/gradiumClient.ts",
       "kind": "module",
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "92270fe0af9b3fae",
-      "loc": 2087,
+      "sha256": "4cb6373e40bdba41",
+      "loc": 2125,
       "exports": [
         {
           "name": "encodeBoundedPcm16ToWav",
@@ -2061,8 +1893,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "d6c14ac4f144a19b",
-      "loc": 558,
+      "sha256": "486cbf9ae8116b2c",
+      "loc": 522,
       "exports": [
         {
           "name": "ClockBearing",
@@ -2323,8 +2155,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "c212ccf3c9213190",
-      "loc": 735,
+      "sha256": "44b4fe14e5abd73a",
+      "loc": 733,
       "exports": [
         {
           "name": "clientPointToSvgPoint",
@@ -2405,8 +2237,8 @@
       "workspace": "web",
       "layer": "web-hot-path",
       "isEntrypoint": false,
-      "sha256": "48efe36fa07121cc",
-      "loc": 2954,
+      "sha256": "f08cd24cdde63c24",
+      "loc": 2877,
       "exports": [
         {
           "name": "computeZoomAdaptiveCorridors",
@@ -2440,164 +2272,6 @@
       "externalPackages": []
     },
     {
-      "id": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-3d-lazy",
-      "isEntrypoint": false,
-      "sha256": "ae0023f923601095",
-      "loc": 895,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
-        },
-        {
-          "name": "ThreeReliefCanvas",
-          "kind": "function"
-        },
-        {
-          "name": "ThreeReliefCanvasProps",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "three",
-        "three/examples/jsm/loaders/SVGLoader.js"
-      ]
-    },
-    {
-      "id": "apps/web/src/engine/voiceCues.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-hot-path",
-      "isEntrypoint": false,
-      "sha256": "6f7d59a5f14cf0e8",
-      "loc": 341,
-      "exports": [
-        {
-          "name": "VoiceCueId",
-          "kind": "type"
-        },
-        {
-          "name": "VoiceCuePlayer",
-          "kind": "class"
-        },
-        {
-          "name": "VoiceCuePlayerCallbacks",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": []
-    },
-    {
-      "id": "apps/web/src/export/filenameSlug.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-export",
-      "isEntrypoint": false,
-      "sha256": "0d6fb0431be7f4bc",
-      "loc": 8,
-      "exports": [
-        {
-          "name": "sanitizeFilenameSlug",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": []
-    },
-    {
-      "id": "apps/web/src/export/replayExporter.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-export",
-      "isEntrypoint": false,
-      "sha256": "cdabce272bb19329",
-      "loc": 1045,
-      "exports": [
-        {
-          "name": "downloadWonderReel",
-          "kind": "function"
-        },
-        {
-          "name": "exportWonderReel",
-          "kind": "function"
-        },
-        {
-          "name": "WonderReelOptions",
-          "kind": "interface"
-        },
-        {
-          "name": "WonderReelResult",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "uqr"
-      ]
-    },
-    {
-      "id": "apps/web/src/export/stlExporter.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-export",
-      "isEntrypoint": false,
-      "sha256": "60807dc465be3071",
-      "loc": 303,
-      "exports": [
-        {
-          "name": "downloadPlateStl",
-          "kind": "function"
-        },
-        {
-          "name": "exportPlateToStl",
-          "kind": "function"
-        },
-        {
-          "name": "StlExportOptions",
-          "kind": "interface"
-        },
-        {
-          "name": "StlExportResult",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "three",
-        "three/examples/jsm/exporters/STLExporter.js",
-        "three/examples/jsm/loaders/SVGLoader.js"
-      ]
-    },
-    {
-      "id": "apps/web/src/export/swellPaperCompiler.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-export",
-      "isEntrypoint": false,
-      "sha256": "89986fb133199b20",
-      "loc": 989,
-      "exports": [
-        {
-          "name": "compileSwellPaperSvg",
-          "kind": "function"
-        },
-        {
-          "name": "downloadSwellPaperSvg",
-          "kind": "function"
-        },
-        {
-          "name": "SwellPaperCompileOptions",
-          "kind": "interface"
-        },
-        {
-          "name": "SwellPaperResult",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": []
-    },
-    {
       "id": "apps/web/src/main.tsx",
       "kind": "module",
       "workspace": "web",
@@ -2612,222 +2286,52 @@
       ]
     },
     {
-      "id": "apps/web/src/pages/CommonsPage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "a1ec5043cfcb8ff5",
-      "loc": 394,
-      "exports": [
-        {
-          "name": "CommonsPage",
-          "kind": "function"
-        },
-        {
-          "name": "CommonsPageProps",
-          "kind": "interface"
-        },
-        {
-          "name": "default",
-          "kind": "const"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "wouter"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/DownloadApkPage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "49f268e5d5292965",
-      "loc": 339,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
-        },
-        {
-          "name": "DownloadApkPage",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "wouter"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "f64b2354d6be8356",
-      "loc": 838,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
-        },
-        {
-          "name": "ExperiencePhonePage",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "wouter"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "ffc2b815a29fa407",
-      "loc": 1774,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
-        },
-        {
-          "name": "ExperienceStagePage",
-          "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
       "id": "apps/web/src/pages/ExplorePage.tsx",
       "kind": "module",
       "workspace": "web",
       "layer": "web-page",
       "isEntrypoint": false,
-      "sha256": "7207d7b22f33a152",
-      "loc": 1025,
+      "sha256": "4fe5979388a20984",
+      "loc": 888,
       "exports": [
         {
-          "name": "buildPlateArrivalNarration",
+          "name": "createExploreToolHandler",
           "kind": "function"
         },
         {
-          "name": "CorePageProps",
-          "kind": "interface"
-        },
-        {
-          "name": "createVoiceButtonGestureState",
+          "name": "createFloorPlanAnalyzer",
           "kind": "function"
         },
         {
           "name": "default",
           "kind": "const"
+        },
+        {
+          "name": "ExploreHeaderStatusInput",
+          "kind": "interface"
         },
         {
           "name": "ExplorePage",
           "kind": "function"
         },
         {
-          "name": "reduceVoiceBarClick",
-          "kind": "function"
-        },
-        {
-          "name": "reduceVoiceBarPointerCancel",
-          "kind": "function"
-        },
-        {
-          "name": "reduceVoiceBarPointerDown",
-          "kind": "function"
-        },
-        {
-          "name": "reduceVoiceBarPointerUp",
-          "kind": "function"
-        },
-        {
-          "name": "VoiceButtonAction",
-          "kind": "type"
-        },
-        {
-          "name": "VoiceButtonGestureState",
+          "name": "ExploreToolHandlerDeps",
           "kind": "interface"
         },
         {
-          "name": "VoiceListenMode",
-          "kind": "type"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "a5a82b987880638d",
-      "loc": 703,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
+          "name": "FloorPlanAnalyzerDeps",
+          "kind": "interface"
         },
         {
-          "name": "FeelPostcardPage",
+          "name": "formatPlateContextUpdate",
           "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "react",
-        "wouter"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/LensPage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "c345479b43e95624",
-      "loc": 1409,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
         },
         {
-          "name": "LensPage",
+          "name": "resolveExploreHeaderStatus",
           "kind": "function"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
-      "id": "apps/web/src/pages/MapsPage.tsx",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-page",
-      "isEntrypoint": false,
-      "sha256": "14cfb3e7a9d9cfe6",
-      "loc": 547,
-      "exports": [
-        {
-          "name": "default",
-          "kind": "const"
         },
         {
-          "name": "MapsPage",
+          "name": "resolveVoiceHairlineClass",
           "kind": "function"
         }
       ],
@@ -2877,8 +2381,8 @@
       "workspace": "web",
       "layer": "web-platform",
       "isEntrypoint": false,
-      "sha256": "3b3dbdfaec2d4b06",
-      "loc": 780,
+      "sha256": "079d5289e9458016",
+      "loc": 736,
       "exports": [
         {
           "name": "analyzeLens",
@@ -2889,15 +2393,11 @@
           "kind": "class"
         },
         {
-          "name": "converseVoice",
-          "kind": "function"
-        },
-        {
           "name": "fetchCommons",
           "kind": "function"
         },
         {
-          "name": "fetchMapsPrewalk",
+          "name": "fetchGeminiLiveToken",
           "kind": "function"
         },
         {
@@ -2959,18 +2459,6 @@
         {
           "name": "upgradeLens",
           "kind": "function"
-        },
-        {
-          "name": "VoiceConverseAction",
-          "kind": "type"
-        },
-        {
-          "name": "VoiceConverseRequest",
-          "kind": "interface"
-        },
-        {
-          "name": "VoiceConverseResponse",
-          "kind": "interface"
         },
         {
           "name": "VoiceSpeakRequest",
@@ -3112,28 +2600,6 @@
       ]
     },
     {
-      "id": "apps/web/src/platform/useDialogSync.ts",
-      "kind": "module",
-      "workspace": "web",
-      "layer": "web-platform",
-      "isEntrypoint": false,
-      "sha256": "35cbccdfe3489e4d",
-      "loc": 138,
-      "exports": [
-        {
-          "name": "useDialogSync",
-          "kind": "function"
-        },
-        {
-          "name": "UseDialogSyncOptions",
-          "kind": "interface"
-        }
-      ],
-      "externalPackages": [
-        "react"
-      ]
-    },
-    {
       "id": "apps/web/src/platform/wsGuards.ts",
       "kind": "module",
       "workspace": "web",
@@ -3167,8 +2633,8 @@
       "workspace": "web",
       "layer": "web-cold-state",
       "isEntrypoint": false,
-      "sha256": "53e590fa60d5a1f8",
-      "loc": 211,
+      "sha256": "dd57b44582188074",
+      "loc": 194,
       "exports": [
         {
           "name": "A11yState",
@@ -3223,9 +2689,13 @@
       "workspace": "web",
       "layer": "web-cold-state",
       "isEntrypoint": false,
-      "sha256": "cf56cf403c74642a",
-      "loc": 37,
+      "sha256": "e7b613adde6bff48",
+      "loc": 64,
       "exports": [
+        {
+          "name": "GeminiLiveState",
+          "kind": "type"
+        },
         {
           "name": "useVoiceStore",
           "kind": "const"
@@ -3410,6 +2880,12 @@
       "exists": false
     },
     {
+      "id": "asset:/worklets/live-mic-capture.js",
+      "kind": "asset",
+      "path": "/worklets/live-mic-capture.js",
+      "exists": true
+    },
+    {
       "id": "asset:/worklets/tactile-friction.js",
       "kind": "asset",
       "path": "/worklets/tactile-friction.js",
@@ -3535,8 +3011,8 @@
       "workspace": "shared",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "31f2b64b2f350df2",
-      "loc": 242,
+      "sha256": "886b78f8c018a389",
+      "loc": 239,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -3548,8 +3024,8 @@
       "workspace": "shared",
       "layer": "test",
       "isEntrypoint": true,
-      "sha256": "6d37893d2a52d93a",
-      "loc": 349,
+      "sha256": "c0877cae1ba75807",
+      "loc": 402,
       "exports": [],
       "externalPackages": [
         "vitest"
@@ -3561,8 +3037,8 @@
       "workspace": "shared",
       "layer": "shared-contract",
       "isEntrypoint": false,
-      "sha256": "6b68b2f31abbe822",
-      "loc": 521,
+      "sha256": "200b077975b9a730",
+      "loc": 513,
       "exports": [
         {
           "name": "BrailleCell",
@@ -3673,8 +3149,8 @@
       "workspace": "shared",
       "layer": "shared-contract",
       "isEntrypoint": false,
-      "sha256": "14a59296e2f2299c",
-      "loc": 135,
+      "sha256": "ff5715707404d02e",
+      "loc": 144,
       "exports": [
         {
           "name": "AppLocale",
@@ -3698,6 +3174,10 @@
         },
         {
           "name": "FLOW_PATH_REGEX",
+          "kind": "const"
+        },
+        {
+          "name": "GEMINI_LIVE_CONSTANTS",
           "kind": "const"
         },
         {
@@ -3776,8 +3256,8 @@
       "workspace": "shared",
       "layer": "shared-contract",
       "isEntrypoint": false,
-      "sha256": "c76a0e40d9ed9402",
-      "loc": 331,
+      "sha256": "fde864cf4a64a432",
+      "loc": 333,
       "exports": [
         {
           "name": "appLocaleSchema",
@@ -3856,11 +3336,11 @@
           "kind": "const"
         },
         {
-          "name": "livingAidSpecSchema",
+          "name": "liveTokenRequestSchema",
           "kind": "const"
         },
         {
-          "name": "mapsPrewalkRequestSchema",
+          "name": "livingAidSpecSchema",
           "kind": "const"
         },
         {
@@ -3934,8 +3414,8 @@
       "workspace": "shared",
       "layer": "shared-contract",
       "isEntrypoint": false,
-      "sha256": "7f4b20d9620283ce",
-      "loc": 430,
+      "sha256": "046bd2ca454bdfe4",
+      "loc": 407,
       "exports": [
         {
           "name": "AudienceClientMessage",
@@ -3959,10 +3439,6 @@
         },
         {
           "name": "ChartLutPoint",
-          "kind": "interface"
-        },
-        {
-          "name": "DecisionGateResult",
           "kind": "interface"
         },
         {
@@ -4018,19 +3494,15 @@
           "kind": "interface"
         },
         {
+          "name": "LiveTokenRequest",
+          "kind": "interface"
+        },
+        {
+          "name": "LiveTokenResponse",
+          "kind": "interface"
+        },
+        {
           "name": "LivingAidSpec",
-          "kind": "interface"
-        },
-        {
-          "name": "MapsGroundingChunk",
-          "kind": "interface"
-        },
-        {
-          "name": "MapsPrewalkRequest",
-          "kind": "interface"
-        },
-        {
-          "name": "MapsPrewalkResponse",
           "kind": "interface"
         },
         {
@@ -4149,9 +3621,9 @@
       "details": [
         "@google/genai",
         "GEMINI_API_KEY",
-        "gemini-4-hydrogen",
+        "gemini-3.8-live",
         "gemini-4-neon",
-        "gemini-decision-1"
+        "gemini-live-unconfigured"
       ]
     },
     {
@@ -4365,22 +3837,12 @@
       "registered": true
     },
     {
-      "id": "route:POST /api/maps/prewalk",
+      "id": "route:POST /api/live/token",
       "kind": "endpoint",
       "method": "POST",
-      "path": "/api/maps/prewalk",
+      "path": "/api/live/token",
       "rawPaths": [
-        "/api/maps/prewalk"
-      ],
-      "registered": true
-    },
-    {
-      "id": "route:POST /api/voice/converse",
-      "kind": "endpoint",
-      "method": "POST",
-      "path": "/api/voice/converse",
-      "rawPaths": [
-        "/api/voice/converse"
+        "/api/live/token"
       ],
       "registered": true
     },
@@ -4478,72 +3940,269 @@
   ],
   "edges": [
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
-      "to": "partner:gemini",
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
-      "detail": "@google/genai",
-      "line": 1
+      "detail": "model:espresso",
+      "line": 63
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "apps/server/src/lib/httpClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "SafeHttpClient"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "EspressoService",
+        "TACTILE_FLOORPLAN_DIRECTIVE",
+        "applyTactileOutlinePromptStyle"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/server/__tests__/espresso.test.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS",
       "symbols": [
         "GeminiTriadService",
         "extractDrawableSubject",
-        "inferPlateCategory",
-        "isExplicitTactileFeelIntent",
-        "resolveDecisionGateAnswers",
         "sanitizeLivingAidFromModel"
       ],
-      "line": 4
+      "line": 9
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
-      "to": "apps/server/src/services/gemini/livingAid.ts",
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "buildCompactClusterJson"
+        "ESPRESSO_LIMITS"
       ],
-      "line": 12
+      "line": 2
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
-      "to": "apps/server/src/services/gemini/shared.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "GEMINI_TIMEOUTS_MS",
-        "wrapUntrustedData"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "from": "apps/server/__tests__/espresso.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "DecisionGateResult",
         "LivingAidSpec"
       ],
       "line": 2
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "apps/server/src/lib/httpClient.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/espresso.test.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "TESTS"
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
-      "to": "apps/server/src/services/gemini/livingAid.ts",
+      "from": "apps/server/__tests__/espresso.test.ts",
+      "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
-      "to": "apps/server/src/services/gemini/shared.ts",
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "partner:espresso",
+      "kind": "CALLS_PARTNER",
+      "detail": "model:espresso",
+      "line": 87
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "@google/genai",
+      "line": 2
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "route:POST /api/auth/judge-unlock",
+      "kind": "CALLS_ROUTE",
+      "line": 155
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "route:POST /api/lens/analyze",
+      "kind": "CALLS_ROUTE",
+      "line": 470
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "route:POST /api/live/token",
+      "kind": "CALLS_ROUTE",
+      "line": 144
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "loadConfig"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "createBackendCoreRuntime"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiTriadService"
+      ],
+      "line": 25
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/geminiLive.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiLiveTokenService"
+      ],
+      "line": 26
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GradiumService"
+      ],
+      "line": 30
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TavilyService"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GEMINI_LIVE_CONSTANTS",
+        "GEMINI_MODELS"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "BackendCoreRuntime"
+      ],
+      "line": 19
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoGenerateInput",
+        "EspressoGenerateOutput",
+        "EspressoService"
+      ],
+      "line": 20
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/geminiLive.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LiveAuthTokensClient"
+      ],
+      "line": 26
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LensAnalyzeResponse",
+        "LiveTokenResponse",
+        "ProblemDetails"
+      ],
+      "line": 11
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/app.ts",
       "kind": "TESTS"
     },
     {
-      "from": "apps/server/__tests__/decisionGate.test.ts",
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/config.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/routes/lens.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/routes/voice.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/gemini.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/geminiLive.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/gradium.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
+      "to": "apps/server/src/services/tavily.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/server/__tests__/geminiLiveToken.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
@@ -4552,56 +4211,56 @@
       "to": "partner:espresso",
       "kind": "CALLS_PARTNER",
       "detail": "model:espresso",
-      "line": 99
+      "line": 98
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "api.gradium.ai",
-      "line": 218
+      "line": 217
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 900
+      "line": 901
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/artifacts/:param/photo",
       "kind": "CALLS_ROUTE",
-      "line": 910
+      "line": 911
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 183
+      "line": 182
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons/acoustic-guitar",
       "kind": "CALLS_ROUTE",
-      "line": 758
+      "line": 759
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /api/commons/human-heart",
       "kind": "CALLS_ROUTE",
-      "line": 742
+      "line": 743
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:GET /feel/secret-sub-card",
       "kind": "CALLS_ROUTE",
-      "line": 562
+      "line": 563
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 854
+      "line": 855
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4619,7 +4278,7 @@
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/explore/query",
       "kind": "CALLS_ROUTE",
-      "line": 824
+      "line": 825
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4631,19 +4290,7 @@
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 464
-    },
-    {
-      "from": "apps/server/__tests__/routes.test.ts",
-      "to": "route:POST /api/maps/prewalk",
-      "kind": "CALLS_ROUTE",
-      "line": 954
-    },
-    {
-      "from": "apps/server/__tests__/routes.test.ts",
-      "to": "route:POST /api/voice/converse",
-      "kind": "CALLS_ROUTE",
-      "line": 1260
+      "line": 465
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4655,19 +4302,19 @@
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:/ws/experience",
       "kind": "HANDLES_WS",
-      "line": 39
+      "line": 38
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:/ws/stage",
       "kind": "HANDLES_WS",
-      "line": 599
+      "line": 600
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
       "to": "ws:wss://api.gradium.ai",
       "kind": "HANDLES_WS",
-      "line": 218
+      "line": 217
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4676,7 +4323,7 @@
       "symbols": [
         "loadConfig"
       ],
-      "line": 21
+      "line": 20
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4686,7 +4333,7 @@
         "ArtifactStore",
         "MAX_CAPTURES"
       ],
-      "line": 22
+      "line": 21
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4695,7 +4342,7 @@
       "symbols": [
         "SqliteStore"
       ],
-      "line": 23
+      "line": 22
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4704,7 +4351,7 @@
       "symbols": [
         "createBackendCoreRuntime"
       ],
-      "line": 24
+      "line": 23
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4714,7 +4361,7 @@
         "AppError",
         "unprocessableEntityError"
       ],
-      "line": 25
+      "line": 24
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4723,7 +4370,7 @@
       "symbols": [
         "EspressoQueue"
       ],
-      "line": 26
+      "line": 25
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4732,7 +4379,7 @@
       "symbols": [
         "SafeHttpClient"
       ],
-      "line": 27
+      "line": 26
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4741,7 +4388,7 @@
       "symbols": [
         "resolveClientIp"
       ],
-      "line": 28
+      "line": 27
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4750,7 +4397,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 37
+      "line": 36
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4760,7 +4407,7 @@
         "EspressoService",
         "applyTactileOutlinePromptStyle"
       ],
-      "line": 29
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4769,7 +4416,7 @@
       "symbols": [
         "GeminiTriadService"
       ],
-      "line": 35
+      "line": 34
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4778,7 +4425,7 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 36
+      "line": 35
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4787,7 +4434,7 @@
       "symbols": [
         "TavilyService"
       ],
-      "line": 38
+      "line": 37
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4796,7 +4443,7 @@
       "symbols": [
         "BackendCoreRuntime"
       ],
-      "line": 24
+      "line": 23
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4806,7 +4453,7 @@
         "EspressoGenerateInput",
         "EspressoGenerateOutput"
       ],
-      "line": 29
+      "line": 28
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4815,7 +4462,7 @@
       "symbols": [
         "UpgradeCapableHttpServer"
       ],
-      "line": 39
+      "line": 38
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
@@ -4824,7 +4471,6 @@
       "symbols": [
         "ExploreSseEvent",
         "LensAnalyzeResponse",
-        "MapsPrewalkResponse",
         "PlateSummary",
         "ProblemDetails",
         "PublishArtifactResponse",
@@ -4901,11 +4547,6 @@
     },
     {
       "from": "apps/server/__tests__/routes.test.ts",
-      "to": "apps/server/src/routes/maps.ts",
-      "kind": "TESTS"
-    },
-    {
-      "from": "apps/server/__tests__/routes.test.ts",
       "to": "apps/server/src/routes/voice.ts",
       "kind": "TESTS"
     },
@@ -4949,7 +4590,7 @@
       "to": "table:plates",
       "kind": "TOUCHES_TABLE",
       "op": "UPDATE",
-      "line": 1606
+      "line": 1375
     },
     {
       "from": "apps/server/__tests__/svgSanitizer.test.ts",
@@ -4977,69 +4618,6 @@
     {
       "from": "apps/server/__tests__/svgSanitizer.test.ts",
       "to": "apps/server/src/security/svgSanitizer.ts",
-      "kind": "TESTS"
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "partner:gemini",
-      "kind": "CALLS_PARTNER",
-      "detail": "gemini-4-neon",
-      "line": 311
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/security/svgSanitizer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "sanitizeSvg"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/services/espresso.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "applyTactileOutlinePromptStyle"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/services/gemini.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "GeminiTriadService"
-      ],
-      "line": 5
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ESPRESSO_LIMITS"
-      ],
-      "line": 1
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/security/svgSanitizer.ts",
-      "kind": "TESTS"
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/services/espresso.ts",
-      "kind": "TESTS"
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "apps/server/src/services/gemini.ts",
-      "kind": "TESTS"
-    },
-    {
-      "from": "apps/server/__tests__/voiceConverse.test.ts",
-      "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
     {
@@ -5456,21 +5034,12 @@
     },
     {
       "from": "apps/server/src/index.ts",
-      "to": "apps/server/src/routes/maps.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "registerMapsRoutes"
-      ],
-      "line": 28
-    },
-    {
-      "from": "apps/server/src/index.ts",
       "to": "apps/server/src/routes/voice.ts",
       "kind": "IMPORTS",
       "symbols": [
         "registerVoiceRoutes"
       ],
-      "line": 29
+      "line": 28
     },
     {
       "from": "apps/server/src/index.ts",
@@ -5479,7 +5048,7 @@
       "symbols": [
         "sanitizeSvg"
       ],
-      "line": 30
+      "line": 29
     },
     {
       "from": "apps/server/src/index.ts",
@@ -5488,7 +5057,7 @@
       "symbols": [
         "EspressoService"
       ],
-      "line": 31
+      "line": 30
     },
     {
       "from": "apps/server/src/index.ts",
@@ -5496,6 +5065,15 @@
       "kind": "IMPORTS",
       "symbols": [
         "GeminiTriadService"
+      ],
+      "line": 31
+    },
+    {
+      "from": "apps/server/src/index.ts",
+      "to": "apps/server/src/services/geminiLive.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiLiveTokenService"
       ],
       "line": 32
     },
@@ -5580,7 +5158,7 @@
       "symbols": [
         "ClusterHint"
       ],
-      "line": 32
+      "line": 31
     },
     {
       "from": "apps/server/src/index.ts",
@@ -5606,145 +5184,145 @@
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.json",
       "kind": "LOADS_ASSET",
-      "line": 86
+      "line": 88
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/acoustic-guitar.png",
       "kind": "LOADS_ASSET",
-      "line": 88
+      "line": 90
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.json",
       "kind": "LOADS_ASSET",
-      "line": 93
+      "line": 95
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-mitte.png",
       "kind": "LOADS_ASSET",
-      "line": 95
+      "line": 97
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-tv-tower.json",
       "kind": "LOADS_ASSET",
-      "line": 114
+      "line": 116
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/berlin-tv-tower.png",
       "kind": "LOADS_ASSET",
-      "line": 116
+      "line": 118
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/brandenburg-gate.json",
       "kind": "LOADS_ASSET",
-      "line": 107
+      "line": 109
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/brandenburg-gate.png",
       "kind": "LOADS_ASSET",
-      "line": 109
+      "line": 111
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/dna-double-helix.json",
       "kind": "LOADS_ASSET",
-      "line": 142
+      "line": 144
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/dna-double-helix.png",
       "kind": "LOADS_ASSET",
-      "line": 144
+      "line": 146
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/espresso-machine.json",
       "kind": "LOADS_ASSET",
-      "line": 135
+      "line": 137
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/espresso-machine.png",
       "kind": "LOADS_ASSET",
-      "line": 137
+      "line": 139
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/germany-map.json",
       "kind": "LOADS_ASSET",
-      "line": 156
+      "line": 158
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/germany-map.png",
       "kind": "LOADS_ASSET",
-      "line": 158
+      "line": 160
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.json",
       "kind": "LOADS_ASSET",
-      "line": 79
+      "line": 81
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/human-heart.png",
       "kind": "LOADS_ASSET",
-      "line": 81
+      "line": 83
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/plant-cell.json",
       "kind": "LOADS_ASSET",
-      "line": 121
+      "line": 123
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/plant-cell.png",
       "kind": "LOADS_ASSET",
-      "line": 123
+      "line": 125
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.json",
       "kind": "LOADS_ASSET",
-      "line": 100
+      "line": 102
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/renewable-chart.png",
       "kind": "LOADS_ASSET",
-      "line": 102
+      "line": 104
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/solar-system.json",
       "kind": "LOADS_ASSET",
-      "line": 128
+      "line": 130
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/solar-system.png",
       "kind": "LOADS_ASSET",
-      "line": 130
+      "line": 132
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/water-cycle.json",
       "kind": "LOADS_ASSET",
-      "line": 149
+      "line": 151
     },
     {
       "from": "apps/server/src/index.ts",
       "to": "asset:/plates/water-cycle.png",
       "kind": "LOADS_ASSET",
-      "line": 151
+      "line": 153
     },
     {
       "from": "apps/server/src/lib/errors.ts",
@@ -5851,19 +5429,19 @@
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /commons/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 372
+      "line": 361
     },
     {
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /feel/:param",
       "kind": "REGISTERS_ROUTE",
-      "line": 335
+      "line": 324
     },
     {
       "from": "apps/server/src/middleware/ogMeta.ts",
       "to": "route:GET /index.html",
       "kind": "REGISTERS_ROUTE",
-      "line": 303
+      "line": 292
     },
     {
       "from": "apps/server/src/middleware/rateLimit.ts",
@@ -6082,10 +5660,9 @@
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "inferPlateCategory",
-        "isExplicitTactileFeelIntent"
+        "inferPlateCategory"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -6108,13 +5685,22 @@
     },
     {
       "from": "apps/server/src/routes/explore.ts",
+      "to": "apps/server/src/services/espresso.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "EspressoStyleMode"
+      ],
+      "line": 22
+    },
+    {
+      "from": "apps/server/src/routes/explore.ts",
       "to": "apps/server/src/services/gemini.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "ClusterHint",
         "GeminiTriadService"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/server/src/routes/explore.ts",
@@ -6145,13 +5731,13 @@
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore",
       "kind": "REGISTERS_ROUTE",
-      "line": 468
+      "line": 425
     },
     {
       "from": "apps/server/src/routes/explore.ts",
       "to": "route:POST /api/explore/query",
       "kind": "REGISTERS_ROUTE",
-      "line": 483
+      "line": 440
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6160,7 +5746,7 @@
       "symbols": [
         "problemResponse"
       ],
-      "line": 20
+      "line": 21
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6171,7 +5757,7 @@
         "requireJudgeUnlock",
         "zodProblemHook"
       ],
-      "line": 22
+      "line": 23
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6182,7 +5768,7 @@
         "isEspressoUnsupportedRequestError",
         "toSafeProblemDetails"
       ],
-      "line": 29
+      "line": 30
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6191,7 +5777,7 @@
       "symbols": [
         "inferPlateCategory"
       ],
-      "line": 23
+      "line": 24
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6217,7 +5803,7 @@
       "symbols": [
         "AppLogger"
       ],
-      "line": 21
+      "line": 22
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6228,7 +5814,7 @@
         "EspressoGenerateResult",
         "SanitizedSvgSummary"
       ],
-      "line": 29
+      "line": 30
     },
     {
       "from": "apps/server/src/routes/lens.ts",
@@ -6239,17 +5825,18 @@
         "CompiledEspressoPrompt",
         "GeminiTriadService"
       ],
-      "line": 23
+      "line": 24
     },
     {
       "from": "apps/server/src/routes/lens.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "AppLocale",
         "BrailleDocument",
         "DetectedImageMime",
         "LensAnalyzeResponse",
+        "PlateCategory",
+        "RoutingLane",
         "TactilePlate"
       ],
       "line": 4
@@ -6258,108 +5845,20 @@
       "from": "apps/server/src/routes/lens.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "REGISTERS_ROUTE",
-      "line": 220
+      "line": 230
     },
     {
       "from": "apps/server/src/routes/lens.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "REGISTERS_ROUTE",
-      "line": 518
+      "line": 498
     },
     {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/app.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "problemResponse"
-      ],
-      "line": 10
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/lib/routeHelpers.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "boundedBodyLimit",
-        "requireJudgeUnlock",
-        "zodProblemHook"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/routes/explore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "buildSafeSlug",
-        "isEspressoUnsupportedRequestError",
-        "toSafeProblemDetails"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "mapsPrewalkRequestSchema"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/lib/logger.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLogger"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/routes/explore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "EspressoGenerateRequest",
-        "EspressoGenerateResult",
-        "SanitizedSvgSummary"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/services/gemini.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "GeminiTriadService"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "apps/server/src/services/tavily.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "TavilyService"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "MapsPrewalkResponse",
-        "TactilePlate"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/server/src/routes/maps.ts",
-      "to": "route:POST /api/maps/prewalk",
-      "kind": "REGISTERS_ROUTE",
-      "line": 47
+      "from": "apps/server/src/routes/voice.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "gemini-live-unconfigured",
+      "line": 104
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -6368,7 +5867,7 @@
       "symbols": [
         "problemResponse"
       ],
-      "line": 9
+      "line": 11
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -6377,7 +5876,7 @@
       "symbols": [
         "AppError"
       ],
-      "line": 10
+      "line": 12
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -6388,7 +5887,7 @@
         "requireJudgeUnlock",
         "zodProblemHook"
       ],
-      "line": 12
+      "line": 14
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -6396,6 +5895,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "appLocaleSchema",
+        "liveTokenRequestSchema",
         "voiceTokenRequestSchema"
       ],
       "line": 4
@@ -6407,16 +5907,16 @@
       "symbols": [
         "AppLogger"
       ],
-      "line": 11
+      "line": 13
     },
     {
       "from": "apps/server/src/routes/voice.ts",
-      "to": "apps/server/src/services/gemini.ts",
+      "to": "apps/server/src/services/geminiLive.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "GeminiTriadService"
+        "GeminiLiveTokenService"
       ],
-      "line": 13
+      "line": 15
     },
     {
       "from": "apps/server/src/routes/voice.ts",
@@ -6425,40 +5925,41 @@
       "symbols": [
         "GradiumService"
       ],
-      "line": 14
+      "line": 16
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
+        "LiveTokenResponse",
         "VoiceTokenResponse"
       ],
       "line": 4
     },
     {
       "from": "apps/server/src/routes/voice.ts",
-      "to": "route:POST /api/voice/converse",
+      "to": "route:POST /api/live/token",
       "kind": "REGISTERS_ROUTE",
-      "line": 274
+      "line": 86
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/speak",
       "kind": "REGISTERS_ROUTE",
-      "line": 141
+      "line": 168
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/token",
       "kind": "REGISTERS_ROUTE",
-      "line": 107
+      "line": 131
     },
     {
       "from": "apps/server/src/routes/voice.ts",
       "to": "route:POST /api/voice/transcribe",
       "kind": "REGISTERS_ROUTE",
-      "line": 184
+      "line": 211
     },
     {
       "from": "apps/server/src/security/svgSanitizer.ts",
@@ -6576,20 +6077,7 @@
       "symbols": [
         "GeminiClientTransport"
       ],
-      "line": 7
-    },
-    {
-      "from": "apps/server/src/services/gemini.ts",
-      "to": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "evaluateDecisionGate",
-        "extractDrawableSubject",
-        "inferPlateCategory",
-        "isExplicitTactileFeelIntent",
-        "resolveDecisionGateAnswers"
-      ],
-      "line": 11
+      "line": 3
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6599,7 +6087,7 @@
         "compileEspressoPrompt",
         "rephraseRejectedEspressoPrompt"
       ],
-      "line": 19
+      "line": 7
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6609,16 +6097,17 @@
         "bindLivingAidSpec",
         "sanitizeLivingAidFromModel"
       ],
-      "line": 25
+      "line": 13
     },
     {
       "from": "apps/server/src/services/gemini.ts",
-      "to": "apps/server/src/services/gemini/maps.ts",
+      "to": "apps/server/src/services/gemini/shared.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "planPrewalkMap"
+        "extractDrawableSubject",
+        "inferPlateCategory"
       ],
-      "line": 31
+      "line": 19
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6629,18 +6118,16 @@
         "extractTextForBraille",
         "segmentScenePolygons"
       ],
-      "line": 36
+      "line": 20
     },
     {
       "from": "apps/server/src/services/gemini.ts",
       "to": "apps/server/src/services/gemini/voiceCompanion.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "answerFingerQuery",
-        "answerVoiceDirect",
-        "converseVoiceTurn"
+        "answerFingerQuery"
       ],
-      "line": 45
+      "line": 29
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6649,16 +6136,7 @@
       "symbols": [
         "GeminiTriadServiceOptions"
       ],
-      "line": 7
-    },
-    {
-      "from": "apps/server/src/services/gemini.ts",
-      "to": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "DecisionGateInput"
-      ],
-      "line": 11
+      "line": 3
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6668,7 +6146,7 @@
         "CompileEspressoPromptInput",
         "CompiledEspressoPrompt"
       ],
-      "line": 19
+      "line": 7
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6678,17 +6156,7 @@
         "BindLivingAidInput",
         "ClusterHint"
       ],
-      "line": 25
-    },
-    {
-      "from": "apps/server/src/services/gemini.ts",
-      "to": "apps/server/src/services/gemini/maps.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "PrewalkMapPlanInput",
-        "PrewalkMapPlanResult"
-      ],
-      "line": 31
+      "line": 13
     },
     {
       "from": "apps/server/src/services/gemini.ts",
@@ -6700,28 +6168,22 @@
         "ScenePolygonSegmentResult",
         "SegmentScenePolygonsInput"
       ],
-      "line": 36
+      "line": 20
     },
     {
       "from": "apps/server/src/services/gemini.ts",
       "to": "apps/server/src/services/gemini/voiceCompanion.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "AnswerVoiceDirectInput",
-        "FingerQueryInput",
-        "VoiceConverseAction",
-        "VoiceConverseInput",
-        "VoiceConverseResult",
-        "VoiceDirectAnswerResult"
+        "FingerQueryInput"
       ],
-      "line": 45
+      "line": 29
     },
     {
       "from": "apps/server/src/services/gemini.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "DecisionGateResult",
         "FingerQueryResponse",
         "LivingAidSpec"
       ],
@@ -6740,8 +6202,7 @@
       "kind": "IMPORTS",
       "symbols": [
         "GEMINI_TIMEOUTS_MS",
-        "buildRequestOptions",
-        "isNeonForbiddenError"
+        "buildRequestOptions"
       ],
       "line": 3
     },
@@ -6768,57 +6229,7 @@
       "to": "env:GEMINI_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 41
-    },
-    {
-      "from": "apps/server/src/services/gemini/decisionGate.ts",
-      "to": "partner:gemini",
-      "kind": "CALLS_PARTNER",
-      "detail": "@google/genai",
-      "line": 1
-    },
-    {
-      "from": "apps/server/src/services/gemini/decisionGate.ts",
-      "to": "apps/server/src/services/gemini/shared.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "GEMINI_TIMEOUTS_MS",
-        "buildRequestOptions",
-        "wrapUntrustedData"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/server/src/services/gemini/decisionGate.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "GEMINI_MODELS"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/server/src/services/gemini/decisionGate.ts",
-      "to": "apps/server/src/services/gemini/client.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "GeminiClientTransport"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/server/src/services/gemini/decisionGate.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "DecisionGateResult",
-        "DetectedImageMime",
-        "PlateKind",
-        "RoutingLane",
-        "TactilePlate"
-      ],
-      "line": 2
+      "line": 33
     },
     {
       "from": "apps/server/src/services/gemini/espressoPrompt.ts",
@@ -6827,17 +6238,7 @@
       "symbols": [
         "applyTactileOutlinePromptStyle"
       ],
-      "line": 10
-    },
-    {
-      "from": "apps/server/src/services/gemini/espressoPrompt.ts",
-      "to": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "detectEspressoKindHeuristic",
-        "extractDrawableSubject"
-      ],
-      "line": 12
+      "line": 9
     },
     {
       "from": "apps/server/src/services/gemini/espressoPrompt.ts",
@@ -6846,19 +6247,19 @@
       "symbols": [
         "GEMINI_TIMEOUTS_MS",
         "SYSTEM_BOUNDARY_PREAMBLE",
-        "buildRequestOptions",
+        "detectEspressoKindHeuristic",
+        "extractDrawableSubject",
         "safeJsonParse",
         "wrapUntrustedData"
       ],
-      "line": 13
+      "line": 11
     },
     {
       "from": "apps/server/src/services/gemini/espressoPrompt.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "ESPRESSO_LIMITS",
-        "GEMINI_MODELS"
+        "ESPRESSO_LIMITS"
       ],
       "line": 2
     },
@@ -6869,7 +6270,7 @@
       "symbols": [
         "GeminiClientTransport"
       ],
-      "line": 11
+      "line": 10
     },
     {
       "from": "apps/server/src/services/gemini/espressoPrompt.ts",
@@ -6895,7 +6296,7 @@
         "safeJsonParse",
         "wrapUntrustedData"
       ],
-      "line": 27
+      "line": 29
     },
     {
       "from": "apps/server/src/services/gemini/livingAid.ts",
@@ -6906,6 +6307,7 @@
         "TACTILE_CONSTANTS",
         "chartComparisonMarkerSchema",
         "chartLutPointSchema",
+        "detectImageMagicBytes",
         "flowPathSpecSchema",
         "httpsUrlSchema",
         "isValidOpenCubicFlowPath",
@@ -6922,7 +6324,7 @@
       "symbols": [
         "GeminiClientTransport"
       ],
-      "line": 26
+      "line": 28
     },
     {
       "from": "apps/server/src/services/gemini/livingAid.ts",
@@ -6932,6 +6334,7 @@
         "AppLocale",
         "ChartComparisonMarker",
         "ChartLutPoint",
+        "DetectedImageMime",
         "FlowPathSpec",
         "LivingAidSpec",
         "PlateKind",
@@ -6946,57 +6349,6 @@
       "line": 1
     },
     {
-      "from": "apps/server/src/services/gemini/maps.ts",
-      "to": "partner:gemini",
-      "kind": "CALLS_PARTNER",
-      "detail": "gemini-4-hydrogen",
-      "line": 271
-    },
-    {
-      "from": "apps/server/src/services/gemini/maps.ts",
-      "to": "apps/server/src/services/gemini/shared.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "GEMINI_TIMEOUTS_MS",
-        "SYSTEM_BOUNDARY_PREAMBLE",
-        "buildRequestOptions",
-        "normalizeClockBearingText",
-        "safeJsonParse",
-        "wrapUntrustedData"
-      ],
-      "line": 10
-    },
-    {
-      "from": "apps/server/src/services/gemini/maps.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ESPRESSO_LIMITS",
-        "GEMINI_MODELS",
-        "httpsUrlSchema"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/server/src/services/gemini/maps.ts",
-      "to": "apps/server/src/services/gemini/client.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "GeminiClientTransport"
-      ],
-      "line": 9
-    },
-    {
-      "from": "apps/server/src/services/gemini/maps.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "MapsGroundingChunk"
-      ],
-      "line": 2
-    },
-    {
       "from": "apps/server/src/services/gemini/shared.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
@@ -7004,11 +6356,21 @@
       "line": 1
     },
     {
+      "from": "apps/server/src/services/gemini/shared.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "PlateKind",
+        "TactilePlate"
+      ],
+      "line": 2
+    },
+    {
       "from": "apps/server/src/services/gemini/vision.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
       "detail": "gemini-4-neon",
-      "line": 413
+      "line": 390
     },
     {
       "from": "apps/server/src/services/gemini/vision.ts",
@@ -7022,15 +6384,6 @@
     },
     {
       "from": "apps/server/src/services/gemini/vision.ts",
-      "to": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "detectLanguageHeuristic"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/server/src/services/gemini/vision.ts",
       "to": "apps/server/src/services/gemini/shared.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -7041,7 +6394,7 @@
         "safeJsonParse",
         "wrapUntrustedData"
       ],
-      "line": 14
+      "line": 13
     },
     {
       "from": "apps/server/src/services/gemini/vision.ts",
@@ -7079,36 +6432,8 @@
       "from": "apps/server/src/services/gemini/voiceCompanion.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
-      "detail": "gemini-4-hydrogen",
-      "line": 264
-    },
-    {
-      "from": "apps/server/src/services/gemini/voiceCompanion.ts",
-      "to": "apps/server/src/lib/errors.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "AppError",
-        "upstreamError"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/server/src/services/gemini/voiceCompanion.ts",
-      "to": "apps/server/src/services/gemini/decisionGate.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "stripVoiceDrawWrappers"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/server/src/services/gemini/voiceCompanion.ts",
-      "to": "apps/server/src/services/gemini/livingAid.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "deriveSpatialClockBearing"
-      ],
-      "line": 15
+      "detail": "gemini-4-neon",
+      "line": 246
     },
     {
       "from": "apps/server/src/services/gemini/voiceCompanion.ts",
@@ -7118,19 +6443,16 @@
         "GEMINI_TIMEOUTS_MS",
         "MAX_CLUSTER_JSON_BYTES",
         "SYSTEM_BOUNDARY_PREAMBLE",
-        "buildRequestOptions",
-        "normalizeClockBearingText",
         "safeJsonParse",
         "wrapUntrustedData"
       ],
-      "line": 16
+      "line": 12
     },
     {
       "from": "apps/server/src/services/gemini/voiceCompanion.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "GEMINI_MODELS",
         "TACTILE_CONSTANTS"
       ],
       "line": 2
@@ -7142,7 +6464,7 @@
       "symbols": [
         "GeminiClientTransport"
       ],
-      "line": 13
+      "line": 11
     },
     {
       "from": "apps/server/src/services/gemini/voiceCompanion.ts",
@@ -7157,6 +6479,48 @@
         "VerifiedCitation"
       ],
       "line": 2
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "@google/genai",
+      "line": 1
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "apps/server/src/lib/errors.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "AppError"
+      ],
+      "line": 18
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GEMINI_LIVE_CONSTANTS"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LiveTokenRequest",
+        "LiveTokenResponse"
+      ],
+      "line": 12
+    },
+    {
+      "from": "apps/server/src/services/geminiLive.ts",
+      "to": "env:GEMINI_API_KEY",
+      "kind": "READS_ENV",
+      "source": "process.env",
+      "line": 284
     },
     {
       "from": "apps/server/src/services/gradium.ts",
@@ -7217,7 +6581,7 @@
       "to": "env:GRADIUM_API_KEY",
       "kind": "READS_ENV",
       "source": "process.env",
-      "line": 132
+      "line": 136
     },
     {
       "from": "apps/server/src/services/tavily.ts",
@@ -7431,9 +6795,10 @@
       "symbols": [
         "INACTIVE_TALKBACK_BOUNDS",
         "computeTalkBackCanvasBounds",
+        "computeVoiceZoomViewBox",
         "serializeTalkBackBoundsKey"
       ],
-      "line": 17
+      "line": 16
     },
     {
       "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
@@ -7478,7 +6843,7 @@
       "symbols": [
         "ComputeTalkBackBoundsInput"
       ],
-      "line": 17
+      "line": 16
     },
     {
       "from": "apps/web/src/__tests__/canvasTalkBackIntegration.test.ts",
@@ -7527,7 +6892,7 @@
       "symbols": [
         "TactileSessionController"
       ],
-      "line": 21
+      "line": 20
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
@@ -7536,7 +6901,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 30
+      "line": 29
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
@@ -7545,7 +6910,7 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 31
+      "line": 30
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
@@ -7556,7 +6921,7 @@
         "HapticCapabilities",
         "TactileHapticsPluginInterface"
       ],
-      "line": 25
+      "line": 24
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
@@ -7565,7 +6930,7 @@
       "symbols": [
         "TactilePointerTelemetry"
       ],
-      "line": 21
+      "line": 20
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
@@ -7601,6 +6966,62 @@
     },
     {
       "from": "apps/web/src/__tests__/directHover.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "gemini-3.8-live",
+      "line": 254
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiLiveClient"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GEMINI_LIVE_CONSTANTS"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "GeminiLiveState",
+        "GeminiLiveToolCall",
+        "GeminiLiveToolResult"
+      ],
+      "line": 3
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LiveTokenRequest",
+        "LiveTokenResponse"
+      ],
+      "line": 2
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/geminiLiveClient.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "TESTS"
     },
@@ -7779,13 +7200,22 @@
       "to": "partner:gradium",
       "kind": "CALLS_PARTNER",
       "detail": "api.gradium.ai",
-      "line": 7
+      "line": 17
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
       "to": "ws:wss://api.gradium.ai",
       "kind": "CONNECTS_WS",
-      "line": 7
+      "line": 17
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GeminiLiveClient"
+      ],
+      "line": 46
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
@@ -7795,21 +7225,30 @@
         "GradiumClient",
         "encodeBoundedPcm16ToWav"
       ],
-      "line": 18
+      "line": 47
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "TactileSessionController"
+      ],
+      "line": 45
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
       "to": "apps/web/src/pages/ExplorePage.tsx",
       "kind": "IMPORTS",
       "symbols": [
-        "buildPlateArrivalNarration",
-        "createVoiceButtonGestureState",
-        "reduceVoiceBarClick",
-        "reduceVoiceBarPointerCancel",
-        "reduceVoiceBarPointerDown",
-        "reduceVoiceBarPointerUp"
+        "ExplorePage",
+        "createExploreToolHandler",
+        "createFloorPlanAnalyzer",
+        "formatPlateContextUpdate",
+        "resolveExploreHeaderStatus",
+        "resolveVoiceHairlineClass"
       ],
-      "line": 19
+      "line": 48
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
@@ -7819,7 +7258,26 @@
         "announceToAT",
         "clearPendingLiveRegions"
       ],
-      "line": 27
+      "line": 60
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchVoiceAudio",
+        "fetchVoiceToken"
+      ],
+      "line": 56
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "usePlateStore"
+      ],
+      "line": 62
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
@@ -7828,21 +7286,83 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 28
+      "line": 63
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GEMINI_LIVE_CONSTANTS"
+      ],
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "FloorPlanCameraApi"
+      ],
+      "line": 39
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "TactileCanvasZoomApi",
+        "TactileCanvasZoomResult",
+        "TactileCanvasZoomTarget"
+      ],
+      "line": 40
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "CapturedPhoto"
+      ],
+      "line": 61
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "AppLocale",
+        "ExploreRequest",
+        "ExploreSseEvent",
+        "LensAnalyzeRequest",
+        "LensAnalyzeResponse",
+        "LiveTokenResponse",
         "TactilePlate"
       ],
-      "line": 2
+      "line": 4
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
+      "kind": "TESTS"
     },
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
       "to": "apps/web/src/engine/gradiumClient.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/engine/TactileSessionController.ts",
       "kind": "TESTS"
     },
     {
@@ -7853,6 +7373,21 @@
     {
       "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
       "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "TESTS"
+    },
+    {
+      "from": "apps/web/src/__tests__/voiceMicUx.test.ts",
+      "to": "apps/web/src/state/plateStore.ts",
       "kind": "TESTS"
     },
     {
@@ -7944,120 +7479,12 @@
     },
     {
       "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 18
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/components/GesturesHelpModal.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 19
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/components/ShareFabricateModal.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 22
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/CommonsPage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/DownloadApkPage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 17
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 16
-    },
-    {
-      "from": "apps/web/src/App.tsx",
       "to": "apps/web/src/pages/ExplorePage.tsx",
       "kind": "DYNAMIC_IMPORTS",
       "symbols": [
         "*"
       ],
-      "line": 10
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/LensPage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/pages/MapsPage.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 23
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 4
+      "line": 8
     },
     {
       "from": "apps/web/src/App.tsx",
@@ -8066,7 +7493,7 @@
       "symbols": [
         "getJudgeStatus"
       ],
-      "line": 5
+      "line": 4
     },
     {
       "from": "apps/web/src/App.tsx",
@@ -8075,16 +7502,7 @@
       "symbols": [
         "isNativeCapacitor"
       ],
-      "line": 6
-    },
-    {
-      "from": "apps/web/src/App.tsx",
-      "to": "apps/web/src/platform/hardwareKeys.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "subscribeHardwareActions"
-      ],
-      "line": 7
+      "line": 5
     },
     {
       "from": "apps/web/src/App.tsx",
@@ -8093,7 +7511,7 @@
       "symbols": [
         "useA11yStore"
       ],
-      "line": 8
+      "line": 6
     },
     {
       "from": "apps/web/src/App.tsx",
@@ -8105,274 +7523,34 @@
       "line": 3
     },
     {
-      "from": "apps/web/src/App.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "to": "apps/web/src/platform/useDialogSync.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useDialogSync"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/web/src/components/AccessibilityDrawer.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "SpeechVerbosity"
-      ],
-      "line": 4
-    },
-    {
       "from": "apps/web/src/components/AppShell.tsx",
       "to": "apps/web/src/components/F13Icons.tsx",
       "kind": "IMPORTS",
       "symbols": [
         "FingertipMark"
       ],
-      "line": 17
-    },
-    {
-      "from": "apps/web/src/components/AppShell.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/components/AppShell.tsx",
-      "to": "apps/web/src/platform/useDialogSync.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useDialogSync"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/components/AppShell.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/components/AppShell.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/web/src/components/AppShell.tsx",
-      "to": "apps/web/src/state/voiceStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useVoiceStore"
-      ],
-      "line": 16
-    },
-    {
-      "from": "apps/web/src/components/BrailleReaderBar.tsx",
-      "to": "apps/web/src/engine/orientationAids.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "localizeClockBearing"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/components/BrailleReaderBar.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "maskToDotNumbers"
-      ],
       "line": 7
     },
     {
-      "from": "apps/web/src/components/BrailleReaderBar.tsx",
-      "to": "packages/shared/src/index.ts",
+      "from": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
+      "to": "apps/web/src/platform/cameraBridge.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "captureFrameFromVideo",
+        "openLiveCameraStream",
+        "resizeImageFileToDataUrl",
+        "stopMediaStream"
+      ],
+      "line": 10
+    },
+    {
+      "from": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
+      "to": "apps/web/src/platform/cameraBridge.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "AppLocale",
-        "BrailleCell",
-        "BrailleLocale",
-        "BrailleTextBlock"
+        "CapturedPhoto"
       ],
-      "line": 7
-    },
-    {
-      "from": "apps/web/src/components/GesturesHelpModal.tsx",
-      "to": "apps/web/src/platform/useDialogSync.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useDialogSync"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/components/GesturesHelpModal.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/web/src/components/GesturesHelpModal.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/components/SharpQrCode.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "SharpQrCode"
-      ],
-      "line": 24
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/engine/svgDomUtils.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "parseAndCloneAllowlistedSvg"
-      ],
-      "line": 23
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/export/replayExporter.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "downloadWonderReel",
-        "exportWonderReel"
-      ],
-      "line": 22
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/export/stlExporter.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "downloadPlateStl"
-      ],
-      "line": 21
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/export/swellPaperCompiler.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "downloadSwellPaperSvg"
-      ],
-      "line": 17
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ApiProblemError",
-        "publishArtifact",
-        "resolveSafeShareUrl",
-        "unlockJudge"
-      ],
-      "line": 7
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/platform/useDialogSync.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useDialogSync"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/export/swellPaperCompiler.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "SwellPaperResult"
-      ],
-      "line": 17
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "WonderTracePoint"
-      ],
-      "line": 16
-    },
-    {
-      "from": "apps/web/src/components/ShareFabricateModal.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "PublishArtifactResponse",
-        "TactilePlate"
-      ],
-      "line": 2
+      "line": 10
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -8381,7 +7559,7 @@
       "symbols": [
         "*"
       ],
-      "line": 1379
+      "line": 1539
     },
     {
       "from": "apps/web/src/components/TactileSvgCanvas.tsx",
@@ -8561,6 +7739,49 @@
         "TactilePlate"
       ],
       "line": 13
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "apps/web/src/platform/apiClient.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "fetchGeminiLiveToken"
+      ],
+      "line": 6
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "apps/web/src/platform/wsGuards.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "isPlainRecord"
+      ],
+      "line": 7
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS",
+      "symbols": [
+        "GEMINI_LIVE_CONSTANTS"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "packages/shared/src/index.ts",
+      "kind": "IMPORTS_TYPE",
+      "symbols": [
+        "LiveTokenRequest",
+        "LiveTokenResponse"
+      ],
+      "line": 1
+    },
+    {
+      "from": "apps/web/src/engine/geminiLiveClient.ts",
+      "to": "asset:/worklets/live-mic-capture.js",
+      "kind": "LOADS_ASSET",
+      "line": 42
     },
     {
       "from": "apps/web/src/engine/gradiumClient.ts",
@@ -8898,15 +8119,6 @@
     },
     {
       "from": "apps/web/src/engine/svgSemanticizer.ts",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/web/src/engine/svgSemanticizer.ts",
       "to": "apps/web/src/engine/tactileField.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
@@ -9042,15 +8254,6 @@
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
-      "to": "apps/web/src/engine/voiceCues.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "VoiceCuePlayer"
-      ],
-      "line": 50
-    },
-    {
-      "from": "apps/web/src/engine/TactileSessionController.ts",
       "to": "apps/web/src/platform/a11yAnnouncer.ts",
       "kind": "IMPORTS",
       "symbols": [
@@ -9143,15 +8346,6 @@
     },
     {
       "from": "apps/web/src/engine/TactileSessionController.ts",
-      "to": "apps/web/src/engine/voiceCues.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "VoiceCueId"
-      ],
-      "line": 50
-    },
-    {
-      "from": "apps/web/src/engine/TactileSessionController.ts",
       "to": "apps/web/src/state/a11yStore.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
@@ -9185,207 +8379,6 @@
       "line": 1
     },
     {
-      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "to": "apps/web/src/engine/svgDomUtils.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "buildPathIdToRegionMap",
-        "collectSvgElementCandidateIds",
-        "isSvgElementNonRendered",
-        "serializeAllowlistedSvg",
-        "stripSanitizedSvgIdPrefix"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 10
-    },
-    {
-      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13_BRAND_SEED"
-      ],
-      "line": 5
-    },
-    {
-      "from": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "SemanticRegion",
-        "SvgPoint"
-      ],
-      "line": 5
-    },
-    {
-      "from": "apps/web/src/engine/voiceCues.ts",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/engine/voiceCues.ts",
-      "to": "apps/web/src/state/voiceStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useVoiceStore"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/engine/voiceCues.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale"
-      ],
-      "line": 1
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "extractSvgPath2dPrimitives"
-      ],
-      "line": 7
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "apps/web/src/export/filenameSlug.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "sanitizeFilenameSlug"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "resolveAssetUrl"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13_BRAND_SEED"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "SvgPath2dPrimitive"
-      ],
-      "line": 7
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "WonderTracePoint"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/export/replayExporter.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "TactilePlate"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/export/stlExporter.ts",
-      "to": "apps/web/src/engine/svgDomUtils.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "isSvgElementNonRendered",
-        "serializeAllowlistedSvg"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/export/stlExporter.ts",
-      "to": "apps/web/src/export/filenameSlug.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "sanitizeFilenameSlug"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/web/src/export/stlExporter.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "TACTILE_CONSTANTS",
-        "compileBrailleCells"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/export/stlExporter.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "TactilePlate"
-      ],
-      "line": 2
-    },
-    {
-      "from": "apps/web/src/export/swellPaperCompiler.ts",
-      "to": "apps/web/src/export/filenameSlug.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "sanitizeFilenameSlug"
-      ],
-      "line": 9
-    },
-    {
-      "from": "apps/web/src/export/swellPaperCompiler.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13_BRAND_SEED",
-        "TACTILE_CONSTANTS",
-        "compileBrailleCells"
-      ],
-      "line": 1
-    },
-    {
-      "from": "apps/web/src/export/swellPaperCompiler.ts",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "BrailleLayoutResult",
-        "TactilePlate"
-      ],
-      "line": 1
-    },
-    {
       "from": "apps/web/src/main.tsx",
       "to": "apps/web/src/App.tsx",
       "kind": "IMPORTS",
@@ -9395,400 +8388,22 @@
       "line": 4
     },
     {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/components/AppShell.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "AppShell"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots"
-      ],
-      "line": 5
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 6
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "fetchCommons",
-        "fetchPlateBySlug",
-        "resolveAssetUrl"
-      ],
-      "line": 7
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 8
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 9
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "apps/web/src/pages/ExplorePage.tsx",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "CorePageProps"
-      ],
-      "line": 10
-    },
-    {
-      "from": "apps/web/src/pages/CommonsPage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "PlateCategory",
-        "PlateSummary"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/pages/DownloadApkPage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots",
-        "FingertipMark"
-      ],
-      "line": 5
-    },
-    {
-      "from": "apps/web/src/pages/DownloadApkPage.tsx",
-      "to": "apps/web/src/components/SharpQrCode.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "SharpQrCode"
-      ],
-      "line": 6
-    },
-    {
-      "from": "apps/web/src/pages/DownloadApkPage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/pages/DownloadApkPage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 4
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "ws:/ws/experience",
-      "kind": "CONNECTS_WS",
-      "line": 416
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots",
-        "FingertipMark"
-      ],
-      "line": 27
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/components/ShareFabricateModal.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ShareFabricateModal"
-      ],
-      "line": 28
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "TactileSvgCanvas"
-      ],
-      "line": 26
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/export/replayExporter.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "downloadWonderReel",
-        "exportWonderReel"
-      ],
-      "line": 29
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "fetchPlateBySlug",
-        "getWsUrl",
-        "resolveSafeShareUrl"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/platform/hardwareKeys.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "subscribeHardwareActions"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/platform/wsGuards.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "isBoundedString",
-        "isFiniteNumberInRange",
-        "isPlainRecord",
-        "isValidPlateSlug"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 20
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 21
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "EXPERIENCE_WS_LIMITS"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/engine/TactileSessionController.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "TactilePointerTelemetry",
-        "TactileSessionController"
-      ],
-      "line": 22
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "WonderTracePoint"
-      ],
-      "line": 21
-    },
-    {
-      "from": "apps/web/src/pages/ExperiencePhonePage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "AudienceClientMessage",
-        "AudienceServerMessage",
-        "ExperiencePhase",
-        "TactilePlate"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "ws:/ws/stage",
-      "kind": "CONNECTS_WS",
-      "line": 787
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 45
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots",
-        "FingertipMark"
-      ],
-      "line": 42
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/components/SharpQrCode.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "SharpQrCode"
-      ],
-      "line": 43
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/engine/svgPath2dExtractor.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "extractSvgPath2dPrimitives"
-      ],
-      "line": 25
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 26
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "fetchPlateBySlug",
-        "getWsUrl",
-        "resolveAssetUrl",
-        "resolveSafeShareUrl"
-      ],
-      "line": 27
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/platform/hardwareKeys.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "isEditableTarget"
-      ],
-      "line": 33
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/platform/wsGuards.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "isBoundedString",
-        "isFiniteNumberInRange",
-        "isPlainRecord",
-        "isValidPlateSlug"
-      ],
-      "line": 34
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 40
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 41
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "EXPERIENCE_WS_LIMITS",
-        "F13_BRAND_SEED",
-        "FLOW_PATH_REGEX",
-        "TACTILE_CONSTANTS"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/ExperienceStagePage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "ExperiencePhase",
-        "FlowPathSpec",
-        "HapticTelemetryKind",
-        "StageHandSample",
-        "StageHostMessage",
-        "StageServerMessage",
-        "TactilePlate"
-      ],
-      "line": 11
-    },
-    {
       "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "apps/web/src/components/AppShell.tsx",
       "kind": "IMPORTS",
       "symbols": [
         "AppShell"
       ],
-      "line": 12
+      "line": 16
+    },
+    {
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
+      "kind": "IMPORTS",
+      "symbols": [
+        "FloorPlanCameraOverlay"
+      ],
+      "line": 17
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -9797,29 +8412,27 @@
       "symbols": [
         "TactileSvgCanvas"
       ],
-      "line": 13
+      "line": 21
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "announceToAT",
-        "clearPendingLiveRegions"
+        "GeminiLiveClient"
       ],
-      "line": 18
+      "line": 26
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "apps/web/src/platform/apiClient.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "ApiProblemError",
-        "converseVoice",
+        "analyzeLens",
         "fetchPlateBySlug",
         "streamExplore"
       ],
-      "line": 19
+      "line": 32
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -9828,7 +8441,7 @@
       "symbols": [
         "isNativeCapacitor"
       ],
-      "line": 25
+      "line": 38
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -9837,16 +8450,7 @@
       "symbols": [
         "subscribeHardwareActions"
       ],
-      "line": 26
-    },
-    {
-      "from": "apps/web/src/pages/ExplorePage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 27
+      "line": 39
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -9855,7 +8459,7 @@
       "symbols": [
         "usePlateStore"
       ],
-      "line": 28
+      "line": 40
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
@@ -9864,469 +8468,67 @@
       "symbols": [
         "useVoiceStore"
       ],
-      "line": 29
+      "line": 41
     },
     {
       "from": "apps/web/src/pages/ExplorePage.tsx",
-      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "to": "apps/web/src/components/FloorPlanCameraOverlay.tsx",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "TactileSessionController",
-        "TactileSpatialPin"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/pages/ExplorePage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "ExploreSseEvent",
-        "TactilePlate"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/engine/ThreeReliefCanvas.tsx",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 23
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/components/AppShell.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "AppShell"
+        "FloorPlanCameraApi"
       ],
       "line": 17
     },
     {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots",
-        "FingertipMark"
-      ],
-      "line": 18
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/components/ShareFabricateModal.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ShareFabricateModal"
-      ],
-      "line": 20
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
+      "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "apps/web/src/components/TactileSvgCanvas.tsx",
-      "kind": "IMPORTS",
+      "kind": "IMPORTS_TYPE",
       "symbols": [
-        "TactileSvgCanvas"
-      ],
-      "line": 19
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/export/swellPaperCompiler.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "downloadSwellPaperSvg"
+        "TactileCanvasZoomApi"
       ],
       "line": 21
     },
     {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 8
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "fetchPlateBySlug",
-        "resolveAssetUrl"
-      ],
-      "line": 9
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 10
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/state/voiceStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useVoiceStore"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/engine/TactileSessionController.ts",
+      "from": "apps/web/src/pages/ExplorePage.tsx",
+      "to": "apps/web/src/engine/geminiLiveClient.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "TactilePointerTelemetry",
-        "TactileSessionController"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "WonderTracePoint"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/FeelPostcardPage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "SvgPoint",
-        "TactilePlate"
-      ],
-      "line": 3
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/engine/TactileSessionController.ts",
-      "kind": "DYNAMIC_IMPORTS",
-      "symbols": [
-        "*"
-      ],
-      "line": 462
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/components/AppShell.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "AppShell"
-      ],
-      "line": 23
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/components/BrailleReaderBar.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ALL_BRAILLE_BLOCK_ID",
-        "BrailleReaderBar"
-      ],
-      "line": 24
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/components/ElapsedStopwatch.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ElapsedStopwatch"
-      ],
-      "line": 25
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/components/F13Icons.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "F13FiducialDots"
+        "GeminiLiveState",
+        "GeminiLiveToolCall",
+        "GeminiLiveToolResult"
       ],
       "line": 26
     },
     {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "TactileSvgCanvas"
-      ],
-      "line": 27
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/engine/orientationAids.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "localizeClockBearing"
-      ],
-      "line": 28
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 30
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ApiProblemError",
-        "analyzeLens",
-        "upgradeLens"
-      ],
-      "line": 31
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/platform/cameraBridge.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "captureFrameFromVideo",
-        "captureFromCameraOrFile",
-        "isNativeCapacitor",
-        "openLiveCameraStream",
-        "resizeImageFileToDataUrl",
-        "stopMediaStream"
-      ],
-      "line": 36
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/platform/hardwareKeys.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "subscribeHardwareActions"
-      ],
-      "line": 46
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 47
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 48
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/state/voiceStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useVoiceStore"
-      ],
-      "line": 49
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "buildBraillePlateRegions",
-        "compileBrailleCells",
-        "renderMacroBraillePlateSvg"
-      ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/engine/orientationAids.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "FrameEdge"
-      ],
-      "line": 28
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
+      "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "apps/web/src/engine/TactileSessionController.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
         "TactileSessionController"
       ],
-      "line": 29
+      "line": 25
     },
     {
-      "from": "apps/web/src/pages/LensPage.tsx",
-      "to": "apps/web/src/pages/ExplorePage.tsx",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "CorePageProps"
-      ],
-      "line": 50
-    },
-    {
-      "from": "apps/web/src/pages/LensPage.tsx",
+      "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "apps/web/src/platform/cameraBridge.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "CameraFacingMode",
         "CapturedPhoto"
       ],
-      "line": 36
+      "line": 37
     },
     {
-      "from": "apps/web/src/pages/LensPage.tsx",
+      "from": "apps/web/src/pages/ExplorePage.tsx",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS_TYPE",
       "symbols": [
-        "AppLocale",
-        "BrailleCell",
-        "BrailleDocument",
-        "BrailleLocale",
+        "ExploreRequest",
+        "ExploreSseEvent",
         "LensAnalyzeRequest",
         "LensAnalyzeResponse",
         "TactilePlate"
       ],
-      "line": 11
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/components/AppShell.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "AppShell"
-      ],
-      "line": 12
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/components/ElapsedStopwatch.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ElapsedStopwatch"
-      ],
-      "line": 13
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/components/TactileSvgCanvas.tsx",
-      "kind": "IMPORTS",
-      "symbols": [
-        "TactileSvgCanvas"
-      ],
-      "line": 14
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/engine/orientationAids.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "formatRegionSpokenText",
-        "localizeClockBearing"
-      ],
-      "line": 15
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/platform/a11yAnnouncer.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "announceToAT"
-      ],
-      "line": 17
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/platform/apiClient.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "ApiProblemError",
-        "fetchMapsPrewalk",
-        "isSafeHttpsUrl"
-      ],
-      "line": 18
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/state/a11yStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useA11yStore"
-      ],
-      "line": 19
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/state/plateStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "usePlateStore"
-      ],
-      "line": 20
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/state/voiceStore.ts",
-      "kind": "IMPORTS",
-      "symbols": [
-        "useVoiceStore"
-      ],
-      "line": 21
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/engine/TactileSessionController.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "TactileSessionController"
-      ],
-      "line": 16
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "apps/web/src/pages/ExplorePage.tsx",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "CorePageProps"
-      ],
-      "line": 22
-    },
-    {
-      "from": "apps/web/src/pages/MapsPage.tsx",
-      "to": "packages/shared/src/index.ts",
-      "kind": "IMPORTS_TYPE",
-      "symbols": [
-        "AppLocale",
-        "MapsPrewalkResponse",
-        "TransitAlert"
-      ],
-      "line": 11
+      "line": 9
     },
     {
       "from": "apps/web/src/platform/a11yAnnouncer.ts",
@@ -10341,79 +8543,73 @@
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/artifacts/:param",
       "kind": "CALLS_ROUTE",
-      "line": 793
+      "line": 745
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/auth/judge-status",
       "kind": "CALLS_ROUTE",
-      "line": 836
+      "line": 788
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:GET /api/commons",
       "kind": "CALLS_ROUTE",
-      "line": 772
+      "line": 724
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/artifacts/publish",
       "kind": "CALLS_ROUTE",
-      "line": 825
+      "line": 777
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/auth/judge-unlock",
       "kind": "CALLS_ROUTE",
-      "line": 840
+      "line": 792
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/explore",
       "kind": "CALLS_ROUTE",
-      "line": 529
+      "line": 493
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/analyze",
       "kind": "CALLS_ROUTE",
-      "line": 602
+      "line": 569
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/lens/upgrade",
       "kind": "CALLS_ROUTE",
-      "line": 618
+      "line": 585
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
-      "to": "route:POST /api/maps/prewalk",
+      "to": "route:POST /api/live/token",
       "kind": "CALLS_ROUTE",
-      "line": 634
-    },
-    {
-      "from": "apps/web/src/platform/apiClient.ts",
-      "to": "route:POST /api/voice/converse",
-      "kind": "CALLS_ROUTE",
-      "line": 751
+      "line": 606
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "route:POST /api/voice/token",
       "kind": "CALLS_ROUTE",
-      "line": 654
+      "line": 621
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "ws:/ws/experience",
       "kind": "CONNECTS_WS",
-      "line": 109
+      "line": 73
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "ws:/ws/stage",
       "kind": "CONNECTS_WS",
-      "line": 109
+      "line": 73
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
@@ -10437,8 +8633,8 @@
         "LensAnalyzeRequest",
         "LensAnalyzeResponse",
         "LensUpgradeRequest",
-        "MapsPrewalkRequest",
-        "MapsPrewalkResponse",
+        "LiveTokenRequest",
+        "LiveTokenResponse",
         "PlateCategory",
         "PlateSummary",
         "ProblemDetails",
@@ -10455,14 +8651,14 @@
       "to": "env:DEV",
       "kind": "READS_ENV",
       "source": "import.meta.env",
-      "line": 168
+      "line": 132
     },
     {
       "from": "apps/web/src/platform/apiClient.ts",
       "to": "env:VITE_API_BASE_URL",
       "kind": "READS_ENV",
       "source": "import.meta.env",
-      "line": 86
+      "line": 50
     },
     {
       "from": "apps/web/src/platform/cameraBridge.ts",
@@ -10507,7 +8703,6 @@
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
-        "SUPPORTED_APP_LOCALES",
         "TACTILE_CONSTANTS"
       ],
       "line": 2
@@ -10575,10 +8770,19 @@
     },
     {
       "from": "packages/shared/__tests__/schemas.test.ts",
+      "to": "partner:gemini",
+      "kind": "CALLS_PARTNER",
+      "detail": "gemini-4-neon",
+      "line": 298
+    },
+    {
+      "from": "packages/shared/__tests__/schemas.test.ts",
       "to": "packages/shared/src/index.ts",
       "kind": "IMPORTS",
       "symbols": [
         "ESPRESSO_LIMITS",
+        "GEMINI_MODELS",
+        "appLocaleSchema",
         "audienceClientMessageSchema",
         "brailleDocumentSchema",
         "captureIdSchema",
@@ -10590,6 +8794,7 @@
         "isValidOpenCubicFlowPath",
         "lensAnalyzeRequestSchema",
         "lensUpgradeRequestSchema",
+        "liveTokenRequestSchema",
         "livingAidSpecSchema",
         "plateIdSchema",
         "plateSlugSchema",
@@ -10653,8 +8858,8 @@
       "from": "packages/shared/src/constants.ts",
       "to": "partner:gemini",
       "kind": "CALLS_PARTNER",
-      "detail": "gemini-decision-1",
-      "line": 130
+      "detail": "gemini-4-neon",
+      "line": 128
     },
     {
       "from": "packages/shared/src/constants.ts",
@@ -11054,6 +9259,62 @@
       "relatedIds": [
         "apps/server/src/index.ts"
       ]
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/server/src/services/gemini/decisionGate.ts",
+      "message": "Contract flow \"explore-voice-to-tactile\" references missing module \"apps/server/src/services/gemini/decisionGate.ts\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json after renaming/deleting the module, or mark the step status=\"planned\".",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "message": "Contract flow \"din-braille-swell-export\" references missing module \"apps/web/src/engine/ThreeReliefCanvas.tsx\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json after renaming/deleting the module, or mark the step status=\"planned\".",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/web/src/engine/ThreeReliefCanvas.tsx",
+      "message": "Contract invariant \"lazy-three-bundle-budget\" references missing node \"apps/web/src/engine/ThreeReliefCanvas.tsx\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json anchors to match current modules/routes.",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/web/src/export/swellPaperCompiler.ts",
+      "message": "Contract flow \"din-braille-swell-export\" references missing module \"apps/web/src/export/swellPaperCompiler.ts\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json after renaming/deleting the module, or mark the step status=\"planned\".",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/web/src/pages/ExperiencePhonePage.tsx",
+      "message": "Contract flow \"stage-constellation-ws\" references missing module \"apps/web/src/pages/ExperiencePhonePage.tsx\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json after renaming/deleting the module, or mark the step status=\"planned\".",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "apps/web/src/pages/ExperienceStagePage.tsx",
+      "message": "Contract flow \"stage-constellation-ws\" references missing module \"apps/web/src/pages/ExperienceStagePage.tsx\".",
+      "fixHint": "Update docs/knowledge-graph/contracts.json after renaming/deleting the module, or mark the step status=\"planned\".",
+      "relatedIds": []
+    },
+    {
+      "severity": "ERROR",
+      "code": "STALE_CONTRACT_ANCHOR",
+      "nodeId": "route:POST /api/voice/converse",
+      "message": "Contract flow \"explore-voice-to-tactile\" references unregistered route \"POST /api/voice/converse\".",
+      "fixHint": "Wire the route or update docs/knowledge-graph/contracts.json.",
+      "relatedIds": []
     }
   ]
 }
