@@ -24,7 +24,6 @@ import {
   type EspressoGenerateResult,
   type SanitizedSvgSummary,
 } from './routes/explore.js';
-import { registerLensRoutes } from './routes/lens.js';
 import { registerVoiceRoutes } from './routes/voice.js';
 import { sanitizeSvg } from './security/svgSanitizer.js';
 import { EspressoService } from './services/espresso.js';
@@ -231,7 +230,7 @@ function adaptSanitizedSvg(
   const toSvgX = (nx: number): number => Math.round((vb.x + (nx / 1000) * vb.width) * 100) / 100;
   const toSvgY = (ny: number): number => Math.round((vb.y + (ny / 1000) * vb.height) * 100) / 100;
 
-  // Map finalizedClusters directly so /api/explore and /api/lens/* receive full
+  // Map finalizedClusters directly so /api/explore receives full
   // strokeWidth/closed/outerHint/clockPos metadata even on ID-less Espresso SVGs.
   const clusters: ClusterHint[] = result.finalizedClusters.slice(0, 64).map((cluster) => {
     const minX = toSvgX(cluster.bboxNorm.minX);
@@ -329,10 +328,6 @@ export function createBackendCoreRuntime(
     EPHEMERAL_CACHE_MAX_ENTRIES,
     EPHEMERAL_CACHE_TTL_MS
   );
-  const capturePromptById = new BoundedTtlMap<string>(
-    EPHEMERAL_CACHE_MAX_ENTRIES,
-    EPHEMERAL_CACHE_TTL_MS
-  );
 
   const generateEspressoAdapter = async (
     input: EspressoGenerateRequest
@@ -383,7 +378,7 @@ export function createBackendCoreRuntime(
       skip: (c) => c.req.method !== 'GET',
     });
 
-    // Heavy generation & ephemeral Live token tier (20/min/IP): Espresso, Lens, and Gemini Live token POSTs
+    // Heavy generation & ephemeral Live token tier (20/min/IP): Espresso and Gemini Live token POSTs
     const generationPostLimiter = createRateLimitMiddleware({
       windowMs: 60_000,
       maxRequests: 20,
@@ -421,7 +416,6 @@ export function createBackendCoreRuntime(
 
     app.use('/api/*', venueReadLimiter);
     app.use('/api/explore', generationPostLimiter);
-    app.use('/api/lens/*', generationPostLimiter);
     app.use('/api/live/*', generationPostLimiter);
     app.use('/api/voice/*', voicePostLimiter);
     app.use('/api/explore/query', voicePostLimiter);
@@ -468,40 +462,6 @@ export function createBackendCoreRuntime(
           sanitizeSvg: adaptSanitizedSvg,
           savePlate: savePlateAdapter,
           getPlateById: (plateId) => artifactStore.getPlateByIdOrSlug(plateId),
-          savePhotoBytes: savePhotoBytesAdapter,
-          isJudgeAuthorized,
-          logger,
-        });
-      }),
-    registerLensRoutes:
-      options.registerLensRoutes ??
-      ((targetApp) => {
-        registerLensRoutes(targetApp, {
-          gemini: geminiService,
-          generateEspresso: generateEspressoAdapter,
-          sanitizeSvg: adaptSanitizedSvg,
-          savePlate: savePlateAdapter,
-          saveCapture: (input) => {
-            const saved = artifactStore.saveCapture(input.bytes);
-            if (input.prompt) {
-              capturePromptById.set(saved.id, input.prompt);
-            }
-            return saved.id;
-          },
-          getCapture: (captureId) => {
-            const record = artifactStore.getCapture(captureId);
-            if (!record) {
-              return null;
-            }
-            const prompt = capturePromptById.get(record.id);
-            return {
-              captureId: record.id,
-              bytes: record.bytes,
-              mimeType: record.mimeType,
-              ...(prompt ? { prompt } : {}),
-              createdAt: record.createdAt,
-            };
-          },
           savePhotoBytes: savePhotoBytesAdapter,
           isJudgeAuthorized,
           logger,
@@ -558,7 +518,6 @@ export function createBackendCoreRuntime(
       return;
     }
     closed = true;
-    artifactStore.dispose();
     sqliteStore.checkpointAndClose();
     if (typeof logger.flush === 'function') {
       logger.flush();

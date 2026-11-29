@@ -1,14 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 import {
-  brailleDocumentSchema,
-  captureIdSchema,
-  decodeBase64ToBytes,
   detectImageMagicBytes,
   plateIdSchema,
   plateSlugSchema,
-  type BrailleDocument,
-  type DetectedImageMime,
   type EspressoLanguage,
   type LivingAidSpec,
   type PlateCategory,
@@ -49,16 +44,6 @@ export interface StoredPhotoAsset {
   readonly mimeType: 'image/png';
 }
 
-export interface StoredCapture {
-  readonly id: string;
-  readonly mimeType: DetectedImageMime;
-  readonly sha256: string;
-  readonly byteLength: number;
-  readonly bytes: Uint8Array;
-  readonly createdAt: string;
-  readonly expiresAtMs: number;
-}
-
 interface PlateRow {
   id: string;
   slug: string;
@@ -75,7 +60,6 @@ interface PlateRow {
   photo_width: number | null;
   photo_height: number | null;
   living_aid_json: string;
-  braille_document_json: string | null;
   citations_json: string;
   transit_alerts_json: string | null;
   dedication_json: string | null;
@@ -101,21 +85,6 @@ interface PlateSummaryRow {
   created_at: string;
 }
 
-interface CaptureRow {
-  id: string;
-  mime_type: string;
-  sha256: string;
-  byte_length: number;
-  image_bytes: Uint8Array;
-  created_at: string;
-  expires_at: number;
-}
-
-interface CaptureMetaRow {
-  id: string;
-  byte_length: number;
-}
-
 interface PreparedStatements {
   readonly savePlate: StatementSync;
   readonly getPlateById: StatementSync;
@@ -126,18 +95,9 @@ interface PreparedStatements {
   readonly updatePlatePhoto: StatementSync;
   readonly readPhotoBySha256: StatementSync;
   readonly readPhotoByIdOrSlug: StatementSync;
-  readonly insertCapture: StatementSync;
-  readonly getCapture: StatementSync;
-  readonly deleteExpiredCaptures: StatementSync;
-  readonly listCapturesFifo: StatementSync;
-  readonly deleteCaptureById: StatementSync;
 }
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
-const DEFAULT_CAPTURE_TTL_MS = 15 * 60 * 1000;
-const CAPTURE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
-export const MAX_CAPTURES = 32;
-export const MAX_TOTAL_CAPTURE_BYTES = 64 * 1024 * 1024;
 
 function escapeLikePattern(term: string): string {
   return term.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
@@ -169,18 +129,6 @@ function rowToPlate(row: PlateRow): TactilePlate {
     ? (JSON.parse(row.dedication_json) as PlateDedication)
     : undefined;
 
-  let brailleDocument: BrailleDocument | undefined;
-  if (row.braille_document_json) {
-    try {
-      const parsedDoc = brailleDocumentSchema.safeParse(JSON.parse(row.braille_document_json));
-      if (parsedDoc.success) {
-        brailleDocument = parsedDoc.data;
-      }
-    } catch {
-      brailleDocument = undefined;
-    }
-  }
-
   return {
     id: row.id,
     slug: row.slug,
@@ -196,7 +144,6 @@ function rowToPlate(row: PlateRow): TactilePlate {
     ...(row.photo_width !== null ? { photoWidth: row.photo_width } : {}),
     ...(row.photo_height !== null ? { photoHeight: row.photo_height } : {}),
     livingAid,
-    ...(brailleDocument ? { brailleDocument } : {}),
     citations,
     ...(transitAlerts ? { transitAlerts } : {}),
     ...(dedication ? { dedication } : {}),
@@ -230,12 +177,9 @@ function rowToSummary(row: PlateSummaryRow): PlateSummary {
 }
 
 export class ArtifactStore {
-  private readonly store: SqliteStore;
   private readonly stmts: PreparedStatements;
-  private readonly captureSweepTimer: ReturnType<typeof setInterval>;
 
   constructor(sqliteStore: SqliteStore) {
-    this.store = sqliteStore;
     const db = sqliteStore.db;
 
     this.stmts = {
@@ -243,12 +187,12 @@ export class ArtifactStore {
         INSERT INTO plates (
           id, slug, title, title_de, prompt, kind, category, language,
           svg, view_box_json, photo_url, photo_sha256, photo_width, photo_height,
-          living_aid_json, braille_document_json, citations_json, transit_alerts_json, dedication_json,
+          living_aid_json, citations_json, transit_alerts_json, dedication_json,
           is_public, is_seeded, generation_ms, created_at
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?,
           ?, ?, ?, ?
         )
         ON CONFLICT(id) DO UPDATE SET
@@ -266,7 +210,6 @@ export class ArtifactStore {
           photo_width = excluded.photo_width,
           photo_height = excluded.photo_height,
           living_aid_json = excluded.living_aid_json,
-          braille_document_json = excluded.braille_document_json,
           citations_json = excluded.citations_json,
           transit_alerts_json = excluded.transit_alerts_json,
           dedication_json = excluded.dedication_json,
@@ -315,38 +258,7 @@ export class ArtifactStore {
         WHERE p.id = ? OR p.slug = ?
         LIMIT 1
       `),
-      insertCapture: db.prepare(`
-        INSERT INTO captures (id, mime_type, sha256, byte_length, image_bytes, created_at, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `),
-      getCapture: db.prepare(`
-        SELECT id, mime_type, sha256, byte_length, image_bytes, created_at, expires_at
-        FROM captures
-        WHERE id = ? AND expires_at > ?
-        LIMIT 1
-      `),
-      deleteExpiredCaptures: db.prepare('DELETE FROM captures WHERE expires_at <= ?'),
-      listCapturesFifo: db.prepare('SELECT id, byte_length FROM captures ORDER BY rowid ASC'),
-      deleteCaptureById: db.prepare('DELETE FROM captures WHERE id = ?'),
     };
-
-    // Periodically sweep expired camera captures so RAM-backed Cloud Run /tmp never leaks
-    this.captureSweepTimer = setInterval(() => {
-      if (this.store.isClosed) {
-        clearInterval(this.captureSweepTimer);
-        return;
-      }
-      try {
-        this.deleteExpiredCaptures();
-      } catch {
-        // Store closed during shutdown
-      }
-    }, CAPTURE_SWEEP_INTERVAL_MS);
-    this.captureSweepTimer.unref();
-  }
-
-  dispose(): void {
-    clearInterval(this.captureSweepTimer);
   }
 
   savePlate(plate: TactilePlate, options: { photoSha256?: string | null } = {}): TactilePlate {
@@ -360,15 +272,6 @@ export class ArtifactStore {
       options.photoSha256 && SHA256_HEX_RE.test(options.photoSha256)
         ? options.photoSha256
         : null;
-
-    let brailleDocumentJson: string | null = null;
-    if (plate.brailleDocument !== undefined) {
-      const parsedDoc = brailleDocumentSchema.safeParse(plate.brailleDocument);
-      if (!parsedDoc.success) {
-        throw badRequestError('Braille document failed validation.', 'invalid_braille_document');
-      }
-      brailleDocumentJson = JSON.stringify(parsedDoc.data);
-    }
 
     this.stmts.savePlate.run(
       plate.id,
@@ -386,7 +289,6 @@ export class ArtifactStore {
       plate.photoWidth ?? null,
       plate.photoHeight ?? null,
       JSON.stringify(plate.livingAid),
-      brailleDocumentJson,
       JSON.stringify(plate.citations),
       plate.transitAlerts ? JSON.stringify(plate.transitAlerts) : null,
       plate.dedication ? JSON.stringify(plate.dedication) : null,
@@ -576,99 +478,5 @@ export class ArtifactStore {
       bytes: toArrayBufferView(photoRow.png_bytes),
       mimeType: 'image/png',
     };
-  }
-
-  saveCapture(rawImage: Uint8Array | string, ttlMs = DEFAULT_CAPTURE_TTL_MS): StoredCapture {
-    let bytes: Uint8Array | null;
-    if (typeof rawImage === 'string') {
-      const trimmed = rawImage.trim();
-      if (/^https?:\/\//i.test(trimmed) || /^data:image\/svg\+xml/i.test(trimmed)) {
-        throw badRequestError(
-          'Remote URLs and SVG uploads are rejected for camera captures.',
-          'invalid_capture_image'
-        );
-      }
-      bytes = decodeBase64ToBytes(rawImage);
-    } else {
-      bytes = rawImage;
-    }
-
-    if (!bytes) {
-      throw badRequestError('Capture payload could not be decoded.', 'invalid_capture_image');
-    }
-
-    const mimeType = detectImageMagicBytes(bytes);
-    if (!mimeType) {
-      throw badRequestError(
-        'Capture image must be valid PNG, JPEG, or WebP bytes within 5 MB.',
-        'invalid_capture_image'
-      );
-    }
-
-    const nowMs = Date.now();
-    this.deleteExpiredCaptures(nowMs);
-    this.enforceCaptureCaps(bytes.byteLength);
-
-    const id = `cap_${randomBytes(12).toString('base64url')}`;
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const createdAt = new Date(nowMs).toISOString();
-    const expiresAtMs = nowMs + Math.max(60_000, ttlMs);
-
-    this.stmts.insertCapture.run(id, mimeType, sha256, bytes.byteLength, bytes, createdAt, expiresAtMs);
-
-    return {
-      id,
-      mimeType,
-      sha256,
-      byteLength: bytes.byteLength,
-      bytes,
-      createdAt,
-      expiresAtMs,
-    };
-  }
-
-  private enforceCaptureCaps(incomingByteLength: number): void {
-    const existing = this.stmts.listCapturesFifo.all() as unknown as CaptureMetaRow[];
-    let count = existing.length;
-    let totalBytes = 0;
-    for (const row of existing) {
-      totalBytes += row.byte_length;
-    }
-
-    for (const row of existing) {
-      if (count < MAX_CAPTURES && totalBytes + incomingByteLength <= MAX_TOTAL_CAPTURE_BYTES) {
-        break;
-      }
-      this.stmts.deleteCaptureById.run(row.id);
-      count -= 1;
-      totalBytes = Math.max(0, totalBytes - row.byte_length);
-    }
-  }
-
-  getCapture(captureId: string): StoredCapture | null {
-    const parsed = captureIdSchema.safeParse(captureId);
-    if (!parsed.success) {
-      return null;
-    }
-
-    const row = this.stmts.getCapture.get(parsed.data, Date.now()) as CaptureRow | undefined;
-    if (!row) {
-      return null;
-    }
-
-    return {
-      id: row.id,
-      mimeType: row.mime_type as DetectedImageMime,
-      sha256: row.sha256,
-      byteLength: row.byte_length,
-      bytes: toArrayBufferView(row.image_bytes),
-      createdAt: row.created_at,
-      expiresAtMs: row.expires_at,
-    };
-  }
-
-  deleteExpiredCaptures(nowMs = Date.now()): number {
-    const info = this.stmts.deleteExpiredCaptures.run(nowMs);
-    return Number(info.changes);
   }
 }

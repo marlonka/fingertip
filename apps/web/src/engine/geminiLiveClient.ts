@@ -380,7 +380,7 @@ export class GeminiLiveClient {
 
   /**
    * Prompts Gemini 3.8 Live to speak a brief calm progress reassurance while a background
-   * illustration or floor-plan job is running. Skipped if Gemini is already speaking.
+   * illustration job is running. Skipped if Gemini is already speaking.
    */
   sendStatusPrompt(text: string): void {
     const safe = sanitizeUntrustedContext(text);

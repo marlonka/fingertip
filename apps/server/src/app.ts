@@ -22,7 +22,6 @@ export interface ServerAppDeps {
   readonly onErrorLog?: (err: unknown, path: string, status: number) => void;
   readonly registerRateLimiters?: RouteRegistrar;
   readonly registerExploreRoutes?: RouteRegistrar;
-  readonly registerLensRoutes?: RouteRegistrar;
   readonly registerVoiceRoutes?: RouteRegistrar;
   readonly registerArtifactRoutes?: RouteRegistrar;
   readonly registerCommonsRoutes?: RouteRegistrar;
@@ -267,7 +266,6 @@ export function createApp(deps: ServerAppDeps = {}): Hono {
 
   // Plug in route groups cleanly without editing this file
   deps.registerExploreRoutes?.(app);
-  deps.registerLensRoutes?.(app);
   deps.registerVoiceRoutes?.(app);
   deps.registerArtifactRoutes?.(app);
   deps.registerCommonsRoutes?.(app);

@@ -49,21 +49,6 @@
       ]
     },
     {
-      "id": "lens-camera-to-polygons",
-      "name": "Lens: Camera Capture -> Magic Bytes -> 2D Floor Plan / Espresso Ref / Braille",
-      "description": "Photo capture validated by magic bytes (PNG/JPEG/WebP <= 5 MB), stored by opaque captureId, and routed to 2D floor plans, direct Espresso reference drawings, or Picture-to-Braille.",
-      "steps": [
-        { "module": "packages/shared/src/imageMagic.ts", "status": "active" },
-        { "module": "packages/shared/src/schemas.ts", "symbol": "imageBase64InputSchema", "status": "active" },
-        { "module": "packages/shared/src/schemas.ts", "symbol": "lensAnalyzeRequestSchema", "status": "active" },
-        { "module": "packages/shared/src/schemas.ts", "symbol": "lensUpgradeRequestSchema", "status": "active" },
-        { "route": "POST /api/lens/analyze", "status": "active" },
-        { "route": "POST /api/lens/upgrade", "status": "active" },
-        { "module": "apps/server/src/routes/lens.ts", "status": "active" },
-        { "module": "apps/web/src/components/FloorPlanCameraOverlay.tsx", "status": "active" }
-      ]
-    },
-    {
       "id": "stage-constellation-ws",
       "name": "Live /ws/experience -> Authenticated /ws/stage Constellation Hub",
       "description": "Audience phones stream 12Hz touches to N->1 hub; stage host authenticates via in-frame timingSafeEqual secret within 3s.",

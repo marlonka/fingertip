@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   GEMINI_MODELS,
   appLocaleSchema,
-  imageBase64InputSchema,
-  lensAnalyzeRequestSchema,
+  decodeBase64ToBytes,
+  detectImageMagicBytes,
   liveTokenRequestSchema,
   plateSlugSchema,
 } from '@fingertip/shared';
@@ -77,22 +77,19 @@ describe('Security boundaries (SVG sanitizer, shared contracts, HTTP headers & a
     expect(appLocaleSchema.safeParse('en').success).toBe(true);
     expect(appLocaleSchema.safeParse('de').success).toBe(false);
 
-    // Valid PNG passes; SVG upload & remote URL are strictly rejected
-    expect(imageBase64InputSchema.safeParse(VALID_PNG_DATA_URL).success).toBe(true);
-    expect(
-      imageBase64InputSchema.safeParse(
-        `data:image/svg+xml;base64,${Buffer.from('<svg onload="alert(1)"/>').toString('base64')}`
-      ).success
-    ).toBe(false);
-    expect(imageBase64InputSchema.safeParse('https://evil.example/image.png').success).toBe(false);
+    // Valid PNG passes magic-byte verification; SVG payload & remote URL are strictly rejected
+    const decodedPng = decodeBase64ToBytes(VALID_PNG_DATA_URL);
+    expect(decodedPng).not.toBeNull();
+    expect(detectImageMagicBytes(decodedPng!)).toBe('image/png');
+    const decodedSvg = decodeBase64ToBytes(Buffer.from('<svg onload="alert(1)"/>').toString('base64'));
+    expect(decodedSvg ? detectImageMagicBytes(decodedSvg) : null).toBeNull();
+    expect(decodeBase64ToBytes('https://evil.example/image.png')).toBeNull();
 
     // Path traversal slugs rejected
     expect(plateSlugSchema.safeParse('human-heart').success).toBe(true);
     expect(plateSlugSchema.safeParse('../etc/passwd').success).toBe(false);
 
-    // Default floorplan mode & bounded resumptionHandle
-    const parsedLens = lensAnalyzeRequestSchema.parse({ imageBase64: VALID_PNG_DATA_URL });
-    expect(parsedLens.mode).toBe('floorplan');
+    // Bounded resumptionHandle on live token requests
     expect(liveTokenRequestSchema.safeParse({ resumptionHandle: 'h'.repeat(513) }).success).toBe(
       false
     );

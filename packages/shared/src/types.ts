@@ -1,6 +1,6 @@
 import type { AppLocale, EspressoLanguage } from './constants.js';
 
-export type PlateKind = 'drawing' | 'diagram' | 'chart' | 'map' | 'scene_polygons' | 'braille';
+export type PlateKind = 'drawing' | 'diagram' | 'chart' | 'map' | 'braille';
 
 export type PlateCategory =
   | 'stem'
@@ -8,15 +8,7 @@ export type PlateCategory =
   | 'objects'
   | 'maps'
   | 'charts'
-  | 'postcard'
-  | 'lens'
-  | 'floorplan';
-
-export type RoutingLane =
-  | 'lane_1_voice'
-  | 'lane_2_polygons'
-  | 'lane_3a_ref_drawing'
-  | 'lane_3b_text_espresso';
+  | 'postcard';
 
 export type SemanticRole =
   | 'contour'
@@ -123,20 +115,6 @@ export interface LivingAidSpec {
   overviewSummaryDe?: string;
 }
 
-export interface BrailleTextBlock {
-  id: string;
-  label: string;
-  labelDe?: string;
-  text: string;
-  clockBearing?: string;
-}
-
-export interface BrailleDocument {
-  fullText: string;
-  language: AppLocale;
-  blocks: BrailleTextBlock[];
-}
-
 export interface VerifiedCitation {
   title: string;
   url: string;
@@ -175,7 +153,6 @@ export interface TactilePlate {
   photoWidth?: number;
   photoHeight?: number;
   livingAid: LivingAidSpec;
-  brailleDocument?: BrailleDocument;
   citations: VerifiedCitation[];
   transitAlerts?: TransitAlert[];
   dedication?: PlateDedication;
@@ -250,37 +227,6 @@ export type ExploreSseEvent =
       elapsedMs: number;
     };
 
-export interface LensAnalyzeRequest {
-  imageBase64: string;
-  prompt?: string;
-  language: EspressoLanguage;
-  appLocale: AppLocale;
-  mode?: 'auto' | 'polygons' | 'espresso_ref' | 'espresso_diagram' | 'braille' | 'floorplan';
-}
-
-export interface LensAnalyzeResponse {
-  captureId: string;
-  lane: RoutingLane;
-  frameQuality: 'good' | 'blurry' | 'too_close' | 'too_dark' | 'off_center';
-  coachingTip?: string;
-  headline: string;
-  plate: TactilePlate;
-  canUpgradeToEspresso: boolean;
-  suggestedUpgradeMode: 'espresso_ref' | 'espresso_diagram' | 'none';
-  hasReadableText?: boolean;
-  brailleDocument?: BrailleDocument;
-}
-
-export interface LensUpgradeRequest {
-  captureId: string;
-  mode: 'espresso_ref' | 'espresso_diagram' | 'braille';
-  caption?: string;
-  language: EspressoLanguage;
-  appLocale: AppLocale;
-  labels: boolean;
-  photo: boolean;
-}
-
 export interface FingerQueryRequest {
   plateId: string;
   question: string;
@@ -315,7 +261,6 @@ export interface VoiceTokenResponse {
 export interface LiveTokenRequest {
   plateTitle?: string;
   plateSummary?: string;
-  mode?: 'education' | 'camera';
   resumptionHandle?: string;
 }
 

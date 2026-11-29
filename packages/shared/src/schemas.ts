@@ -6,11 +6,6 @@ import {
   PLATE_SLUG_REGEX,
   SUPPORTED_APP_LOCALES,
 } from './constants.js';
-import {
-  MAX_BASE64_IMAGE_STRING_LEN,
-  decodeBase64ToBytes,
-  detectImageMagicBytes,
-} from './imageMagic.js';
 
 export const appLocaleSchema = z.enum(SUPPORTED_APP_LOCALES);
 export const espressoLanguageSchema = z.enum(ESPRESSO_LANGUAGES);
@@ -22,8 +17,6 @@ export const plateCategorySchema = z.enum([
   'maps',
   'charts',
   'postcard',
-  'lens',
-  'floorplan',
 ]);
 
 export const semanticRoleSchema = z.enum([
@@ -68,13 +61,6 @@ export const plateIdSchema = z
   .min(3)
   .max(80)
   .regex(/^[A-Za-z0-9_-]{3,80}$/, 'Invalid identifier format.');
-
-export const captureIdSchema = z
-  .string()
-  .trim()
-  .min(8)
-  .max(80)
-  .regex(/^[A-Za-z0-9_-]{8,80}$/, 'Invalid capture identifier.');
 
 export const httpsUrlSchema = z
   .string()
@@ -215,20 +201,6 @@ export const livingAidSpecSchema = z.object({
   overviewSummaryDe: z.string().trim().min(1).max(1_000).optional(),
 });
 
-export const brailleTextBlockSchema = z.object({
-  id: z.string().trim().min(1).max(80),
-  label: z.string().trim().min(1).max(120),
-  labelDe: z.string().trim().min(1).max(120).optional(),
-  text: z.string().trim().min(1).max(4_000),
-  clockBearing: z.string().trim().max(40).optional(),
-});
-
-export const brailleDocumentSchema = z.object({
-  fullText: z.string().trim().max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
-  language: appLocaleSchema,
-  blocks: z.array(brailleTextBlockSchema).max(32),
-});
-
 export const verifiedCitationSchema = z.object({
   title: z.string().trim().min(1).max(200),
   url: httpsUrlSchema,
@@ -245,20 +217,6 @@ export const transitAlertSchema = z.object({
   fetchedAt: z.string().trim().min(1).max(60),
 });
 
-export const imageBase64InputSchema = z
-  .string()
-  .trim()
-  .min(16)
-  .max(MAX_BASE64_IMAGE_STRING_LEN)
-  .refine(
-    (value) => !/^https?:\/\//i.test(value) && !/^data:image\/svg\+xml/i.test(value),
-    'Remote URLs and SVG uploads are rejected; provide PNG, JPEG, or WebP base64 bytes.'
-  )
-  .refine((value) => {
-    const bytes = decodeBase64ToBytes(value);
-    return bytes !== null && detectImageMagicBytes(bytes) !== null;
-  }, 'Image payload must decode to valid PNG, JPEG, or WebP magic bytes within 5 MB.');
-
 export const exploreRequestSchema = z.object({
   prompt: z.string().trim().min(2).max(ESPRESSO_LIMITS.MAX_TEXT_CHARS),
   language: espressoLanguageSchema.default('en'),
@@ -267,26 +225,6 @@ export const exploreRequestSchema = z.object({
   photo: z.boolean().default(true),
   includeLiveWeb: z.boolean().default(true),
   previousInteractionId: z.string().trim().max(160).optional(),
-});
-
-export const lensAnalyzeRequestSchema = z.object({
-  imageBase64: imageBase64InputSchema,
-  prompt: z.string().trim().max(1_000).optional(),
-  language: espressoLanguageSchema.default('en'),
-  appLocale: appLocaleSchema.default('en'),
-  mode: z
-    .enum(['auto', 'polygons', 'espresso_ref', 'espresso_diagram', 'braille', 'floorplan'])
-    .default('floorplan'),
-});
-
-export const lensUpgradeRequestSchema = z.object({
-  captureId: captureIdSchema,
-  mode: z.enum(['espresso_ref', 'espresso_diagram', 'braille']),
-  caption: z.string().trim().max(1_000).optional(),
-  language: espressoLanguageSchema.default('en'),
-  appLocale: appLocaleSchema.default('en'),
-  labels: z.boolean().default(true),
-  photo: z.boolean().default(true),
 });
 
 export const fingerQueryRequestSchema = z.object({
@@ -306,7 +244,6 @@ export const voiceTokenRequestSchema = z.object({
 export const liveTokenRequestSchema = z.object({
   plateTitle: z.string().trim().max(180).optional(),
   plateSummary: z.string().trim().max(500).optional(),
-  mode: z.enum(['education', 'camera']).default('education'),
   resumptionHandle: z.string().trim().min(1).max(512).optional(),
 });
 

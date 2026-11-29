@@ -17,23 +17,12 @@ import {
   type ClusterHint,
 } from './gemini/livingAid.js';
 import { extractDrawableSubject, inferPlateCategory } from './gemini/shared.js';
-import {
-  buildPolygonSceneSvg,
-  extractTextForBraille,
-  segmentScenePolygons,
-  type BrailleExtractResult,
-  type ExtractTextForBrailleInput,
-  type ScenePolygonSegmentResult,
-  type SegmentScenePolygonsInput,
-} from './gemini/vision.js';
 import { answerFingerQuery, type FingerQueryInput } from './gemini/voiceCompanion.js';
 
 export {
-  buildPolygonSceneSvg,
   extractDrawableSubject,
   inferPlateCategory,
   sanitizeLivingAidFromModel,
-  type BrailleExtractResult,
   type ClusterHint,
   type CompiledEspressoPrompt,
 };
@@ -52,14 +41,6 @@ export class GeminiTriadService {
 
   protected set v1Client(client: GoogleGenAI | null) {
     this.transport.v1Client = client;
-  }
-
-  segmentScenePolygons(params: SegmentScenePolygonsInput): Promise<ScenePolygonSegmentResult> {
-    return segmentScenePolygons(this.transport, params);
-  }
-
-  extractTextForBraille(params: ExtractTextForBrailleInput): Promise<BrailleExtractResult> {
-    return extractTextForBraille(this.transport, params);
   }
 
   compileEspressoPrompt(input: CompileEspressoPromptInput): Promise<CompiledEspressoPrompt> {

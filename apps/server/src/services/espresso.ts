@@ -3,7 +3,6 @@ import {
   ESPRESSO_LIMITS,
   decodeBase64ToBytes,
   detectImageMagicBytes,
-  type DetectedImageMime,
   type EspressoLanguage,
 } from '@fingertip/shared';
 import {
@@ -21,20 +20,11 @@ import { SafeHttpClient } from '../lib/httpClient.js';
 import type { AppLogger } from '../lib/logger.js';
 import { SingleFlight } from '../lib/singleFlight.js';
 
-export type EspressoStyleMode = 'default' | 'floorplan';
-
-export interface EspressoReferenceImage {
-  readonly bytes: Uint8Array;
-  readonly mimeType?: DetectedImageMime;
-}
-
 export interface EspressoGenerateInput {
   readonly prompt?: string;
   readonly labels?: boolean;
   readonly language?: EspressoLanguage;
   readonly photo?: boolean;
-  readonly styleMode?: EspressoStyleMode;
-  readonly referenceImage?: EspressoReferenceImage;
   readonly signal?: AbortSignal;
 }
 
@@ -45,7 +35,6 @@ export interface EspressoGenerateOutput {
   readonly photoHeight?: number;
   readonly model: string;
   readonly durationMs: number;
-  readonly hasReferenceImage: boolean;
 }
 
 export type EspressoKeyHealthStatus = 'ok' | 'unconfigured' | 'expired' | 'error';
@@ -93,23 +82,14 @@ interface EspressoCompletionBody {
   };
 }
 
-const TACTILE_SILHOUETTE_DIRECTIVE =
+export const TACTILE_SILHOUETTE_DIRECTIVE =
   'tall upright 9:16 vertical portrait raised-line tactile illustration standing vertically top-to-bottom filling the tall frame on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no text labels, no arrows, no shading';
 
 const TACTILE_LABELED_OUTLINE_DIRECTIVE =
   'tall upright 9:16 vertical portrait raised-line tactile illustration standing vertically top-to-bottom filling the tall frame on pure white background, bold unbroken thick black outer outline contour with 4 to 7 crisp thinner black interior structural lines, uncluttered framing, no shading';
 
-const TACTILE_REFERENCE_DETAIL_DIRECTIVE =
-  'clean raised-line tactile black-and-white vector drawing on pure white background preserving the reference photo proportions and recognizable features, bold thick black outer contour and crisp thinner black interior detail lines, no text labels, no shading';
-
-const TACTILE_REFERENCE_LABELED_DIRECTIVE =
-  'clean raised-line tactile black-and-white vector drawing on pure white background preserving the reference photo proportions and recognizable features, bold thick black outer contour and crisp thinner black interior detail lines, no shading';
-
-export const TACTILE_FLOORPLAN_DIRECTIVE =
-  'clean top-down 2D architectural raised-line floor plan on pure white background, bold thick black exterior building perimeter walls, crisp thinner black interior room walls, corridors, doorways, stairs, elevators, and exits matching the reference photo, no text labels, no numbers, no shading';
-
 const ALREADY_TACTILE_STYLE_RE =
-  /raised-line tactile|thick black outer (?:outline|silhouette) contour|architectural raised-line floor plan/i;
+  /raised-line tactile|thick black outer (?:outline|silhouette) contour/i;
 
 const ZERO_LABELS_GUARD_TAIL = 'no text labels, no numbers, no shading';
 
@@ -117,64 +97,30 @@ const LABEL_WORD_RE = /\b(?:labelled|labeled|with labels)\b/gi;
 
 const TRANSIENT_RETRY_DELAY_MS = 800;
 
-function buildSimplifiedRetryPrompt(
-  rawPrompt: string,
-  styleMode: EspressoStyleMode,
-  hasReferenceImage: boolean
-): string {
+function buildSimplifiedRetryPrompt(rawPrompt: string): string {
   const base = rawPrompt
-    .split(
-      /,\s*(?:clean raised-line tactile|clean top-down 2D architectural|tall upright|bold unbroken|crisp top-down 2D architectural)/i
-    )
+    .split(/,\s*(?:clean raised-line tactile|tall upright|bold unbroken)/i)
     .at(0)
     ?.replace(LABEL_WORD_RE, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (styleMode === 'floorplan') {
-    const subject = base && base.length >= 3 ? base.slice(0, 140) : '2D building floor plan';
-    return `${subject}, clean black line architectural floor plan on white background, no text`;
-  }
-  if (hasReferenceImage) {
-    const subject = base && base.length >= 3 ? base.slice(0, 140) : 'the photographed subject';
-    return `${subject}, clean black line drawing on white background, no text`;
-  }
   const subject = base && base.length >= 3 ? base.slice(0, 140) : 'a simple outline drawing';
   return `${subject}, clean black raised-line outline illustration on white background, no text`;
-}
-
-function resolveTactileDirective(
-  isReference: boolean,
-  wantsLabels: boolean,
-  styleMode: EspressoStyleMode
-): string {
-  if (styleMode === 'floorplan') {
-    return TACTILE_FLOORPLAN_DIRECTIVE;
-  }
-  if (isReference) {
-    return wantsLabels ? TACTILE_REFERENCE_LABELED_DIRECTIVE : TACTILE_REFERENCE_DETAIL_DIRECTIVE;
-  }
-  return wantsLabels ? TACTILE_LABELED_OUTLINE_DIRECTIVE : TACTILE_SILHOUETTE_DIRECTIVE;
 }
 
 export function applyTactileOutlinePromptStyle(
   rawPrompt: string,
   options: {
     readonly labels?: boolean;
-    readonly hasReferenceImage?: boolean;
-    readonly styleMode?: EspressoStyleMode;
   } = {}
 ): string {
   const trimmed = rawPrompt.trim();
-  const styleMode: EspressoStyleMode = options.styleMode ?? 'default';
-  const wantsLabels = styleMode === 'floorplan' ? false : options.labels === true;
-  const isReference = options.hasReferenceImage === true;
-  const directive = resolveTactileDirective(isReference, wantsLabels, styleMode);
+  const wantsLabels = options.labels === true;
+  const directive = wantsLabels ? TACTILE_LABELED_OUTLINE_DIRECTIVE : TACTILE_SILHOUETTE_DIRECTIVE;
 
   if (trimmed.length === 0) {
-    return isReference || styleMode === 'floorplan'
-      ? directive.slice(0, ESPRESSO_LIMITS.MAX_TEXT_CHARS)
-      : '';
+    return '';
   }
 
   const cleanedBase = wantsLabels
@@ -224,9 +170,7 @@ function computeRequestDigest(
   prompt: string,
   labels: boolean,
   language: EspressoLanguage | undefined,
-  photo: boolean,
-  styleMode: EspressoStyleMode,
-  refBytes: Uint8Array | undefined
+  photo: boolean
 ): string {
   const hasher = createHash('sha256');
   hasher.update('espresso-v1\0');
@@ -237,12 +181,6 @@ function computeRequestDigest(
   hasher.update(language ?? '');
   hasher.update('\0');
   hasher.update(String(photo));
-  hasher.update('\0');
-  hasher.update(styleMode);
-  hasher.update('\0');
-  if (refBytes) {
-    hasher.update(refBytes);
-  }
   return hasher.digest('hex');
 }
 
@@ -344,10 +282,9 @@ export class EspressoService {
     }
 
     const rawPrompt = (input.prompt ?? '').trim();
-    const refImage = input.referenceImage;
 
-    if (!refImage && rawPrompt.length === 0) {
-      throw badRequestError('A text prompt or reference image is required.', 'invalid_request');
+    if (rawPrompt.length === 0) {
+      throw badRequestError('A text prompt is required.', 'invalid_request');
     }
     if (rawPrompt.length > ESPRESSO_LIMITS.MAX_TEXT_CHARS) {
       throw badRequestError(
@@ -357,33 +294,13 @@ export class EspressoService {
     }
 
     // Blind-first tactile defaults: zero text labels & zero aligned photo unless caller opts in
-    const hasReferenceImage = Boolean(refImage);
-    const styleMode: EspressoStyleMode = input.styleMode ?? 'default';
-    const effectiveLabels = styleMode === 'floorplan' ? false : (input.labels ?? false);
+    const effectiveLabels = input.labels ?? false;
     const effectivePhoto = input.photo ?? false;
-    const prompt =
-      rawPrompt.length > 0 || hasReferenceImage || styleMode === 'floorplan'
-        ? applyTactileOutlinePromptStyle(rawPrompt, {
-            labels: effectiveLabels,
-            hasReferenceImage,
-            styleMode,
-          })
-        : '';
+    const prompt = applyTactileOutlinePromptStyle(rawPrompt, {
+      labels: effectiveLabels,
+    });
 
-    let detectedMime: ReturnType<typeof detectImageMagicBytes> = null;
-    if (refImage) {
-      detectedMime = detectImageMagicBytes(refImage.bytes);
-      if (!detectedMime) {
-        throw badRequestError(
-          'Reference image must be valid PNG, JPEG, or WebP bytes within 5 MB.',
-          'invalid_reference_image'
-        );
-      }
-    }
-
-    // Algebraic size check + SHA-256 dedup key BEFORE allocating ~14 MB base64/JSON strings
-    const estimatedBase64Bytes = refImage ? Math.ceil(refImage.bytes.byteLength / 3) * 4 + 64 : 0;
-    const estimatedBodyBytes = Buffer.byteLength(prompt, 'utf8') + estimatedBase64Bytes + 256;
+    const estimatedBodyBytes = Buffer.byteLength(prompt, 'utf8') + 256;
     if (estimatedBodyBytes > ESPRESSO_LIMITS.MAX_BODY_BYTES) {
       throw payloadTooLargeError(
         'Espresso request JSON body exceeds 8 MB limit.',
@@ -395,9 +312,7 @@ export class EspressoService {
       prompt,
       effectiveLabels,
       input.language,
-      effectivePhoto,
-      styleMode,
-      refImage?.bytes
+      effectivePhoto
     );
 
     const httpClient = this.httpClient;
@@ -408,41 +323,11 @@ export class EspressoService {
       dedupKey,
       (sharedSignal) =>
         this.queue.enqueue(async () => {
-          const refDataUrl =
-            refImage && detectedMime
-              ? `data:${detectedMime};base64,${Buffer.from(
-                  refImage.bytes.buffer,
-                  refImage.bytes.byteOffset,
-                  refImage.bytes.byteLength
-                ).toString('base64')}`
-              : null;
-
           const buildBodyJson = (attemptPrompt: string): string => {
-            let userContent:
-              | string
-              | Array<
-                  | { readonly type: 'text'; readonly text: string }
-                  | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-                >;
-
-            if (refDataUrl) {
-              const parts: Array<
-                | { readonly type: 'text'; readonly text: string }
-                | { readonly type: 'image_url'; readonly image_url: { readonly url: string } }
-              > = [];
-              if (attemptPrompt.length > 0) {
-                parts.push({ type: 'text', text: attemptPrompt });
-              }
-              parts.push({ type: 'image_url', image_url: { url: refDataUrl } });
-              userContent = parts;
-            } else {
-              userContent = attemptPrompt;
-            }
-
             // Omit default false flags (labels/photo/language) so Espresso receives minimal canonical payloads.
             const requestPayload: Record<string, unknown> = {
               model: ESPRESSO_LIMITS.MODEL,
-              messages: [{ role: 'user', content: userContent }],
+              messages: [{ role: 'user', content: attemptPrompt }],
             };
             if (effectiveLabels) {
               requestPayload['labels'] = true;
@@ -503,7 +388,7 @@ export class EspressoService {
               );
             });
             if (!sharedSignal.aborted) {
-              const retryPrompt = buildSimplifiedRetryPrompt(rawPrompt, styleMode, hasReferenceImage);
+              const retryPrompt = buildSimplifiedRetryPrompt(rawPrompt);
               response = await sendAttempt(retryPrompt);
             }
           }
@@ -616,7 +501,6 @@ export class EspressoService {
             ...(photoHeight !== undefined ? { photoHeight } : {}),
             model: completion?.model ?? ESPRESSO_LIMITS.MODEL,
             durationMs,
-            hasReferenceImage: Boolean(refImage),
           };
         }, sharedSignal),
       input.signal

@@ -1343,26 +1343,6 @@ export class TactileSessionController {
   }
 
   /**
-   * Seeing AI mechanical camera shutter earcon for instant blind capture confirmation.
-   */
-  playShutterEarcon(): void {
-    if (this.disposed || this.isAudioSuppressed()) {
-      return;
-    }
-    if (this.audio.getContext()?.state === 'running') {
-      this.audio.playShutterClick();
-      return;
-    }
-    void this.unlockAudio()
-      .then(() => {
-        if (!this.disposed && !this.isAudioSuppressed()) {
-          this.audio.playShutterClick();
-        }
-      })
-      .catch(() => undefined);
-  }
-
-  /**
    * Distinct Braille navigation earcon + haptic detent for stepping cells, spaces, and line breaks.
    */
   playBrailleCue(kind: 'next' | 'space' | 'newline', pan = 0): void {

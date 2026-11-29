@@ -29,10 +29,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Fingertip uses your camera to capture physical scenes, diagrams, and objects as tactile vector graphics.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fingertip uses your microphone for hands-free bilingual voice exploration and tactile Q&amp;A.</string>
+	<string>Fingertip uses your microphone for hands-free voice exploration of educational tactile illustrations.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

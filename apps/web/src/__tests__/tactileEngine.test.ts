@@ -32,37 +32,37 @@ import { buildTactileField } from '../engine/tactileField';
 import { announceToAT, clearPendingLiveRegions } from '../platform/a11yAnnouncer';
 import { useVoiceStore } from '../state/voiceStore';
 
-const FLOOR_REGION: SemanticRegion = {
-  id: 'room_204',
-  label: 'Room 204',
-  description: 'Lecture hall on north wing.',
+const HEART_REGION: SemanticRegion = {
+  id: 'aortic_arch',
+  label: 'Aortic Arch',
+  description: 'Upper curved artery carrying oxygenated blood.',
   role: 'region',
-  material: 'paper',
+  material: 'organic',
   bbox: { minX: 120, minY: 120, maxX: 380, maxY: 380 },
   centroid: { x: 250, y: 250 },
-  pathIds: ['r_204'],
-  clockBearing: '11 o clock',
+  pathIds: ['r_aorta'],
+  clockBearing: '12 o clock',
 };
 
 const SAMPLE_PLATE: TactilePlate = {
   id: 'plate-tactile-1',
-  slug: 'floor-sample',
-  title: 'Building Floor Plan',
-  prompt: 'Floor plan',
-  kind: 'map',
-  category: 'floorplan',
+  slug: 'heart-sample',
+  title: 'Human Heart',
+  prompt: 'Human heart diagram',
+  kind: 'diagram',
+  category: 'stem',
   language: 'en',
-  svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><rect id="r_204" x="120" y="120" width="260" height="260" fill="none" stroke="#000000" stroke-width="8"/></svg>',
+  svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><rect id="r_aorta" x="120" y="120" width="260" height="260" fill="none" stroke="#000000" stroke-width="8"/></svg>',
   viewBox: { x: 0, y: 0, width: 800, height: 800 },
   photoUrl: null,
   livingAid: {
-    mode: 'map',
+    mode: 'cardiac',
     flowPaths: [],
     strings: [],
     chartLut: [],
     comparisonMarkers: [],
-    regions: [FLOOR_REGION],
-    overviewSummary: 'Building floor plan with Room 204.',
+    regions: [HEART_REGION],
+    overviewSummary: 'Human heart diagram with Aortic Arch.',
   },
   citations: [],
   isPublic: false,
@@ -101,11 +101,11 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
     const vb3x = computeVoiceZoomViewBox(3, {
       baseViewBox: vb1x,
       currentViewBox: vb1x,
-      regions: [FLOOR_REGION],
-      target: { regionName: 'Room 204' },
+      regions: [HEART_REGION],
+      target: { regionName: 'Aortic Arch' },
       latestPointerNorm: null,
     });
-    expect(vb3x.focusedRegionLabel).toBe('Room 204');
+    expect(vb3x.focusedRegionLabel).toBe('Aortic Arch');
     expect(vb3x.viewBox.width).toBeCloseTo(800 / 3, 2);
 
     const cor1x = computeZoomAdaptiveCorridors(vb1x, 390, 700, 5.5, 1);
@@ -129,7 +129,7 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
     expect(activeBounds.active).toBe(true);
     expect(activeBounds.topFrac).toBeCloseTo(40 / 844, 4);
 
-    // Must deactivate immediately when FloorPlanCameraOverlay / modal is open
+    // Must deactivate immediately when any modal/dialog is open
     const pausedBounds = computeTalkBackCanvasBounds({
       mode: 'interactive',
       hasOpenDialog: true,
@@ -180,12 +180,12 @@ describe('Raised-ink tactile physics, 1x/3x voice zoom-LOD, and TalkBack dual-vo
       const ariaNotify = vi.fn();
       const fakeTarget = { ariaNotify } as unknown as HTMLElement;
       useVoiceStore.setState({ speaking: true, muted: false, listening: false });
-      announceToAT('Room 204', 'normal', fakeTarget, { channel: 'canvas' });
+      announceToAT('Aortic Arch', 'normal', fakeTarget, { channel: 'canvas' });
       expect(ariaNotify).not.toHaveBeenCalled();
 
       useVoiceStore.setState({ speaking: false, muted: true, listening: false });
-      announceToAT('Room 204', 'normal', fakeTarget, { channel: 'canvas' });
-      expect(ariaNotify).toHaveBeenCalledWith('Room 204', { priority: 'normal' });
+      announceToAT('Aortic Arch', 'normal', fakeTarget, { channel: 'canvas' });
+      expect(ariaNotify).toHaveBeenCalledWith('Aortic Arch', { priority: 'normal' });
     } finally {
       Object.defineProperty(globalThis, 'document', {
         value: origDocument,
