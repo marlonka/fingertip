@@ -1,40 +1,17 @@
-import {
-  TACTILE_CONSTANTS,
-  type HapticTelemetryKind,
-} from '@fingertip/shared';
+import { TACTILE_CONSTANTS, type HapticTelemetryKind } from '@fingertip/shared';
 import { isNativeCapacitor } from '../platform/capacitorEnv';
 import { nativeHaptics } from './nativeHaptics';
 import {
-  clampBpm,
-  clampDurationMs,
-  clampUnit,
-  type EdgeTickOptions,
-  type TactileEdgeTier,
-  type TactileHapticsPluginInterface,
+  clampBpm, clampDurationMs, clampUnit,
+  type EdgeTickOptions, type TactileEdgeTier, type TactileHapticsPluginInterface,
 } from './nativeHapticsTypes';
 
-// High-Power 2-Tier Raised-Wire Tactile Calibration (Pixel 11 Pro LRA + Web vibrate fallback)
-const OUTER_EDGE_HIT_INTENSITY = 1.0;
-const OUTER_EDGE_HIT_SHARPNESS = 1.0;
-const OUTER_EDGE_HIT_DURATION_MS = 65;
-const OUTER_PREEMPT_INNER_MIN_MS = 28;
-const OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD = 0.85;
-
+const OUTER_PREEMPT_MIN_MS = 28;
+const OUTER_PREEMPT_LOW_INTENSITY = 0.85;
 const DEFAULT_PX_PER_MM = 5.5;
-const RIDGE_HAPTIC_MIN_PROXIMITY = 0.08;
-const RIDGE_HAPTIC_CURVE_EXPONENT = 1.65;
-
-const INNER_EDGE_TICK_MIN_INTENSITY = 0.44;
-const INNER_EDGE_TICK_MAX_INTENSITY = 0.78;
-const INNER_EDGE_TICK_MIN_SHARPNESS = 0.62;
-const INNER_EDGE_TICK_MAX_SHARPNESS = 0.88;
-const INNER_EDGE_TICK_MIN_DURATION_MS = 22;
-const INNER_EDGE_TICK_MAX_DURATION_MS = 30;
+const RIDGE_MIN_PROXIMITY = 0.08;
+const RIDGE_CURVE_EXPONENT = 1.65;
 const INNER_EDGE_COOLDOWN_MS = 75;
-const DOCK_GLIDE_SPACING_MM = 12;
-const DOCK_GLIDE_INTENSITY = 0.38;
-const DOCK_GLIDE_SHARPNESS = 0.62;
-const DOCK_GLIDE_DURATION_MS = 10;
 
 export interface RidgeHapticProfile {
   readonly tier: TactileEdgeTier;
@@ -44,42 +21,28 @@ export interface RidgeHapticProfile {
   readonly durationMs: number;
   readonly spacingPx: number;
 }
+export interface HapticEventListener { (kind: HapticTelemetryKind, intensity: number): void; }
+interface PointTracker { x: number; y: number; }
 
-/**
- * Computes a Weber-Fechner steep power-curve (`proximity^1.65`) haptic profile
- * across a tactile line ridge:
- * - Dead center (`1.0`): full-power sustained crest (`0.96 / 48ms` outer, `0.78 / 30ms` inner)
- *   tuned just below the `>= 0.98 && >= 58ms` double-impact crossing trigger.
- * - Edge (`~0.55`): clear mid-strength step down (`~0.46 / 24ms` outer, `~0.37 / 16ms` inner).
- * - Far shoulder (`0.08..0.45`): light, sparser tactile whisper (`0.18..0.21 / 10..11ms` outer).
- * - Blank paper (`< 0.08` or non-finite): `null` (100% silent).
- */
+/** Weber-Fechner steep power-curve (`proximity^1.65`) haptic profile across a tactile ridge. */
 export function computeRidgeHapticProfile(
-  proximity: number,
-  tier: TactileEdgeTier,
-  pxPerMm: number
+  proximity: number, tier: TactileEdgeTier, pxPerMm: number
 ): RidgeHapticProfile | null {
-  if (!Number.isFinite(proximity) || proximity < RIDGE_HAPTIC_MIN_PROXIMITY) {
-    return null;
-  }
+  if (!Number.isFinite(proximity) || proximity < RIDGE_MIN_PROXIMITY) return null;
   const clamped = Math.min(1, Math.max(0, proximity));
-  const shaped = Math.pow(clamped, RIDGE_HAPTIC_CURVE_EXPONENT);
+  const shaped = Math.pow(clamped, RIDGE_CURVE_EXPONENT);
   const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : DEFAULT_PX_PER_MM;
-
   if (tier === 'outer') {
     return {
-      tier,
-      proximity: clamped,
+      tier, proximity: clamped,
       intensity: clampUnit(0.17 + 0.79 * shaped, 0.2),
       durationMs: Math.round(9 + 39 * shaped),
       sharpness: clampUnit(0.55 + 0.43 * shaped, 0.7),
       spacingPx: Math.max(10, (6.8 - 3.8 * shaped) * safePxPerMm),
     };
   }
-
   return {
-    tier,
-    proximity: clamped,
+    tier, proximity: clamped,
     intensity: clampUnit(0.12 + 0.66 * shaped, 0.15),
     durationMs: Math.round(8 + 22 * shaped),
     sharpness: clampUnit(0.5 + 0.38 * shaped, 0.65),
@@ -87,27 +50,19 @@ export function computeRidgeHapticProfile(
   };
 }
 
-export interface HapticEventListener {
-  (kind: HapticTelemetryKind, intensity: number): void;
-}
+const isWebVibrateBlocked = (): boolean =>
+  typeof navigator !== 'undefined' && !isNativeCapacitor() && 'userActivation' in navigator && !navigator.userActivation.hasBeenActive;
 
-function isWebVibrateBlockedByActivation(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
-  if (isNativeCapacitor()) {
-    return false;
-  }
-  if ('userActivation' in navigator && !navigator.userActivation.hasBeenActive) {
-    return true;
-  }
-  return false;
-}
+const setTracker = (t: PointTracker, x?: number, y?: number): void => {
+  const ok = typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y);
+  t.x = ok ? x : Number.NaN;
+  t.y = ok ? y : Number.NaN;
+};
 
-/**
- * Spatial-displacement & temporal-lockout haptic scheduler.
- * Enforces <= 15 Hz native bridge rate and >= 65 ms temporal lockout.
- */
+const movedEnough = (t: PointTracker, x: number, y: number, spacingPx: number): boolean =>
+  !Number.isFinite(t.x) || !Number.isFinite(t.y) || Math.hypot(x - t.x, y - t.y) >= spacingPx;
+
+/** Spatial-displacement & temporal-lockout haptic scheduler (<= 15 Hz, >= 65 ms lockout). */
 export class HapticScheduler {
   private readonly plugin: TactileHapticsPluginInterface;
   private readonly onEvent?: HapticEventListener;
@@ -116,413 +71,98 @@ export class HapticScheduler {
   private lastFireTier: EdgeTickOptions['tier'] | null = null;
   private lastFireIntensity = 0;
   private lastInnerTickMs = 0;
-  private lastOuterRidgeX = Number.NaN;
-  private lastOuterRidgeY = Number.NaN;
-  private lastStitchX = Number.NaN;
-  private lastStitchY = Number.NaN;
-  private lastDockGlideX = Number.NaN;
-  private lastDockGlideY = Number.NaN;
   private lastHazardMs = 0;
+  private readonly outerRidge: PointTracker = { x: Number.NaN, y: Number.NaN };
+  private readonly stitch: PointTracker = { x: Number.NaN, y: Number.NaN };
 
   constructor(plugin?: TactileHapticsPluginInterface, onEvent?: HapticEventListener) {
     this.plugin = plugin ?? nativeHaptics;
     this.onEvent = onEvent;
-    const hzInterval = Math.ceil(1_000 / TACTILE_CONSTANTS.HAPTIC_MAX_HZ);
-    this.minGlobalIntervalMs = Math.max(TACTILE_CONSTANTS.HAPTIC_MIN_LOCKOUT_MS, hzInterval);
+    this.minGlobalIntervalMs = Math.max(TACTILE_CONSTANTS.HAPTIC_MIN_LOCKOUT_MS, Math.ceil(1_000 / TACTILE_CONSTANTS.HAPTIC_MAX_HZ));
   }
 
-  private canFireGlobal(nowMs: number): boolean {
-    if (isWebVibrateBlockedByActivation()) {
-      return false;
-    }
-    return nowMs - this.lastFireMs >= this.minGlobalIntervalMs;
+  private canFireGlobal(nowMs: number, minInterval = this.minGlobalIntervalMs): boolean {
+    return !isWebVibrateBlocked() && nowMs - this.lastFireMs >= minInterval;
   }
 
-  fireEdgeTick(
-    intensity = 0.85,
-    sharpness = 0.85,
-    durationMs = 16,
-    nowMs = performance.now(),
-    tier?: TactileEdgeTier
-  ): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    const safeIntensity = clampUnit(intensity, 0.85);
-    const safeSharpness = clampUnit(sharpness, 0.85);
-    const safeDuration = clampDurationMs(durationMs, 16);
+  private dispatchEdge(opts: EdgeTickOptions, nowMs: number): true {
     this.lastFireMs = nowMs;
-    this.lastFireTier = tier ?? null;
-    this.lastFireIntensity = safeIntensity;
-
-    void this.plugin
-      .edgeTick({
-        intensity: safeIntensity,
-        sharpness: safeSharpness,
-        durationMs: safeDuration,
-        ...(tier !== undefined ? { tier } : {}),
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', safeIntensity);
+    this.lastFireTier = opts.tier ?? null;
+    this.lastFireIntensity = opts.intensity;
+    void this.plugin.edgeTick(opts).catch(() => undefined);
+    this.onEvent?.('edge', opts.intensity);
     return true;
   }
 
-  /**
-   * Heavy, unmistakable primary outer-silhouette crossing thump (intensity 1.0, 65ms / double-impact).
-   * Preempts a recent gentle inner tick or low-intensity shoulder whisper (`< 0.85`) after 28ms
-   * so sweeping from blank space across the shoulder into an outer wall never drops the crossing hit.
-   */
+  private fireTrackedRidge(
+    tracker: PointTracker, x: number, y: number, tier: TactileEdgeTier, pxPerMm: number, nowMs: number, proximity: number
+  ): boolean {
+    if (!this.canFireGlobal(nowMs) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const p = computeRidgeHapticProfile(proximity, tier, pxPerMm);
+    if (!p || !movedEnough(tracker, x, y, p.spacingPx)) return false;
+    setTracker(tracker, x, y);
+    return this.dispatchEdge({ intensity: p.intensity, sharpness: p.sharpness, durationMs: p.durationMs, tier }, nowMs);
+  }
+
+  fireEdgeTick(intensity = 0.85, sharpness = 0.85, durationMs = 16, nowMs = performance.now(), tier?: TactileEdgeTier): boolean {
+    if (!this.canFireGlobal(nowMs)) return false;
+    return this.dispatchEdge({
+      intensity: clampUnit(intensity, 0.85),
+      sharpness: clampUnit(sharpness, 0.85),
+      durationMs: clampDurationMs(durationMs, 16),
+      ...(tier !== undefined ? { tier } : {}),
+    }, nowMs);
+  }
+
   fireOuterEdgeHit(nowMs = performance.now()): boolean {
-    if (isWebVibrateBlockedByActivation()) {
-      return false;
-    }
-    const elapsed = nowMs - this.lastFireMs;
-    const minInterval =
-      this.lastFireTier === 'inner' ||
-      this.lastFireIntensity < OUTER_PREEMPT_LOW_INTENSITY_THRESHOLD
-        ? Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS)
-        : this.minGlobalIntervalMs;
-    if (elapsed < minInterval) {
-      return false;
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = 'outer';
-    this.lastFireIntensity = OUTER_EDGE_HIT_INTENSITY;
-
-    void this.plugin
-      .edgeTick({
-        intensity: OUTER_EDGE_HIT_INTENSITY,
-        sharpness: OUTER_EDGE_HIT_SHARPNESS,
-        durationMs: OUTER_EDGE_HIT_DURATION_MS,
-        tier: 'outer',
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', OUTER_EDGE_HIT_INTENSITY);
-    return true;
+    const preempt = this.lastFireTier === 'inner' || this.lastFireIntensity < OUTER_PREEMPT_LOW_INTENSITY;
+    if (!this.canFireGlobal(nowMs, preempt ? Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_MIN_MS) : this.minGlobalIntervalMs)) return false;
+    return this.dispatchEdge({ intensity: 1.0, sharpness: 1.0, durationMs: 65, tier: 'outer' }, nowMs);
   }
 
-  /**
-   * Center-weighted raised-wire glide pulse along the outer silhouette.
-   * Scales intensity (`0.18..0.96`), duration (`10..48 ms`), sharpness, and spatial spacing
-   * (`6.8..3.0 mm`) via `computeRidgeHapticProfile(proximity, 'outer', pxPerMm)`.
-   * Strictly capped <= 15 Hz and silent when `proximity < 0.08` or finger stops moving.
-   */
-  fireOuterRidgePulse(
-    clientX: number,
-    clientY: number,
-    pxPerMm: number,
-    nowMs = performance.now(),
-    proximity = 1
-  ): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
-      return false;
-    }
-    const profile = computeRidgeHapticProfile(proximity, 'outer', pxPerMm);
-    if (!profile) {
-      return false;
-    }
-
-    if (Number.isFinite(this.lastOuterRidgeX) && Number.isFinite(this.lastOuterRidgeY)) {
-      const displacement = Math.hypot(clientX - this.lastOuterRidgeX, clientY - this.lastOuterRidgeY);
-      if (displacement < profile.spacingPx) {
-        return false;
-      }
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = 'outer';
-    this.lastFireIntensity = profile.intensity;
-    this.lastOuterRidgeX = clientX;
-    this.lastOuterRidgeY = clientY;
-
-    void this.plugin
-      .edgeTick({
-        intensity: profile.intensity,
-        sharpness: profile.sharpness,
-        durationMs: profile.durationMs,
-        tier: 'outer',
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', profile.intensity);
-    return true;
+  fireOuterRidgePulse(clientX: number, clientY: number, pxPerMm: number, nowMs = performance.now(), proximity = 1): boolean {
+    return this.fireTrackedRidge(this.outerRidge, clientX, clientY, 'outer', pxPerMm, nowMs, proximity);
   }
 
-  /**
-   * Crisp inner structural line crossing tap scaled by center proximity
-   * (`intensity: 0.44..0.78`, `durationMs: 22..30`) while remaining clearly
-   * lighter than the full-power `1.0 / 65ms` outer double-impact wall hit.
-   */
   fireInnerEdgeTick(nowMs = performance.now(), proximity = 0.85): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    if (nowMs - this.lastInnerTickMs < INNER_EDGE_COOLDOWN_MS) {
-      return false;
-    }
-
-    const safeProximity = clampUnit(proximity, 0.85);
-    const shaped = Math.pow(safeProximity, RIDGE_HAPTIC_CURVE_EXPONENT);
-    const intensity = clampUnit(
-      INNER_EDGE_TICK_MIN_INTENSITY +
-        (INNER_EDGE_TICK_MAX_INTENSITY - INNER_EDGE_TICK_MIN_INTENSITY) * shaped,
-      INNER_EDGE_TICK_MIN_INTENSITY
-    );
-    const sharpness = clampUnit(
-      INNER_EDGE_TICK_MIN_SHARPNESS +
-        (INNER_EDGE_TICK_MAX_SHARPNESS - INNER_EDGE_TICK_MIN_SHARPNESS) * shaped,
-      INNER_EDGE_TICK_MIN_SHARPNESS
-    );
-    const durationMs = Math.round(
-      INNER_EDGE_TICK_MIN_DURATION_MS +
-        (INNER_EDGE_TICK_MAX_DURATION_MS - INNER_EDGE_TICK_MIN_DURATION_MS) * shaped
-    );
-
-    this.lastFireMs = nowMs;
+    if (!this.canFireGlobal(nowMs) || nowMs - this.lastInnerTickMs < INNER_EDGE_COOLDOWN_MS) return false;
+    const shaped = Math.pow(clampUnit(proximity, 0.85), RIDGE_CURVE_EXPONENT);
     this.lastInnerTickMs = nowMs;
-    this.lastFireTier = 'inner';
-    this.lastFireIntensity = intensity;
-
-    void this.plugin
-      .edgeTick({
-        intensity,
-        sharpness,
-        durationMs,
-        tier: 'inner',
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', intensity);
-    return true;
+    return this.dispatchEdge({
+      intensity: clampUnit(0.44 + 0.34 * shaped, 0.44),
+      sharpness: clampUnit(0.62 + 0.26 * shaped, 0.62),
+      durationMs: Math.round(22 + 8 * shaped),
+      tier: 'inner',
+    }, nowMs);
   }
 
-  resetOuterRidgeTracking(clientX?: number, clientY?: number): void {
-    if (
-      typeof clientX === 'number' &&
-      typeof clientY === 'number' &&
-      Number.isFinite(clientX) &&
-      Number.isFinite(clientY)
-    ) {
-      this.lastOuterRidgeX = clientX;
-      this.lastOuterRidgeY = clientY;
-      return;
-    }
-    this.lastOuterRidgeX = Number.NaN;
-    this.lastOuterRidgeY = Number.NaN;
+  resetOuterRidgeTracking(clientX?: number, clientY?: number): void { setTracker(this.outerRidge, clientX, clientY); }
+
+  fireRidgeStitch(clientX: number, clientY: number, isMajorWall: boolean, nowMs = performance.now(), proximity = 1, pxPerMm = DEFAULT_PX_PER_MM): boolean {
+    return this.fireTrackedRidge(this.stitch, clientX, clientY, isMajorWall ? 'outer' : 'inner', pxPerMm, nowMs, proximity);
   }
 
-  /**
-   * Proximity-modulated spatial-displacement ridge glide & shoulder drop-off pulses
-   * (governed by `canFireGlobal` without the 250 ms surface texture cooldown,
-   * routed through 2-tier `'outer' | 'inner'` LRA primitives via `computeRidgeHapticProfile`).
-   */
-  fireRidgeStitch(
-    clientX: number,
-    clientY: number,
-    isMajorWall: boolean,
-    nowMs = performance.now(),
-    proximity = 1,
-    pxPerMm = DEFAULT_PX_PER_MM
-  ): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
-      return false;
-    }
-
-    const tier: TactileEdgeTier = isMajorWall ? 'outer' : 'inner';
-    const profile = computeRidgeHapticProfile(proximity, tier, pxPerMm);
-    if (!profile) {
-      return false;
-    }
-
-    if (Number.isFinite(this.lastStitchX) && Number.isFinite(this.lastStitchY)) {
-      const displacement = Math.hypot(clientX - this.lastStitchX, clientY - this.lastStitchY);
-      if (displacement < profile.spacingPx) {
-        return false;
-      }
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = tier;
-    this.lastFireIntensity = profile.intensity;
-    this.lastStitchX = clientX;
-    this.lastStitchY = clientY;
-
-    void this.plugin
-      .edgeTick({
-        intensity: profile.intensity,
-        sharpness: profile.sharpness,
-        durationMs: profile.durationMs,
-        tier,
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', profile.intensity);
-    return true;
-  }
-
-  resetRidgeStitch(clientX?: number, clientY?: number): void {
-    if (
-      typeof clientX === 'number' &&
-      typeof clientY === 'number' &&
-      Number.isFinite(clientX) &&
-      Number.isFinite(clientY)
-    ) {
-      this.lastStitchX = clientX;
-      this.lastStitchY = clientY;
-      return;
-    }
-    this.lastStitchX = Number.NaN;
-    this.lastStitchY = Number.NaN;
-  }
-
-  /**
-   * Unmistakable triple-beat dock boundary seam felt when sliding from the tactile canvas
-   * onto the bottom Talk button (`tier: 'dock'`). Preempts non-dock drawing ticks after 28ms
-   * so crossing off a bottom contour onto the Talk bar never drops the boundary cue.
-   */
-  fireDockSeam(nowMs = performance.now()): boolean {
-    if (isWebVibrateBlockedByActivation()) {
-      return false;
-    }
-    const elapsed = nowMs - this.lastFireMs;
-    const minInterval =
-      this.lastFireTier === 'dock'
-        ? this.minGlobalIntervalMs
-        : Math.min(this.minGlobalIntervalMs, OUTER_PREEMPT_INNER_MIN_MS);
-    if (elapsed < minInterval) {
-      return false;
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = 'dock';
-    this.lastFireIntensity = 0.95;
-
-    void this.plugin
-      .edgeTick({
-        intensity: 0.95,
-        sharpness: 0.95,
-        durationMs: 28,
-        tier: 'dock',
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', 0.95);
-    return true;
-  }
-
-  /**
-   * Subtle 12mm-spaced tactile confirmation ticks while sliding horizontally across the bottom Talk button.
-   */
-  fireDockGlideTick(
-    clientX: number,
-    clientY: number,
-    pxPerMm: number,
-    nowMs = performance.now()
-  ): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) {
-      return false;
-    }
-    const safePxPerMm = Number.isFinite(pxPerMm) && pxPerMm > 0 ? pxPerMm : DEFAULT_PX_PER_MM;
-    const spacingPx = Math.max(18, DOCK_GLIDE_SPACING_MM * safePxPerMm);
-
-    if (Number.isFinite(this.lastDockGlideX) && Number.isFinite(this.lastDockGlideY)) {
-      const displacement = Math.hypot(clientX - this.lastDockGlideX, clientY - this.lastDockGlideY);
-      if (displacement < spacingPx) {
-        return false;
-      }
-    }
-
-    this.lastFireMs = nowMs;
-    this.lastFireTier = 'inner';
-    this.lastFireIntensity = DOCK_GLIDE_INTENSITY;
-    this.lastDockGlideX = clientX;
-    this.lastDockGlideY = clientY;
-
-    void this.plugin
-      .edgeTick({
-        intensity: DOCK_GLIDE_INTENSITY,
-        sharpness: DOCK_GLIDE_SHARPNESS,
-        durationMs: DOCK_GLIDE_DURATION_MS,
-        tier: 'inner',
-      })
-      .catch(() => undefined);
-
-    this.onEvent?.('edge', DOCK_GLIDE_INTENSITY);
-    return true;
-  }
-
-  resetDockGlideTracking(clientX?: number, clientY?: number): void {
-    if (
-      typeof clientX === 'number' &&
-      typeof clientY === 'number' &&
-      Number.isFinite(clientX) &&
-      Number.isFinite(clientY)
-    ) {
-      this.lastDockGlideX = clientX;
-      this.lastDockGlideY = clientY;
-      return;
-    }
-    this.lastDockGlideX = Number.NaN;
-    this.lastDockGlideY = Number.NaN;
-  }
+  resetRidgeStitch(clientX?: number, clientY?: number): void { setTracker(this.stitch, clientX, clientY); }
 
   fireHeartbeat(bpm: number, intensity = 0.72, nowMs = performance.now()): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    const safeBpm = clampBpm(bpm, TACTILE_CONSTANTS.RESTING_BPM);
+    if (!this.canFireGlobal(nowMs)) return false;
     const safeIntensity = clampUnit(intensity, 0.72);
     this.lastFireMs = nowMs;
     this.lastFireTier = null;
     this.lastFireIntensity = safeIntensity;
-
-    void this.plugin
-      .heartbeat({
-        bpm: safeBpm,
-        intensity: safeIntensity,
-      })
-      .catch(() => undefined);
-
+    void this.plugin.heartbeat({ bpm: clampBpm(bpm, TACTILE_CONSTANTS.RESTING_BPM), intensity: safeIntensity }).catch(() => undefined);
     this.onEvent?.('heartbeat', safeIntensity);
     return true;
   }
 
-  fireHazardPulse(
-    severity: 'caution' | 'hot' = 'hot',
-    intensity = 0.92,
-    nowMs = performance.now()
-  ): boolean {
-    if (!this.canFireGlobal(nowMs)) {
-      return false;
-    }
-    if (nowMs - this.lastHazardMs < TACTILE_CONSTANTS.TEXTURE_REPEAT_COOLDOWN_MS) {
-      return false;
-    }
+  fireHazardPulse(severity: 'caution' | 'hot' = 'hot', intensity = 0.92, nowMs = performance.now()): boolean {
+    if (!this.canFireGlobal(nowMs) || nowMs - this.lastHazardMs < TACTILE_CONSTANTS.TEXTURE_REPEAT_COOLDOWN_MS) return false;
     const safeIntensity = clampUnit(intensity, 0.92);
     this.lastFireMs = nowMs;
     this.lastFireTier = null;
     this.lastFireIntensity = safeIntensity;
     this.lastHazardMs = nowMs;
-
-    void this.plugin
-      .hazardPulse({
-        severity,
-        intensity: safeIntensity,
-      })
-      .catch(() => undefined);
-
+    void this.plugin.hazardPulse({ severity, intensity: safeIntensity }).catch(() => undefined);
     this.onEvent?.('hazard', safeIntensity);
     return true;
   }
@@ -530,19 +170,12 @@ export class HapticScheduler {
   resetPointerTracking(): void {
     this.lastFireTier = null;
     this.lastFireIntensity = 0;
-    this.lastOuterRidgeX = Number.NaN;
-    this.lastOuterRidgeY = Number.NaN;
-    this.lastStitchX = Number.NaN;
-    this.lastStitchY = Number.NaN;
-    this.lastDockGlideX = Number.NaN;
-    this.lastDockGlideY = Number.NaN;
+    setTracker(this.outerRidge);
+    setTracker(this.stitch);
   }
 
   stop(): void {
     this.resetPointerTracking();
-    if (isWebVibrateBlockedByActivation()) {
-      return;
-    }
-    void this.plugin.stop().catch(() => undefined);
+    if (!isWebVibrateBlocked()) void this.plugin.stop().catch(() => undefined);
   }
 }

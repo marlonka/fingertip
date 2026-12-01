@@ -24,8 +24,6 @@ export interface NeonInteractionResult {
   readonly modelUsed: string;
 }
 
-const V1_DEFAULT_TIMEOUT_MS = 25_000;
-
 export class GeminiClientTransport {
   public v1Client: GoogleGenAI | null;
   public readonly logger?: GeminiLogger;
@@ -33,43 +31,23 @@ export class GeminiClientTransport {
   constructor(options: GeminiTriadServiceOptions = {}) {
     const key = (options.apiKey ?? process.env['GEMINI_API_KEY'] ?? '').trim();
     this.logger = options.logger;
-    if (key.length > 0) {
-      this.v1Client = new GoogleGenAI({
-        apiKey: key,
-        apiVersion: 'v1',
-        httpOptions: { timeout: V1_DEFAULT_TIMEOUT_MS },
-      });
-    } else {
-      this.v1Client = null;
-    }
+    this.v1Client = key
+      ? new GoogleGenAI({ apiKey: key, apiVersion: 'v1', httpOptions: { timeout: 25_000 } })
+      : null;
   }
 
-  /**
-   * Executes a `v1` Interactions API call strictly on `gemini-4-neon` with `thinking_level: 'medium'`.
-   * Preserves per-request `store: false` privacy flags and timeout/abort guards.
-   */
+  /** Executes a `v1` Interactions API call on `gemini-4-neon` with privacy & timeout guards. */
   async runNeon(params: NeonInteractionParams): Promise<NeonInteractionResult> {
-    if (!this.v1Client) {
-      throw new Error('Gemini client is not configured');
-    }
-
-    const requestOptions = buildRequestOptions(
-      params.timeoutMs ?? GEMINI_TIMEOUTS_MS.VISION,
-      params.signal
-    );
+    if (!this.v1Client) throw new Error('Gemini client is not configured');
 
     const interaction = await this.v1Client.interactions.create(
       {
         model: GEMINI_MODELS.NEON,
         input: params.input,
         system_instruction: params.systemInstruction,
-        generation_config: {
-          thinking_level: params.thinkingLevel ?? 'medium',
-        },
+        generation_config: { thinking_level: params.thinkingLevel ?? 'medium' },
         ...(params.store !== undefined ? { store: params.store } : {}),
-        ...(params.previousInteractionId
-          ? { previous_interaction_id: params.previousInteractionId }
-          : {}),
+        ...(params.previousInteractionId ? { previous_interaction_id: params.previousInteractionId } : {}),
         ...(params.responseFormatSchema
           ? {
               response_format: {
@@ -80,7 +58,7 @@ export class GeminiClientTransport {
             }
           : {}),
       },
-      requestOptions
+      buildRequestOptions(params.timeoutMs ?? GEMINI_TIMEOUTS_MS.VISION, params.signal)
     );
 
     return {

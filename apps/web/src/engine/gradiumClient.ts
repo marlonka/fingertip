@@ -3,16 +3,15 @@ import {
   type AppLocale,
   type VoiceTokenResponse,
 } from '@fingertip/shared';
-import {
-  fetchVoiceAudio,
-  fetchVoiceToken,
-} from '../platform/apiClient';
-import {
-  getPreferredAudioLatencyHint,
-  subscribeExternalAudioMirror,
-} from '../platform/audioSession';
+import { fetchVoiceAudio, fetchVoiceToken } from '../platform/apiClient';
+import { subscribeExternalAudioMirror } from '../platform/audioSession';
 import { isPlainRecord } from '../platform/wsGuards';
 import { useVoiceStore } from '../state/voiceStore';
+import {
+  base64ToUint8Array,
+  createBrowserAudioContext,
+  decodePcm16OrWavToFloat32,
+} from './pcmCodec';
 
 export interface WordTiming {
   readonly word: string;
@@ -26,14 +25,13 @@ export interface GradiumClientCallbacks {
 }
 
 interface CachedTtsEntry {
-  readonly chunks: Float32Array[];
+  readonly chunks: Float32Array<ArrayBuffer>[];
   readonly sampleRate: number;
   readonly words: WordTiming[];
 }
 
-interface ActiveWsTtsAttempt {
+interface ActiveWsAttempt {
   readonly reqId: string;
-  readonly cancelEpoch: number;
   receivedAudio: boolean;
   sampleRate: number;
   readonly firstAudioTimer: number;
@@ -41,152 +39,47 @@ interface ActiveWsTtsAttempt {
   settled: boolean;
 }
 
-const MAX_TTS_LRU_ENTRIES = 64;
-const MAX_CACHEABLE_LABEL_CHARS = 48;
+const MAX_TTS_LRU = 64;
+const MAX_CACHEABLE_CHARS = 48;
 const TTS_ROTATE_MS = GRADIUM_CONSTANTS.TTS_ROTATE_SECONDS * 1_000;
-const IN_FLIGHT_TTS_TIMEOUT_MS = 15_000;
-const FIRST_AUDIO_FALLBACK_TIMEOUT_MS = 3_000;
-const DEFAULT_TTS_SAMPLE_RATE = 48_000;
-const MIN_SPEECH_RATE = 0.8;
-const MAX_SPEECH_RATE = 2.5;
-const DEFAULT_SPEECH_RATE = 1.0;
-const MIN_GRADIUM_PADDING_BONUS = -2.0;
-const MAX_GRADIUM_PADDING_BONUS = 0.8;
+const IN_FLIGHT_TIMEOUT_MS = 15_000;
+const FIRST_AUDIO_TIMEOUT_MS = 3_000;
+const DEFAULT_SAMPLE_RATE = 48_000;
 
-function clampSpeechRate(rate: number): number {
-  if (!Number.isFinite(rate)) {
-    return DEFAULT_SPEECH_RATE;
-  }
-  return Math.round(Math.min(MAX_SPEECH_RATE, Math.max(MIN_SPEECH_RATE, rate)) * 100) / 100;
-}
+const clampSpeechRate = (rate: number): number =>
+  Number.isFinite(rate) ? Math.round(Math.min(2.5, Math.max(0.8, rate)) * 100) / 100 : 1.0;
 
-/**
- * Smoothly maps client speechRate [0.8, 2.5] into Gradium's safe json_config.padding_bonus
- * range [-2.0, +0.8], anchoring 1.0x exactly at GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS (-0.8).
- */
-function mapSpeechRateToPaddingBonus(speechRate: number): number {
-  const clamped = clampSpeechRate(speechRate);
-  const baseBonus = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
+/** Maps client speechRate [0.8, 2.5] into Gradium's padding_bonus [-2.0, +0.8], anchored at 1.0x. */
+function mapRateToPaddingBonus(rate: number): number {
+  const clamped = clampSpeechRate(rate);
+  const base = GRADIUM_CONSTANTS.DEFAULT_PADDING_BONUS;
   const raw =
-    clamped < DEFAULT_SPEECH_RATE
-      ? baseBonus +
-        ((DEFAULT_SPEECH_RATE - clamped) / (DEFAULT_SPEECH_RATE - MIN_SPEECH_RATE)) *
-          (MAX_GRADIUM_PADDING_BONUS - baseBonus)
-      : baseBonus +
-        ((clamped - DEFAULT_SPEECH_RATE) / (MAX_SPEECH_RATE - DEFAULT_SPEECH_RATE)) *
-          (MIN_GRADIUM_PADDING_BONUS - baseBonus);
-  return (
-    Math.round(Math.min(MAX_GRADIUM_PADDING_BONUS, Math.max(MIN_GRADIUM_PADDING_BONUS, raw)) * 100) /
-    100
-  );
+    clamped < 1.0
+      ? base + ((1.0 - clamped) / 0.2) * (0.8 - base)
+      : base + ((clamped - 1.0) / 1.5) * (-2.0 - base);
+  return Math.round(Math.min(0.8, Math.max(-2.0, raw)) * 100) / 100;
 }
 
-function resolveVoiceId(_locale: AppLocale, tokenVoiceId?: string): string {
-  if (tokenVoiceId && tokenVoiceId.trim().length > 0) {
-    return tokenVoiceId.trim();
-  }
-  return GRADIUM_CONSTANTS.VOICES.enPrimary;
-}
-
-function base64ToUint8Array(base64: string): Uint8Array {
-  try {
-    const binary = globalThis.atob(base64);
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      out.fill(binary.charCodeAt(i), i, i + 1);
-    }
-    return out;
-  } catch {
-    return new Uint8Array(0);
-  }
-}
-
-function decodePcm16OrWavToFloat32(
-  bytes: Uint8Array,
-  defaultSampleRate: number
-): {
-  samples: Float32Array;
-  sampleRate: number;
-} {
-  let offset = 0;
-  let sampleRate = defaultSampleRate;
-  let dataByteLength = bytes.byteLength;
-
-  // Detect RIFF/WAVE header and locate the actual "data" chunk cleanly
-  if (
-    bytes.byteLength > 44 &&
-    bytes.at(0) === 0x52 &&
-    bytes.at(1) === 0x49 &&
-    bytes.at(2) === 0x46 &&
-    bytes.at(3) === 0x46
-  ) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const parsedRate = view.getUint32(24, true);
-    if (parsedRate >= 8_000 && parsedRate <= 96_000) {
-      sampleRate = parsedRate;
-    }
-    offset = 44;
-    // Walk sub-chunks if non-standard chunks precede "data"
-    let cursor = 12;
-    while (cursor + 8 <= bytes.byteLength) {
-      const id0 = bytes.at(cursor);
-      const id1 = bytes.at(cursor + 1);
-      const id2 = bytes.at(cursor + 2);
-      const id3 = bytes.at(cursor + 3);
-      const chunkSize = view.getUint32(cursor + 4, true);
-      if (id0 === 0x64 && id1 === 0x61 && id2 === 0x74 && id3 === 0x61) {
-        offset = cursor + 8;
-        if (chunkSize > 0 && offset + chunkSize <= bytes.byteLength) {
-          dataByteLength = offset + chunkSize;
-        }
-        break;
-      }
-      cursor += 8 + chunkSize + (chunkSize % 2);
-    }
-  }
-
-  const byteCount = Math.max(0, dataByteLength - offset);
-  const sampleCount = Math.floor(byteCount / 2);
-  const view = new DataView(bytes.buffer, bytes.byteOffset + offset, sampleCount * 2);
-  const samples = new Float32Array(sampleCount);
-  for (let i = 0; i < sampleCount; i += 1) {
-    const s = view.getInt16(i * 2, true);
-    samples.fill(s / 32768, i, i + 1);
-  }
-  return { samples, sampleRate };
-}
-
-function buildWsUrlWithToken(tokenResp: VoiceTokenResponse): string {
+function buildWsUrl(tokenResp: VoiceTokenResponse): string {
   const parsed = new URL(tokenResp.wsUrl);
   if (parsed.protocol !== 'wss:' || parsed.hostname !== 'api.gradium.ai') {
-    throw new Error(
-      `Rejected unexpected Gradium WebSocket endpoint: ${parsed.protocol}//${parsed.hostname}`
-    );
+    throw new Error(`Rejected unexpected Gradium WebSocket endpoint: ${parsed.protocol}//${parsed.hostname}`);
   }
-  if (tokenResp.token && tokenResp.token.trim().length > 0 && !parsed.searchParams.has('token')) {
+  if (tokenResp.token?.trim() && !parsed.searchParams.has('token')) {
     parsed.searchParams.set('token', tokenResp.token);
   }
   return parsed.toString();
 }
 
-/**
- * English Gradium Realtime TTS client hardened for Android WebView / Pixel 11 Pro:
- * - Dedicated fallback AudioContext + automatic ctx.resume() (zero silent playback)
- * - Multiplexed Gradium WS TTS sending per-request `setup` + `text` + `end_of_stream` with matching `client_req_id`
- *   at native 48 kHz (`output_format: "pcm"`) so every utterance works and switches voice/rate cleanly
- * - Zero-silence guarantee: WS error/close/3s-timeout/0-frames automatically falls back to `POST /api/voice/speak`
- *   (Gradium REST WAV) played via WebAudio `decodeAudioData` -> HTML5 `Audio` Blob URL -> browser `speechSynthesis`
- * - Clean barge-in cancellation stopping WebAudio nodes, HTML5 Audio, in-flight fetch, and Web Speech immediately
- */
 export class GradiumClient {
   private readonly callbacks: GradiumClientCallbacks;
-  private audioCtxProvider: () => AudioContext | null;
-  private audioOutputProvider: () => AudioNode | null;
+  private readonly audioCtxProvider: () => AudioContext | null;
+  private readonly audioOutputProvider: () => AudioNode | null;
   private internalAudioCtx: AudioContext | null = null;
 
   private ttsWs: WebSocket | null = null;
   private ttsConnectedAtMs = 0;
-  private ttsSampleRate = DEFAULT_TTS_SAMPLE_RATE;
+  private ttsSampleRate = DEFAULT_SAMPLE_RATE;
   private ttsReqCounter = 0;
   private ttsCancelEpoch = 0;
   private ttsConnectEpoch = 0;
@@ -194,27 +87,26 @@ export class GradiumClient {
   private currentTtsReqId: string | null = null;
   private readonly inFlightReqIds = new Set<string>();
   private readonly inFlightTimers = new Map<string, number>();
-  private readonly activeWsAttempts = new Map<string, ActiveWsTtsAttempt>();
-  private pendingNext: { text: string; locale: AppLocale; priority: 'barge_in' | 'queue' } | null =
-    null;
-  private readonly ttsLruCache = new Map<string, CachedTtsEntry>();
-  private readonly pendingCacheChunks = new Map<
+  private readonly activeWsAttempts = new Map<string, ActiveWsAttempt>();
+  private pendingNext: { text: string; locale: AppLocale; priority: 'barge_in' | 'queue' } | null = null;
+  private readonly lruCache = new Map<string, CachedTtsEntry>();
+  private readonly pendingCache = new Map<
     string,
-    { key: string; chunks: Float32Array[]; words: WordTiming[]; sampleRate: number }
+    { key: string; chunks: Float32Array<ArrayBuffer>[]; words: WordTiming[]; sampleRate: number }
   >();
 
   private activeSources: AudioBufferSourceNode[] = [];
   private activeHtmlAudio: HTMLAudioElement | null = null;
   private activeHtmlAudioUrl: string | null = null;
-  private restSpeakAbort: AbortController | null = null;
+  private restAbort: AbortController | null = null;
   private scheduledEndTime = 0;
   private activePlaybackStartTime = 0;
-  private speechRate = DEFAULT_SPEECH_RATE;
+  private speechRate = 1.0;
   private wordTimers: number[] = [];
   private isSpeaking = false;
   private muted = false;
   private disposed = false;
-  private unsubscribeExternalMirror: (() => void) | null = null;
+  private unsubMirror: (() => void) | null = null;
 
   constructor(
     audioCtxProvider: () => AudioContext | null,
@@ -226,70 +118,12 @@ export class GradiumClient {
     this.callbacks = callbacks;
   }
 
-  private getOrCreateAudioContextSync(): AudioContext | null {
-    const provided = this.audioCtxProvider();
-    if (provided && provided.state !== 'closed') {
-      return provided;
-    }
-    if (this.internalAudioCtx && this.internalAudioCtx.state !== 'closed') {
-      return this.internalAudioCtx;
-    }
-    if (this.disposed || typeof window === 'undefined') {
-      return null;
-    }
-    const AudioCtxCtor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtxCtor) {
-      return null;
-    }
-    try {
-      this.internalAudioCtx = new AudioCtxCtor({ latencyHint: getPreferredAudioLatencyHint() });
-      this.unsubscribeExternalMirror ??= subscribeExternalAudioMirror(() => {
-        if (!this.disposed && this.internalAudioCtx) {
-          const staleCtx = this.internalAudioCtx;
-          this.internalAudioCtx = null;
-          this.stopScheduledAudio();
-          void staleCtx.close().catch(() => undefined);
-        }
-      });
-      return this.internalAudioCtx;
-    } catch {
-      return null;
-    }
-  }
-
-  private async ensureAudioContext(): Promise<{ ctx: AudioContext; output: AudioNode } | null> {
-    const ctx = this.getOrCreateAudioContextSync();
-    if (!ctx) {
-      return null;
-    }
-    if (ctx.state === 'suspended') {
-      try {
-        await ctx.resume();
-      } catch {
-        // Browser may require a direct user gesture; callers handle suspended state safely.
-      }
-    }
-    const providedOutput = this.audioOutputProvider();
-    const output =
-      providedOutput && providedOutput.context === ctx ? providedOutput : ctx.destination;
-    return { ctx, output };
-  }
-
   setMuted(muted: boolean): void {
     this.muted = muted;
     useVoiceStore.getState().setMuted(muted);
-    if (muted) {
-      this.stopSpeech();
-    }
+    if (muted) this.stopSpeech();
   }
 
-  /**
-   * Sets speech playback rate clamped to [0.8, 2.5].
-   * Drives pitch-preserved Gradium json_config.padding_bonus on every utterance
-   * and Web Speech API utterance.rate when completely offline.
-   */
   setSpeechRate(rate: number): void {
     this.speechRate = clampSpeechRate(rate);
   }
@@ -298,39 +132,59 @@ export class GradiumClient {
     return this.speechRate;
   }
 
-  private getLru(key: string): CachedTtsEntry | undefined {
-    const found = this.ttsLruCache.get(key);
-    if (!found) {
-      return undefined;
+  private getAudioCtxSync(): AudioContext | null {
+    const provided = this.audioCtxProvider();
+    if (provided && provided.state !== 'closed') return provided;
+    if (this.internalAudioCtx && this.internalAudioCtx.state !== 'closed') return this.internalAudioCtx;
+    if (this.disposed) return null;
+    this.internalAudioCtx = createBrowserAudioContext();
+    if (this.internalAudioCtx) {
+      this.unsubMirror ??= subscribeExternalAudioMirror(() => {
+        if (!this.disposed && this.internalAudioCtx) {
+          const stale = this.internalAudioCtx;
+          this.internalAudioCtx = null;
+          this.stopScheduledAudio();
+          void stale.close().catch(() => undefined);
+        }
+      });
     }
-    this.ttsLruCache.delete(key);
-    this.ttsLruCache.set(key, found);
-    return found;
+    return this.internalAudioCtx;
+  }
+
+  private resolveOutput(ctx: AudioContext): AudioNode {
+    const provided = this.audioOutputProvider();
+    return provided && provided.context === ctx ? provided : ctx.destination;
+  }
+
+  private async ensureAudioEnv(): Promise<{ ctx: AudioContext; output: AudioNode } | null> {
+    const ctx = this.getAudioCtxSync();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      await ctx.resume().catch(() => undefined);
+    }
+    return { ctx, output: this.resolveOutput(ctx) };
   }
 
   private setLru(key: string, entry: CachedTtsEntry): void {
-    if (this.ttsLruCache.has(key)) {
-      this.ttsLruCache.delete(key);
-    } else if (this.ttsLruCache.size >= MAX_TTS_LRU_ENTRIES) {
-      const oldest = this.ttsLruCache.keys().next().value;
-      if (oldest !== undefined) {
-        this.ttsLruCache.delete(oldest);
-      }
+    this.lruCache.delete(key);
+    if (this.lruCache.size >= MAX_TTS_LRU) {
+      const oldest = this.lruCache.keys().next().value;
+      if (oldest !== undefined) this.lruCache.delete(oldest);
     }
-    this.ttsLruCache.set(key, entry);
+    this.lruCache.set(key, entry);
   }
 
-  private clearWordTimers(): void {
-    for (const id of this.wordTimers) {
-      window.clearTimeout(id);
-    }
-    this.wordTimers = [];
+  private notifySpeaking(speaking: boolean): void {
+    if (this.isSpeaking === speaking) return;
+    this.isSpeaking = speaking;
+    useVoiceStore.getState().setSpeaking(speaking);
+    this.callbacks.onSpeakingChange?.(speaking);
   }
 
   private stopHtmlAudio(): void {
-    if (this.activeHtmlAudio) {
-      const el = this.activeHtmlAudio;
-      this.activeHtmlAudio = null;
+    const el = this.activeHtmlAudio;
+    this.activeHtmlAudio = null;
+    if (el) {
       try {
         el.onended = null;
         el.onerror = null;
@@ -338,54 +192,25 @@ export class GradiumClient {
         el.removeAttribute('src');
         el.load();
       } catch {
-        // Ignore HTMLAudioElement stop error.
+        // Ignore teardown error.
       }
     }
-    if (this.activeHtmlAudioUrl) {
-      const url = this.activeHtmlAudioUrl;
-      this.activeHtmlAudioUrl = null;
+    const url = this.activeHtmlAudioUrl;
+    this.activeHtmlAudioUrl = null;
+    if (url) {
       try {
         URL.revokeObjectURL(url);
       } catch {
-        // Ignore blob URL revoke error.
+        // Ignore revoke error.
       }
     }
   }
 
-  private settleWsAttempt(reqId: string, outcome: 'played' | 'fallback' | 'cancelled'): void {
-    const attempt = this.activeWsAttempts.get(reqId);
-    if (!attempt) {
-      return;
-    }
-    this.activeWsAttempts.delete(reqId);
-    window.clearTimeout(attempt.firstAudioTimer);
-    if (!attempt.settled) {
-      attempt.settled = true;
-      attempt.resolve(outcome);
-    }
-  }
-
-  private settleAllWsAttempts(outcome: 'fallback' | 'cancelled'): void {
-    for (const reqId of Array.from(this.activeWsAttempts.keys())) {
-      this.settleWsAttempt(reqId, outcome);
-    }
-  }
-
-  private notifySpeakingChange(speaking: boolean): void {
-    if (this.isSpeaking === speaking) {
-      return;
-    }
-    this.isSpeaking = speaking;
-    useVoiceStore.getState().setSpeaking(speaking);
-    this.callbacks.onSpeakingChange?.(speaking);
-  }
-
   private stopScheduledAudio(): void {
-    this.clearWordTimers();
-    if (this.restSpeakAbort) {
-      this.restSpeakAbort.abort();
-      this.restSpeakAbort = null;
-    }
+    for (const id of this.wordTimers) window.clearTimeout(id);
+    this.wordTimers = [];
+    this.restAbort?.abort();
+    this.restAbort = null;
     this.stopHtmlAudio();
     for (const src of this.activeSources) {
       try {
@@ -403,232 +228,187 @@ export class GradiumClient {
       try {
         window.speechSynthesis.cancel();
       } catch {
-        // Ignore speech synthesis cancel error.
+        // Ignore synthesis cancel error.
       }
     }
-    this.notifySpeakingChange(false);
+    this.notifySpeaking(false);
   }
 
-  private schedulePcmChunk(samples: Float32Array, sampleRate: number): boolean {
-    const ctx = this.getOrCreateAudioContextSync();
-    if (!ctx || ctx.state === 'closed' || samples.length === 0 || this.muted) {
-      return false;
-    }
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => undefined);
-    }
-    if (ctx.state !== 'running') {
-      return false;
-    }
-    const providedOutput = this.audioOutputProvider();
-    const output =
-      providedOutput && providedOutput.context === ctx ? providedOutput : ctx.destination;
-
-    const safeRate =
-      Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 96_000
-        ? sampleRate
-        : DEFAULT_TTS_SAMPLE_RATE;
-
-    let buffer: AudioBuffer;
+  private startAudioBuffer(
+    ctx: AudioContext,
+    output: AudioNode,
+    buffer: AudioBuffer,
+    onDone?: (ok: boolean) => void
+  ): boolean {
     let source: AudioBufferSourceNode;
     try {
-      buffer = ctx.createBuffer(1, samples.length, safeRate);
-      buffer.copyToChannel(new Float32Array(samples), 0);
-
       source = ctx.createBufferSource();
       source.buffer = buffer;
-      // Keep Web Audio playbackRate fixed at 1 so Gradium's pitch-preserved padding_bonus controls tempo without helium shift.
       source.playbackRate.value = 1;
       source.connect(output);
     } catch {
+      onDone?.(false);
       return false;
     }
 
-    const now = ctx.currentTime;
-    const prevScheduledEndTime = this.scheduledEndTime;
-    const prevPlaybackStartTime = this.activePlaybackStartTime;
-    const startAt = Math.max(now + 0.008, this.scheduledEndTime);
-    if (this.activeSources.length === 0) {
-      this.activePlaybackStartTime = startAt;
-    }
+    const prevEnd = this.scheduledEndTime;
+    const prevStart = this.activePlaybackStartTime;
+    const startAt = Math.max(ctx.currentTime + 0.008, this.scheduledEndTime);
+    if (this.activeSources.length === 0) this.activePlaybackStartTime = startAt;
     this.scheduledEndTime = startAt + buffer.duration;
     this.activeSources.push(source);
 
-    source.onended = () => {
+    const cleanup = (ok: boolean) => {
       try {
         source.disconnect();
       } catch {
         // Ignore disconnect error.
       }
       this.activeSources = this.activeSources.filter((item) => item !== source);
-      if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-        this.notifySpeakingChange(false);
-      }
+      if (this.activeSources.length === 0 && !this.activeHtmlAudio) this.notifySpeaking(false);
+      onDone?.(ok);
     };
 
+    source.onended = () => cleanup(true);
     try {
       source.start(startAt);
+      if (this.activeSources.length > 0) this.notifySpeaking(true);
+      return true;
     } catch {
       source.onended = null;
-      try {
-        source.disconnect();
-      } catch {
-        // Ignore disconnect error.
-      }
-      this.activeSources = this.activeSources.filter((item) => item !== source);
-      this.scheduledEndTime = prevScheduledEndTime;
-      this.activePlaybackStartTime = prevPlaybackStartTime;
-      if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-        this.notifySpeakingChange(false);
-      }
+      this.scheduledEndTime = prevEnd;
+      this.activePlaybackStartTime = prevStart;
+      cleanup(false);
       return false;
     }
+  }
 
-    if (this.activeSources.length > 0) {
-      this.notifySpeakingChange(true);
+  private schedulePcmChunk(samples: Float32Array<ArrayBuffer>, sampleRate: number): boolean {
+    const ctx = this.getAudioCtxSync();
+    if (!ctx || ctx.state === 'closed' || samples.length === 0 || this.muted) return false;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    if (ctx.state !== 'running') return false;
+    const rate = Number.isFinite(sampleRate) && sampleRate >= 8_000 && sampleRate <= 96_000 ? sampleRate : DEFAULT_SAMPLE_RATE;
+    try {
+      const buffer = ctx.createBuffer(1, samples.length, rate);
+      buffer.copyToChannel(samples, 0);
+      return this.startAudioBuffer(ctx, this.resolveOutput(ctx), buffer);
+    } catch {
+      return false;
     }
-    return true;
   }
 
   private scheduleWordCallback(timing: WordTiming): void {
     const onWord = this.callbacks.onWord;
-    if (!onWord) {
-      return;
-    }
-    const ctx = this.getOrCreateAudioContextSync();
+    if (!onWord) return;
+    const ctx = this.getAudioCtxSync();
     const delayMs =
       ctx && this.activePlaybackStartTime > 0
-        ? Math.max(
-            0,
-            Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000)
-          )
+        ? Math.max(0, Math.round((this.activePlaybackStartTime + timing.startS - ctx.currentTime) * 1000))
         : Math.max(0, Math.round(timing.startS * 1000));
-
-    const timerId = window.setTimeout(() => {
-      if (this.disposed || this.muted) {
-        return;
-      }
-      onWord(timing);
-    }, delayMs);
-    this.wordTimers.push(timerId);
+    this.wordTimers.push(
+      window.setTimeout(() => {
+        if (!this.disposed && !this.muted) onWord(timing);
+      }, delayMs)
+    );
   }
 
-  private clearInFlightTimer(reqId: string): void {
+  private settleWsAttempt(reqId: string, outcome: 'played' | 'fallback' | 'cancelled'): void {
+    const attempt = this.activeWsAttempts.get(reqId);
+    if (!attempt) return;
+    this.activeWsAttempts.delete(reqId);
+    window.clearTimeout(attempt.firstAudioTimer);
+    if (!attempt.settled) {
+      attempt.settled = true;
+      attempt.resolve(outcome);
+    }
+  }
+
+  private settleAllWsAttempts(outcome: 'fallback' | 'cancelled'): void {
+    for (const reqId of Array.from(this.activeWsAttempts.keys())) this.settleWsAttempt(reqId, outcome);
+  }
+
+  private cancelCurrentWsReq(): void {
+    const id = this.currentTtsReqId;
+    if (!id) return;
+    this.currentTtsReqId = null;
+    this.pendingCache.delete(id);
+    if (this.ttsWs?.readyState === WebSocket.OPEN) {
+      try {
+        this.ttsWs.send(JSON.stringify({ type: 'end_of_stream', client_req_id: id }));
+      } catch {
+        // Ignore closing socket.
+      }
+    }
+  }
+
+  private releaseInFlightSlot(reqId: string): void {
+    this.inFlightReqIds.delete(reqId);
     const timer = this.inFlightTimers.get(reqId);
     if (timer !== undefined) {
       window.clearTimeout(timer);
       this.inFlightTimers.delete(reqId);
     }
-  }
-
-  private clearAllInFlightTimers(): void {
-    for (const timer of this.inFlightTimers.values()) {
-      window.clearTimeout(timer);
-    }
-    this.inFlightTimers.clear();
-  }
-
-  private releaseInFlightSlot(reqId: string): void {
-    this.inFlightReqIds.delete(reqId);
-    this.clearInFlightTimer(reqId);
-    this.pendingCacheChunks.delete(reqId);
-
-    if (
-      !this.disposed &&
-      !this.muted &&
-      this.pendingNext !== null &&
-      this.inFlightReqIds.size < GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS
-    ) {
+    this.pendingCache.delete(reqId);
+    if (!this.disposed && !this.muted && this.pendingNext && this.inFlightReqIds.size < GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS) {
       const next = this.pendingNext;
       this.pendingNext = null;
       void this.speak(next.text, next.locale, next.priority);
     }
   }
 
+  private resetSocketTracking(): void {
+    this.currentTtsReqId = null;
+    this.inFlightReqIds.clear();
+    for (const timer of this.inFlightTimers.values()) window.clearTimeout(timer);
+    this.inFlightTimers.clear();
+    this.pendingCache.clear();
+    this.settleAllWsAttempts('fallback');
+  }
+
   private closeTtsSocket(): void {
     this.ttsConnectEpoch += 1;
     this.ttsConnectPromise = null;
-    if (this.ttsWs) {
+    const ws = this.ttsWs;
+    this.ttsWs = null;
+    if (ws) {
       try {
-        this.ttsWs.onopen = null;
-        this.ttsWs.onmessage = null;
-        this.ttsWs.onerror = null;
-        this.ttsWs.onclose = null;
-        if (
-          this.ttsWs.readyState === WebSocket.OPEN ||
-          this.ttsWs.readyState === WebSocket.CONNECTING
-        ) {
-          this.ttsWs.close(1000, 'rotate');
-        }
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(1000, 'rotate');
       } catch {
         // Ignore close error.
       }
-      this.ttsWs = null;
     }
-    this.currentTtsReqId = null;
-    this.inFlightReqIds.clear();
-    this.clearAllInFlightTimers();
-    this.pendingCacheChunks.clear();
-    this.settleAllWsAttempts('fallback');
+    this.resetSocketTracking();
     this.ttsConnectedAtMs = 0;
   }
 
-  /**
-   * Opens and maintains a multiplexed Gradium TTS WebSocket.
-   * Note: We intentionally do NOT send an anonymous `setup` on `onopen`; each logical
-   * utterance sends its own `setup` + `text` + `end_of_stream` with a unique `client_req_id`
-   * (so Gradium matches the logical session cleanly and supports instant voice/rate switching).
-   */
-  private async ensureTtsSocket(_locale: AppLocale): Promise<boolean> {
-    if (this.disposed) {
-      return false;
-    }
+  private async ensureTtsSocket(): Promise<boolean> {
+    if (this.disposed) return false;
+    const expired = this.ttsConnectedAtMs > 0 && Date.now() - this.ttsConnectedAtMs >= TTS_ROTATE_MS;
+    if (this.ttsWs?.readyState === WebSocket.OPEN && !expired) return true;
+    if (this.ttsConnectPromise) return this.ttsConnectPromise;
+    if (this.ttsWs) this.closeTtsSocket();
 
-    const now = Date.now();
-    const expired = this.ttsConnectedAtMs > 0 && now - this.ttsConnectedAtMs >= TTS_ROTATE_MS;
-
-    if (this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN && !expired) {
-      return true;
-    }
-
-    if (this.ttsConnectPromise) {
-      return this.ttsConnectPromise;
-    }
-
-    if (this.ttsWs) {
-      this.closeTtsSocket();
-    }
-
-    const connectEpoch = ++this.ttsConnectEpoch;
-
-    const connectPromise = (async (): Promise<boolean> => {
-      let tokenResp: VoiceTokenResponse;
-      try {
-        tokenResp = await fetchVoiceToken({ channel: 'tts', language: 'en' });
-      } catch {
-        return false;
-      }
-
-      if (this.disposed || this.ttsConnectEpoch !== connectEpoch) {
-        return false;
-      }
-
+    const epoch = ++this.ttsConnectEpoch;
+    const promise = (async (): Promise<boolean> => {
       let wsUrl: string;
       try {
-        wsUrl = buildWsUrlWithToken(tokenResp);
+        const tokenResp = await fetchVoiceToken({ channel: 'tts', language: 'en' });
+        if (this.disposed || this.ttsConnectEpoch !== epoch) return false;
+        wsUrl = buildWsUrl(tokenResp);
       } catch {
         return false;
       }
 
       return new Promise<boolean>((resolve) => {
         let settled = false;
-        const finish = (ok: boolean): void => {
+        const finish = (ok: boolean) => {
           if (!settled) {
             settled = true;
             resolve(ok);
           }
         };
-
         let ws: WebSocket;
         try {
           ws = new WebSocket(wsUrl);
@@ -636,661 +416,327 @@ export class GradiumClient {
           finish(false);
           return;
         }
-
         const timer = window.setTimeout(() => {
-          try {
-            ws.close();
-          } catch {
-            // Ignore close error.
-          }
+          try { ws.close(); } catch { /* ignore */ }
           finish(false);
         }, 4_500);
 
         ws.onopen = () => {
           window.clearTimeout(timer);
-          if (this.disposed || this.ttsConnectEpoch !== connectEpoch) {
-            try {
-              ws.close(1000, 'cancelled');
-            } catch {
-              // Ignore close error.
-            }
+          if (this.disposed || this.ttsConnectEpoch !== epoch) {
+            try { ws.close(1000, 'cancelled'); } catch { /* ignore */ }
             finish(false);
             return;
           }
           this.ttsWs = ws;
-          this.ttsSampleRate = DEFAULT_TTS_SAMPLE_RATE;
+          this.ttsSampleRate = DEFAULT_SAMPLE_RATE;
           this.ttsConnectedAtMs = Date.now();
           finish(true);
         };
-
-        ws.onmessage = (event) => {
-          if (typeof event.data !== 'string') {
-            return;
-          }
-          let parsed: unknown;
+        ws.onmessage = (ev) => {
+          if (typeof ev.data !== 'string' || this.disposed || this.ttsWs !== ws) return;
           try {
-            parsed = JSON.parse(event.data);
+            const parsed: unknown = JSON.parse(ev.data);
+            if (isPlainRecord(parsed)) this.handleTtsMessage(parsed);
           } catch {
-            return;
+            // Ignore malformed JSON.
           }
-          if (!isPlainRecord(parsed)) {
-            return;
-          }
-          if (this.disposed || this.ttsWs !== ws) {
-            return;
-          }
-          this.handleTtsMessage(parsed);
         };
-
         ws.onerror = () => {
           window.clearTimeout(timer);
           finish(false);
         };
-
         ws.onclose = () => {
           window.clearTimeout(timer);
           if (this.ttsWs === ws) {
             this.ttsWs = null;
-            this.currentTtsReqId = null;
-            this.inFlightReqIds.clear();
-            this.clearAllInFlightTimers();
-            this.pendingCacheChunks.clear();
-            this.settleAllWsAttempts('fallback');
+            this.resetSocketTracking();
           }
           finish(false);
         };
       });
     })().finally(() => {
-      if (this.ttsConnectEpoch === connectEpoch) {
-        this.ttsConnectPromise = null;
-      }
+      if (this.ttsConnectEpoch === epoch) this.ttsConnectPromise = null;
     });
 
-    this.ttsConnectPromise = connectPromise;
-    return connectPromise;
+    this.ttsConnectPromise = promise;
+    return promise;
   }
 
   private handleTtsMessage(msg: Record<string, unknown>): void {
     const type = msg.type;
-    const explicitReqId = typeof msg.client_req_id === 'string' ? msg.client_req_id : null;
-    const reqId = explicitReqId ?? this.currentTtsReqId;
+    const explicitId = typeof msg.client_req_id === 'string' ? msg.client_req_id : null;
+    const reqId = explicitId ?? this.currentTtsReqId;
     const attempt = reqId ? this.activeWsAttempts.get(reqId) : undefined;
-    const isCurrent =
-      this.currentTtsReqId !== null &&
-      (explicitReqId === null || explicitReqId === this.currentTtsReqId);
+    const isCurrent = this.currentTtsReqId !== null && (explicitId === null || explicitId === this.currentTtsReqId);
 
     if (type === 'ready') {
-      const parsedSr =
-        typeof msg.sample_rate === 'number' &&
-        Number.isFinite(msg.sample_rate) &&
-        msg.sample_rate >= 8_000 &&
-        msg.sample_rate <= 96_000
+      const sr =
+        typeof msg.sample_rate === 'number' && Number.isFinite(msg.sample_rate) && msg.sample_rate >= 8_000 && msg.sample_rate <= 96_000
           ? msg.sample_rate
-          : DEFAULT_TTS_SAMPLE_RATE;
-      this.ttsSampleRate = parsedSr;
-      if (attempt) {
-        attempt.sampleRate = parsedSr;
-      }
-      if (reqId) {
-        const pending = this.pendingCacheChunks.get(reqId);
-        if (pending) {
-          pending.sampleRate = parsedSr;
-        }
-      }
+          : DEFAULT_SAMPLE_RATE;
+      this.ttsSampleRate = sr;
+      if (attempt) attempt.sampleRate = sr;
+      const pending = reqId ? this.pendingCache.get(reqId) : undefined;
+      if (pending) pending.sampleRate = sr;
       return;
     }
 
     if (type === 'audio' && typeof msg.audio === 'string') {
       const bytes = base64ToUint8Array(msg.audio);
-      if (bytes.byteLength === 0) {
-        return;
+      if (bytes.byteLength === 0) return;
+      const decoded = decodePcm16OrWavToFloat32(bytes, attempt?.sampleRate ?? this.ttsSampleRate);
+      if (decoded.samples.length === 0) return;
+      const pending = reqId ? this.pendingCache.get(reqId) : undefined;
+      if (pending) {
+        pending.chunks.push(decoded.samples);
+        pending.sampleRate = decoded.sampleRate;
       }
-      const expectedRate = attempt?.sampleRate ?? this.ttsSampleRate;
-      const decoded = decodePcm16OrWavToFloat32(bytes, expectedRate);
-      if (decoded.samples.length === 0) {
-        return;
-      }
-      if (reqId) {
-        const pending = this.pendingCacheChunks.get(reqId);
-        if (pending) {
-          pending.chunks.push(decoded.samples);
-          pending.sampleRate = decoded.sampleRate;
-        }
-      }
-      if (isCurrent) {
-        const scheduled = this.schedulePcmChunk(decoded.samples, decoded.sampleRate);
-        if (scheduled && attempt && !attempt.receivedAudio) {
-          attempt.receivedAudio = true;
-          this.settleWsAttempt(attempt.reqId, 'played');
-        }
+      if (isCurrent && this.schedulePcmChunk(decoded.samples, decoded.sampleRate) && attempt && !attempt.receivedAudio) {
+        attempt.receivedAudio = true;
+        this.settleWsAttempt(attempt.reqId, 'played');
       }
       return;
     }
 
     if (type === 'text' && typeof msg.text === 'string') {
       const word = msg.text.trim();
-      const rawStartS =
-        typeof msg.start_s === 'number' && Number.isFinite(msg.start_s) ? msg.start_s : 0;
-      const startS = Math.max(0, Math.min(3_600, rawStartS));
-      const rawStopS =
-        typeof msg.stop_s === 'number' && Number.isFinite(msg.stop_s)
-          ? msg.stop_s
-          : startS + 0.18;
-      const stopS = Math.max(startS, Math.min(3_600, rawStopS));
-      if (word.length > 0) {
-        const timing: WordTiming = { word, startS, stopS };
-        if (reqId) {
-          const pending = this.pendingCacheChunks.get(reqId);
-          if (pending) {
-            pending.words.push(timing);
-          }
-        }
-        if (isCurrent) {
-          this.scheduleWordCallback(timing);
-        }
-      }
+      if (!word) return;
+      const startS = Math.max(0, Math.min(3_600, typeof msg.start_s === 'number' && Number.isFinite(msg.start_s) ? msg.start_s : 0));
+      const stopS = Math.max(startS, Math.min(3_600, typeof msg.stop_s === 'number' && Number.isFinite(msg.stop_s) ? msg.stop_s : startS + 0.18));
+      const timing: WordTiming = { word, startS, stopS };
+      if (reqId) this.pendingCache.get(reqId)?.words.push(timing);
+      if (isCurrent) this.scheduleWordCallback(timing);
       return;
     }
 
     if (type === 'end_of_stream' || type === 'error') {
-      const finishedReqId =
-        explicitReqId ??
-        this.inFlightReqIds.values().next().value ??
-        this.currentTtsReqId;
-
-      if (finishedReqId) {
-        const finishedAttempt = this.activeWsAttempts.get(finishedReqId);
-        const hadAudio = Boolean(finishedAttempt?.receivedAudio);
-
-        const pending = this.pendingCacheChunks.get(finishedReqId);
-        this.pendingCacheChunks.delete(finishedReqId);
+      const doneId = explicitId ?? this.inFlightReqIds.values().next().value ?? this.currentTtsReqId;
+      if (doneId) {
+        const hadAudio = Boolean(this.activeWsAttempts.get(doneId)?.receivedAudio);
+        const pending = this.pendingCache.get(doneId);
+        this.pendingCache.delete(doneId);
         if (type === 'end_of_stream' && pending && pending.chunks.length > 0) {
-          this.setLru(pending.key, {
-            chunks: pending.chunks,
-            sampleRate: pending.sampleRate,
-            words: pending.words,
-          });
+          this.setLru(pending.key, { chunks: pending.chunks, sampleRate: pending.sampleRate, words: pending.words });
         }
-
-        if (this.currentTtsReqId === finishedReqId) {
-          this.currentTtsReqId = null;
-        }
-
-        if (type === 'error' || !hadAudio) {
-          this.settleWsAttempt(finishedReqId, 'fallback');
-        } else {
-          this.settleWsAttempt(finishedReqId, 'played');
-        }
-
-        this.releaseInFlightSlot(finishedReqId);
+        if (this.currentTtsReqId === doneId) this.currentTtsReqId = null;
+        this.settleWsAttempt(doneId, type === 'error' || !hadAudio ? 'fallback' : 'played');
+        this.releaseInFlightSlot(doneId);
       }
-
-      if (type === 'error' && explicitReqId === null) {
-        // Socket-level protocol/auth error: tear down so next call reconnects cleanly
-        this.closeTtsSocket();
-      }
+      if (type === 'error' && explicitId === null) this.closeTtsSocket();
     }
   }
 
-  private async playWavBufferViaWebAudio(
-    wavBuffer: ArrayBuffer,
-    cancelEpoch: number,
-    cacheKey?: string
-  ): Promise<boolean> {
-    const audioEnv = await this.ensureAudioContext();
-    if (!audioEnv || this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
+  private async playWavViaWebAudio(wav: ArrayBuffer, epoch: number, cacheKey?: string): Promise<boolean> {
+    const env = await this.ensureAudioEnv();
+    if (!env || env.ctx.state !== 'running' || this.disposed || this.muted || this.ttsCancelEpoch !== epoch) {
       return false;
     }
-    const { ctx, output } = audioEnv;
-    if (ctx.state !== 'running') {
-      return false;
-    }
-
-    let decodedBuffer: AudioBuffer | null = null;
+    let decoded: AudioBuffer | null = null;
     try {
-      decodedBuffer = await ctx.decodeAudioData(wavBuffer.slice(0));
+      decoded = await env.ctx.decodeAudioData(wav.slice(0));
     } catch {
-      // Fallback to deterministic PCM16 WAV parser if browser decodeAudioData fails
-      const parsed = decodePcm16OrWavToFloat32(new Uint8Array(wavBuffer), DEFAULT_TTS_SAMPLE_RATE);
+      const parsed = decodePcm16OrWavToFloat32(new Uint8Array(wav), DEFAULT_SAMPLE_RATE);
       if (parsed.samples.length > 0) {
-        const buf = ctx.createBuffer(1, parsed.samples.length, parsed.sampleRate);
-        buf.copyToChannel(new Float32Array(parsed.samples), 0);
-        decodedBuffer = buf;
+        decoded = env.ctx.createBuffer(1, parsed.samples.length, parsed.sampleRate);
+        decoded.copyToChannel(parsed.samples, 0);
       }
     }
-
-    if (!decodedBuffer || decodedBuffer.length === 0) {
-      return false;
-    }
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return true;
-    }
-
+    if (!decoded || decoded.length === 0) return false;
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return true;
     if (cacheKey) {
-      const mono = new Float32Array(decodedBuffer.getChannelData(0));
-      this.setLru(cacheKey, {
-        chunks: [mono],
-        sampleRate: decodedBuffer.sampleRate,
-        words: [],
-      });
+      const mono = new Float32Array(new ArrayBuffer(decoded.length * 4));
+      mono.set(decoded.getChannelData(0));
+      this.setLru(cacheKey, { chunks: [mono], sampleRate: decoded.sampleRate, words: [] });
     }
-
     return new Promise<boolean>((resolve) => {
-      const source = ctx.createBufferSource();
-      source.buffer = decodedBuffer;
-      source.playbackRate.value = 1;
-      source.connect(output);
-
-      const now = ctx.currentTime;
-      const startAt = Math.max(now + 0.008, this.scheduledEndTime);
-      if (this.activeSources.length === 0) {
-        this.activePlaybackStartTime = startAt;
-        this.notifySpeakingChange(true);
-      }
-      this.scheduledEndTime = startAt + decodedBuffer.duration;
-      this.activeSources.push(source);
-
-      source.onended = () => {
-        source.disconnect();
-        this.activeSources = this.activeSources.filter((item) => item !== source);
-        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-          this.notifySpeakingChange(false);
-        }
-        resolve(true);
-      };
-
-      try {
-        source.start(startAt);
-      } catch {
-        source.disconnect();
-        this.activeSources = this.activeSources.filter((item) => item !== source);
-        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-          this.notifySpeakingChange(false);
-        }
-        resolve(false);
-      }
+      this.startAudioBuffer(env.ctx, env.output, decoded, resolve);
     });
   }
 
-  private async playWavBufferViaHtmlAudio(
-    wavBuffer: ArrayBuffer,
-    cancelEpoch: number
-  ): Promise<boolean> {
-    if (
-      typeof window === 'undefined' ||
-      typeof Audio === 'undefined' ||
-      typeof URL === 'undefined' ||
-      typeof URL.createObjectURL !== 'function'
-    ) {
+  private async playWavViaHtmlAudio(wav: ArrayBuffer, epoch: number): Promise<boolean> {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined' || typeof URL?.createObjectURL !== 'function') {
       return false;
     }
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return true;
-    }
-
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return true;
     this.stopHtmlAudio();
-    const blob = new Blob([wavBuffer], { type: 'audio/wav' });
-    const blobUrl = URL.createObjectURL(blob);
-    const audioEl = new Audio(blobUrl);
-    audioEl.preload = 'auto';
-    audioEl.playbackRate = 1;
-    this.activeHtmlAudio = audioEl;
+    const blobUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+    const el = new Audio(blobUrl);
+    el.preload = 'auto';
+    el.playbackRate = 1;
+    this.activeHtmlAudio = el;
     this.activeHtmlAudioUrl = blobUrl;
 
     return new Promise<boolean>((resolve) => {
       let settled = false;
-      const finish = (ok: boolean): void => {
-        if (settled) {
-          return;
-        }
+      const finish = (ok: boolean) => {
+        if (settled) return;
         settled = true;
-        if (this.activeHtmlAudio === audioEl) {
-          this.stopHtmlAudio();
-        } else {
-          try {
-            URL.revokeObjectURL(blobUrl);
-          } catch {
-            // Ignore revoke error.
-          }
-        }
-        if (this.activeSources.length === 0 && !this.activeHtmlAudio) {
-          this.notifySpeakingChange(false);
-        }
+        if (this.activeHtmlAudio === el) this.stopHtmlAudio();
+        else try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ }
+        if (this.activeSources.length === 0 && !this.activeHtmlAudio) this.notifySpeaking(false);
         resolve(ok);
       };
-
-      audioEl.onended = () => finish(true);
-      audioEl.onerror = () => finish(false);
-
-      this.notifySpeakingChange(true);
-
-      void audioEl.play().catch(() => {
-        finish(false);
-      });
+      el.onended = () => finish(true);
+      el.onerror = () => finish(false);
+      this.notifySpeaking(true);
+      void el.play().catch(() => finish(false));
     });
   }
 
-  private async speakViaServerRestFallback(
-    text: string,
-    _locale: AppLocale,
-    cancelEpoch: number,
-    cacheKey?: string
-  ): Promise<boolean> {
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return true;
-    }
-
-    this.restSpeakAbort?.abort();
+  private async speakViaRest(text: string, epoch: number, cacheKey?: string): Promise<boolean> {
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return true;
+    this.restAbort?.abort();
     const ac = new AbortController();
-    this.restSpeakAbort = ac;
-
-    let wavBuffer: ArrayBuffer;
+    this.restAbort = ac;
+    let wav: ArrayBuffer;
     try {
-      wavBuffer = await fetchVoiceAudio(
-        {
-          text: text.slice(0, 600),
-          language: 'en',
-          speechRate: this.speechRate,
-        },
-        ac.signal
-      );
+      wav = await fetchVoiceAudio({ text: text.slice(0, 600), language: 'en', speechRate: this.speechRate }, ac.signal);
     } catch {
       return false;
     } finally {
-      if (this.restSpeakAbort === ac) {
-        this.restSpeakAbort = null;
-      }
+      if (this.restAbort === ac) this.restAbort = null;
     }
-
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return true;
-    }
-    if (wavBuffer.byteLength < 44) {
-      return false;
-    }
-
-    const playedWebAudio = await this.playWavBufferViaWebAudio(wavBuffer, cancelEpoch, cacheKey);
-    if (playedWebAudio) {
-      return true;
-    }
-
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return true;
-    }
-
-    return this.playWavBufferViaHtmlAudio(wavBuffer, cancelEpoch);
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return true;
+    if (wav.byteLength < 44) return false;
+    if (await this.playWavViaWebAudio(wav, epoch, cacheKey)) return true;
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return true;
+    return this.playWavViaHtmlAudio(wav, epoch);
   }
 
-  private speakViaWebSpeechFallback(
-    text: string,
-    _locale: AppLocale,
-    priority: 'barge_in' | 'queue'
-  ): Promise<void> {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || this.muted) {
-      return Promise.resolve();
-    }
-
+  private speakViaWebSpeech(text: string, priority: 'barge_in' | 'queue'): Promise<void> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || this.muted) return Promise.resolve();
     return new Promise<void>((resolve) => {
       try {
-        if (priority === 'barge_in') {
-          window.speechSynthesis.cancel();
-        }
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'en-US';
-        utterance.rate = clampSpeechRate(this.speechRate);
-        utterance.onstart = () => {
-          this.notifySpeakingChange(true);
+        if (priority === 'barge_in') window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US';
+        u.rate = clampSpeechRate(this.speechRate);
+        u.onstart = () => this.notifySpeaking(true);
+        u.onboundary = (ev) => {
+          const word = text.slice(ev.charIndex).split(/\s+/).at(0)?.trim() ?? '';
+          if (word) this.callbacks.onWord?.({ word, startS: (ev.elapsedTime || 0) / 1000, stopS: (ev.elapsedTime || 0) / 1000 + 0.2 });
         };
-        utterance.onboundary = (event) => {
-          const slice = text.slice(event.charIndex).split(/\s+/).at(0)?.trim() ?? '';
-          if (slice.length > 0) {
-            this.callbacks.onWord?.({
-              word: slice,
-              startS: (event.elapsedTime || 0) / 1000,
-              stopS: (event.elapsedTime || 0) / 1000 + 0.2,
-            });
-          }
-        };
-        utterance.onend = () => {
-          this.notifySpeakingChange(false);
+        u.onend = u.onerror = () => {
+          this.notifySpeaking(false);
           resolve();
         };
-        utterance.onerror = () => {
-          this.notifySpeakingChange(false);
-          resolve();
-        };
-        window.speechSynthesis.speak(utterance);
+        window.speechSynthesis.speak(u);
       } catch {
-        this.notifySpeakingChange(false);
+        this.notifySpeaking(false);
         resolve();
       }
     });
   }
 
-  async speak(
-    rawText: string,
-    _locale: AppLocale,
-    priority: 'barge_in' | 'queue' = 'barge_in'
-  ): Promise<void> {
+  async speak(rawText: string, _locale: AppLocale, priority: 'barge_in' | 'queue' = 'barge_in'): Promise<void> {
     const locale: AppLocale = 'en';
     const text = rawText.trim();
-    if (text.length === 0 || this.muted || this.disposed) {
-      return;
-    }
+    if (!text || this.muted || this.disposed) return;
 
-    const cancelEpoch = priority === 'barge_in' ? ++this.ttsCancelEpoch : this.ttsCancelEpoch;
-
+    const epoch = priority === 'barge_in' ? ++this.ttsCancelEpoch : this.ttsCancelEpoch;
     if (priority === 'barge_in') {
       this.pendingNext = null;
       this.settleAllWsAttempts('cancelled');
       this.stopScheduledAudio();
-      // Gracefully end previous logical TTS request on server, purging its partial cache
-      if (this.currentTtsReqId) {
-        const cancelledId = this.currentTtsReqId;
-        this.currentTtsReqId = null;
-        this.pendingCacheChunks.delete(cancelledId);
-        if (this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
-          try {
-            this.ttsWs.send(
-              JSON.stringify({
-                type: 'end_of_stream',
-                client_req_id: cancelledId,
-              })
-            );
-          } catch {
-            // Ignore send failure on closing socket.
-          }
-        }
-      }
+      this.cancelCurrentWsReq();
     }
 
-    // ALWAYS ensure AudioContext exists and attempt resume before playback
-    const audioEnv = await this.ensureAudioContext();
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return;
-    }
+    const env = await this.ensureAudioEnv();
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return;
 
-    const paddingBonus = mapSpeechRateToPaddingBonus(this.speechRate);
-    const voiceId = resolveVoiceId(locale);
-    const cacheKey =
-      text.length <= MAX_CACHEABLE_LABEL_CHARS
-        ? `${locale}:${voiceId}:${paddingBonus.toFixed(1)}:${text}`
-        : undefined;
+    const paddingBonus = mapRateToPaddingBonus(this.speechRate);
+    const voiceId = GRADIUM_CONSTANTS.VOICES.enPrimary;
+    const cacheKey = text.length <= MAX_CACHEABLE_CHARS ? `${locale}:${voiceId}:${paddingBonus.toFixed(1)}:${text}` : undefined;
 
-    if (cacheKey && audioEnv && audioEnv.ctx.state === 'running') {
-      const cached = this.getLru(cacheKey);
+    if (cacheKey && env?.ctx.state === 'running') {
+      const cached = this.lruCache.get(cacheKey);
       if (cached && cached.chunks.length > 0) {
-        for (const chunk of cached.chunks) {
-          this.schedulePcmChunk(chunk, cached.sampleRate);
-        }
-        for (const word of cached.words) {
-          this.scheduleWordCallback(word);
-        }
+        this.setLru(cacheKey, cached);
+        for (const chunk of cached.chunks) this.schedulePcmChunk(chunk, cached.sampleRate);
+        for (const word of cached.words) this.scheduleWordCallback(word);
         return;
       }
     }
 
-    // If WebAudio AudioContext is running, try live Gradium WS TTS first
     let wsOutcome: 'played' | 'fallback' | 'cancelled' = 'fallback';
-    if (audioEnv && audioEnv.ctx.state === 'running') {
-      const connected = await this.ensureTtsSocket(locale);
-      if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-        return;
-      }
-
-      if (connected && this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
-        // Strict server-slot guard: never exceed MAX_IN_FLIGHT_TTS_REQS (2), and serialize queued speech.
-        if (
-          this.inFlightReqIds.size >= GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS ||
-          (priority === 'queue' && this.currentTtsReqId !== null)
-        ) {
+    if (env?.ctx.state === 'running') {
+      const connected = await this.ensureTtsSocket();
+      if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return;
+      if (connected && this.ttsWs?.readyState === WebSocket.OPEN) {
+        if (this.inFlightReqIds.size >= GRADIUM_CONSTANTS.MAX_IN_FLIGHT_TTS_REQS || (priority === 'queue' && this.currentTtsReqId !== null)) {
           if (priority === 'barge_in') {
-            for (const activeId of this.inFlightReqIds) {
-              this.pendingCacheChunks.delete(activeId);
-            }
+            for (const id of this.inFlightReqIds) this.pendingCache.delete(id);
           }
           this.pendingNext = { text, locale, priority };
           return;
         }
 
-        this.ttsReqCounter += 1;
-        const reqId = `ft-tts-${String(this.ttsReqCounter)}`;
+        const reqId = `ft-tts-${String(++this.ttsReqCounter)}`;
         this.currentTtsReqId = reqId;
         this.inFlightReqIds.add(reqId);
-
-        const safetyTimer = window.setTimeout(() => {
-          if (this.currentTtsReqId === reqId) {
-            this.currentTtsReqId = null;
-          }
+        const failReq = () => {
+          if (this.currentTtsReqId === reqId) this.currentTtsReqId = null;
           this.settleWsAttempt(reqId, 'fallback');
           this.releaseInFlightSlot(reqId);
-        }, IN_FLIGHT_TTS_TIMEOUT_MS);
-        this.inFlightTimers.set(reqId, safetyTimer);
-
+        };
+        this.inFlightTimers.set(reqId, window.setTimeout(failReq, IN_FLIGHT_TIMEOUT_MS));
         if (cacheKey) {
-          this.pendingCacheChunks.set(reqId, {
-            key: cacheKey,
-            chunks: [],
-            words: [],
-            sampleRate: DEFAULT_TTS_SAMPLE_RATE,
-          });
+          this.pendingCache.set(reqId, { key: cacheKey, chunks: [], words: [], sampleRate: DEFAULT_SAMPLE_RATE });
         }
 
-        wsOutcome = await new Promise<'played' | 'fallback' | 'cancelled'>((resolveAttempt) => {
-          const firstAudioTimer = window.setTimeout(() => {
-            if (this.currentTtsReqId === reqId) {
-              this.currentTtsReqId = null;
-            }
-            this.settleWsAttempt(reqId, 'fallback');
-            this.releaseInFlightSlot(reqId);
-          }, FIRST_AUDIO_FALLBACK_TIMEOUT_MS);
-
-          const attempt: ActiveWsTtsAttempt = {
+        wsOutcome = await new Promise<'played' | 'fallback' | 'cancelled'>((resolve) => {
+          this.activeWsAttempts.set(reqId, {
             reqId,
-            cancelEpoch,
             receivedAudio: false,
-            sampleRate: DEFAULT_TTS_SAMPLE_RATE,
-            firstAudioTimer,
-            resolve: resolveAttempt,
+            sampleRate: DEFAULT_SAMPLE_RATE,
+            firstAudioTimer: window.setTimeout(failReq, FIRST_AUDIO_TIMEOUT_MS),
+            resolve,
             settled: false,
-          };
-          this.activeWsAttempts.set(reqId, attempt);
-
+          });
           try {
-            // Send per-utterance `setup` WITH matching `client_req_id` so Gradium opens this logical session cleanly!
-            const setupPayload: Record<string, unknown> = {
+            this.ttsWs?.send(JSON.stringify({
               type: 'setup',
               model_name: 'default',
               voice_id: voiceId,
               output_format: 'pcm',
               close_ws_on_eos: false,
               client_req_id: reqId,
-              json_config: {
-                padding_bonus: paddingBonus,
-                rewrite_rules: locale,
-              },
-            };
-            this.ttsWs?.send(JSON.stringify(setupPayload));
-            this.ttsWs?.send(
-              JSON.stringify({
-                type: 'text',
-                client_req_id: reqId,
-                text: `${text} <flush>`,
-              })
-            );
-            this.ttsWs?.send(
-              JSON.stringify({
-                type: 'end_of_stream',
-                client_req_id: reqId,
-              })
-            );
+              json_config: { padding_bonus: paddingBonus, rewrite_rules: locale },
+            }));
+            this.ttsWs?.send(JSON.stringify({ type: 'text', client_req_id: reqId, text: `${text} <flush>` }));
+            this.ttsWs?.send(JSON.stringify({ type: 'end_of_stream', client_req_id: reqId }));
           } catch {
-            if (this.currentTtsReqId === reqId) {
-              this.currentTtsReqId = null;
-            }
-            this.settleWsAttempt(reqId, 'fallback');
-            this.releaseInFlightSlot(reqId);
+            failReq();
           }
         });
       }
     }
 
-    if (wsOutcome === 'played' || wsOutcome === 'cancelled') {
-      return;
-    }
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return;
-    }
-
-    // Bulletproof Server REST Fallback: POST /api/voice/speak -> real Gradium WAV (WebAudio or HTML5 Audio)
-    const restPlayed = await this.speakViaServerRestFallback(text, locale, cancelEpoch, cacheKey);
-    if (restPlayed) {
-      return;
-    }
-    if (this.disposed || this.muted || this.ttsCancelEpoch !== cancelEpoch) {
-      return;
-    }
-
-    // Last-resort offline fallback (only if the entire server is unreachable)
-    await this.speakViaWebSpeechFallback(text, locale, priority);
+    if (wsOutcome === 'played' || wsOutcome === 'cancelled' || this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return;
+    if (await this.speakViaRest(text, epoch, cacheKey)) return;
+    if (this.disposed || this.muted || this.ttsCancelEpoch !== epoch) return;
+    await this.speakViaWebSpeech(text, priority);
   }
 
   stopSpeech(): void {
     this.ttsCancelEpoch += 1;
     this.pendingNext = null;
     this.settleAllWsAttempts('cancelled');
-    if (this.currentTtsReqId) {
-      const cancelledId = this.currentTtsReqId;
-      this.currentTtsReqId = null;
-      this.pendingCacheChunks.delete(cancelledId);
-      if (this.ttsWs && this.ttsWs.readyState === WebSocket.OPEN) {
-        try {
-          this.ttsWs.send(
-            JSON.stringify({
-              type: 'end_of_stream',
-              client_req_id: cancelledId,
-            })
-          );
-        } catch {
-          // Ignore send error.
-        }
-      }
-    }
-    this.pendingCacheChunks.clear();
+    this.cancelCurrentWsReq();
+    this.pendingCache.clear();
     this.stopScheduledAudio();
   }
 
   dispose(): void {
     this.disposed = true;
-    this.unsubscribeExternalMirror?.();
-    this.unsubscribeExternalMirror = null;
+    this.unsubMirror?.();
+    this.unsubMirror = null;
     this.stopSpeech();
     this.closeTtsSocket();
-    this.ttsLruCache.clear();
-    if (this.internalAudioCtx) {
-      const ctx = this.internalAudioCtx;
-      this.internalAudioCtx = null;
-      void ctx.close().catch(() => undefined);
-    }
+    this.lruCache.clear();
+    const ctx = this.internalAudioCtx;
+    this.internalAudioCtx = null;
+    if (ctx) void ctx.close().catch(() => undefined);
   }
 }

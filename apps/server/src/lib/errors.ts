@@ -12,38 +12,21 @@ export interface AppErrorOptions {
 }
 
 const DEFAULT_TITLES = new Map<number, string>([
-  [400, 'Bad Request'],
-  [401, 'Unauthorized'],
-  [403, 'Forbidden'],
-  [404, 'Not Found'],
-  [413, 'Payload Too Large'],
-  [415, 'Unsupported Media Type'],
-  [422, 'Unprocessable Entity'],
-  [429, 'Too Many Requests'],
-  [500, 'Internal Server Error'],
-  [502, 'Bad Gateway'],
-  [503, 'Service Unavailable'],
-  [504, 'Gateway Timeout'],
+  [400, 'Bad Request'], [401, 'Unauthorized'], [403, 'Forbidden'], [404, 'Not Found'],
+  [413, 'Payload Too Large'], [415, 'Unsupported Media Type'], [422, 'Unprocessable Entity'],
+  [429, 'Too Many Requests'], [500, 'Internal Server Error'], [502, 'Bad Gateway'],
+  [503, 'Service Unavailable'], [504, 'Gateway Timeout'],
 ]);
+const CODE_RE = /^[a-z0-9_-]{2,64}$/i;
 
-export function clampErrorStatus(
-  rawStatus: unknown,
-  fallback: ContentfulStatusCode = 500
-): ContentfulStatusCode {
-  if (
-    typeof rawStatus === 'number' &&
-    Number.isInteger(rawStatus) &&
-    rawStatus >= 400 &&
-    rawStatus <= 599
-  ) {
-    return rawStatus as ContentfulStatusCode;
-  }
-  return fallback;
+export function clampErrorStatus(rawStatus: unknown, fallback: ContentfulStatusCode = 500): ContentfulStatusCode {
+  return typeof rawStatus === 'number' && Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599
+    ? (rawStatus as ContentfulStatusCode)
+    : fallback;
 }
 
-function defaultTitleForStatus(status: number): string {
-  return DEFAULT_TITLES.get(status) ?? (status >= 500 ? 'Internal Server Error' : 'Request Error');
-}
+const defaultTitle = (status: number): string =>
+  DEFAULT_TITLES.get(status) ?? (status >= 500 ? 'Internal Server Error' : 'Request Error');
 
 export class AppError extends Error {
   readonly status: ContentfulStatusCode;
@@ -54,40 +37,25 @@ export class AppError extends Error {
 
   constructor(options: AppErrorOptions) {
     super(options.detail, options.cause !== undefined ? { cause: options.cause } : undefined);
-    const clampedStatus = clampErrorStatus(options.status, 500);
+    const status = clampErrorStatus(options.status, 500);
     this.name = 'AppError';
-    this.status = clampedStatus;
+    this.status = status;
     this.code = options.code;
-    this.title = options.title ?? defaultTitleForStatus(clampedStatus);
+    this.title = options.title ?? defaultTitle(status);
     this.retryAfterSeconds = options.retryAfterSeconds;
-    this.exposeDetail = options.exposeDetail ?? clampedStatus < 500;
+    this.exposeDetail = options.exposeDetail ?? status < 500;
   }
 
-  toProblemDetails(
-    instance?: string,
-    isProd = process.env['NODE_ENV'] === 'production'
-  ): ProblemDetails {
-    let safeDetail: string;
-    if (this.exposeDetail || !isProd) {
-      safeDetail = this.message;
-    } else {
-      safeDetail = defaultTitleForStatus(this.status);
-    }
-
-    const problem: ProblemDetails = {
+  toProblemDetails(instance?: string, isProd = process.env['NODE_ENV'] === 'production'): ProblemDetails {
+    return {
       type: `https://fingertip.app/problems/${this.code}`,
       title: this.title,
       status: this.status,
-      detail: safeDetail,
+      detail: this.exposeDetail || !isProd ? this.message : defaultTitle(this.status),
       code: this.code,
+      ...(instance !== undefined ? { instance } : {}),
+      ...(this.retryAfterSeconds !== undefined ? { retryAfterSeconds: Math.max(1, Math.ceil(this.retryAfterSeconds)) } : {}),
     };
-    if (instance !== undefined) {
-      problem.instance = instance;
-    }
-    if (this.retryAfterSeconds !== undefined) {
-      problem.retryAfterSeconds = Math.max(1, Math.ceil(this.retryAfterSeconds));
-    }
-    return problem;
   }
 }
 
@@ -96,102 +64,33 @@ export function toProblemDetails(
   options: { instance?: string; isProd?: boolean; fallbackStatus?: ContentfulStatusCode } = {}
 ): ProblemDetails {
   const isProd = options.isProd ?? process.env['NODE_ENV'] === 'production';
+  if (err instanceof AppError) return err.toProblemDetails(options.instance, isProd);
 
-  if (err instanceof AppError) {
-    return err.toProblemDetails(options.instance, isProd);
-  }
+  const errObj = typeof err === 'object' && err !== null ? (err as { status?: unknown; code?: unknown }) : null;
+  const status = clampErrorStatus(errObj?.status, options.fallbackStatus ?? 500);
+  const code = typeof errObj?.code === 'string' && CODE_RE.test(errObj.code) ? errObj.code : status >= 500 ? 'internal_error' : 'request_error';
+  const detail = status >= 500
+    ? 'An unexpected server error occurred.'
+    : err instanceof Error && err.message.trim() ? err.message : 'Request could not be processed.';
 
-  const rawStatus =
-    typeof err === 'object' && err !== null && 'status' in err
-      ? (err as { status?: unknown }).status
-      : undefined;
-  const status = clampErrorStatus(rawStatus, options.fallbackStatus ?? 500);
-
-  let code: string;
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    typeof (err as { code?: unknown }).code === 'string' &&
-    /^[a-z0-9_-]{2,64}$/i.test((err as { code: string }).code)
-  ) {
-    code = (err as { code: string }).code;
-  } else if (status >= 500) {
-    code = 'internal_error';
-  } else {
-    code = 'request_error';
-  }
-
-  let detail: string;
-  if (status >= 500) {
-    detail = 'An unexpected server error occurred.';
-  } else if (err instanceof Error && err.message.trim().length > 0) {
-    detail = err.message;
-  } else {
-    detail = 'Request could not be processed.';
-  }
-
-  const problem: ProblemDetails = {
+  return {
     type: `https://fingertip.app/problems/${code}`,
-    title: defaultTitleForStatus(status),
+    title: defaultTitle(status),
     status,
     detail,
     code,
+    ...(options.instance !== undefined ? { instance: options.instance } : {}),
   };
-  if (options.instance !== undefined) {
-    problem.instance = options.instance;
-  }
-  return problem;
 }
 
-export function badRequestError(detail: string, code = 'invalid_request'): AppError {
-  return new AppError({ status: 400, code, detail });
-}
-
-export function unauthorizedError(detail: string, code = 'unauthorized'): AppError {
-  return new AppError({ status: 401, code, detail });
-}
-
-export function forbiddenError(detail: string, code = 'forbidden'): AppError {
-  return new AppError({ status: 403, code, detail });
-}
-
-export function payloadTooLargeError(detail: string, code = 'request_too_large'): AppError {
-  return new AppError({ status: 413, code, detail });
-}
-
-export function unprocessableEntityError(detail: string, code = 'unsupported_request'): AppError {
-  return new AppError({ status: 422, code, detail });
-}
-
-export function rateLimitError(
-  detail: string,
-  retryAfterSeconds: number,
-  code = 'rate_limit_exceeded'
-): AppError {
-  return new AppError({
-    status: 429,
-    code,
-    detail,
-    retryAfterSeconds: Math.max(1, Math.ceil(retryAfterSeconds)),
-  });
-}
-
-export function upstreamError(
-  status: number,
-  code: string,
-  detail: string,
-  retryAfterSeconds?: number
-): AppError {
-  return new AppError({
-    status: clampErrorStatus(status, 502),
-    code,
-    detail,
-    retryAfterSeconds,
-    exposeDetail: true,
-  });
-}
-
-export function serviceUnavailableError(detail: string, code = 'service_unavailable'): AppError {
-  return new AppError({ status: 503, code, detail, exposeDetail: true });
-}
+export const badRequestError = (detail: string, code = 'invalid_request'): AppError => new AppError({ status: 400, code, detail });
+export const unauthorizedError = (detail: string, code = 'unauthorized'): AppError => new AppError({ status: 401, code, detail });
+export const forbiddenError = (detail: string, code = 'forbidden'): AppError => new AppError({ status: 403, code, detail });
+export const payloadTooLargeError = (detail: string, code = 'request_too_large'): AppError => new AppError({ status: 413, code, detail });
+export const unprocessableEntityError = (detail: string, code = 'unsupported_request'): AppError => new AppError({ status: 422, code, detail });
+export const rateLimitError = (detail: string, retryAfterSeconds: number, code = 'rate_limit_exceeded'): AppError =>
+  new AppError({ status: 429, code, detail, retryAfterSeconds: Math.max(1, Math.ceil(retryAfterSeconds)) });
+export const upstreamError = (status: number, code: string, detail: string, retryAfterSeconds?: number): AppError =>
+  new AppError({ status: clampErrorStatus(status, 502), code, detail, retryAfterSeconds, exposeDetail: true });
+export const serviceUnavailableError = (detail: string, code = 'service_unavailable'): AppError =>
+  new AppError({ status: 503, code, detail, exposeDetail: true });

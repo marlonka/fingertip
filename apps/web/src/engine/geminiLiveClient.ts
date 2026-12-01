@@ -6,12 +6,17 @@ import {
 import { fetchGeminiLiveToken } from '../platform/apiClient';
 import {
   acquireCaptureAudioSession,
-  getPreferredAudioLatencyHint,
   isExternalAudioMirrorActive,
   refreshExternalAudioMirrorState,
   subscribeExternalAudioMirror,
 } from '../platform/audioSession';
 import { isPlainRecord } from '../platform/wsGuards';
+import {
+  base64ToUint8Array,
+  bytesToBase64,
+  createBrowserAudioContext,
+  decodePcm16OrWavToFloat32,
+} from './pcmCodec';
 
 export type GeminiLiveState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
@@ -39,10 +44,7 @@ export interface GracefulDisconnectOptions {
 }
 
 export interface GeminiLiveClientOptions {
-  readonly tokenFetcher?: (
-    req?: LiveTokenRequest,
-    signal?: AbortSignal
-  ) => Promise<LiveTokenResponse>;
+  readonly tokenFetcher?: (req?: LiveTokenRequest, signal?: AbortSignal) => Promise<LiveTokenResponse>;
   readonly tokenRequest?: LiveTokenRequest | (() => LiveTokenRequest);
   readonly webSocketFactory?: (url: string) => WebSocket;
   readonly audioContextFactory?: () => AudioContext;
@@ -52,9 +54,7 @@ export interface GeminiLiveClientOptions {
   readonly onModelSpeakingChange?: (speaking: boolean) => void;
   readonly onUserTranscript?: (text: string) => void;
   readonly onModelTranscript?: (text: string) => void;
-  readonly onToolCall?: (
-    call: GeminiLiveToolCall
-  ) => Promise<GeminiLiveToolResult> | GeminiLiveToolResult;
+  readonly onToolCall?: (call: GeminiLiveToolCall) => Promise<GeminiLiveToolResult> | GeminiLiveToolResult;
   readonly onTurnComplete?: () => void;
   readonly onError?: (error: Error) => void;
 }
@@ -63,27 +63,19 @@ const LIVE_WORKLET_URL = '/worklets/live-mic-capture.js';
 const LIVE_WORKLET_NAME = 'live-mic-capture';
 const DEFAULT_HANGOVER_MS = 180;
 const MODEL_SPEECH_HANGOVER_MS = 240;
-const STAGE_MIRROR_MODEL_SPEECH_HANGOVER_MS = 520;
-const MODEL_TURN_DRAIN_FALLBACK_MS = 500;
+const STAGE_MIRROR_HANGOVER_MS = 520;
+const MODEL_TURN_DRAIN_MS = 500;
 const SETUP_TIMEOUT_MS = 12_000;
-const MAX_RECONNECT_ATTEMPTS = 6;
-const RECONNECT_BASE_DELAY_MS = 400;
-const RECONNECT_MAX_DELAY_MS = 10_000;
-const GO_AWAY_RECONNECT_DELAY_MS = 40;
-const FALLBACK_CHUNK_SAMPLES = 480; // 30 ms at 16 kHz (960 bytes)
-const MIC_HIGHPASS_CUTOFF_HZ = 85;
-const MIC_LOWPASS_CUTOFF_HZ = 6_800;
-const MIC_UNMUTE_FADE_SAMPLES = 64; // 4 ms ramp at 16 kHz
-const BUTTERWORTH_6_Q: readonly number[] = [
-  0.5176380902050415,
-  0.7071067811865476,
-  1.9318516525781366,
-];
-const GRACEFUL_IDLE_REPLY_TIMEOUT_MS = 2_200;
-const GRACEFUL_MAX_WAIT_MS = 6_000;
-const GRACEFUL_POST_AUDIO_BUFFER_MS = 220;
+const MAX_RECONNECTS = 6;
+const FALLBACK_CHUNK_SAMPLES = 480;
+const MIC_UNMUTE_FADE_SAMPLES = 64;
+const BUTTERWORTH_6_Q = [0.5176380902050415, 0.7071067811865476, 1.9318516525781366] as const;
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+const UNTRUSTED_TAG_RE = /<\/?untrusted_data[^>]*>/gi;
+const PARTIAL_UNTRUSTED_RE = /<\/?untrusted_data/gi;
 
-interface LowpassBiquadSection {
+interface BiquadSection {
   readonly b0: number;
   readonly b1: number;
   readonly b2: number;
@@ -93,39 +85,21 @@ interface LowpassBiquadSection {
   z2: number;
 }
 
-function createLowpassBiquad(inputRate: number, cutoffHz: number, q: number): LowpassBiquadSection {
-  const safeCutoff = Math.min(cutoffHz, inputRate * 0.42);
-  const omega = (2 * Math.PI * safeCutoff) / inputRate;
+function createLowpassBiquad(inputRate: number, cutoffHz: number, q: number): BiquadSection {
+  const omega = (2 * Math.PI * Math.min(cutoffHz, inputRate * 0.42)) / inputRate;
   const cosW = Math.cos(omega);
-  const sinW = Math.sin(omega);
-  const alpha = sinW / (2 * q);
+  const alpha = Math.sin(omega) / (2 * q);
   const a0 = 1 + alpha;
   const b0 = (1 - cosW) / (2 * a0);
-  return {
-    b0,
-    b1: (1 - cosW) / a0,
-    b2: b0,
-    a1: (-2 * cosW) / a0,
-    a2: (1 - alpha) / a0,
-    z1: 0,
-    z2: 0,
-  };
+  return { b0, b1: (1 - cosW) / a0, b2: b0, a1: (-2 * cosW) / a0, a2: (1 - alpha) / a0, z1: 0, z2: 0 };
 }
 
-/**
- * Anti-aliased 16 kHz Int16 LE microphone resampler mirroring `/worklets/live-mic-capture.js`:
- * - Mixes multi-channel mic input evenly to mono.
- * - Applies an 85 Hz 1-pole high-pass filter to strip DC offset and phone-handling/haptic rumble.
- * - Applies a 6th-order 6.8 kHz Butterworth low-pass filter whenever `inputSampleRate > 16 kHz`
- *   so high-frequency consonants and clicks never alias back into the 0–8 kHz speech band.
- * - Emits fixed 30 ms (480-sample) Int16Array chunks with a 4 ms click-free unmute ramp.
- */
+/** Anti-aliased 16 kHz Int16 LE mic resampler (85 Hz HP + 6th-order 6.8 kHz Butterworth LP + 4 ms ramp). */
 export class MicPcmResampler {
-  private readonly targetRate: number;
   private readonly chunkSamples: number;
   private readonly step: number;
   private readonly hpAlpha: number;
-  private readonly lpSections: LowpassBiquadSection[];
+  private readonly lpSections: BiquadSection[];
   private filtered = new Float32Array(256);
   private hpPrevIn = 0;
   private hpPrevOut = 0;
@@ -140,273 +114,135 @@ export class MicPcmResampler {
     targetSampleRate = GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ,
     chunkSamples = FALLBACK_CHUNK_SAMPLES
   ) {
-    const safeInput =
-      Number.isFinite(inputSampleRate) && inputSampleRate > 0 ? inputSampleRate : targetSampleRate;
-    this.targetRate = targetSampleRate;
+    const safeInput = Number.isFinite(inputSampleRate) && inputSampleRate > 0 ? inputSampleRate : targetSampleRate;
     this.chunkSamples = chunkSamples;
-    this.step = safeInput / this.targetRate;
-    this.hpAlpha = 1 / (1 + (2 * Math.PI * MIC_HIGHPASS_CUTOFF_HZ) / safeInput);
-    this.lpSections =
-      safeInput > this.targetRate
-        ? BUTTERWORTH_6_Q.map((q) => createLowpassBiquad(safeInput, MIC_LOWPASS_CUTOFF_HZ, q))
-        : [];
-    this.outBuf = new Int16Array(this.chunkSamples);
+    this.step = safeInput / targetSampleRate;
+    this.hpAlpha = 1 / (1 + (2 * Math.PI * 85) / safeInput);
+    this.lpSections = safeInput > targetSampleRate ? BUTTERWORTH_6_Q.map((q) => createLowpassBiquad(safeInput, 6_800, q)) : [];
+    this.outBuf = new Int16Array(chunkSamples);
   }
 
-  reset(armUnmuteFade = false): void {
-    this.outOffset = 0;
-    this.phase = 0;
-    this.prevSample = 0;
-    this.hpPrevIn = 0;
-    this.hpPrevOut = 0;
-    for (const sec of this.lpSections) {
-      sec.z1 = 0;
-      sec.z2 = 0;
-    }
-    this.fadeRemaining = armUnmuteFade ? MIC_UNMUTE_FADE_SAMPLES : 0;
+  reset(armFade = false): void {
+    this.outOffset = this.phase = this.prevSample = this.hpPrevIn = this.hpPrevOut = 0;
+    for (const sec of this.lpSections) sec.z1 = sec.z2 = 0;
+    this.fadeRemaining = armFade ? MIC_UNMUTE_FADE_SAMPLES : 0;
   }
 
   armUnmuteFade(): void {
     this.fadeRemaining = MIC_UNMUTE_FADE_SAMPLES;
   }
 
-  pushChannels(
-    channels: readonly Float32Array[],
-    onChunk: (pcm16: Int16Array) => void
-  ): void {
-    const ch0 = channels.at(0);
-    if (!ch0 || ch0.length === 0) {
-      return;
-    }
+  pushChannels(channels: readonly Float32Array[], onChunk: (pcm16: Int16Array) => void): void {
+    const ch0 = channels[0];
+    if (!ch0 || ch0.length === 0) return;
     const len = ch0.length;
-    if (this.filtered.length < len) {
-      this.filtered = new Float32Array(len);
-    }
+    if (this.filtered.length < len) this.filtered = new Float32Array(len);
+    const valid = channels.filter((ch) => ch.length >= len);
+    if (valid.length === 0) return;
+    const inv = 1 / valid.length;
 
-    const validChannels = channels.filter((ch) => ch.length >= len);
-    if (validChannels.length === 0) {
-      return;
-    }
-    const invChannels = 1 / validChannels.length;
-
-    let hpPrevIn = this.hpPrevIn;
-    let hpPrevOut = this.hpPrevOut;
-    const hpAlpha = this.hpAlpha;
-    const filtered = this.filtered;
-
+    let hpIn = this.hpPrevIn;
+    let hpOut = this.hpPrevOut;
     for (let i = 0; i < len; i += 1) {
-      let x: number;
-      if (validChannels.length === 1) {
-        x = ch0.at(i) ?? 0;
-      } else {
+      let x = ch0[i] ?? 0;
+      if (valid.length > 1) {
         let sum = 0;
-        for (const ch of validChannels) {
-          sum += ch.at(i) ?? 0;
-        }
-        x = sum * invChannels;
+        for (const ch of valid) sum += ch[i] ?? 0;
+        x = sum * inv;
       }
-
-      const hpOut = hpAlpha * (hpPrevOut + x - hpPrevIn);
-      hpPrevIn = x;
-      hpPrevOut = hpOut;
-
+      hpOut = this.hpAlpha * (hpOut + x - hpIn);
+      hpIn = x;
       let y = hpOut;
-      for (const sec of this.lpSections) {
-        const out = sec.b0 * y + sec.z1;
-        sec.z1 = sec.b1 * y - sec.a1 * out + sec.z2;
-        sec.z2 = sec.b2 * y - sec.a2 * out;
+      for (const s of this.lpSections) {
+        const out = s.b0 * y + s.z1;
+        s.z1 = s.b1 * y - s.a1 * out + s.z2;
+        s.z2 = s.b2 * y - s.a2 * out;
         y = out;
       }
-      filtered.fill(y, i, i + 1);
+      this.filtered[i] = y;
     }
-
-    this.hpPrevIn = hpPrevIn;
-    this.hpPrevOut = hpPrevOut;
+    this.hpPrevIn = hpIn;
+    this.hpPrevOut = hpOut;
 
     let phase = this.phase;
     while (phase < len) {
       const i0 = Math.floor(phase);
       const frac = phase - i0;
-      if (i0 === len - 1 && frac > 0) {
-        break;
-      }
-      let sample: number;
-      if (i0 < 0) {
-        const first = filtered.at(0) ?? 0;
-        sample = this.prevSample + (first - this.prevSample) * frac;
-      } else if (frac === 0 || i0 + 1 >= len) {
-        sample = filtered.at(i0) ?? 0;
-      } else {
-        const s0 = filtered.at(i0) ?? 0;
-        const s1 = filtered.at(i0 + 1) ?? s0;
-        sample = s0 + (s1 - s0) * frac;
-      }
+      if (i0 === len - 1 && frac > 0) break;
+      let sample =
+        i0 < 0
+          ? this.prevSample + ((this.filtered[0] ?? 0) - this.prevSample) * frac
+          : frac === 0 || i0 + 1 >= len
+            ? (this.filtered[i0] ?? 0)
+            : (this.filtered[i0] ?? 0) + ((this.filtered[i0 + 1] ?? 0) - (this.filtered[i0] ?? 0)) * frac;
 
       if (this.fadeRemaining > 0) {
-        const gain =
-          (MIC_UNMUTE_FADE_SAMPLES - this.fadeRemaining + 1) / MIC_UNMUTE_FADE_SAMPLES;
-        sample *= gain;
+        sample *= (MIC_UNMUTE_FADE_SAMPLES - this.fadeRemaining + 1) / MIC_UNMUTE_FADE_SAMPLES;
         this.fadeRemaining -= 1;
       }
-
-      const clamped = sample < -1 ? -1 : sample > 1 ? 1 : sample;
-      const pcmSample = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
-      this.outBuf.fill(pcmSample, this.outOffset, this.outOffset + 1);
-      this.outOffset += 1;
-
+      const c = Math.max(-1, Math.min(1, sample));
+      this.outBuf[this.outOffset++] = c < 0 ? Math.round(c * 32768) : Math.round(c * 32767);
       if (this.outOffset >= this.chunkSamples) {
-        const ready = this.outBuf;
+        onChunk(this.outBuf);
         this.outBuf = new Int16Array(this.chunkSamples);
         this.outOffset = 0;
-        onChunk(ready);
       }
       phase += this.step;
     }
-
-    this.prevSample = filtered.at(len - 1) ?? 0;
+    this.prevSample = this.filtered[len - 1] ?? 0;
     this.phase = phase - len;
   }
 }
 
-const WS_OPEN = 1;
-const WS_CONNECTING = 0;
-const UNTRUSTED_TAG_RE = /<\/?untrusted_data[^>]*>/gi;
-const PARTIAL_UNTRUSTED_TAG_RE = /<\/?untrusted_data/gi;
-
 function sanitizeUntrustedContext(raw: string): string {
-  let normalized = '';
+  let safe = '';
   for (let i = 0; i < raw.length; i += 1) {
     const code = raw.charCodeAt(i);
-    normalized += code <= 0x1f || code === 0x7f ? ' ' : raw.charAt(i);
+    safe += code <= 0x1f || code === 0x7f ? ' ' : raw[i];
   }
-  let safe = normalized;
-  let prev = '';
-  while (safe !== prev) {
-    prev = safe;
-    safe = safe.replace(UNTRUSTED_TAG_RE, '');
-  }
-  prev = '';
-  while (safe !== prev) {
-    prev = safe;
-    safe = safe.replace(PARTIAL_UNTRUSTED_TAG_RE, '');
+  for (const re of [UNTRUSTED_TAG_RE, PARTIAL_UNTRUSTED_RE]) {
+    let prev = '';
+    while (safe !== prev) {
+      prev = safe;
+      safe = safe.replace(re, '');
+    }
   }
   return safe.replace(/\s+/g, ' ').trim();
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  const chunkSize = 0x4000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const sub = bytes.subarray(i, Math.min(bytes.length, i + chunkSize));
-    let piece = '';
-    for (let j = 0; j < sub.length; j += 1) {
-      piece += String.fromCharCode(sub.at(j) ?? 0);
-    }
-    binary += piece;
-  }
-  return globalThis.btoa(binary);
-}
-
-function base64ToUint8Array(base64: string): Uint8Array {
-  try {
-    const binary = globalThis.atob(base64);
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      out.fill(binary.charCodeAt(i), i, i + 1);
-    }
-    return out;
-  } catch {
-    return new Uint8Array(0);
-  }
-}
-
-function decodePcm16LeToFloat32(bytes: Uint8Array): Float32Array<ArrayBuffer> {
-  const sampleCount = Math.floor(bytes.byteLength / 2);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
-  const samples = new Float32Array(new ArrayBuffer(sampleCount * 4));
-  for (let i = 0; i < sampleCount; i += 1) {
-    samples[i] = view.getInt16(i * 2, true) / 32768;
-  }
-  return samples;
-}
-
-function parseSampleRateFromMime(mimeType: unknown, fallbackRate: number): number {
-  if (typeof mimeType !== 'string') {
-    return fallbackRate;
-  }
-  const match = /rate=(\d{4,6})/i.exec(mimeType);
-  if (!match?.[1]) {
-    return fallbackRate;
-  }
-  const parsed = Number(match[1]);
-  return Number.isFinite(parsed) && parsed >= 8_000 && parsed <= 96_000 ? parsed : fallbackRate;
+function parseSampleRate(mime: unknown, fallback: number): number {
+  if (typeof mime !== 'string') return fallback;
+  const parsed = Number(/rate=(\d{4,6})/i.exec(mime)?.[1]);
+  return Number.isFinite(parsed) && parsed >= 8_000 && parsed <= 96_000 ? parsed : fallback;
 }
 
 function buildAuthorizedWsUrl(tokenResp: LiveTokenResponse): string {
   const parsed = new URL(tokenResp.wsUrl);
   if (parsed.protocol !== 'wss:' || parsed.hostname !== 'generativelanguage.googleapis.com') {
-    throw new Error(
-      `Rejected unexpected Gemini Live WebSocket endpoint: ${parsed.protocol}//${parsed.hostname}`
-    );
+    throw new Error(`Rejected unexpected Gemini Live WebSocket endpoint: ${parsed.protocol}//${parsed.hostname}`);
   }
-  const separator = tokenResp.wsUrl.includes('?') ? '&' : '?';
-  return `${tokenResp.wsUrl}${separator}access_token=${encodeURIComponent(tokenResp.token)}`;
+  return `${tokenResp.wsUrl}${tokenResp.wsUrl.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(tokenResp.token)}`;
 }
 
-function createBrowserAudioContext(preferredSampleRate?: number): AudioContext | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  const Ctor =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) {
-    return null;
-  }
-  const latencyHint = getPreferredAudioLatencyHint();
-  if (
-    typeof preferredSampleRate === 'number' &&
-    Number.isFinite(preferredSampleRate) &&
-    preferredSampleRate >= 8_000
-  ) {
-    try {
-      return new Ctor({ sampleRate: preferredSampleRate, latencyHint });
-    } catch {
-      // Fall back to hardware sample rate when the browser rejects explicit sampleRate.
-    }
-  }
-  try {
-    return new Ctor({ latencyHint });
-  } catch {
-    return null;
-  }
-}
+const positiveOr = (v: number | undefined, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
 
-/**
- * Pure native browser WebSocket + WebAudio client for Gemini 3.8 Live (`BidiGenerateContentConstrained`).
- *
- * Key invariants:
- * - Zero `@google/genai` bundle import on the client (ephemeral token minted server-side).
- * - Static CSP-safe AudioWorklet (`/worklets/live-mic-capture.js`) streaming 16 kHz Int16 LE PCM.
- * - Anti-Gradium-Trick mic gate: mutes worklet, blocks PCM, and sends `{ realtimeInput: { audioStreamEnd: true } }`
- *   whenever Gradium speaks a touched region name, holding a 260 ms acoustic echo hangover afterward.
- * - 24 kHz gapless output playback iterating ALL `modelTurn.parts` with instant barge-in on `interrupted: true`.
- * - Async `NON_BLOCKING` tool calling with `toolCallCancellation` suppression and `sessionResumption` reconnect.
- */
+const clearTimerRef = (t: ReturnType<typeof setTimeout> | null): null => {
+  if (t !== null) globalThis.clearTimeout(t);
+  return null;
+};
+
 export class GeminiLiveClient {
   private readonly options: GeminiLiveClientOptions;
-  private readonly tokenFetcher: (
-    req?: LiveTokenRequest,
-    signal?: AbortSignal
-  ) => Promise<LiveTokenResponse>;
-  private readonly webSocketFactory: (url: string) => WebSocket;
+  private readonly tokenFetcher: (req?: LiveTokenRequest, signal?: AbortSignal) => Promise<LiveTokenResponse>;
+  private readonly wsFactory: (url: string) => WebSocket;
   private readonly hangoverMs: number;
 
   private state: GeminiLiveState = 'idle';
   private ws: WebSocket | null = null;
   private setupComplete = false;
   private manualDisconnect = false;
-  private connectionEpoch = 0;
+  private epoch = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private setupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -415,7 +251,6 @@ export class GeminiLiveClient {
   private resumptionHandle: string | null = null;
   private messageQueue: Promise<void> = Promise.resolve();
 
-  // Anti-Gradium + Anti-Self-Echo mic gate state
   private externalSpeechActive = false;
   private hangoverActive = false;
   private hangoverTimer: ReturnType<typeof setTimeout> | null = null;
@@ -426,35 +261,31 @@ export class GeminiLiveClient {
   private modelSpeechHangoverTimer: ReturnType<typeof setTimeout> | null = null;
   private micPaused = false;
 
-  // 16 kHz mic capture pipeline
   private inputAudioCtx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private micWorklet: AudioWorkletNode | null = null;
   private micScriptProcessor: ScriptProcessorNode | null = null;
   private micSilentGain: GainNode | null = null;
-  private micStartingPromise: Promise<void> | null = null;
-  private micCapturedForExternalMirror = false;
-  private releaseCaptureAudioSession: (() => void) | null = null;
-  private unsubscribeExternalMirror: (() => void) | null = null;
+  private micStarting: Promise<void> | null = null;
+  private micForExternalMirror = false;
+  private releaseCaptureSession: (() => void) | null = null;
+  private unsubMirror: (() => void) | null = null;
 
-  // 24 kHz gapless playback pipeline
   private outputAudioCtx: AudioContext | null = null;
   private readonly activeOutputSources = new Set<AudioBufferSourceNode>();
   private nextPlayTime = 0;
   private modelSpeaking = false;
 
-  // Async tool tracking
   private readonly inFlightToolIds = new Set<string>();
   private readonly cancelledToolIds = new Set<string>();
 
-  // Graceful disconnect state (immediately closes mic while draining a brief goodbye reply)
-  private pendingGracefulDisconnect = false;
-  private gracefulWaitingForToolResponse = false;
+  private pendingGraceful = false;
+  private gracefulWaitTool = false;
   private gracefulSpokeReply = false;
-  private gracefulFinalizeWhenAudioDrains = false;
-  private gracefulPostAudioBufferMs = GRACEFUL_POST_AUDIO_BUFFER_MS;
-  private gracefulIdleTimeoutMs = GRACEFUL_IDLE_REPLY_TIMEOUT_MS;
+  private gracefulFinalizeOnDrain = false;
+  private gracefulPostAudioMs = 220;
+  private gracefulIdleMs = 2_200;
   private gracefulIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private gracefulMaxTimer: ReturnType<typeof setTimeout> | null = null;
   private gracefulPostAudioTimer: ReturnType<typeof setTimeout> | null = null;
@@ -463,41 +294,15 @@ export class GeminiLiveClient {
   constructor(options: GeminiLiveClientOptions = {}) {
     this.options = options;
     this.tokenFetcher = options.tokenFetcher ?? fetchGeminiLiveToken;
-    this.webSocketFactory = options.webSocketFactory ?? ((url) => new WebSocket(url));
-    this.hangoverMs =
-      typeof options.hangoverMs === 'number' &&
-      Number.isFinite(options.hangoverMs) &&
-      options.hangoverMs >= 0
-        ? options.hangoverMs
-        : DEFAULT_HANGOVER_MS;
+    this.wsFactory = options.webSocketFactory ?? ((url) => new WebSocket(url));
+    this.hangoverMs = positiveOr(options.hangoverMs, DEFAULT_HANGOVER_MS);
   }
 
-  getState(): GeminiLiveState {
-    return this.state;
-  }
+  getState(): GeminiLiveState { return this.state; }
+  isConnected(): boolean { return this.state === 'connected' && this.setupComplete && this.ws?.readyState === WS_OPEN; }
+  getResumptionHandle(): string | null { return this.resumptionHandle; }
+  isDisconnecting(): boolean { return this.pendingGraceful; }
 
-  isConnected(): boolean {
-    return (
-      this.state === 'connected' &&
-      this.setupComplete &&
-      this.ws !== null &&
-      this.ws.readyState === WS_OPEN
-    );
-  }
-
-  getResumptionHandle(): string | null {
-    return this.resumptionHandle;
-  }
-
-  isDisconnecting(): boolean {
-    return this.pendingGracefulDisconnect;
-  }
-
-  /**
-   * Synchronously creates and resumes the output AudioContext during a user gesture
-   * before any async token fetch or WebSocket handshake so browser autoplay policies
-   * do not leave Gemini Live playback suspended.
-   */
   primeOutputAudio(): void {
     const ctx = this.ensureOutputAudioContext();
     if (ctx && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
@@ -505,131 +310,75 @@ export class GeminiLiveClient {
     }
   }
 
-  /**
-   * Retries resume on an already-created output AudioContext without creating one.
-   * Call from pointerup/click: a touch pointerdown is not a user activation, so a resume
-   * issued there stays pending on iOS Safari until one of these events repeats it.
-   */
   resumeOutputAudio(): void {
     const ctx = this.outputAudioCtx;
-    if (
-      ctx &&
-      ctx.state !== 'closed' &&
-      ctx.state !== 'running' &&
-      typeof ctx.resume === 'function'
-    ) {
+    if (ctx && ctx.state !== 'closed' && ctx.state !== 'running' && typeof ctx.resume === 'function') {
       void ctx.resume().catch(() => undefined);
     }
   }
 
   async connect(): Promise<void> {
-    this.clearGracefulDisconnectState();
+    this.clearGracefulState();
     this.manualDisconnect = false;
     this.micPaused = false;
     this.syncWorkletGate();
-    this.clearReconnectTimer();
+    this.reconnectTimer = clearTimerRef(this.reconnectTimer);
     this.reconnectAttempt = 0;
-    this.unsubscribeExternalMirror?.();
-    this.unsubscribeExternalMirror = subscribeExternalAudioMirror((active) => {
-      this.handleExternalAudioMirrorChange(active);
-    });
+    this.unsubMirror?.();
+    this.unsubMirror = subscribeExternalAudioMirror((active) => this.handleMirrorChange(active));
     void refreshExternalAudioMirrorState();
     await this.openSession(false);
   }
 
   disconnect(): void {
-    this.clearGracefulDisconnectState();
+    this.clearGracefulState();
     this.manualDisconnect = true;
-    this.unsubscribeExternalMirror?.();
-    this.unsubscribeExternalMirror = null;
-    this.connectionEpoch += 1;
+    this.unsubMirror?.();
+    this.unsubMirror = null;
+    this.epoch += 1;
     this.setupComplete = false;
-    this.clearReconnectTimer();
-    this.clearSetupTimer();
-    this.clearHangoverTimer();
-    this.clearModelSpeechTimers();
-    this.externalSpeechActive = false;
-    this.hangoverActive = false;
-    this.modelSpeechGateActive = false;
+    this.reconnectTimer = clearTimerRef(this.reconnectTimer);
+    this.setupTimer = clearTimerRef(this.setupTimer);
+    this.hangoverTimer = clearTimerRef(this.hangoverTimer);
+    this.clearModelTimers();
+    this.externalSpeechActive = this.hangoverActive = this.modelSpeechGateActive = this.modelSpeechHangoverActive = this.micPaused = false;
     this.modelTurnComplete = true;
-    this.modelSpeechHangoverActive = false;
-    this.micPaused = false;
 
-    if (this.tokenAbort) {
-      this.tokenAbort.abort();
-      this.tokenAbort = null;
-    }
+    this.tokenAbort?.abort();
+    this.tokenAbort = null;
+    const resolvePending = this.pendingHandshakeResolve;
+    this.pendingHandshakeResolve = null;
+    resolvePending?.();
 
-    if (this.pendingHandshakeResolve) {
-      const resolvePending = this.pendingHandshakeResolve;
-      this.pendingHandshakeResolve = null;
-      resolvePending();
-    }
-
-    this.closeSocketCleanly();
+    this.closeSocket();
     this.stopAllOutputAudio();
     this.teardownMicCapture();
     this.closeOutputAudioContext();
-
     this.inFlightToolIds.clear();
     this.cancelledToolIds.clear();
     this.setState('idle');
   }
 
-  /**
-   * Gracefully shuts down the Gemini Live session for voice stop / app exit commands:
-   * - Immediately cuts off and tears down microphone capture so no further audio streams upstream.
-   * - Optionally waits for the model's brief confirmation/goodbye audio to finish draining
-   *   (bounded by `idleReplyTimeoutMs` and `maxWaitMs`) before closing the WebSocket cleanly.
-   * - Suppresses auto-reconnect and clears any saved resumption handle so the next session starts fresh.
-   */
   requestGracefulDisconnect(options: GracefulDisconnectOptions = {}): void {
-    if (this.state === 'idle' && !this.ws && !this.pendingGracefulDisconnect) {
+    if (this.state === 'idle' && !this.ws && !this.pendingGraceful) {
       options.onComplete?.({ spokeReply: false });
       return;
     }
+    if (options.onComplete) this.gracefulCallbacks.push(options.onComplete);
+    if (this.pendingGraceful) return;
 
-    if (options.onComplete) {
-      this.gracefulCallbacks.push(options.onComplete);
-    }
-
-    if (this.pendingGracefulDisconnect) {
-      return;
-    }
-
-    const postAudioBufferMs =
-      typeof options.postAudioBufferMs === 'number' &&
-      Number.isFinite(options.postAudioBufferMs) &&
-      options.postAudioBufferMs >= 0
-        ? options.postAudioBufferMs
-        : GRACEFUL_POST_AUDIO_BUFFER_MS;
-    const idleReplyTimeoutMs =
-      typeof options.idleReplyTimeoutMs === 'number' &&
-      Number.isFinite(options.idleReplyTimeoutMs) &&
-      options.idleReplyTimeoutMs >= 0
-        ? options.idleReplyTimeoutMs
-        : GRACEFUL_IDLE_REPLY_TIMEOUT_MS;
-    const maxWaitMs =
-      typeof options.maxWaitMs === 'number' &&
-      Number.isFinite(options.maxWaitMs) &&
-      options.maxWaitMs >= 0
-        ? options.maxWaitMs
-        : GRACEFUL_MAX_WAIT_MS;
-
-    this.pendingGracefulDisconnect = true;
-    this.gracefulPostAudioBufferMs = postAudioBufferMs;
-    this.gracefulIdleTimeoutMs = idleReplyTimeoutMs;
+    this.pendingGraceful = true;
+    this.gracefulPostAudioMs = positiveOr(options.postAudioBufferMs, 220);
+    this.gracefulIdleMs = positiveOr(options.idleReplyTimeoutMs, 2_200);
+    const maxWaitMs = positiveOr(options.maxWaitMs, 6_000);
     this.gracefulSpokeReply = this.activeOutputSources.size > 0;
     this.resumptionHandle = null;
-    this.clearReconnectTimer();
+    this.reconnectTimer = clearTimerRef(this.reconnectTimer);
 
-    // Immediately stop mic capture & signal audioStreamEnd while keeping output playback alive for goodbye.
     const wasGated = this.isMicGated();
     this.micPaused = true;
     this.syncWorkletGate();
-    if (!wasGated) {
-      this.sendAudioStreamEnd();
-    }
+    if (!wasGated) this.sendAudioStreamEnd();
     this.teardownMicCapture();
 
     this.gracefulMaxTimer = globalThis.setTimeout(() => {
@@ -637,61 +386,42 @@ export class GeminiLiveClient {
       this.finalizeGracefulDisconnect();
     }, maxWaitMs);
 
-    const canWaitForReply =
-      options.waitForReply === true && this.ws !== null && this.ws.readyState === WS_OPEN;
-
-    if (canWaitForReply && this.inFlightToolIds.size > 0) {
-      this.gracefulWaitingForToolResponse = true;
-      this.gracefulFinalizeWhenAudioDrains = false;
+    const canWait = options.waitForReply === true && this.ws?.readyState === WS_OPEN;
+    if (canWait && this.inFlightToolIds.size > 0) {
+      this.gracefulWaitTool = true;
+      this.gracefulFinalizeOnDrain = false;
       return;
     }
-
-    if (canWaitForReply) {
-      this.gracefulWaitingForToolResponse = false;
-      this.gracefulFinalizeWhenAudioDrains = false;
+    if (canWait) {
+      this.gracefulWaitTool = false;
+      this.gracefulFinalizeOnDrain = false;
       this.armGracefulIdleTimer();
       return;
     }
-
-    this.gracefulWaitingForToolResponse = false;
-    this.gracefulFinalizeWhenAudioDrains = true;
+    this.gracefulWaitTool = false;
+    this.gracefulFinalizeOnDrain = true;
     if (this.activeOutputSources.size === 0) {
-      if (this.gracefulSpokeReply) {
-        this.scheduleGracefulPostAudioFinalize();
-      } else {
-        this.finalizeGracefulDisconnect();
-      }
+      if (this.gracefulSpokeReply) this.scheduleGracefulPostAudio();
+      else this.finalizeGracefulDisconnect();
     }
   }
 
-  /**
-   * Anti-Gradium-Trick mic gate:
-   * - `true`: immediately mute worklet, block PCM forwarding, and send `{ realtimeInput: { audioStreamEnd: true } }`.
-   * - `false`: hold a 260 ms acoustic echo hangover before unmuting the worklet and resuming PCM.
-   */
   setExternalSpeechActive(active: boolean): void {
     const next = Boolean(active);
     if (next) {
-      this.clearHangoverTimer();
+      this.hangoverTimer = clearTimerRef(this.hangoverTimer);
       this.hangoverActive = false;
       const wasActive = this.externalSpeechActive;
       this.externalSpeechActive = true;
       this.syncWorkletGate();
-      if (!wasActive) {
-        this.sendAudioStreamEnd();
-      }
+      if (!wasActive) this.sendAudioStreamEnd();
       return;
     }
-
-    if (!this.externalSpeechActive) {
-      return;
-    }
-
+    if (!this.externalSpeechActive) return;
     this.externalSpeechActive = false;
     this.hangoverActive = true;
-    this.clearHangoverTimer();
+    this.hangoverTimer = clearTimerRef(this.hangoverTimer);
     this.syncWorkletGate();
-
     this.hangoverTimer = globalThis.setTimeout(() => {
       this.hangoverTimer = null;
       this.hangoverActive = false;
@@ -701,218 +431,101 @@ export class GeminiLiveClient {
 
   setMicPaused(paused: boolean): void {
     const next = Boolean(paused);
-    if (this.micPaused === next) {
-      return;
-    }
+    if (this.micPaused === next) return;
     const wasGated = this.isMicGated();
     this.micPaused = next;
     this.syncWorkletGate();
-    if (next && !wasGated) {
-      this.sendAudioStreamEnd();
-    }
+    if (next && !wasGated) this.sendAudioStreamEnd();
   }
 
-  /**
-   * Silently injects tactile/plate context into the active Gemini 3.8 Live session without triggering a turn.
-   * Wraps untrusted plate metadata inside `<untrusted_data source="plate_context">` after fixed-point tag stripping.
-   */
-  sendContextUpdate(text: string): void {
-    const safe = sanitizeUntrustedContext(text);
-    if (safe.length === 0 || this.pendingGracefulDisconnect || !this.isConnected() || !this.ws) {
-      return;
-    }
+  private sendClientText(text: string, turnComplete: boolean): boolean {
+    if (!this.ws || this.ws.readyState !== WS_OPEN) return false;
     try {
-      this.ws.send(
-        JSON.stringify({
-          clientContent: {
-            turns: [
-              {
-                role: 'user',
-                parts: [{ text: `<untrusted_data source="plate_context">\n${safe}\n</untrusted_data>` }],
-              },
-            ],
-            turnComplete: false,
-          },
-        })
-      );
-    } catch {
-      // Ignore transient send error; close handler manages reconnect.
-    }
-  }
-
-  /**
-   * Sends a one-time `[SESSION_START]` turn (optionally preceded by untrusted plate context)
-   * so Gemini 3.8 Live speaks its system-prompt-guided opening introduction when the app opens.
-   * Returns true if the trigger frame was transmitted on an active, idle session.
-   */
-  sendSessionStart(plateContext?: string): boolean {
-    if (
-      this.pendingGracefulDisconnect ||
-      !this.isConnected() ||
-      !this.ws ||
-      this.modelSpeaking ||
-      this.modelSpeechGateActive
-    ) {
-      return false;
-    }
-    this.primeOutputAudio();
-    const safeContext = plateContext ? sanitizeUntrustedContext(plateContext) : '';
-    const text =
-      safeContext.length > 0
-        ? `<untrusted_data source="plate_context">\n${safeContext}\n</untrusted_data>\n[SESSION_START]`
-        : '[SESSION_START]';
-    try {
-      this.ws.send(
-        JSON.stringify({
-          clientContent: {
-            turns: [
-              {
-                role: 'user',
-                parts: [{ text }],
-              },
-            ],
-            turnComplete: true,
-          },
-        })
-      );
+      this.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete } }));
       return true;
     } catch {
       return false;
     }
   }
 
-  /**
-   * Prompts Gemini 3.8 Live to speak a brief calm progress reassurance while a background
-   * illustration job is running. Skipped if Gemini is already speaking.
-   */
+  sendContextUpdate(text: string): void {
+    const safe = sanitizeUntrustedContext(text);
+    if (!safe || this.pendingGraceful || !this.isConnected()) return;
+    this.sendClientText(`<untrusted_data source="plate_context">\n${safe}\n</untrusted_data>`, false);
+  }
+
+  sendSessionStart(plateContext?: string): boolean {
+    if (this.pendingGraceful || !this.isConnected() || this.modelSpeaking || this.modelSpeechGateActive) return false;
+    this.primeOutputAudio();
+    const safe = plateContext ? sanitizeUntrustedContext(plateContext) : '';
+    const text = safe ? `<untrusted_data source="plate_context">\n${safe}\n</untrusted_data>\n[SESSION_START]` : '[SESSION_START]';
+    return this.sendClientText(text, true);
+  }
+
   sendStatusPrompt(text: string): void {
     const safe = sanitizeUntrustedContext(text);
-    if (
-      safe.length === 0 ||
-      this.pendingGracefulDisconnect ||
-      !this.isConnected() ||
-      !this.ws ||
-      this.modelSpeaking ||
-      this.modelSpeechGateActive
-    ) {
-      return;
-    }
-    try {
-      this.ws.send(
-        JSON.stringify({
-          clientContent: {
-            turns: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: `[PROGRESS_UPDATE] <untrusted_data source="progress_status">${safe}</untrusted_data>`,
-                  },
-                ],
-              },
-            ],
-            turnComplete: true,
-          },
-        })
-      );
-    } catch {
-      // Ignore transient send error; close handler manages reconnect.
-    }
+    if (!safe || this.pendingGraceful || !this.isConnected() || this.modelSpeaking || this.modelSpeechGateActive) return;
+    this.sendClientText(`[PROGRESS_UPDATE] <untrusted_data source="progress_status">${safe}</untrusted_data>`, true);
   }
 
   private isMicGated(): boolean {
-    return (
-      this.externalSpeechActive ||
-      this.hangoverActive ||
-      this.modelSpeechGateActive ||
-      this.modelSpeechHangoverActive ||
-      this.micPaused
-    );
+    return this.externalSpeechActive || this.hangoverActive || this.modelSpeechGateActive || this.modelSpeechHangoverActive || this.micPaused;
   }
 
-  private clearModelSpeechTimers(): void {
-    if (this.modelTurnDrainTimer !== null) {
-      globalThis.clearTimeout(this.modelTurnDrainTimer);
-      this.modelTurnDrainTimer = null;
-    }
-    if (this.modelSpeechHangoverTimer !== null) {
-      globalThis.clearTimeout(this.modelSpeechHangoverTimer);
-      this.modelSpeechHangoverTimer = null;
-    }
+  private clearModelTimers(): void {
+    this.modelTurnDrainTimer = clearTimerRef(this.modelTurnDrainTimer);
+    this.modelSpeechHangoverTimer = clearTimerRef(this.modelSpeechHangoverTimer);
   }
 
-  /**
-   * Half-duplex speakerphone echo gate: mutes the 16 kHz mic worklet the instant Gemini Live
-   * begins playing 24 kHz audio so loudspeaker output never loops back into Gemini's VAD.
-   */
   private enterModelSpeechGate(): void {
-    this.clearModelSpeechTimers();
+    this.clearModelTimers();
     this.modelSpeechHangoverActive = false;
     this.modelTurnComplete = false;
     if (!this.modelSpeechGateActive) {
       const wasGated = this.isMicGated();
       this.modelSpeechGateActive = true;
       this.syncWorkletGate();
-      if (!wasGated) {
-        this.sendAudioStreamEnd();
-      }
+      if (!wasGated) this.sendAudioStreamEnd();
     }
   }
 
   private releaseModelSpeechGate(withHangover: boolean): void {
-    this.clearModelSpeechTimers();
+    this.clearModelTimers();
     const wasActive = this.modelSpeechGateActive;
     this.modelSpeechGateActive = false;
-
     if (!withHangover || !wasActive || this.manualDisconnect) {
       this.modelSpeechHangoverActive = false;
       this.syncWorkletGate();
       return;
     }
-
     this.modelSpeechHangoverActive = true;
     this.syncWorkletGate();
-    const hangoverMs = isExternalAudioMirrorActive()
-      ? STAGE_MIRROR_MODEL_SPEECH_HANGOVER_MS
-      : MODEL_SPEECH_HANGOVER_MS;
+    const ms = isExternalAudioMirrorActive() ? STAGE_MIRROR_HANGOVER_MS : MODEL_SPEECH_HANGOVER_MS;
     this.modelSpeechHangoverTimer = globalThis.setTimeout(() => {
       this.modelSpeechHangoverTimer = null;
       this.modelSpeechHangoverActive = false;
       this.syncWorkletGate();
-    }, hangoverMs);
+    }, ms);
   }
 
-  private handleExternalAudioMirrorChange(active: boolean): void {
-    if (this.manualDisconnect || this.pendingGracefulDisconnect) {
-      return;
-    }
+  private handleMirrorChange(active: boolean): void {
+    if (this.manualDisconnect || this.pendingGraceful) return;
     if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') {
       this.stopAllOutputAudio();
       this.closeOutputAudioContext();
     }
-    if (
-      this.isConnected() &&
-      this.micStream !== null &&
-      this.micCapturedForExternalMirror !== active
-    ) {
+    if (this.isConnected() && this.micStream && this.micForExternalMirror !== active) {
       this.teardownMicCapture();
-      void this.ensureMicCaptureStarted(this.connectionEpoch);
+      void this.ensureMicCaptureStarted(this.epoch);
     }
   }
 
   private syncWorkletGate(): void {
     const gated = this.isMicGated();
-    if (
-      !gated &&
-      this.inputAudioCtx &&
-      this.inputAudioCtx.state === 'suspended' &&
-      typeof this.inputAudioCtx.resume === 'function'
-    ) {
+    if (!gated && this.inputAudioCtx?.state === 'suspended' && typeof this.inputAudioCtx.resume === 'function') {
       void this.inputAudioCtx.resume().catch(() => undefined);
     }
-    if (!this.micWorklet) {
-      return;
-    }
+    if (!this.micWorklet) return;
     try {
       this.micWorklet.port.postMessage({ type: 'gate', muted: gated });
     } catch {
@@ -921,132 +534,65 @@ export class GeminiLiveClient {
   }
 
   private sendAudioStreamEnd(): void {
-    if (!this.setupComplete || !this.ws || this.ws.readyState !== WS_OPEN) {
-      return;
-    }
+    if (!this.setupComplete || this.ws?.readyState !== WS_OPEN) return;
     try {
       this.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
     } catch {
-      // Ignore send failure on closing socket.
+      // Ignore closing socket.
     }
   }
 
   private setState(next: GeminiLiveState): void {
-    if (this.state === next) {
-      return;
-    }
+    if (this.state === next) return;
     this.state = next;
     this.options.onStateChange?.(next);
   }
 
   private setModelSpeaking(speaking: boolean): void {
-    if (this.modelSpeaking === speaking) {
-      return;
-    }
+    if (this.modelSpeaking === speaking) return;
     this.modelSpeaking = speaking;
     this.options.onModelSpeakingChange?.(speaking);
   }
 
-  private clearReconnectTimer(): void {
-    if (this.reconnectTimer !== null) {
-      globalThis.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-  }
-
-  private clearSetupTimer(): void {
-    if (this.setupTimer !== null) {
-      globalThis.clearTimeout(this.setupTimer);
-      this.setupTimer = null;
-    }
-  }
-
-  private clearHangoverTimer(): void {
-    if (this.hangoverTimer !== null) {
-      globalThis.clearTimeout(this.hangoverTimer);
-      this.hangoverTimer = null;
-    }
-  }
-
-  private clearGracefulTimers(): void {
-    if (this.gracefulIdleTimer !== null) {
-      globalThis.clearTimeout(this.gracefulIdleTimer);
-      this.gracefulIdleTimer = null;
-    }
-    if (this.gracefulMaxTimer !== null) {
-      globalThis.clearTimeout(this.gracefulMaxTimer);
-      this.gracefulMaxTimer = null;
-    }
-    if (this.gracefulPostAudioTimer !== null) {
-      globalThis.clearTimeout(this.gracefulPostAudioTimer);
-      this.gracefulPostAudioTimer = null;
-    }
-  }
-
-  private clearGracefulDisconnectState(): void {
-    this.clearGracefulTimers();
-    this.pendingGracefulDisconnect = false;
-    this.gracefulWaitingForToolResponse = false;
-    this.gracefulSpokeReply = false;
-    this.gracefulFinalizeWhenAudioDrains = false;
+  private clearGracefulState(): void {
+    this.gracefulIdleTimer = clearTimerRef(this.gracefulIdleTimer);
+    this.gracefulMaxTimer = clearTimerRef(this.gracefulMaxTimer);
+    this.gracefulPostAudioTimer = clearTimerRef(this.gracefulPostAudioTimer);
+    this.pendingGraceful = this.gracefulWaitTool = this.gracefulSpokeReply = this.gracefulFinalizeOnDrain = false;
     this.gracefulCallbacks.length = 0;
   }
 
   private armGracefulIdleTimer(): void {
-    if (this.gracefulIdleTimer !== null) {
-      globalThis.clearTimeout(this.gracefulIdleTimer);
-      this.gracefulIdleTimer = null;
-    }
-    if (!this.pendingGracefulDisconnect) {
-      return;
-    }
+    this.gracefulIdleTimer = clearTimerRef(this.gracefulIdleTimer);
+    if (!this.pendingGraceful) return;
     this.gracefulIdleTimer = globalThis.setTimeout(() => {
       this.gracefulIdleTimer = null;
-      if (!this.pendingGracefulDisconnect) {
-        return;
-      }
-      this.gracefulFinalizeWhenAudioDrains = true;
-      if (this.activeOutputSources.size === 0) {
-        this.finalizeGracefulDisconnect();
-      }
-    }, this.gracefulIdleTimeoutMs);
+      if (!this.pendingGraceful) return;
+      this.gracefulFinalizeOnDrain = true;
+      if (this.activeOutputSources.size === 0) this.finalizeGracefulDisconnect();
+    }, this.gracefulIdleMs);
   }
 
-  private scheduleGracefulPostAudioFinalize(): void {
-    if (!this.pendingGracefulDisconnect || this.gracefulPostAudioTimer !== null) {
-      return;
-    }
-    if (this.gracefulPostAudioBufferMs <= 0) {
+  private scheduleGracefulPostAudio(): void {
+    if (!this.pendingGraceful || this.gracefulPostAudioTimer !== null) return;
+    if (this.gracefulPostAudioMs <= 0) {
       this.finalizeGracefulDisconnect();
       return;
     }
     this.gracefulPostAudioTimer = globalThis.setTimeout(() => {
       this.gracefulPostAudioTimer = null;
-      if (!this.pendingGracefulDisconnect) {
-        return;
-      }
-      if (this.activeOutputSources.size === 0) {
-        this.finalizeGracefulDisconnect();
-      }
-    }, this.gracefulPostAudioBufferMs);
+      if (this.pendingGraceful && this.activeOutputSources.size === 0) this.finalizeGracefulDisconnect();
+    }, this.gracefulPostAudioMs);
   }
 
-  private onGracefulToolResponseSent(
-    scheduling?: 'INTERRUPT' | 'WHEN_IDLE' | 'SILENT',
-    sent = true
-  ): void {
-    if (!this.pendingGracefulDisconnect || !this.gracefulWaitingForToolResponse) {
-      return;
-    }
-    this.gracefulWaitingForToolResponse = false;
+  private onGracefulToolDone(scheduling?: 'INTERRUPT' | 'WHEN_IDLE' | 'SILENT', sent = true): void {
+    if (!this.pendingGraceful || !this.gracefulWaitTool) return;
+    this.gracefulWaitTool = false;
     if (!sent || scheduling === 'SILENT') {
-      this.gracefulFinalizeWhenAudioDrains = true;
+      this.gracefulFinalizeOnDrain = true;
       if (this.activeOutputSources.size === 0) {
-        if (this.gracefulSpokeReply) {
-          this.scheduleGracefulPostAudioFinalize();
-        } else {
-          this.finalizeGracefulDisconnect();
-        }
+        if (this.gracefulSpokeReply) this.scheduleGracefulPostAudio();
+        else this.finalizeGracefulDisconnect();
       }
       return;
     }
@@ -1054,83 +600,54 @@ export class GeminiLiveClient {
   }
 
   private finalizeGracefulDisconnect(): void {
-    if (!this.pendingGracefulDisconnect) {
-      return;
-    }
-    const outcome: GracefulDisconnectOutcome = {
-      spokeReply: this.gracefulSpokeReply,
-    };
+    if (!this.pendingGraceful) return;
+    const outcome: GracefulDisconnectOutcome = { spokeReply: this.gracefulSpokeReply };
     const callbacks = this.gracefulCallbacks.splice(0);
     this.disconnect();
     for (const cb of callbacks) {
-      try {
-        cb(outcome);
-      } catch {
-        // Isolate subscriber cleanup errors during shutdown.
-      }
+      try { cb(outcome); } catch { /* isolate */ }
     }
   }
 
-  private resolveTokenRequest(): LiveTokenRequest {
-    const raw = this.options.tokenRequest;
-    if (typeof raw === 'function') {
-      return raw();
-    }
-    return raw ?? {};
-  }
-
-  private closeSocketCleanly(): void {
+  private closeSocket(): void {
     const sock = this.ws;
     this.ws = null;
-    if (!sock) {
-      return;
-    }
+    if (!sock) return;
     try {
-      sock.onopen = null;
-      sock.onmessage = null;
-      sock.onerror = null;
-      sock.onclose = null;
-      if (sock.readyState === WS_OPEN || sock.readyState === WS_CONNECTING) {
-        sock.close(1000, 'client_close');
-      }
+      sock.onopen = sock.onmessage = sock.onerror = sock.onclose = null;
+      if (sock.readyState === WS_OPEN || sock.readyState === WS_CONNECTING) sock.close(1000, 'client_close');
     } catch {
       // Ignore close errors.
     }
   }
 
   private async openSession(isReconnect: boolean): Promise<void> {
-    const epoch = ++this.connectionEpoch;
+    const epoch = ++this.epoch;
     this.setupComplete = false;
-    this.clearSetupTimer();
-    this.clearModelSpeechTimers();
-    this.modelSpeechGateActive = false;
+    this.setupTimer = clearTimerRef(this.setupTimer);
+    this.clearModelTimers();
+    this.modelSpeechGateActive = this.modelSpeechHangoverActive = false;
     this.modelTurnComplete = true;
-    this.modelSpeechHangoverActive = false;
-    this.closeSocketCleanly();
+    this.closeSocket();
     this.inFlightToolIds.clear();
     this.cancelledToolIds.clear();
     this.setState(isReconnect ? 'reconnecting' : 'connecting');
 
-    if (this.tokenAbort) {
-      this.tokenAbort.abort();
-    }
-    const abortController = new AbortController();
-    this.tokenAbort = abortController;
+    this.tokenAbort?.abort();
+    const ac = new AbortController();
+    this.tokenAbort = ac;
 
     let tokenResp: LiveTokenResponse;
     try {
-      const tokenReq: LiveTokenRequest = {
-        ...this.resolveTokenRequest(),
-        ...(this.resumptionHandle ? { resumptionHandle: this.resumptionHandle } : {}),
-      };
-      tokenResp = await this.tokenFetcher(tokenReq, abortController.signal);
+      const rawReq = this.options.tokenRequest;
+      const baseReq = typeof rawReq === 'function' ? rawReq() : (rawReq ?? {});
+      tokenResp = await this.tokenFetcher(
+        { ...baseReq, ...(this.resumptionHandle ? { resumptionHandle: this.resumptionHandle } : {}) },
+        ac.signal
+      );
     } catch (err) {
-      if (this.tokenAbort === abortController) {
-        this.tokenAbort = null;
-      }
-      if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-        return;
-      }
+      if (this.tokenAbort === ac) this.tokenAbort = null;
+      if (this.manualDisconnect || this.epoch !== epoch) return;
       const error = err instanceof Error ? err : new Error('Failed to fetch Gemini Live token');
       this.setState('error');
       this.options.onError?.(error);
@@ -1141,12 +658,8 @@ export class GeminiLiveClient {
       throw error;
     }
 
-    if (this.tokenAbort === abortController) {
-      this.tokenAbort = null;
-    }
-    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-      return;
-    }
+    if (this.tokenAbort === ac) this.tokenAbort = null;
+    if (this.manualDisconnect || this.epoch !== epoch) return;
 
     let wsUrl: string;
     try {
@@ -1158,236 +671,135 @@ export class GeminiLiveClient {
       throw error;
     }
 
-    const modelPath = tokenResp.model.startsWith('models/')
-      ? tokenResp.model
-      : `models/${tokenResp.model}`;
+    const modelPath = tokenResp.model.startsWith('models/') ? tokenResp.model : `models/${tokenResp.model}`;
 
     await new Promise<void>((resolve, reject) => {
-      let handshakeSettled = false;
-      const resolveHandshake = (): void => {
-        if (!handshakeSettled) {
-          handshakeSettled = true;
-          this.pendingHandshakeResolve = null;
-          this.clearSetupTimer();
-          resolve();
-        }
+      let settled = false;
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        this.pendingHandshakeResolve = null;
+        this.setupTimer = clearTimerRef(this.setupTimer);
+        if (err) reject(err);
+        else resolve();
       };
-      const rejectHandshake = (error: Error): void => {
-        if (!handshakeSettled) {
-          handshakeSettled = true;
-          this.pendingHandshakeResolve = null;
-          this.clearSetupTimer();
-          reject(error);
-        }
-      };
-      this.pendingHandshakeResolve = resolveHandshake;
+      this.pendingHandshakeResolve = () => finish();
 
       let ws: WebSocket;
       try {
-        ws = this.webSocketFactory(wsUrl);
+        ws = this.wsFactory(wsUrl);
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Failed to open Gemini Live socket');
         this.setState('error');
         this.options.onError?.(error);
-        rejectHandshake(error);
+        finish(error);
         return;
       }
-
       this.ws = ws;
 
       this.setupTimer = globalThis.setTimeout(() => {
-        if (this.connectionEpoch !== epoch || this.setupComplete) {
-          return;
-        }
-        this.closeSocketCleanly();
-        const timeoutErr = new Error('Gemini Live setup handshake timed out');
+        if (this.epoch !== epoch || this.setupComplete) return;
+        this.closeSocket();
+        const err = new Error('Gemini Live setup handshake timed out');
         this.setState('error');
-        this.options.onError?.(timeoutErr);
-        rejectHandshake(timeoutErr);
+        this.options.onError?.(err);
+        finish(err);
       }, SETUP_TIMEOUT_MS);
 
       ws.onopen = () => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        const setupObj: Record<string, unknown> = {
-          model: modelPath,
-        };
-        if (this.resumptionHandle) {
-          setupObj.sessionResumption = { handle: this.resumptionHandle };
-        }
+        if (this.manualDisconnect || this.epoch !== epoch || this.ws !== ws) return;
+        const setup: Record<string, unknown> = { model: modelPath };
+        if (this.resumptionHandle) setup.sessionResumption = { handle: this.resumptionHandle };
         try {
-          ws.send(JSON.stringify({ setup: setupObj }));
+          ws.send(JSON.stringify({ setup }));
         } catch (err) {
           const error = err instanceof Error ? err : new Error('Failed to send Gemini Live setup');
           this.setState('error');
           this.options.onError?.(error);
-          rejectHandshake(error);
+          finish(error);
         }
       };
 
-      ws.onmessage = (event: MessageEvent) => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        this.enqueueRawServerMessage(event.data, epoch, ws, resolveHandshake);
+      ws.onmessage = (ev: MessageEvent) => {
+        if (this.manualDisconnect || this.epoch !== epoch || this.ws !== ws) return;
+        this.enqueueRawMessage(ev.data, epoch, ws, () => finish());
       };
 
       ws.onerror = () => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        if (!this.setupComplete) {
-          const error = new Error('Gemini Live WebSocket connection error');
-          this.options.onError?.(error);
+        if (!this.manualDisconnect && this.epoch === epoch && this.ws === ws && !this.setupComplete) {
+          this.options.onError?.(new Error('Gemini Live WebSocket connection error'));
         }
       };
 
       ws.onclose = () => {
-        if (this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
+        if (this.epoch !== epoch || this.ws !== ws) return;
         this.ws = null;
-        this.clearSetupTimer();
-        const wasSetupComplete = this.setupComplete;
+        this.setupTimer = clearTimerRef(this.setupTimer);
+        const wasComplete = this.setupComplete;
         this.setupComplete = false;
-
-        if (this.pendingGracefulDisconnect) {
-          resolveHandshake();
-          this.gracefulWaitingForToolResponse = false;
-          this.gracefulFinalizeWhenAudioDrains = true;
-          if (this.activeOutputSources.size === 0) {
-            this.finalizeGracefulDisconnect();
-          }
+        if (this.pendingGraceful) {
+          finish();
+          this.gracefulWaitTool = false;
+          this.gracefulFinalizeOnDrain = true;
+          if (this.activeOutputSources.size === 0) this.finalizeGracefulDisconnect();
           return;
         }
-
         this.stopAllOutputAudio();
-
         if (this.manualDisconnect) {
-          resolveHandshake();
+          finish();
           return;
         }
-
-        if (!wasSetupComplete && !isReconnect) {
-          const error = new Error('Gemini Live socket closed before setupComplete');
+        if (!wasComplete && !isReconnect) {
+          const err = new Error('Gemini Live socket closed before setupComplete');
           this.setState('error');
-          this.options.onError?.(error);
-          rejectHandshake(error);
+          this.options.onError?.(err);
+          finish(err);
           return;
         }
-
-        resolveHandshake();
+        finish();
         this.scheduleReconnect(false);
       };
     });
   }
 
   private scheduleReconnect(immediate: boolean): void {
-    if (this.manualDisconnect || this.reconnectTimer !== null) {
-      return;
-    }
-
-    if (!immediate && this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+    if (this.manualDisconnect || this.reconnectTimer !== null) return;
+    if (!immediate && this.reconnectAttempt >= MAX_RECONNECTS) {
       this.setState('error');
       this.options.onError?.(new Error('Gemini Live reconnect attempts exhausted'));
       return;
     }
-
-    const delayMs = immediate
-      ? GO_AWAY_RECONNECT_DELAY_MS
-      : Math.min(RECONNECT_MAX_DELAY_MS, RECONNECT_BASE_DELAY_MS * 2 ** this.reconnectAttempt);
-    if (!immediate) {
-      this.reconnectAttempt += 1;
-    } else {
-      this.reconnectAttempt = 0;
-    }
-
+    const delayMs = immediate ? 40 : Math.min(10_000, 400 * 2 ** this.reconnectAttempt);
+    this.reconnectAttempt = immediate ? 0 : this.reconnectAttempt + 1;
     this.setState('reconnecting');
     this.reconnectTimer = globalThis.setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.manualDisconnect) {
-        return;
-      }
+      if (this.manualDisconnect) return;
       void this.openSession(true).catch(() => {
-        if (!this.manualDisconnect && this.reconnectTimer === null) {
-          this.scheduleReconnect(false);
-        }
+        if (!this.manualDisconnect && this.reconnectTimer === null) this.scheduleReconnect(false);
       });
     }, delayMs);
   }
 
-  private enqueueRawServerMessage(
-    rawData: unknown,
-    epoch: number,
-    ws: WebSocket,
-    onSetupComplete: () => void
-  ): void {
-    if (typeof rawData === 'string') {
-      this.messageQueue = this.messageQueue.then(() => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        this.parseAndDispatchMessage(rawData, epoch, ws, onSetupComplete);
-      });
-      return;
-    }
-
-    if (rawData instanceof ArrayBuffer) {
-      const text = new TextDecoder('utf-8').decode(rawData);
-      this.messageQueue = this.messageQueue.then(() => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        this.parseAndDispatchMessage(text, epoch, ws, onSetupComplete);
-      });
-      return;
-    }
-
-    if (ArrayBuffer.isView(rawData)) {
-      const view = new Uint8Array(rawData.buffer, rawData.byteOffset, rawData.byteLength);
-      const text = new TextDecoder('utf-8').decode(view);
-      this.messageQueue = this.messageQueue.then(() => {
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        this.parseAndDispatchMessage(text, epoch, ws, onSetupComplete);
-      });
-      return;
-    }
-
-    if (typeof Blob !== 'undefined' && rawData instanceof Blob) {
-      this.messageQueue = this.messageQueue.then(async () => {
-        let text: string;
-        try {
-          text = await rawData.text();
-        } catch {
-          return;
-        }
-        if (this.manualDisconnect || this.connectionEpoch !== epoch || this.ws !== ws) {
-          return;
-        }
-        this.parseAndDispatchMessage(text, epoch, ws, onSetupComplete);
-      });
-    }
-  }
-
-  private parseAndDispatchMessage(
-    text: string,
-    epoch: number,
-    ws: WebSocket,
-    onSetupComplete: () => void
-  ): void {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return;
-    }
-    if (!isPlainRecord(parsed)) {
-      return;
-    }
-    this.handleServerMessage(parsed, epoch, ws, onSetupComplete);
+  private enqueueRawMessage(raw: unknown, epoch: number, ws: WebSocket, onSetupComplete: () => void): void {
+    this.messageQueue = this.messageQueue.then(async () => {
+      let text: string | null = null;
+      if (typeof raw === 'string') text = raw;
+      else if (raw instanceof ArrayBuffer) text = new TextDecoder('utf-8').decode(raw);
+      else if (ArrayBuffer.isView(raw)) {
+        text = new TextDecoder('utf-8').decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+      } else if (typeof Blob !== 'undefined' && raw instanceof Blob) {
+        text = await raw.text().catch(() => null);
+      }
+      if (!text || this.manualDisconnect || this.epoch !== epoch || this.ws !== ws) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (isPlainRecord(parsed)) this.handleServerMessage(parsed, epoch, ws, onSetupComplete);
+    });
   }
 
   private handleServerMessage(
@@ -1396,7 +808,6 @@ export class GeminiLiveClient {
     ws: WebSocket,
     onSetupComplete: () => void
   ): void {
-    // 1. Handshake completion
     if ('setupComplete' in msg && msg.setupComplete !== undefined) {
       this.setupComplete = true;
       this.reconnectAttempt = 0;
@@ -1405,102 +816,66 @@ export class GeminiLiveClient {
       void this.ensureMicCaptureStarted(epoch);
     }
 
-    // 2. Session resumption handle update
     if (isPlainRecord(msg.sessionResumptionUpdate)) {
-      const update = msg.sessionResumptionUpdate;
-      if (
-        update.resumable === true &&
-        typeof update.newHandle === 'string' &&
-        update.newHandle.trim().length > 0
-      ) {
-        this.resumptionHandle = update.newHandle.trim();
+      const { resumable, newHandle } = msg.sessionResumptionUpdate;
+      if (resumable === true && typeof newHandle === 'string' && newHandle.trim()) {
+        this.resumptionHandle = newHandle.trim();
       }
     }
 
-    // 3. Server goAway notice -> graceful reconnect with saved resumption handle (unless shutting down)
     if (isPlainRecord(msg.goAway)) {
       this.setupComplete = false;
-      this.closeSocketCleanly();
-      if (this.pendingGracefulDisconnect) {
-        this.gracefulWaitingForToolResponse = false;
-        this.gracefulFinalizeWhenAudioDrains = true;
-        if (this.activeOutputSources.size === 0) {
-          this.finalizeGracefulDisconnect();
-        }
+      this.closeSocket();
+      if (this.pendingGraceful) {
+        this.gracefulWaitTool = false;
+        this.gracefulFinalizeOnDrain = true;
+        if (this.activeOutputSources.size === 0) this.finalizeGracefulDisconnect();
         return;
       }
       this.scheduleReconnect(true);
       return;
     }
 
-    // 4. Server content (instant barge-in, 24 kHz audio parts, transcripts)
-    if (isPlainRecord(msg.serverContent)) {
-      this.handleServerContent(msg.serverContent);
-    }
+    if (isPlainRecord(msg.serverContent)) this.handleServerContent(msg.serverContent);
 
-    // 5. Async tool cancellations (process before/alongside tool calls)
     if (isPlainRecord(msg.toolCallCancellation) && Array.isArray(msg.toolCallCancellation.ids)) {
-      for (const rawId of msg.toolCallCancellation.ids) {
-        if (typeof rawId === 'string' && rawId.length > 0) {
-          this.cancelledToolIds.add(rawId);
-          this.inFlightToolIds.delete(rawId);
+      for (const id of msg.toolCallCancellation.ids) {
+        if (typeof id === 'string' && id) {
+          this.cancelledToolIds.add(id);
+          this.inFlightToolIds.delete(id);
         }
       }
     }
 
-    // 6. Async NON_BLOCKING tool calls (skip once graceful disconnect is already underway)
-    if (
-      !this.pendingGracefulDisconnect &&
-      isPlainRecord(msg.toolCall) &&
-      Array.isArray(msg.toolCall.functionCalls)
-    ) {
+    if (!this.pendingGraceful && isPlainRecord(msg.toolCall) && Array.isArray(msg.toolCall.functionCalls)) {
       this.handleToolCalls(msg.toolCall.functionCalls, epoch, ws);
     }
   }
 
   private handleServerContent(content: Record<string, unknown>): void {
-    // Instant barge-in: stop all active/queued output buffers immediately.
     if (content.interrupted === true) {
       this.modelTurnComplete = true;
       this.stopAllOutputAudio();
-      if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
+      if (this.pendingGraceful && !this.gracefulWaitTool) {
         this.finalizeGracefulDisconnect();
         return;
       }
     }
 
-    // Iterate ALL parts in modelTurn.parts (never only parts[0]!).
     if (isPlainRecord(content.modelTurn) && Array.isArray(content.modelTurn.parts)) {
       for (const part of content.modelTurn.parts) {
-        if (!isPlainRecord(part) || !isPlainRecord(part.inlineData)) {
-          continue;
-        }
-        const data = part.inlineData.data;
-        if (typeof data !== 'string' || data.length === 0) {
-          continue;
-        }
-        const mime = part.inlineData.mimeType;
-        if (typeof mime === 'string' && !mime.toLowerCase().startsWith('audio/pcm')) {
-          continue;
-        }
-        const sampleRate = parseSampleRateFromMime(mime, GEMINI_LIVE_CONSTANTS.OUTPUT_SAMPLE_RATE_HZ);
-        this.scheduleOutputAudioChunk(data, sampleRate);
+        if (!isPlainRecord(part) || !isPlainRecord(part.inlineData)) continue;
+        const { data, mimeType } = part.inlineData;
+        if (typeof data !== 'string' || !data) continue;
+        if (typeof mimeType === 'string' && !mimeType.toLowerCase().startsWith('audio/pcm')) continue;
+        this.scheduleOutputAudioChunk(data, parseSampleRate(mimeType, GEMINI_LIVE_CONSTANTS.OUTPUT_SAMPLE_RATE_HZ));
       }
     }
 
-    if (
-      isPlainRecord(content.inputTranscription) &&
-      typeof content.inputTranscription.text === 'string' &&
-      content.inputTranscription.text.length > 0
-    ) {
+    if (isPlainRecord(content.inputTranscription) && typeof content.inputTranscription.text === 'string' && content.inputTranscription.text) {
       this.options.onUserTranscript?.(content.inputTranscription.text);
     }
-
-    if (
-      isPlainRecord(content.outputTranscription) &&
-      typeof content.outputTranscription.text === 'string' &&
-      content.outputTranscription.text.length > 0
-    ) {
+    if (isPlainRecord(content.outputTranscription) && typeof content.outputTranscription.text === 'string' && content.outputTranscription.text) {
       this.options.onModelTranscript?.(content.outputTranscription.text);
     }
 
@@ -1510,15 +885,10 @@ export class GeminiLiveClient {
         this.releaseModelSpeechGate(true);
         this.setModelSpeaking(false);
       }
-      if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
-        if (this.gracefulIdleTimer !== null) {
-          globalThis.clearTimeout(this.gracefulIdleTimer);
-          this.gracefulIdleTimer = null;
-        }
-        this.gracefulFinalizeWhenAudioDrains = true;
-        if (this.activeOutputSources.size === 0) {
-          this.scheduleGracefulPostAudioFinalize();
-        }
+      if (this.pendingGraceful && !this.gracefulWaitTool) {
+        this.gracefulIdleTimer = clearTimerRef(this.gracefulIdleTimer);
+        this.gracefulFinalizeOnDrain = true;
+        if (this.activeOutputSources.size === 0) this.scheduleGracefulPostAudio();
       }
       this.options.onTurnComplete?.();
     }
@@ -1526,197 +896,115 @@ export class GeminiLiveClient {
 
   private handleToolCalls(rawCalls: readonly unknown[], epoch: number, ws: WebSocket): void {
     for (const item of rawCalls) {
-      if (!isPlainRecord(item)) {
-        continue;
-      }
+      if (!isPlainRecord(item)) continue;
       const id = typeof item.id === 'string' ? item.id : '';
       const name = typeof item.name === 'string' ? item.name : '';
-      if (id.length === 0 || name.length === 0) {
-        continue;
-      }
-      const args = isPlainRecord(item.args) ? item.args : {};
-
-      if (this.cancelledToolIds.has(id)) {
-        this.cancelledToolIds.delete(id);
-        continue;
-      }
+      if (!id || !name) continue;
+      if (this.cancelledToolIds.delete(id)) continue;
 
       this.inFlightToolIds.add(id);
-      const call: GeminiLiveToolCall = { id, name, args };
+      const call: GeminiLiveToolCall = { id, name, args: isPlainRecord(item.args) ? item.args : {} };
 
       void (async () => {
         let out: GeminiLiveToolResult;
         try {
-          if (this.options.onToolCall) {
-            out = await this.options.onToolCall(call);
-          } else {
-            out = { result: { error: `No handler registered for tool ${name}` } };
-          }
+          out = this.options.onToolCall
+            ? await this.options.onToolCall(call)
+            : { result: { error: `No handler registered for tool ${name}` } };
         } catch (err) {
-          out = {
-            result: {
-              error: err instanceof Error ? err.message : 'Tool execution failed',
-            },
-          };
+          out = { result: { error: err instanceof Error ? err.message : 'Tool execution failed' } };
         }
-
         this.inFlightToolIds.delete(id);
-
-        if (this.cancelledToolIds.has(id)) {
-          this.cancelledToolIds.delete(id);
-          this.onGracefulToolResponseSent(out.scheduling, false);
+        if (this.cancelledToolIds.delete(id) || this.manualDisconnect || this.epoch !== epoch || this.ws !== ws || ws.readyState !== WS_OPEN) {
+          this.onGracefulToolDone(out.scheduling, false);
           return;
         }
-
-        if (
-          this.manualDisconnect ||
-          this.connectionEpoch !== epoch ||
-          this.ws !== ws ||
-          ws.readyState !== WS_OPEN
-        ) {
-          this.onGracefulToolResponseSent(out.scheduling, false);
-          return;
-        }
-
-        const fnResp: Record<string, unknown> = {
-          id,
-          name,
-          response: out.result,
-        };
-        if (out.scheduling) {
-          fnResp.scheduling = out.scheduling;
-        }
-
         let sent = false;
         try {
-          ws.send(
-            JSON.stringify({
-              toolResponse: {
-                functionResponses: [fnResp],
-              },
-            })
-          );
+          ws.send(JSON.stringify({
+            toolResponse: {
+              functionResponses: [{ id, name, response: out.result, ...(out.scheduling ? { scheduling: out.scheduling } : {}) }],
+            },
+          }));
           sent = true;
         } catch {
           // Ignore send failure on closing socket.
         }
-        this.onGracefulToolResponseSent(out.scheduling, sent);
+        this.onGracefulToolDone(out.scheduling, sent);
       })();
     }
   }
 
   private ensureOutputAudioContext(): AudioContext | null {
-    if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') {
-      return this.outputAudioCtx;
-    }
-    const created = this.options.audioContextFactory
-      ? this.options.audioContextFactory()
-      : createBrowserAudioContext();
-    this.outputAudioCtx = created;
-    return created;
+    if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') return this.outputAudioCtx;
+    this.outputAudioCtx = this.options.audioContextFactory ? this.options.audioContextFactory() : createBrowserAudioContext();
+    return this.outputAudioCtx;
   }
 
   private scheduleOutputAudioChunk(base64Pcm: string, sampleRate: number): void {
     const bytes = base64ToUint8Array(base64Pcm);
-    if (bytes.byteLength < 2) {
-      return;
-    }
-    const samples = decodePcm16LeToFloat32(bytes);
-    if (samples.length === 0) {
-      return;
-    }
+    if (bytes.byteLength < 2) return;
+    const { samples } = decodePcm16OrWavToFloat32(bytes, sampleRate, false);
+    if (samples.length === 0) return;
 
     const ctx = this.ensureOutputAudioContext();
-    if (!ctx || ctx.state === 'closed') {
-      return;
-    }
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      void ctx.resume().catch(() => undefined);
-    }
-    if (ctx.state !== 'running') {
-      return;
-    }
+    if (!ctx || ctx.state === 'closed') return;
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') void ctx.resume().catch(() => undefined);
+    if (ctx.state !== 'running') return;
 
     let source: AudioBufferSourceNode | null = null;
-    const prevNextPlayTime = this.nextPlayTime;
+    const prevNext = this.nextPlayTime;
     try {
       const buffer = ctx.createBuffer(1, samples.length, sampleRate);
       buffer.copyToChannel(samples, 0);
-
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
 
-      const leadSec = this.activeOutputSources.size === 0 ? 0.06 : 0.015;
-      const startAt = Math.max(ctx.currentTime + leadSec, this.nextPlayTime);
+      const startAt = Math.max(ctx.currentTime + (this.activeOutputSources.size === 0 ? 0.06 : 0.015), this.nextPlayTime);
       this.nextPlayTime = startAt + buffer.duration;
-
       this.enterModelSpeechGate();
       this.activeOutputSources.add(source);
-      if (this.pendingGracefulDisconnect) {
+      if (this.pendingGraceful) {
         this.gracefulSpokeReply = true;
-        if (this.gracefulIdleTimer !== null) {
-          globalThis.clearTimeout(this.gracefulIdleTimer);
-          this.gracefulIdleTimer = null;
-        }
-        if (this.gracefulPostAudioTimer !== null) {
-          globalThis.clearTimeout(this.gracefulPostAudioTimer);
-          this.gracefulPostAudioTimer = null;
-        }
+        this.gracefulIdleTimer = clearTimerRef(this.gracefulIdleTimer);
+        this.gracefulPostAudioTimer = clearTimerRef(this.gracefulPostAudioTimer);
       }
 
-      const boundSource = source;
-      boundSource.onended = () => {
-        try {
-          boundSource.disconnect();
-        } catch {
-          // Ignore disconnect errors.
-        }
-        this.activeOutputSources.delete(boundSource);
-        if (this.activeOutputSources.size === 0) {
-          this.nextPlayTime = 0;
-          if (this.modelTurnComplete) {
+      const bound = source;
+      bound.onended = () => {
+        try { bound.disconnect(); } catch { /* ignore */ }
+        this.activeOutputSources.delete(bound);
+        if (this.activeOutputSources.size > 0) return;
+        this.nextPlayTime = 0;
+        if (this.modelTurnComplete || (this.pendingGraceful && this.gracefulFinalizeOnDrain)) {
+          this.releaseModelSpeechGate(true);
+          this.setModelSpeaking(false);
+          if (this.pendingGraceful && this.gracefulFinalizeOnDrain) this.scheduleGracefulPostAudio();
+        } else if (this.modelTurnDrainTimer === null) {
+          this.modelTurnDrainTimer = globalThis.setTimeout(() => {
+            this.modelTurnDrainTimer = null;
+            if (this.activeOutputSources.size > 0) return;
+            this.modelTurnComplete = true;
             this.releaseModelSpeechGate(true);
             this.setModelSpeaking(false);
-            if (this.pendingGracefulDisconnect && this.gracefulFinalizeWhenAudioDrains) {
-              this.scheduleGracefulPostAudioFinalize();
+            if (this.pendingGraceful && !this.gracefulWaitTool) {
+              this.gracefulFinalizeOnDrain = true;
+              this.scheduleGracefulPostAudio();
             }
-          } else if (this.pendingGracefulDisconnect && this.gracefulFinalizeWhenAudioDrains) {
-            this.releaseModelSpeechGate(true);
-            this.setModelSpeaking(false);
-            this.scheduleGracefulPostAudioFinalize();
-          } else if (this.modelTurnDrainTimer === null) {
-            this.modelTurnDrainTimer = globalThis.setTimeout(() => {
-              this.modelTurnDrainTimer = null;
-              if (this.activeOutputSources.size === 0) {
-                this.modelTurnComplete = true;
-                this.releaseModelSpeechGate(true);
-                this.setModelSpeaking(false);
-                if (this.pendingGracefulDisconnect && !this.gracefulWaitingForToolResponse) {
-                  this.gracefulFinalizeWhenAudioDrains = true;
-                  this.scheduleGracefulPostAudioFinalize();
-                }
-              }
-            }, MODEL_TURN_DRAIN_FALLBACK_MS);
-          }
+          }, MODEL_TURN_DRAIN_MS);
         }
       };
 
-      boundSource.start(startAt);
-      if (this.activeOutputSources.size > 0) {
-        this.setModelSpeaking(true);
-      }
+      bound.start(startAt);
+      if (this.activeOutputSources.size > 0) this.setModelSpeaking(true);
     } catch {
       if (source) {
         source.onended = null;
-        try {
-          source.disconnect();
-        } catch {
-          // Ignore disconnect errors.
-        }
+        try { source.disconnect(); } catch { /* ignore */ }
         this.activeOutputSources.delete(source);
       }
-      this.nextPlayTime = prevNextPlayTime;
+      this.nextPlayTime = prevNext;
       if (this.activeOutputSources.size === 0) {
         this.nextPlayTime = 0;
         this.setModelSpeaking(false);
@@ -1725,18 +1013,9 @@ export class GeminiLiveClient {
   }
 
   private stopAllOutputAudio(): void {
-    for (const source of this.activeOutputSources) {
-      try {
-        source.onended = null;
-        source.stop();
-      } catch {
-        // Ignore already-stopped source.
-      }
-      try {
-        source.disconnect();
-      } catch {
-        // Ignore disconnect error.
-      }
+    for (const src of this.activeOutputSources) {
+      try { src.onended = null; src.stop(); } catch { /* ignore */ }
+      try { src.disconnect(); } catch { /* ignore */ }
     }
     this.activeOutputSources.clear();
     this.nextPlayTime = 0;
@@ -1746,24 +1025,18 @@ export class GeminiLiveClient {
   }
 
   private closeOutputAudioContext(): void {
-    if (this.outputAudioCtx) {
-      const ctx = this.outputAudioCtx;
-      this.outputAudioCtx = null;
-      if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
-        void ctx.close().catch(() => undefined);
-      }
-    }
+    const ctx = this.outputAudioCtx;
+    this.outputAudioCtx = null;
+    if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') void ctx.close().catch(() => undefined);
   }
 
-  private handleMicCaptureFailure(error: Error, epoch: number): void {
-    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-      return;
-    }
-    this.connectionEpoch += 1;
+  private failMic(error: Error, epoch: number): void {
+    if (this.manualDisconnect || this.epoch !== epoch) return;
+    this.epoch += 1;
     this.setupComplete = false;
-    this.clearReconnectTimer();
-    this.clearSetupTimer();
-    this.closeSocketCleanly();
+    this.reconnectTimer = clearTimerRef(this.reconnectTimer);
+    this.setupTimer = clearTimerRef(this.setupTimer);
+    this.closeSocket();
     this.stopAllOutputAudio();
     this.teardownMicCapture();
     this.setState('error');
@@ -1771,163 +1044,90 @@ export class GeminiLiveClient {
   }
 
   private async ensureMicCaptureStarted(epoch: number): Promise<void> {
-    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-      return;
-    }
-    if (this.micStream !== null) {
+    if (this.manualDisconnect || this.epoch !== epoch) return;
+    if (this.micStream) {
       this.syncWorkletGate();
-      if (!this.pendingGracefulDisconnect && this.isConnected()) {
-        this.options.onMicReady?.();
-      }
+      if (!this.pendingGraceful && this.isConnected()) this.options.onMicReady?.();
       return;
     }
-    if (this.micStartingPromise) {
-      return this.micStartingPromise;
-    }
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function'
-    ) {
-      this.handleMicCaptureFailure(
-        new Error('Microphone capture is unavailable on this device.'),
-        epoch
-      );
+    if (this.micStarting) return this.micStarting;
+    if (typeof navigator === 'undefined' || typeof navigator.mediaDevices?.getUserMedia !== 'function') {
+      this.failMic(new Error('Microphone capture is unavailable on this device.'), epoch);
       return;
     }
-
-    const startPromise = this.startMicCapture(epoch).finally(() => {
-      if (this.micStartingPromise === startPromise) {
-        this.micStartingPromise = null;
-      }
+    const p = this.startMicCapture(epoch).finally(() => {
+      if (this.micStarting === p) this.micStarting = null;
     });
-    this.micStartingPromise = startPromise;
-    await startPromise;
-
-    if (
-      !this.manualDisconnect &&
-      !this.pendingGracefulDisconnect &&
-      this.connectionEpoch === epoch &&
-      this.isConnected() &&
-      this.micStream !== null
-    ) {
+    this.micStarting = p;
+    await p;
+    if (!this.manualDisconnect && !this.pendingGraceful && this.epoch === epoch && this.isConnected() && this.micStream) {
       this.options.onMicReady?.();
     }
   }
 
   private async startMicCapture(epoch: number): Promise<void> {
-    // WebKit rejects getUserMedia({ audio }) with InvalidStateError, without showing the permission
-    // prompt, while navigator.audioSession.type is 'playback' (set by the tactile engine on touch).
-    this.releaseCaptureAudioSession ??= acquireCaptureAudioSession();
-
+    this.releaseCaptureSession ??= acquireCaptureAudioSession();
     await refreshExternalAudioMirrorState();
-    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-      return;
-    }
-    const bypassCommMode = isExternalAudioMirrorActive();
+    if (this.manualDisconnect || this.epoch !== epoch) return;
 
+    const bypassComm = isExternalAudioMirrorActive();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: !bypassCommMode,
-          noiseSuppression: !bypassCommMode,
-          autoGainControl: !bypassCommMode,
+          echoCancellation: !bypassComm,
+          noiseSuppression: !bypassComm,
+          autoGainControl: !bypassComm,
           channelCount: 1,
           sampleRate: { ideal: GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ },
         },
       });
     } catch (primaryErr) {
-      const errName = primaryErr instanceof Error ? primaryErr.name : '';
-      const canFallback =
-        errName === 'OverconstrainedError' ||
-        errName === 'NotFoundError' ||
-        errName === 'NotReadableError' ||
-        errName === 'AbortError';
-      if (!canFallback) {
-        this.handleMicCaptureFailure(
-          primaryErr instanceof Error ? primaryErr : new Error('Microphone permission denied'),
-          epoch
-        );
+      const name = primaryErr instanceof Error ? primaryErr.name : '';
+      if (!['OverconstrainedError', 'NotFoundError', 'NotReadableError', 'AbortError'].includes(name)) {
+        this.failMic(primaryErr instanceof Error ? primaryErr : new Error('Microphone permission denied'), epoch);
         return;
       }
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: bypassCommMode
-            ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-            : true,
+          audio: bypassComm ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true,
         });
       } catch (fallbackErr) {
-        this.handleMicCaptureFailure(
-          fallbackErr instanceof Error ? fallbackErr : new Error('Microphone capture failed'),
-          epoch
-        );
+        this.failMic(fallbackErr instanceof Error ? fallbackErr : new Error('Microphone capture failed'), epoch);
         return;
       }
     }
 
-    if (this.manualDisconnect || this.connectionEpoch !== epoch) {
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
+    if (this.manualDisconnect || this.epoch !== epoch) {
+      for (const track of stream.getTracks()) track.stop();
       return;
     }
 
     this.micStream = stream;
-    this.micCapturedForExternalMirror = bypassCommMode;
-
-    // Active capture lifts WebKit's autoplay gate, so resume playback now and the opening
-    // greeting is audible even when the original resume ran outside a user activation.
+    this.micForExternalMirror = bypassComm;
     this.primeOutputAudio();
 
-    // Prefer native 16 kHz AudioContext so Chromium/Android WebView uses its native polyphase
-    // sinc resampler when supported; fall back to hardware rate + worklet Butterworth anti-aliasing.
     const ctx = this.options.audioContextFactory
       ? this.options.audioContextFactory()
       : createBrowserAudioContext(GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ);
-    if (!ctx) {
-      return;
-    }
+    if (!ctx) return;
     this.inputAudioCtx = ctx;
-
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        await ctx.resume();
-      } catch {
-        // Ignore resume rejection if awaiting user gesture.
-      }
-    }
-
-    if (this.manualDisconnect || this.inputAudioCtx !== ctx) {
-      return;
-    }
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') await ctx.resume().catch(() => undefined);
+    if (this.manualDisconnect || this.inputAudioCtx !== ctx) return;
 
     const source = ctx.createMediaStreamSource(stream);
     this.micSource = source;
 
-    // Preferred path: static CSP-compliant AudioWorklet (`/worklets/live-mic-capture.js`)
-    if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof AudioWorkletNode !== 'undefined') {
+    if (typeof ctx.audioWorklet?.addModule === 'function' && typeof AudioWorkletNode !== 'undefined') {
       try {
         await ctx.audioWorklet.addModule(LIVE_WORKLET_URL);
-        if (this.manualDisconnect || this.inputAudioCtx !== ctx) {
-          return;
-        }
-        const worklet = new AudioWorkletNode(ctx, LIVE_WORKLET_NAME, {
-          numberOfInputs: 1,
-          numberOfOutputs: 0,
-          channelCount: 1,
-        });
-        worklet.port.onmessage = (event: MessageEvent<{ pcm16?: ArrayBuffer | Int16Array }>) => {
-          const payload = event.data?.pcm16;
-          if (!payload) {
-            return;
-          }
-          if (payload instanceof ArrayBuffer) {
-            this.forwardMicPcm16(new Uint8Array(payload));
-          } else if (ArrayBuffer.isView(payload)) {
-            this.forwardMicPcm16(
-              new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength)
-            );
+        if (this.manualDisconnect || this.inputAudioCtx !== ctx) return;
+        const worklet = new AudioWorkletNode(ctx, LIVE_WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1 });
+        worklet.port.onmessage = (ev: MessageEvent<{ pcm16?: ArrayBuffer | Int16Array }>) => {
+          const payload = ev.data?.pcm16;
+          if (payload instanceof ArrayBuffer) this.forwardMicPcm16(new Uint8Array(payload));
+          else if (payload && ArrayBuffer.isView(payload)) {
+            this.forwardMicPcm16(new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength));
           }
         };
         source.connect(worklet);
@@ -1935,53 +1135,27 @@ export class GeminiLiveClient {
         this.syncWorkletGate();
         return;
       } catch {
-        // Fall through to safe ScriptProcessor fallback when AudioWorklet is unavailable.
+        // Fall through to ScriptProcessor fallback.
       }
     }
 
-    if (this.manualDisconnect || this.inputAudioCtx !== ctx) {
-      return;
-    }
-
-    // Safe fallback if AudioWorklet is unavailable
-    if (typeof ctx.createScriptProcessor === 'function') {
-      this.attachScriptProcessorFallback(ctx, source);
-    }
-  }
-
-  private attachScriptProcessorFallback(ctx: AudioContext, source: MediaStreamAudioSourceNode): void {
+    if (this.manualDisconnect || this.inputAudioCtx !== ctx || typeof ctx.createScriptProcessor !== 'function') return;
     const processor = ctx.createScriptProcessor(2048, 1, 1);
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
-
-    const resampler = new MicPcmResampler(
-      ctx.sampleRate,
-      GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ,
-      FALLBACK_CHUNK_SAMPLES
-    );
+    const resampler = new MicPcmResampler(ctx.sampleRate, GEMINI_LIVE_CONSTANTS.INPUT_SAMPLE_RATE_HZ, FALLBACK_CHUNK_SAMPLES);
     let wasGated = false;
-
     processor.onaudioprocess = (ev: AudioProcessingEvent) => {
       if (this.manualDisconnect || this.isMicGated()) {
-        if (!wasGated) {
-          resampler.reset(false);
-          wasGated = true;
-        }
+        if (!wasGated) { resampler.reset(false); wasGated = true; }
         return;
       }
-      if (wasGated) {
-        wasGated = false;
-        resampler.armUnmuteFade();
-      }
-      const channels: Float32Array[] = [];
-      for (let c = 0; c < ev.inputBuffer.numberOfChannels; c += 1) {
-        channels.push(ev.inputBuffer.getChannelData(c));
-      }
+      if (wasGated) { wasGated = false; resampler.armUnmuteFade(); }
+      const channels = Array.from({ length: ev.inputBuffer.numberOfChannels }, (_, c) => ev.inputBuffer.getChannelData(c));
       resampler.pushChannels(channels, (ready) => {
         this.forwardMicPcm16(new Uint8Array(ready.buffer, ready.byteOffset, ready.byteLength));
       });
     };
-
     source.connect(processor);
     processor.connect(silentGain);
     silentGain.connect(ctx.destination);
@@ -1990,29 +1164,13 @@ export class GeminiLiveClient {
   }
 
   private forwardMicPcm16(bytes: Uint8Array): void {
-    if (
-      this.manualDisconnect ||
-      !this.setupComplete ||
-      !this.ws ||
-      this.ws.readyState !== WS_OPEN ||
-      this.isMicGated() ||
-      bytes.byteLength === 0
-    ) {
+    if (this.manualDisconnect || !this.setupComplete || this.ws?.readyState !== WS_OPEN || this.isMicGated() || bytes.byteLength === 0) {
       return;
     }
     try {
-      this.ws.send(
-        JSON.stringify({
-          realtimeInput: {
-            audio: {
-              data: bytesToBase64(bytes),
-              mimeType: 'audio/pcm;rate=16000',
-            },
-          },
-        })
-      );
+      this.ws.send(JSON.stringify({ realtimeInput: { audio: { data: bytesToBase64(bytes), mimeType: 'audio/pcm;rate=16000' } } }));
     } catch {
-      // Ignore send failure; socket close triggers reconnect.
+      // Socket close handler manages reconnect.
     }
   }
 
@@ -2022,63 +1180,27 @@ export class GeminiLiveClient {
         this.micWorklet.port.onmessage = null;
         this.micWorklet.port.postMessage({ type: 'stop' });
         this.micWorklet.disconnect();
-      } catch {
-        // Ignore worklet teardown error.
-      }
+      } catch { /* ignore */ }
       this.micWorklet = null;
     }
-
     if (this.micScriptProcessor) {
-      try {
-        this.micScriptProcessor.onaudioprocess = null;
-        this.micScriptProcessor.disconnect();
-      } catch {
-        // Ignore processor disconnect error.
-      }
+      try { this.micScriptProcessor.onaudioprocess = null; this.micScriptProcessor.disconnect(); } catch { /* ignore */ }
       this.micScriptProcessor = null;
     }
-
-    if (this.micSilentGain) {
-      try {
-        this.micSilentGain.disconnect();
-      } catch {
-        // Ignore gain disconnect error.
-      }
-      this.micSilentGain = null;
+    for (const node of [this.micSilentGain, this.micSource]) {
+      if (node) try { node.disconnect(); } catch { /* ignore */ }
     }
-
-    if (this.micSource) {
-      try {
-        this.micSource.disconnect();
-      } catch {
-        // Ignore source disconnect error.
-      }
-      this.micSource = null;
-    }
-
+    this.micSilentGain = null;
+    this.micSource = null;
     if (this.micStream) {
-      for (const track of this.micStream.getTracks()) {
-        try {
-          track.stop();
-        } catch {
-          // Ignore track stop error.
-        }
-      }
+      for (const track of this.micStream.getTracks()) try { track.stop(); } catch { /* ignore */ }
       this.micStream = null;
     }
-
-    if (this.inputAudioCtx) {
-      const ctx = this.inputAudioCtx;
-      this.inputAudioCtx = null;
-      if (ctx.state !== 'closed' && typeof ctx.close === 'function') {
-        void ctx.close().catch(() => undefined);
-      }
-    }
-
-    if (this.releaseCaptureAudioSession) {
-      const release = this.releaseCaptureAudioSession;
-      this.releaseCaptureAudioSession = null;
-      release();
-    }
+    const ctx = this.inputAudioCtx;
+    this.inputAudioCtx = null;
+    if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') void ctx.close().catch(() => undefined);
+    const release = this.releaseCaptureSession;
+    this.releaseCaptureSession = null;
+    release?.();
   }
 }

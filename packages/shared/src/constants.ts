@@ -1,88 +1,23 @@
 export const TACTILE_CONSTANTS = {
-  // Physical-mm calibration: pxPerMm = Math.min(innerWidth, innerHeight) / deviceShortEdgeMm
-  // Override via ?mm=64 after measuring the physical stage handset with a ruler.
   DEFAULT_MOBILE_SHORT_EDGE_MM: 66,
   DEFAULT_TABLET_SHORT_EDGE_MM: 148,
-  EDGE_RAIL_HALF_WIDTH_MM: 1.0, // 2.0 mm magnetic contour corridor (zoom-compensated)
-  BEZEL_DEAD_ZONE_GUTTER_X_PX: 36, // 34–38 px outer horizontal gutter (prevents OS Swipe-Back)
-  BEZEL_DEAD_ZONE_GUTTER_Y_PX: 18, // 16–20 px outer vertical gutter
-
-  MOTION_ACTIVE_MIN_PX_PER_SEC: 10, // Below this: stationary finger fades silent
-  TEXTURE_REPEAT_COOLDOWN_MS: 250, // Prevents Android Chrome WebView/browser vibration IPC drops
-  HAPTIC_MAX_HZ: 15, // Native bridge rate cap (<= 15 Hz)
-  HAPTIC_MIN_LOCKOUT_MS: 65, // Minimum temporal lockout between discrete ticks
-  HAPTIC_MIN_DISPLACEMENT_PX: 28, // Spatial displacement lockout inside filled regions
+  EDGE_RAIL_HALF_WIDTH_MM: 1.0,
+  BEZEL_DEAD_ZONE_GUTTER_X_PX: 36,
+  BEZEL_DEAD_ZONE_GUTTER_Y_PX: 18,
+  MOTION_ACTIVE_MIN_PX_PER_SEC: 10,
+  TEXTURE_REPEAT_COOLDOWN_MS: 250,
+  HAPTIC_MAX_HZ: 15,
+  HAPTIC_MIN_LOCKOUT_MS: 65,
+  HAPTIC_MIN_DISPLACEMENT_PX: 28,
   RESTING_BPM: 72,
-  SPRINT_BPM: 150, // bpmScale = 2.08 (~2.1x live acceleration)
-
-  // DIN 32976 + BANA Swell-Paper Thermal Physics
-  MIN_SWELL_STROKE_MM: 1.0, // Pure #000000 raised contour
-  SWELL_KNOCKOUT_STROKE_MM: 6.0, // 1.0 + 2 * 2.5 mm = exact 2.5 mm BANA white gap/side
-  SWELL_ORIENTATION_NOTCH_MM: 12.0, // Top-right corner tactile page-orientation mark
-  BRAILLE_TARGET_RAISED_HEIGHT_MM: 0.6, // DIN 32976 >= 0.5 mm (0.6–0.7 mm tactile reading height)
-  BRAILLE_DOT_PRE_SWELL_RADIUS_MM: 0.6, // 1.20 mm printed dot compensating thermal spread (1.17–1.43 mm)
-  BRAILLE_DOT_NOMINAL_DIAMETER_MM: 1.5, // ISO 17351 Marburg-Medium tactile dot diameter
-  BRAILLE_DOT_PITCH_MM: 2.5,
-  BRAILLE_CELL_PITCH_MM: 6.0,
-  BRAILLE_LINE_PITCH_MM: 10.0,
+  SPRINT_BPM: 150,
 } as const;
 
 export const ESPRESSO_LANGUAGES = [
-  'en',
-  'fr',
-  'de',
-  'es',
-  'it',
-  'pt-PT',
-  'pt-BR',
-  'nl',
-  'ca',
-  'eu',
-  'gl',
-  'cy',
-  'ga',
-  'mt',
-  'sv',
-  'da',
-  'nb',
-  'fi',
-  'is',
-  'pl',
-  'cs',
-  'sk',
-  'hu',
-  'sl',
-  'hr',
-  'ro',
-  'et',
-  'lv',
-  'lt',
-  'bg',
-  'sr',
-  'sr-Latn',
-  'bs',
-  'mk',
-  'sq',
-  'el',
-  'tr',
-  'uk',
-  'ru',
-  'be',
-  'zh-Hans',
-  'zh-Hant',
-  'ja',
-  'ko',
-  'id',
-  'ms',
-  'fil',
-  'vi',
-  'th',
-  'hi',
-  'bn',
-  'ar',
-  'fa',
-  'ur',
-  'he',
+  'en', 'fr', 'de', 'es', 'it', 'pt-PT', 'pt-BR', 'nl', 'ca', 'eu', 'gl', 'cy', 'ga', 'mt',
+  'sv', 'da', 'nb', 'fi', 'is', 'pl', 'cs', 'sk', 'hu', 'sl', 'hr', 'ro', 'et', 'lv', 'lt',
+  'bg', 'sr', 'sr-Latn', 'bs', 'mk', 'sq', 'el', 'tr', 'uk', 'ru', 'be', 'zh-Hans', 'zh-Hant',
+  'ja', 'ko', 'id', 'ms', 'fil', 'vi', 'th', 'hi', 'bn', 'ar', 'fa', 'ur', 'he',
 ] as const;
 
 export type EspressoLanguage = (typeof ESPRESSO_LANGUAGES)[number];
@@ -118,10 +53,7 @@ export const GRADIUM_CONSTANTS = {
   VAD_HORIZON_S: 2.0,
   VAD_INACTIVITY_THRESHOLD: 0.72,
   DEFAULT_PADDING_BONUS: -0.8,
-  VOICES: {
-    enPrimary: '4SZHfMpw-p46Ywgs', // Harper
-    enAlt: 'POBHtemksfWQbng0', // Garrett
-  },
+  VOICES: { enPrimary: '4SZHfMpw-p46Ywgs', enAlt: 'POBHtemksfWQbng0' },
 } as const;
 
 export const GEMINI_MODELS = {

@@ -1,18 +1,6 @@
 import { create } from 'zustand';
-import {
-  TACTILE_CONSTANTS,
-  type HapticTelemetryKind,
-  type TactilePlate,
-} from '@fingertip/shared';
+import { TACTILE_CONSTANTS, type TactilePlate } from '@fingertip/shared';
 import { DEFAULT_HUMAN_HEART_PLATE } from './defaultHeartPlate';
-
-export interface WonderTracePoint {
-  tMs: number;
-  xNorm: number;
-  yNorm: number;
-  regionId?: string;
-  hapticKind: HapticTelemetryKind;
-}
 
 export interface PlateState {
   currentPlate: TactilePlate | null;
@@ -20,7 +8,6 @@ export interface PlateState {
   highlightedRegionIds: string[];
   isolatedRegionId: string | null;
   activeBpm: number;
-  traceLog: WonderTracePoint[];
   audioUnlocked: boolean;
   setPlate(p: TactilePlate | null): void;
   setActiveRegion(id: string | null): void;
@@ -31,65 +18,43 @@ export interface PlateState {
   getFallbackPlate(): TactilePlate;
 }
 
-const FALLBACK_HUMAN_HEART: TactilePlate = DEFAULT_HUMAN_HEART_PLATE;
-
-function clonePlate(plate: TactilePlate): TactilePlate {
-  if (typeof structuredClone === 'function') {
-    return structuredClone(plate);
-  }
-  return JSON.parse(JSON.stringify(plate)) as TactilePlate;
-}
+const clonePlate = (plate: TactilePlate): TactilePlate =>
+  typeof structuredClone === 'function'
+    ? structuredClone(plate)
+    : (JSON.parse(JSON.stringify(plate)) as TactilePlate);
 
 export const usePlateStore = create<PlateState>((set, get) => ({
-  currentPlate: clonePlate(FALLBACK_HUMAN_HEART),
+  currentPlate: clonePlate(DEFAULT_HUMAN_HEART_PLATE),
   activeRegionId: null,
   highlightedRegionIds: [],
   isolatedRegionId: null,
   activeBpm: TACTILE_CONSTANTS.RESTING_BPM,
-  traceLog: [],
   audioUnlocked: false,
 
-  setPlate(p: TactilePlate | null) {
+  setPlate(currentPlate) {
     set({
-      currentPlate: p,
+      currentPlate,
       activeRegionId: null,
       highlightedRegionIds: [],
       isolatedRegionId: null,
-      activeBpm: p?.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM,
-      traceLog: [],
+      activeBpm: currentPlate?.livingAid.baseBpm ?? TACTILE_CONSTANTS.RESTING_BPM,
     });
   },
-
-  setActiveRegion(id: string | null) {
-    if (get().activeRegionId !== id) {
-      set({ activeRegionId: id });
-    }
+  setActiveRegion: (activeRegionId) => {
+    if (get().activeRegionId !== activeRegionId) set({ activeRegionId });
   },
-
-  setHighlightedRegions(ids: string[]) {
-    set({ highlightedRegionIds: ids });
+  setHighlightedRegions: (highlightedRegionIds) => set({ highlightedRegionIds }),
+  setIsolatedRegion: (isolatedRegionId) => {
+    if (get().isolatedRegionId !== isolatedRegionId) set({ isolatedRegionId });
   },
-
-  setIsolatedRegion(id: string | null) {
-    if (get().isolatedRegionId !== id) {
-      set({ isolatedRegionId: id });
-    }
+  setActiveBpm: (bpm) => {
+    const activeBpm = Number.isFinite(bpm)
+      ? Math.round(Math.min(220, Math.max(40, bpm)))
+      : TACTILE_CONSTANTS.RESTING_BPM;
+    if (get().activeBpm !== activeBpm) set({ activeBpm });
   },
-
-  setActiveBpm(bpm: number) {
-    const safe = Number.isFinite(bpm) ? Math.round(Math.min(220, Math.max(40, bpm))) : TACTILE_CONSTANTS.RESTING_BPM;
-    if (get().activeBpm !== safe) {
-      set({ activeBpm: safe });
-    }
+  setAudioUnlocked: (audioUnlocked) => {
+    if (get().audioUnlocked !== audioUnlocked) set({ audioUnlocked });
   },
-
-  setAudioUnlocked(v: boolean) {
-    if (get().audioUnlocked !== v) {
-      set({ audioUnlocked: v });
-    }
-  },
-
-  getFallbackPlate(): TactilePlate {
-    return clonePlate(FALLBACK_HUMAN_HEART);
-  },
+  getFallbackPlate: () => clonePlate(DEFAULT_HUMAN_HEART_PLATE),
 }));
