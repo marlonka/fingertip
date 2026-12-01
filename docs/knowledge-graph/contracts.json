@@ -60,11 +60,10 @@
       ]
     },
     {
-      "id": "din-braille-swell-export",
-      "name": "DIN 32976 Braille & Raised-Ink Tactile Field Rendering",
-      "description": "Pure-TS Braille dot geometry + chart sonification LUT feeding the 256x256 Raised-Ink tactile field and SVG canvas.",
+      "id": "raised-ink-tactile-field",
+      "name": "Raised-Ink Tactile Field & Chart Sonification Rendering",
+      "description": "Chart sonification LUT feeding the 256x256 Raised-Ink tactile field and SVG canvas.",
       "steps": [
-        { "module": "packages/shared/src/braille.ts", "status": "active" },
         { "module": "packages/shared/src/chartLut.ts", "status": "active" },
         { "module": "apps/web/src/engine/tactileField.ts", "status": "active" },
         { "module": "apps/web/src/components/TactileSvgCanvas.tsx", "status": "active" }

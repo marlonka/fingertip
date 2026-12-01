@@ -1,9 +1,6 @@
 import type { GoogleGenAI } from '@google/genai';
 import type { FingerQueryResponse, LivingAidSpec } from '@fingertip/shared';
-import {
-  GeminiClientTransport,
-  type GeminiTriadServiceOptions,
-} from './gemini/client.js';
+import { GeminiClientTransport, type GeminiTriadServiceOptions } from './gemini/client.js';
 import {
   compileEspressoPrompt,
   rephraseRejectedEspressoPrompt,
@@ -34,7 +31,7 @@ export class GeminiTriadService {
     this.transport = new GeminiClientTransport(options);
   }
 
-  // Backwards-compatible internal accessor preserving test stubs that inject v1Client.
+  // Preserves test stubs that inject v1Client directly on GeminiTriadService.
   protected get v1Client(): GoogleGenAI | null {
     return this.transport.v1Client;
   }
@@ -47,10 +44,7 @@ export class GeminiTriadService {
     return compileEspressoPrompt(this.transport, input);
   }
 
-  rephraseRejectedEspressoPrompt(
-    originalPrompt: string,
-    options?: { readonly signal?: AbortSignal }
-  ): Promise<string> {
+  rephraseRejectedEspressoPrompt(originalPrompt: string, options?: { readonly signal?: AbortSignal }): Promise<string> {
     return rephraseRejectedEspressoPrompt(this.transport, originalPrompt, options);
   }
 

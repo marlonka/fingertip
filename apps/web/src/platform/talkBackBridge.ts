@@ -1,9 +1,4 @@
-import {
-  Capacitor,
-  WebPlugin,
-  registerPlugin,
-  type PluginListenerHandle,
-} from '@capacitor/core';
+import { Capacitor, WebPlugin, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
 export interface DirectHoverEvent {
   readonly phase: 'start' | 'move' | 'end';
@@ -20,15 +15,15 @@ export interface CanvasRegionBounds {
   readonly bottomFrac: number;
 }
 
-interface TalkBackBridgePluginInterface {
+interface TalkBackBridgePlugin {
   setCanvasRegion(options: CanvasRegionBounds): Promise<void>;
   addListener(
     eventName: 'directHover',
-    listenerFunc: (event: DirectHoverEvent) => void,
+    listener: (event: DirectHoverEvent) => void
   ): Promise<PluginListenerHandle>;
 }
 
-const INACTIVE_CANVAS_REGION: CanvasRegionBounds = {
+const INACTIVE_REGION: CanvasRegionBounds = {
   active: false,
   leftFrac: 0,
   topFrac: 0,
@@ -37,26 +32,19 @@ const INACTIVE_CANVAS_REGION: CanvasRegionBounds = {
 };
 
 class TalkBackBridgeWeb extends WebPlugin {
-  async setCanvasRegion(_options: CanvasRegionBounds): Promise<void> {
-    // No-op on web; Android native TalkBackBridgePlugin handles Explore-by-Touch hover interception.
-  }
+  async setCanvasRegion(_options: CanvasRegionBounds): Promise<void> {}
 }
 
-const TalkBackBridge = registerPlugin<TalkBackBridgePluginInterface>(
-  'TalkBackBridge',
-  {
-    web: () => new TalkBackBridgeWeb(),
-  },
-);
+const TalkBackBridge = registerPlugin<TalkBackBridgePlugin>('TalkBackBridge', {
+  web: () => new TalkBackBridgeWeb(),
+});
 
-type HoverListener = (event: DirectHoverEvent) => void;
+const hoverListeners = new Set<(event: DirectHoverEvent) => void>();
+let hoverHandle: PluginListenerHandle | null = null;
+let hoverAttaching = false;
+let hoverEpoch = 0;
 
-const hoverListeners = new Set<HoverListener>();
-let hoverNativeHandle: PluginListenerHandle | null = null;
-let hoverNativeAttaching = false;
-let hoverAttachEpoch = 0;
-
-function isAndroidBridgeAvailable(): boolean {
+function hasAndroidBridge(): boolean {
   try {
     return (
       Capacitor.isNativePlatform() &&
@@ -68,157 +56,92 @@ function isAndroidBridgeAvailable(): boolean {
   }
 }
 
-function clampUnit(value: number): number {
-  return Math.min(1, Math.max(0, value));
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+function sanitizeBounds(b: CanvasRegionBounds): CanvasRegionBounds {
+  if (!b.active || ![b.leftFrac, b.topFrac, b.rightFrac, b.bottomFrac].every(Number.isFinite)) {
+    return INACTIVE_REGION;
+  }
+  const [leftFrac, topFrac, rightFrac, bottomFrac] = [b.leftFrac, b.topFrac, b.rightFrac, b.bottomFrac].map(clamp01);
+  return leftFrac! < rightFrac! && topFrac! < bottomFrac!
+    ? { active: true, leftFrac: leftFrac!, topFrac: topFrac!, rightFrac: rightFrac!, bottomFrac: bottomFrac! }
+    : INACTIVE_REGION;
 }
 
-function sanitizeCanvasRegionBounds(bounds: CanvasRegionBounds): CanvasRegionBounds {
+function sanitizeHoverEvent(raw: unknown): DirectHoverEvent | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const c = raw as Record<string, unknown>;
+  const phase = c['phase'];
+  const x = c['xFrac'];
+  const y = c['yFrac'];
   if (
-    !bounds.active ||
-    !Number.isFinite(bounds.leftFrac) ||
-    !Number.isFinite(bounds.topFrac) ||
-    !Number.isFinite(bounds.rightFrac) ||
-    !Number.isFinite(bounds.bottomFrac)
-  ) {
-    return INACTIVE_CANVAS_REGION;
-  }
-
-  const leftFrac = clampUnit(bounds.leftFrac);
-  const topFrac = clampUnit(bounds.topFrac);
-  const rightFrac = clampUnit(bounds.rightFrac);
-  const bottomFrac = clampUnit(bounds.bottomFrac);
-
-  if (leftFrac >= rightFrac || topFrac >= bottomFrac) {
-    return INACTIVE_CANVAS_REGION;
-  }
-
-  return {
-    active: true,
-    leftFrac,
-    topFrac,
-    rightFrac,
-    bottomFrac,
-  };
-}
-
-function sanitizeDirectHoverEvent(raw: unknown): DirectHoverEvent | null {
-  if (typeof raw !== 'object' || raw === null) {
-    return null;
-  }
-  const candidate = raw as Record<string, unknown>;
-  const phase = candidate['phase'];
-  if (phase !== 'start' && phase !== 'move' && phase !== 'end') {
-    return null;
-  }
-
-  const rawX = candidate['xFrac'];
-  const rawY = candidate['yFrac'];
-  if (
-    typeof rawX !== 'number' ||
-    !Number.isFinite(rawX) ||
-    typeof rawY !== 'number' ||
-    !Number.isFinite(rawY)
+    (phase !== 'start' && phase !== 'move' && phase !== 'end') ||
+    typeof x !== 'number' || !Number.isFinite(x) ||
+    typeof y !== 'number' || !Number.isFinite(y)
   ) {
     return null;
   }
-
-  const rawTs = candidate['timestampMs'];
-  const timestampMs =
-    typeof rawTs === 'number' && Number.isFinite(rawTs)
-      ? rawTs
-      : typeof performance !== 'undefined'
-        ? performance.now()
-        : Date.now();
-
+  const ts = c['timestampMs'];
   return {
     phase,
-    xFrac: clampUnit(rawX),
-    yFrac: clampUnit(rawY),
-    timestampMs,
+    xFrac: clamp01(x),
+    yFrac: clamp01(y),
+    timestampMs: typeof ts === 'number' && Number.isFinite(ts)
+      ? ts
+      : typeof performance !== 'undefined' ? performance.now() : Date.now(),
   };
-}
-
-function ensureHoverNativeListener(): void {
-  if (hoverNativeHandle !== null || hoverNativeAttaching || !isAndroidBridgeAvailable()) {
-    return;
-  }
-  hoverNativeAttaching = true;
-  const epoch = hoverAttachEpoch;
-
-  try {
-    void TalkBackBridge.addListener('directHover', (rawEvent) => {
-      if (epoch !== hoverAttachEpoch || hoverListeners.size === 0) {
-        return;
-      }
-      const event = sanitizeDirectHoverEvent(rawEvent);
-      if (!event) {
-        return;
-      }
-      for (const listener of [...hoverListeners]) {
-        listener(event);
-      }
-    })
-      .then((handle) => {
-        if (epoch !== hoverAttachEpoch || hoverListeners.size === 0) {
-          void handle.remove().catch(() => {});
-          return;
-        }
-        hoverNativeAttaching = false;
-        hoverNativeHandle = handle;
-      })
-      .catch(() => {
-        if (epoch === hoverAttachEpoch) {
-          hoverNativeAttaching = false;
-        }
-      });
-  } catch {
-    if (epoch === hoverAttachEpoch) {
-      hoverNativeAttaching = false;
-    }
-  }
-}
-
-function detachHoverNativeListener(): void {
-  hoverAttachEpoch += 1;
-  hoverNativeAttaching = false;
-  const handle = hoverNativeHandle;
-  hoverNativeHandle = null;
-  if (handle !== null) {
-    void handle.remove().catch(() => {});
-  }
 }
 
 export async function setTalkBackCanvasRegion(bounds: CanvasRegionBounds): Promise<void> {
-  if (!isAndroidBridgeAvailable()) {
-    return;
-  }
+  if (!hasAndroidBridge()) return;
   try {
-    const sanitized = sanitizeCanvasRegionBounds(bounds);
-    await TalkBackBridge.setCanvasRegion(sanitized);
+    await TalkBackBridge.setCanvasRegion(sanitizeBounds(bounds));
   } catch {
-    // Never throw from layout/dialog effects if native bridge is unavailable.
+    // Ignore native bridge failure.
   }
 }
 
-export function subscribeTalkBackDirectHover(
-  listener: (event: DirectHoverEvent) => void,
-): () => void {
-  if (!isAndroidBridgeAvailable()) {
-    return () => {};
-  }
-
+export function subscribeTalkBackDirectHover(listener: (event: DirectHoverEvent) => void): () => void {
+  if (!hasAndroidBridge()) return () => {};
   let disposed = false;
   hoverListeners.add(listener);
-  ensureHoverNativeListener();
+
+  if (hoverHandle === null && !hoverAttaching) {
+    hoverAttaching = true;
+    const epoch = hoverEpoch;
+    try {
+      void TalkBackBridge.addListener('directHover', (raw) => {
+        if (epoch !== hoverEpoch || hoverListeners.size === 0) return;
+        const event = sanitizeHoverEvent(raw);
+        if (!event) return;
+        for (const fn of [...hoverListeners]) fn(event);
+      })
+        .then((handle) => {
+          if (epoch !== hoverEpoch || hoverListeners.size === 0) {
+            void handle.remove().catch(() => {});
+            return;
+          }
+          hoverAttaching = false;
+          hoverHandle = handle;
+        })
+        .catch(() => {
+          if (epoch === hoverEpoch) hoverAttaching = false;
+        });
+    } catch {
+      if (epoch === hoverEpoch) hoverAttaching = false;
+    }
+  }
 
   return () => {
-    if (disposed) {
-      return;
-    }
+    if (disposed) return;
     disposed = true;
     hoverListeners.delete(listener);
     if (hoverListeners.size === 0) {
-      detachHoverNativeListener();
+      hoverEpoch += 1;
+      hoverAttaching = false;
+      const handle = hoverHandle;
+      hoverHandle = null;
+      if (handle) void handle.remove().catch(() => {});
     }
   };
 }

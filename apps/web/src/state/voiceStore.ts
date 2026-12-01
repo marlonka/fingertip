@@ -21,35 +21,20 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   muted: false,
   liveState: 'idle',
   zoomFactor: 1,
-
-  setListening(v: boolean) {
-    if (get().listening !== v) {
-      set({ listening: v });
-    }
+  setListening: (listening) => {
+    if (get().listening !== listening) set({ listening });
   },
-
-  setSpeaking(v: boolean) {
-    if (get().speaking !== v) {
-      set({ speaking: v });
-    }
+  setSpeaking: (speaking) => {
+    if (get().speaking !== speaking) set({ speaking });
   },
-
-  setMuted(v: boolean) {
-    if (get().muted !== v) {
-      set({ muted: v });
-    }
+  setMuted: (muted) => {
+    if (get().muted !== muted) set({ muted });
   },
-
-  setLiveState(state: GeminiLiveState) {
-    if (get().liveState !== state) {
-      set({ liveState: state });
-    }
+  setLiveState: (liveState) => {
+    if (get().liveState !== liveState) set({ liveState });
   },
-
-  setZoomFactor(factor: number) {
-    const normalized = Number.isFinite(factor) && factor >= 1 ? factor : 1;
-    if (get().zoomFactor !== normalized) {
-      set({ zoomFactor: normalized });
-    }
+  setZoomFactor: (factor) => {
+    const zoomFactor = Number.isFinite(factor) && factor >= 1 ? factor : 1;
+    if (get().zoomFactor !== zoomFactor) set({ zoomFactor });
   },
 }));

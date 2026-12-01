@@ -1,16 +1,9 @@
 @import "tailwindcss";
 
-/* ==========================================================================
-   1. SELF-HOSTED F13 TYPOGRAPHY (Weights 400 & 500 ONLY — Zero External CDN)
-   Drop-in Saans slots retain 11.5% descent-override per F13 brand spec §04.
-   Self-hosted Inter fallback uses 14% descent-override so g/p descenders
-   never clip inside single-line inputs.
-   ========================================================================== */
+/* 1. Self-hosted F13 typography (400 & 500 only, zero external CDN) */
 @font-face {
   font-family: "f13-saans";
-  src:
-    local("Saans Regular"),
-    local("Saans");
+  src: local("Saans Regular"), local("Saans");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -63,66 +56,30 @@
   size-adjust: 99.96%;
 }
 
-/* ==========================================================================
-   2. F13 SIGNATURE CONTRAST THEME ONLY (Zero Dark Mode)
-   Pure #FFFFFF paper, #111111 crisp ink, #FFCF22 Signal Yellow, 0px radius,
-   0.5px hairlines.
-   ========================================================================== */
+/* 2. F13 Signature Contrast light paper tokens (0px radius, 0.5px hairlines) */
 :root,
 :root[data-theme] {
   color-scheme: light;
-
   --ft-bg: #ffffff;
   --ft-fg: #111111;
-  --ft-muted: #8c8c8c;
   --ft-ink-secondary: #595959;
-  --ft-ink-on-stage: #4d4d4d;
   --ft-hairline: #8c8c8c;
-  --ft-border-interactive-tinted: #595959;
   --ft-hairline-width: 0.5px;
-  --ft-surface-stage: #f0f0f0;
   --ft-surface-inset: #f5f5f5;
-  --ft-surface-espresso: #111111;
-  --ft-espresso-ink: #ffffff;
-  --ft-espresso-meta: #bfbfbf;
   --ft-accent: #ffcf22;
   --ft-accent-ink: #111111;
   --ft-accent-hover: #ffdc5e;
-  --ft-disabled: #d9d9d9;
-  --ft-alert-text: #b30000;
-  --ft-alert-border: #ff1f17;
-  --ft-success-text: #05661e;
-  --ft-success-dark: #2ce65c;
-  --ft-scrim: rgba(0, 0, 0, 0.3);
   --ft-focus-outer: #111111;
   --ft-focus-inner: #ffcf22;
-  --ft-font-weight-default: 400;
-  --ft-min-body-size: 0.875rem;
-
-  /* Register B — Lithographic Specimen Trays (/commons, /feel/:id, print) */
-  --ft-deck-canvas: #ffffff;
-  --ft-deck-tray: #eff0ed;
-  --ft-deck-paper: #ffffff;
-  --ft-deck-plate: #f4f5f2;
-  --ft-deck-ink: #111111;
-  --ft-deck-muted: #434843;
-  --ft-deck-rule: #d7dad5;
-  --ft-deck-prompt-bar: #111111;
-
   --font-saans: "f13-saans", "f13-inter", "f13-saans-fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
-/* ==========================================================================
-   3. TAILWIND V4 THEME BINDING
-   ========================================================================== */
 @theme inline {
   --radius-none: 0px;
   --font-sans: var(--font-saans);
 }
 
-/* ==========================================================================
-   4. BASE F13 INVARIANTS (0px radius, 400/500 weights, zero shadows)
-   ========================================================================== */
+/* 3. Base F13 invariants */
 @layer base {
   html {
     height: 100%;
@@ -131,75 +88,28 @@
     background: var(--ft-bg);
     color: var(--ft-fg);
   }
-
   body {
     min-height: 100%;
     margin: 0;
     background: var(--ft-bg);
     color: var(--ft-fg);
     font-family: var(--font-saans);
-    font-weight: var(--ft-font-weight-default);
-    font-size: var(--ft-min-body-size);
+    font-weight: 400;
+    font-size: 0.875rem;
     line-height: 1.38;
     letter-spacing: 0.24px;
   }
-
-  *,
-  *::before,
-  *::after {
-    box-shadow: none;
-  }
-
-  button,
-  input,
-  textarea,
-  select {
-    font-family: inherit;
-    border-radius: 0px;
-  }
-
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-
-  /* Double-contrast 0px focus ring (outer 2px + inner 2px yellow) */
+  *, *::before, *::after { box-shadow: none; }
+  button, input, textarea, select { font-family: inherit; border-radius: 0px; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   :focus-visible {
     outline: 2px solid var(--ft-focus-outer);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--ft-focus-inner);
   }
-
-  input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible {
-    border-color: var(--ft-fg);
-  }
-
-  ::placeholder {
-    color: var(--ft-ink-secondary);
-    opacity: 1;
-  }
 }
 
-/* ==========================================================================
-   5. NATIVE MODAL DIALOG SCROLL CONTAINMENT
-   ========================================================================== */
-dialog:modal {
-  overscroll-behavior: contain;
-  border-radius: 0px;
-  box-shadow: none;
-}
-
-dialog::backdrop {
-  background: var(--ft-scrim);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-/* ==========================================================================
-   6. ACCESSIBILITY, TACTILE SURFACE & F13 UTILITY CLASSES
-   ========================================================================== */
+/* 4. Accessibility, tactile surface & SVG host */
 .visually-hidden:where(:not(:focus-within, :active)) {
   position: absolute !important;
   clip-path: inset(50%) !important;
@@ -212,11 +122,8 @@ dialog::backdrop {
   white-space: nowrap !important;
 }
 
-.f13-tnum {
-  font-variant-numeric: tabular-nums;
-}
+.f13-tnum { font-variant-numeric: tabular-nums; }
 
-/* Mobile-hardened tactile touch surface */
 .f13-tactile-surface {
   touch-action: none;
   user-select: none;
@@ -225,21 +132,10 @@ dialog::backdrop {
   overscroll-behavior: none;
 }
 
-/* Bezel dead-zone gutter (prevents OS swipe-back on Android/iOS) */
-.f13-bezel-gutter {
-  padding: 18px 28px;
-}
+.f13-bezel-gutter { padding: 18px 28px; }
+.f13-safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.f13-safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
-/* Safe-area insets for notches, status bars, and bottom gesture handles */
-.f13-safe-top {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-
-.f13-safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Sanitized SVG viewport styling */
 .f13-svg-host svg {
   display: block;
   width: 100%;
@@ -248,29 +144,14 @@ dialog::backdrop {
   -webkit-user-select: none;
 }
 
-.f13-svg-host svg path,
-.f13-svg-host svg line,
-.f13-svg-host svg polyline,
-.f13-svg-host svg polygon,
-.f13-svg-host svg rect,
-.f13-svg-host svg circle,
-.f13-svg-host svg ellipse {
+.f13-svg-host svg :where(path, line, polyline, polygon, rect, circle, ellipse) {
   vector-effect: non-scaling-stroke;
 }
 
-/* Tactile contours scale proportionally from framedMinDim viewBox units */
-.f13-svg-host svg [data-ft-edge-tier="outer"],
-.f13-svg-host svg [data-ft-edge-tier="inner"],
-.f13-svg-host svg [data-ft-edge-tier="detail"] {
+.f13-svg-host svg :where([data-ft-edge-tier="outer"], [data-ft-edge-tier="inner"], [data-ft-edge-tier="detail"]) {
   vector-effect: none;
 }
 
-/* High-contrast inner fiducial dot override for dark instrument stage (#111111) */
-.f13-fiducial-on-dark {
-  background-color: var(--ft-espresso-ink);
-}
-
-/* Crisp Outline Text halo on SVG labels (when present on subpages) */
 .f13-svg-host svg text {
   paint-order: stroke fill;
   stroke: var(--ft-bg);
@@ -278,163 +159,52 @@ dialog::backdrop {
   stroke-linejoin: round;
 }
 
-.f13-svg-host[data-label-halo="true"] svg text {
-  stroke-width: 3.5px;
-}
+.f13-svg-host[data-tactile-depth="frame"] svg [data-ft-interior="true"] { opacity: 0.22; }
+.f13-svg-host[data-tactile-depth="flow"] svg [data-ft-flow="true"] { stroke-width: 3px; }
+.f13-svg-host svg [data-ft-dimmed="true"] { opacity: 0.18; }
+.f13-svg-host svg [data-ft-active="true"] { stroke: var(--ft-accent) !important; }
 
-/* 3-Layer Tactile Depth visual scaffolding */
-.f13-svg-host[data-tactile-depth="frame"] svg [data-ft-interior="true"] {
-  opacity: 0.22;
-}
-
-.f13-svg-host[data-tactile-depth="flow"] svg [data-ft-flow="true"] {
-  stroke-width: 3px;
-}
-
-.f13-svg-host svg [data-ft-dimmed="true"] {
-  opacity: 0.18;
-}
-
-/* Preserve bold outer stroke widths while lighting active contours in Signal Yellow */
-.f13-svg-host svg [data-ft-active="true"] {
-  stroke: var(--ft-accent) !important;
-}
-
-/* ==========================================================================
-   7. F13 TACTILE GENERATION LOADER (Grey & Signal Yellow Bouncy Points)
-   Pure CSS GPU-accelerated spring-wave dots (0 animation libs, 0 shadows).
-   ========================================================================== */
+/* 5. F13 tactile generation loader */
 @keyframes f13-stage-reveal {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes f13-dot-bounce-grey {
-  0%,
-  72%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-    background-color: #d4d4d4;
-  }
-  12% {
-    transform: translate3d(0, 3px, 0) scale(1.12, 0.88);
-    background-color: #bfbfbf;
-  }
-  34% {
-    transform: translate3d(0, -16px, 0) scale(0.92, 1.12);
-    background-color: var(--ft-accent);
-  }
-  52% {
-    transform: translate3d(0, 2px, 0) scale(1.08, 0.92);
-    background-color: #a8a8a8;
-  }
-  64% {
-    transform: translate3d(0, -3px, 0) scale(0.98, 1.03);
-    background-color: #c9c9c9;
-  }
+  0%, 72%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); background-color: #d4d4d4; }
+  12% { transform: translate3d(0, 3px, 0) scale(1.12, 0.88); background-color: #bfbfbf; }
+  34% { transform: translate3d(0, -16px, 0) scale(0.92, 1.12); background-color: var(--ft-accent); }
+  52% { transform: translate3d(0, 2px, 0) scale(1.08, 0.92); background-color: #a8a8a8; }
+  64% { transform: translate3d(0, -3px, 0) scale(0.98, 1.03); background-color: #c9c9c9; }
 }
 
 @keyframes f13-dot-bounce-yellow {
-  0%,
-  72%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1, 1);
-    background-color: var(--ft-accent);
-  }
-  12% {
-    transform: translate3d(0, 3px, 0) scale(1.14, 0.86);
-    background-color: #f2c214;
-  }
-  34% {
-    transform: translate3d(0, -18px, 0) scale(0.92, 1.14);
-    background-color: var(--ft-accent-hover);
-  }
-  52% {
-    transform: translate3d(0, 2px, 0) scale(1.08, 0.92);
-    background-color: var(--ft-accent);
-  }
-  64% {
-    transform: translate3d(0, -4px, 0) scale(0.97, 1.04);
-    background-color: var(--ft-accent);
-  }
+  0%, 72%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); background-color: var(--ft-accent); }
+  12% { transform: translate3d(0, 3px, 0) scale(1.14, 0.86); background-color: #f2c214; }
+  34% { transform: translate3d(0, -18px, 0) scale(0.92, 1.14); background-color: var(--ft-accent-hover); }
+  52% { transform: translate3d(0, 2px, 0) scale(1.08, 0.92); background-color: var(--ft-accent); }
+  64% { transform: translate3d(0, -4px, 0) scale(0.97, 1.04); background-color: var(--ft-accent); }
 }
 
 @keyframes f13-dot-pulse-reduced {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
 
-.f13-generating-stage {
-  animation: f13-stage-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.f13-bouncy-dot {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  will-change: transform, background-color;
-}
-
-.f13-bouncy-dot--grey {
-  background-color: #d4d4d4;
-  animation: f13-dot-bounce-grey 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.f13-bouncy-dot--yellow {
-  background-color: var(--ft-accent);
-  animation: f13-dot-bounce-yellow 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
-.f13-dot-delay-0 {
-  animation-delay: 0ms;
-}
-
-.f13-dot-delay-1 {
-  animation-delay: 130ms;
-}
-
-.f13-dot-delay-2 {
-  animation-delay: 260ms;
-}
-
-.f13-dot-delay-3 {
-  animation-delay: 390ms;
-}
-
-.f13-dot-delay-4 {
-  animation-delay: 520ms;
-}
+.f13-generating-stage { animation: f13-stage-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.f13-bouncy-dot { display: inline-block; width: 12px; height: 12px; border-radius: 9999px; will-change: transform, background-color; }
+.f13-bouncy-dot--grey { background-color: #d4d4d4; animation: f13-dot-bounce-grey 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.f13-bouncy-dot--yellow { background-color: var(--ft-accent); animation: f13-dot-bounce-yellow 1.45s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+.f13-dot-delay-0 { animation-delay: 0ms; }
+.f13-dot-delay-1 { animation-delay: 130ms; }
+.f13-dot-delay-2 { animation-delay: 260ms; }
+.f13-dot-delay-3 { animation-delay: 390ms; }
+.f13-dot-delay-4 { animation-delay: 520ms; }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  .f13-generating-stage {
-    animation: none;
-  }
-
-  .f13-bouncy-dot--grey,
-  .f13-bouncy-dot--yellow {
-    animation: f13-dot-pulse-reduced 1.6s ease-in-out infinite;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root,
-  :root[data-theme] {
-    --ft-scrim: rgba(0, 0, 0, 0.85);
-  }
+  html { scroll-behavior: auto; }
+  .f13-generating-stage { animation: none; }
+  .f13-bouncy-dot--grey, .f13-bouncy-dot--yellow { animation: f13-dot-pulse-reduced 1.6s ease-in-out infinite; }
 }
 
 @media (forced-colors: active) {
@@ -442,32 +212,12 @@ dialog::backdrop {
   :root[data-theme] {
     --ft-bg: Canvas;
     --ft-fg: CanvasText;
-    --ft-muted: CanvasText;
     --ft-ink-secondary: CanvasText;
-    --ft-ink-on-stage: CanvasText;
     --ft-hairline: CanvasText;
-    --ft-border-interactive-tinted: CanvasText;
-    --ft-surface-stage: Canvas;
     --ft-surface-inset: Canvas;
-    --ft-surface-espresso: Canvas;
-    --ft-espresso-ink: CanvasText;
-    --ft-espresso-meta: CanvasText;
     --ft-accent: Highlight;
     --ft-accent-ink: HighlightText;
     --ft-accent-hover: Highlight;
-    --ft-disabled: GrayText;
-    --ft-alert-text: CanvasText;
-    --ft-alert-border: Highlight;
-    --ft-success-text: CanvasText;
-    --ft-success-dark: CanvasText;
-    --ft-deck-canvas: Canvas;
-    --ft-deck-tray: Canvas;
-    --ft-deck-paper: Canvas;
-    --ft-deck-plate: Canvas;
-    --ft-deck-ink: CanvasText;
-    --ft-deck-muted: CanvasText;
-    --ft-deck-rule: CanvasText;
-    --ft-deck-prompt-bar: Canvas;
     --ft-focus-outer: Highlight;
     --ft-focus-inner: Canvas;
     forced-color-adjust: auto;

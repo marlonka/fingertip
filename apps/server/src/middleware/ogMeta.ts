@@ -6,402 +6,166 @@ import { problemResponse } from '../app.js';
 import { hasSuspiciousRawPath, validateSafeRouteIdentifier } from '../lib/pathGuards.js';
 
 export interface OgMetaDeps {
-  readonly getPlateByIdOrSlug: (
-    idOrSlug: string
-  ) => Promise<TactilePlate | null> | TactilePlate | null;
+  readonly getPlateByIdOrSlug: (idOrSlug: string) => Promise<TactilePlate | null> | TactilePlate | null;
   readonly appOrigin: string;
   readonly webDistDir?: string;
 }
 
-const HTML_ESCAPE_RE = /[&<>"']/g;
-const WHITESPACE_COLLAPSE_RE = /\s+/g;
+const HTML_ENTITIES = new Map<string, string>([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;'], ['"', '&quot;'], ["'", '&#39;']]);
+const SPA_EXACT_ROUTES = ['/', '/explore', '/maps', '/commons', '/experience', '/stage', '/download'] as const;
+const RESERVED_PREFIXES = ['/api/', '/ws/', '/feel/'] as const;
+const RESERVED_EXACT = new Set(['/api', '/ws', '/feel', '/healthz', '/readyz']);
+const SOCIAL_META_MARKERS = ['property="og:', "property='og:", 'name="twitter:', "name='twitter:", 'name="description"', "name='description'"] as const;
 
-const SPA_EXACT_ROUTES: readonly string[] = [
-  '/',
-  '/explore',
-  '/maps',
-  '/commons',
-  '/experience',
-  '/stage',
-  '/download',
-];
-
-const RESERVED_PREFIXES: readonly string[] = ['/api/', '/ws/', '/feel/'];
-const RESERVED_EXACT: ReadonlySet<string> = new Set([
-  '/api',
-  '/ws',
-  '/feel',
-  '/healthz',
-  '/readyz',
-]);
-
-function escapeHtml(raw: string): string {
-  return raw.replace(HTML_ESCAPE_RE, (ch) => {
-    switch (ch) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      case "'":
-        return '&#39;';
-      default:
-        return ch;
-    }
-  });
-}
+const escapeHtml = (raw: string): string => raw.replace(/[&<>"']/g, (ch) => HTML_ENTITIES.get(ch) ?? ch);
 
 function normalizeOrigin(appOrigin: string): string {
   const trimmed = appOrigin.trim().replace(/\/+$/, '');
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
-    try {
-      const parsed = new URL(trimmed);
-      return parsed.origin;
-    } catch {
-      return 'https://fingertip.app';
-    }
+  if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://')) return 'https://fingertip.app';
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return 'https://fingertip.app';
   }
-  return 'https://fingertip.app';
 }
 
 function sanitizeInlineCopy(raw: string, maxLength: number): string {
-  // Strip ASCII control chars (0x00..0x1f, 0x7f) and collapse whitespace without regex control-range issues
   let cleaned = '';
   for (let i = 0; i < raw.length; i += 1) {
     const code = raw.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
-      cleaned += ' ';
-    } else {
-      cleaned += raw.charAt(i);
-    }
+    cleaned += code < 0x20 || code === 0x7f ? ' ' : raw.charAt(i);
   }
-  const collapsed = cleaned.replace(WHITESPACE_COLLAPSE_RE, ' ').trim();
-  if (collapsed.length <= maxLength) {
-    return collapsed;
-  }
-  return `${collapsed.slice(0, maxLength - 3).trimEnd()}...`;
+  const collapsed = cleaned.replace(/\s+/g, ' ').trim();
+  return collapsed.length <= maxLength ? collapsed : `${collapsed.slice(0, maxLength - 3).trimEnd()}...`;
 }
 
-function stripTitleTag(html: string): string {
-  const lower = html.toLowerCase();
-  const start = lower.indexOf('<title');
-  if (start < 0) {
-    return html;
-  }
-  const endTag = lower.indexOf('</title>', start);
-  if (endTag < 0) {
-    return html;
-  }
-  return `${html.slice(0, start)}${html.slice(endTag + '</title>'.length)}`;
-}
+function stripTitleAndSocialMeta(html: string): string {
+  const lower0 = html.toLowerCase();
+  const tStart = lower0.indexOf('<title');
+  const tEnd = tStart >= 0 ? lower0.indexOf('</title>', tStart) : -1;
+  const noTitle = tStart >= 0 && tEnd >= 0 ? `${html.slice(0, tStart)}${html.slice(tEnd + 8)}` : html;
 
-function stripExistingSocialMetaTags(html: string): string {
-  let result = '';
+  let out = '';
   let cursor = 0;
-  const lower = html.toLowerCase();
-
-  while (cursor < html.length) {
-    const metaStart = lower.indexOf('<meta', cursor);
-    if (metaStart < 0) {
-      result += html.slice(cursor);
-      break;
+  const lower = noTitle.toLowerCase();
+  while (cursor < noTitle.length) {
+    const start = lower.indexOf('<meta', cursor);
+    const end = start >= 0 ? noTitle.indexOf('>', start) : -1;
+    if (start < 0 || end < 0) return out + noTitle.slice(cursor);
+    out += noTitle.slice(cursor, start);
+    if (!SOCIAL_META_MARKERS.some((m) => lower.slice(start, end + 1).includes(m))) {
+      out += noTitle.slice(start, end + 1);
     }
-    const metaEnd = html.indexOf('>', metaStart);
-    if (metaEnd < 0) {
-      result += html.slice(cursor);
-      break;
-    }
-
-    result += html.slice(cursor, metaStart);
-    const tagLower = lower.slice(metaStart, metaEnd + 1);
-    const isSocialMeta =
-      tagLower.includes('property="og:') ||
-      tagLower.includes("property='og:") ||
-      tagLower.includes('name="twitter:') ||
-      tagLower.includes("name='twitter:") ||
-      tagLower.includes('name="description"') ||
-      tagLower.includes("name='description'");
-
-    if (!isSocialMeta) {
-      result += html.slice(metaStart, metaEnd + 1);
-    }
-    cursor = metaEnd + 1;
+    cursor = end + 1;
   }
-
-  return result;
+  return out;
 }
 
-/**
- * Injects HTML-escaped Open Graph & Twitter card metadata for `/feel/:id`.
- *
- * Strict anti-spoiler invariant:
- * - Never includes `plate.title`, `plate.titleDe`, `plate.prompt`, `overviewSummary`,
- *   or region labels in the social card so blind / eyes-closed exploration is never spoiled.
- * - Uses a neutral tactile specimen card image rather than leaking the revealed photo.
- * - Strictly HTML-escapes sender name, dedication text, and canonical URLs.
- */
+/** Anti-spoiler OG metadata for `/feel/:id` — never leaks plate title, prompt, or region labels. */
 function injectFeelOgTags(baseHtml: string, plate: TactilePlate, appOrigin: string): string {
   const origin = normalizeOrigin(appOrigin);
-  const identifier = plate.slug || plate.id;
-  const shareUrl = `${origin}/feel/${encodeURIComponent(identifier)}`;
-  const previewImageUrl = `${origin}/og-tactile-plate.png`;
-
-  const rawSender = plate.dedication?.senderName
-    ? sanitizeInlineCopy(plate.dedication.senderName, 64)
-    : '';
-  const rawDedication = plate.dedication?.text
-    ? sanitizeInlineCopy(plate.dedication.text, 200)
-    : '';
-
-  const ogTitle =
-    rawSender.length > 0
-      ? `${rawSender} sent you a tactile plate — Fingertip`
-      : 'A tactile plate to feel with your eyes closed — Fingertip';
-
-  const ogDescription =
-    rawDedication.length > 0
-      ? `"${rawDedication}" Close your eyes for 15 seconds and feel the edges before the reveal.`
-      : 'Close your eyes for 15 seconds. Rest one finger on the plate and follow the edges before the reveal.';
-
-  const ogImageAlt = 'Fingertip tactile specimen plate ready for eyes-closed exploration.';
-
-  const escapedTitle = escapeHtml(ogTitle);
-  const escapedDescription = escapeHtml(ogDescription);
-  const escapedUrl = escapeHtml(shareUrl);
-  const escapedImage = escapeHtml(previewImageUrl);
-  const escapedImageAlt = escapeHtml(ogImageAlt);
-
-  const metaBlock = [
-    `<title>${escapedTitle}</title>`,
-    `<meta name="description" content="${escapedDescription}" />`,
-    `<meta property="og:title" content="${escapedTitle}" />`,
-    `<meta property="og:description" content="${escapedDescription}" />`,
-    '<meta property="og:type" content="website" />',
-    `<meta property="og:url" content="${escapedUrl}" />`,
-    `<meta property="og:image" content="${escapedImage}" />`,
-    `<meta property="og:image:alt" content="${escapedImageAlt}" />`,
-    '<meta property="og:site_name" content="Fingertip" />',
-    '<meta name="twitter:card" content="summary_large_image" />',
-    `<meta name="twitter:title" content="${escapedTitle}" />`,
-    `<meta name="twitter:description" content="${escapedDescription}" />`,
-    `<meta name="twitter:image" content="${escapedImage}" />`,
-  ].join('\n    ');
-
-  const cleanedHtml = stripExistingSocialMetaTags(stripTitleTag(baseHtml));
-  const headCloseIndex = cleanedHtml.toLowerCase().indexOf('</head>');
-  if (headCloseIndex >= 0) {
-    return `${cleanedHtml.slice(0, headCloseIndex)}    ${metaBlock}\n  ${cleanedHtml.slice(headCloseIndex)}`;
-  }
-
-  return `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    ${metaBlock}\n  </head>\n  <body>\n${cleanedHtml}\n  </body>\n</html>`;
+  const url = escapeHtml(`${origin}/feel/${encodeURIComponent(plate.slug || plate.id)}`);
+  const img = escapeHtml(`${origin}/og-tactile-plate.png`);
+  const sender = plate.dedication?.senderName ? sanitizeInlineCopy(plate.dedication.senderName, 64) : '';
+  const dedication = plate.dedication?.text ? sanitizeInlineCopy(plate.dedication.text, 200) : '';
+  const title = escapeHtml(sender ? `${sender} sent you a tactile plate — Fingertip` : 'A tactile plate to feel with your eyes closed — Fingertip');
+  const desc = escapeHtml(
+    dedication
+      ? `"${dedication}" Close your eyes for 15 seconds and feel the edges before the reveal.`
+      : 'Close your eyes for 15 seconds. Rest one finger on the plate and follow the edges before the reveal.'
+  );
+  const metaPairs: ReadonlyArray<readonly [string, string, string]> = [
+    ['name', 'description', desc], ['property', 'og:title', title], ['property', 'og:description', desc],
+    ['property', 'og:type', 'website'], ['property', 'og:url', url], ['property', 'og:image', img],
+    ['property', 'og:image:alt', 'Fingertip tactile specimen plate ready for eyes-closed exploration.'],
+    ['property', 'og:site_name', 'Fingertip'], ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:title', title], ['name', 'twitter:description', desc], ['name', 'twitter:image', img],
+  ];
+  const metaBlock = [`<title>${title}</title>`, ...metaPairs.map(([a, k, v]) => `<meta ${a}="${k}" content="${v}" />`)].join('\n    ');
+  const cleaned = stripTitleAndSocialMeta(baseHtml);
+  const headClose = cleaned.toLowerCase().indexOf('</head>');
+  return headClose >= 0
+    ? `${cleaned.slice(0, headClose)}    ${metaBlock}\n  ${cleaned.slice(headClose)}`
+    : `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    ${metaBlock}\n  </head>\n  <body>\n${cleaned}\n  </body>\n</html>`;
 }
 
-function buildFallbackIndexHtml(appOrigin: string): string {
-  const origin = escapeHtml(normalizeOrigin(appOrigin));
-  return [
-    '<!doctype html>',
-    '<html lang="en">',
-    '  <head>',
-    '    <meta charset="UTF-8" />',
-    '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
-    '    <title>Fingertip — Feel the visual world.</title>',
-    '    <meta name="description" content="Pixels are flat glass. Vectors have edges. Feel diagrams, maps, and drawings by touch and sound." />',
-    '    <meta property="og:type" content="website" />',
-    `    <meta property="og:url" content="${origin}" />`,
-    '    <meta property="og:title" content="Fingertip — Feel the visual world." />',
-    '    <meta property="og:description" content="Voice-first tactile vector graphics for blind and visually impaired explorers." />',
-    '  </head>',
-    '  <body>',
-    '    <div id="root"></div>',
-    '  </body>',
-    '</html>',
-  ].join('\n');
-}
-
-function isSafeStaticSubpath(
-  rawUrl: string,
-  reqPath: string,
-  resolvedDistDir: string
-): boolean {
-  if (hasSuspiciousRawPath(rawUrl)) {
-    return false;
-  }
-
-  let decodedPath: string;
+function isSafeStaticSubpath(rawUrl: string, reqPath: string, resolvedDistDir: string): boolean {
+  if (hasSuspiciousRawPath(rawUrl)) return false;
+  let decoded: string;
   try {
-    decodedPath = decodeURIComponent(reqPath);
+    decoded = decodeURIComponent(reqPath);
   } catch {
     return false;
   }
-
-  if (decodedPath.includes('\0') || decodedPath.includes('\\') || decodedPath.includes('..')) {
-    return false;
-  }
-
-  const segments = decodedPath.split('/').filter((segment) => segment.length > 0);
-  if (segments.length === 0) {
-    return false;
-  }
-
-  for (const segment of segments) {
-    // Strictly block dotfiles (.env, .git, .DS_Store, etc.) and dot segments
-    if (segment.startsWith('.')) {
-      return false;
-    }
-  }
-
+  if (decoded.includes('\0') || decoded.includes('\\') || decoded.includes('..')) return false;
+  const segments = decoded.split('/').filter(Boolean);
+  if (segments.length === 0 || segments.some((s) => s.startsWith('.'))) return false;
   const candidate = path.resolve(resolvedDistDir, ...segments);
-  const relative = path.relative(resolvedDistDir, candidate);
-  if (relative.length === 0 || relative.startsWith('..') || path.isAbsolute(relative)) {
-    return false;
-  }
-  const distPrefix = resolvedDistDir.endsWith(path.sep)
-    ? resolvedDistDir
-    : `${resolvedDistDir}${path.sep}`;
-  return candidate.startsWith(distPrefix);
-}
-
-function isReservedPath(reqPath: string): boolean {
-  if (RESERVED_EXACT.has(reqPath)) {
-    return true;
-  }
-  for (const prefix of RESERVED_PREFIXES) {
-    if (reqPath.startsWith(prefix)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function createIndexHtmlLoader(deps: OgMetaDeps, resolvedDistDir: string | null) {
-  let cachedDistHtml: string | null = null;
-  let indexReaderApp: Hono | null = null;
-
-  return async (): Promise<string> => {
-    if (cachedDistHtml !== null) {
-      return cachedDistHtml;
-    }
-
-    if (resolvedDistDir !== null) {
-      if (indexReaderApp === null) {
-        indexReaderApp = new Hono();
-        indexReaderApp.get(
-          '/index.html',
-          serveStatic({
-            root: resolvedDistDir,
-            path: 'index.html',
-          })
-        );
-      }
-      try {
-        const res = await indexReaderApp.request('http://localhost/index.html');
-        if (res.ok) {
-          const text = await res.text();
-          if (text.trim().length > 0) {
-            cachedDistHtml = text;
-            return text;
-          }
-        }
-      } catch {
-        // Fall through cleanly to minimal CSP-safe HTML fallback when dist is not built yet
-      }
-    }
-
-    return buildFallbackIndexHtml(deps.appOrigin);
-  };
+  const rel = path.relative(resolvedDistDir, candidate);
+  const distPrefix = resolvedDistDir.endsWith(path.sep) ? resolvedDistDir : `${resolvedDistDir}${path.sep}`;
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel) && candidate.startsWith(distPrefix);
 }
 
 export function registerOgAndStaticRoutes(app: Hono, deps: OgMetaDeps): void {
-  const resolvedDistDir =
-    deps.webDistDir && deps.webDistDir.trim().length > 0 ? path.resolve(deps.webDistDir) : null;
-  const loadBaseIndexHtml = createIndexHtmlLoader(deps, resolvedDistDir);
+  const resolvedDistDir = deps.webDistDir?.trim() ? path.resolve(deps.webDistDir) : null;
+  let cachedDistHtml: string | null = null;
+  let indexReaderApp: Hono | null = null;
 
-  // SSR Open Graph injection for Living Tactile Postcards (/feel/:id)
+  const loadBaseIndexHtml = async (): Promise<string> => {
+    if (cachedDistHtml !== null) return cachedDistHtml;
+    if (resolvedDistDir !== null) {
+      if (indexReaderApp === null) {
+        indexReaderApp = new Hono();
+        indexReaderApp.get('/index.html', serveStatic({ root: resolvedDistDir, path: 'index.html' }));
+      }
+      try {
+        const res = await indexReaderApp.request('http://localhost/index.html');
+        const text = res.ok ? await res.text() : '';
+        if (text.trim()) return (cachedDistHtml = text);
+      } catch { /* fallback below when dist is not built */ }
+    }
+    const origin = escapeHtml(normalizeOrigin(deps.appOrigin));
+    return `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>Fingertip — Feel the visual world.</title>\n    <meta name="description" content="Pixels are flat glass. Vectors have edges. Feel diagrams, maps, and drawings by touch and sound." />\n    <meta property="og:type" content="website" />\n    <meta property="og:url" content="${origin}" />\n    <meta property="og:title" content="Fingertip — Feel the visual world." />\n    <meta property="og:description" content="Voice-first tactile vector graphics for blind and visually impaired explorers." />\n  </head>\n  <body>\n    <div id="root"></div>\n  </body>\n</html>`;
+  };
+
+  const badId = (c: Context, slug: string, title: string, detail: string, code: string): Response =>
+    problemResponse(c, { type: `https://fingertip.app/problems/${slug}`, title, status: 400, detail, instance: c.req.path, code });
+
   app.get('/feel/:id', async (c) => {
     const id = validateSafeRouteIdentifier(c.req.url, c.req.param('id'), plateIdSchema);
-    if (!id) {
-      return problemResponse(c, {
-        type: 'https://fingertip.app/problems/invalid-artifact-id',
-        title: 'Invalid tactile postcard identifier',
-        status: 400,
-        detail: 'Postcard identifier contains invalid characters or path segments.',
-        instance: c.req.path,
-        code: 'invalid_artifact_id',
-      });
-    }
-
-    const baseHtml = await loadBaseIndexHtml();
-    const plate = await deps.getPlateByIdOrSlug(id);
+    if (!id) return badId(c, 'invalid-artifact-id', 'Invalid tactile postcard identifier', 'Postcard identifier contains invalid characters or path segments.', 'invalid_artifact_id');
+    const [baseHtml, plate] = await Promise.all([loadBaseIndexHtml(), deps.getPlateByIdOrSlug(id)]);
     if (!plate) {
       c.header('Cache-Control', 'no-store');
       return c.html(baseHtml, 404);
     }
-
-    const html = injectFeelOgTags(baseHtml, plate, deps.appOrigin);
     c.header('Cache-Control', 'public, max-age=60');
-    return c.html(html, 200);
+    return c.html(injectFeelOgTags(baseHtml, plate, deps.appOrigin), 200);
   });
 
-  // SPA client routes (always served with index.html or clean fallback)
   const serveSpaShell = async (c: Context): Promise<Response> => {
     const html = await loadBaseIndexHtml();
     c.header('Cache-Control', 'no-cache');
     return c.html(html, 200);
   };
+  for (const spaRoute of SPA_EXACT_ROUTES) app.get(spaRoute, serveSpaShell);
 
-  for (const spaRoute of SPA_EXACT_ROUTES) {
-    app.get(spaRoute, serveSpaShell);
-  }
-
-  // Deep-linked public Commons plate route (/commons/:slug)
   app.get('/commons/:slug', async (c) => {
-    const slug = validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema);
-    if (!slug) {
-      return problemResponse(c, {
-        type: 'https://fingertip.app/problems/invalid-slug',
-        title: 'Invalid plate slug',
-        status: 400,
-        detail: 'Commons slug must be lowercase alphanumeric and hyphenated.',
-        instance: c.req.path,
-        code: 'invalid_slug',
-      });
+    if (!validateSafeRouteIdentifier(c.req.url, c.req.param('slug'), plateSlugSchema)) {
+      return badId(c, 'invalid-slug', 'Invalid plate slug', 'Commons slug must be lowercase alphanumeric and hyphenated.', 'invalid_slug');
     }
     return serveSpaShell(c);
   });
 
-  // Hardened static asset serving from webDistDir (blocks dotfiles & traversal strictly)
   let staticMiddleware: MiddlewareHandler | null = null;
-
   app.get('*', async (c, next) => {
     const reqPath = c.req.path;
-    if (isReservedPath(reqPath)) {
-      return next();
-    }
-
-    if (resolvedDistDir === null) {
-      return c.notFound();
-    }
-
-    if (!isSafeStaticSubpath(c.req.url, reqPath, resolvedDistDir)) {
-      return c.notFound();
-    }
-
-    if (staticMiddleware === null) {
-      staticMiddleware = serveStatic({
-        root: resolvedDistDir,
-      });
-    }
-
+    if (RESERVED_EXACT.has(reqPath) || RESERVED_PREFIXES.some((p) => reqPath.startsWith(p))) return next();
+    if (resolvedDistDir === null || !isSafeStaticSubpath(c.req.url, reqPath, resolvedDistDir)) return c.notFound();
+    staticMiddleware ??= serveStatic({ root: resolvedDistDir });
     const res = await staticMiddleware(c, next);
     if (res instanceof Response && res.ok) {
-      res.headers.set(
-        'Cache-Control',
-        reqPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300'
-      );
-      return res;
+      res.headers.set('Cache-Control', reqPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
     }
     return res;
   });

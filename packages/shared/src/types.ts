@@ -1,63 +1,17 @@
 import type { AppLocale, EspressoLanguage } from './constants.js';
 
 export type PlateKind = 'drawing' | 'diagram' | 'chart' | 'map' | 'braille';
-
-export type PlateCategory =
-  | 'stem'
-  | 'landmarks'
-  | 'objects'
-  | 'maps'
-  | 'charts'
-  | 'postcard';
-
+export type PlateCategory = 'stem' | 'landmarks' | 'objects' | 'maps' | 'charts' | 'postcard';
 export type SemanticRole =
-  | 'contour'
-  | 'region'
-  | 'path'
-  | 'poi'
-  | 'text'
-  | 'hazard_hot'
-  | 'hazard_spill'
-  | 'touch_button'
-  | 'flow'
-  | 'non_rendered';
-
+  | 'contour' | 'region' | 'path' | 'poi' | 'text'
+  | 'hazard_hot' | 'hazard_spill' | 'touch_button' | 'flow' | 'non_rendered';
 export type SurfaceMaterial =
-  | 'smooth'
-  | 'paper'
-  | 'metal'
-  | 'organic'
-  | 'water'
-  | 'wood'
-  | 'stone'
-  | 'hazard'
-  | 'string';
+  | 'smooth' | 'paper' | 'metal' | 'organic' | 'water' | 'wood' | 'stone' | 'hazard' | 'string';
 
-export interface SvgPoint {
-  x: number;
-  y: number;
-}
-
-export interface SvgBBox {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
-export interface SvgViewBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ChartLutPoint {
-  x: number;
-  y: number;
-  value?: number;
-  label?: string;
-}
+export interface SvgPoint { x: number; y: number }
+export interface SvgBBox { minX: number; minY: number; maxX: number; maxY: number }
+export interface SvgViewBox { x: number; y: number; width: number; height: number }
+export interface ChartLutPoint { x: number; y: number; value?: number; label?: string }
 
 export interface SemanticRegion {
   id: string;
@@ -192,40 +146,13 @@ export interface ExploreRequest {
 }
 
 export type ExploreSseEvent =
-  | {
-      type: 'stage';
-      stage: 'analyze' | 'ground' | 'espresso' | 'sanitize' | 'bind';
-      elapsedMs: number;
-      detail: string;
-    }
-  | {
-      type: 'tier1_preview';
-      svg: string;
-      headline: string;
-      regions: SemanticRegion[];
-    }
-  | {
-      type: 'citations';
-      citations: VerifiedCitation[];
-    }
-  | {
-      type: 'voice_answer';
-      text: string;
-      brailleOffered: boolean;
-      citations: VerifiedCitation[];
-    }
-  | {
-      type: 'plate_ready';
-      plate: TactilePlate;
-    }
-  | {
-      type: 'error';
-      problem: ProblemDetails;
-    }
-  | {
-      type: 'done';
-      elapsedMs: number;
-    };
+  | { type: 'stage'; stage: 'analyze' | 'ground' | 'espresso' | 'sanitize' | 'bind'; elapsedMs: number; detail: string }
+  | { type: 'tier1_preview'; svg: string; headline: string; regions: SemanticRegion[] }
+  | { type: 'citations'; citations: VerifiedCitation[] }
+  | { type: 'voice_answer'; text: string; brailleOffered: boolean; citations: VerifiedCitation[] }
+  | { type: 'plate_ready'; plate: TactilePlate }
+  | { type: 'error'; problem: ProblemDetails }
+  | { type: 'done'; elapsedMs: number };
 
 export interface FingerQueryRequest {
   plateId: string;
@@ -245,11 +172,7 @@ export interface FingerQueryResponse {
   interactionId?: string;
 }
 
-export interface VoiceTokenRequest {
-  channel: 'asr' | 'tts';
-  language: AppLocale;
-}
-
+export interface VoiceTokenRequest { channel: 'asr' | 'tts'; language: AppLocale }
 export interface VoiceTokenResponse {
   token: string;
   wsUrl: string;
@@ -282,21 +205,9 @@ export interface PublishArtifactRequest {
   isPublic?: boolean;
 }
 
-export interface PublishArtifactResponse {
-  id: string;
-  slug: string;
-  shareUrl: string;
-}
-
-export interface JudgeUnlockRequest {
-  passcode: string;
-}
-
-export interface JudgeUnlockResponse {
-  unlocked: boolean;
-  required: boolean;
-  expiresAt?: string;
-}
+export interface PublishArtifactResponse { id: string; slug: string; shareUrl: string }
+export interface JudgeUnlockRequest { passcode: string }
+export interface JudgeUnlockResponse { unlocked: boolean; required: boolean; expiresAt?: string }
 
 export interface ProblemDetails {
   type: string;
@@ -309,21 +220,12 @@ export interface ProblemDetails {
 }
 
 export type ExperiencePhase = 'lobby' | 'dark_explore' | 'reveal_reality' | 'complete';
-
 export type HapticTelemetryKind = 'edge' | 'region' | 'heartbeat' | 'hazard' | 'none';
 
 export type AudienceClientMessage =
   | { type: 'join'; sessionId: string; clientName?: string }
   | { type: 'ready' }
-  | {
-      type: 'touch';
-      x: number;
-      y: number;
-      active: boolean;
-      regionId?: string;
-      velocity?: number;
-      hapticKind?: HapticTelemetryKind;
-    };
+  | { type: 'touch'; x: number; y: number; active: boolean; regionId?: string; velocity?: number; hapticKind?: HapticTelemetryKind };
 
 export type StageHostMessage =
   | { type: 'auth'; token: string }
@@ -332,20 +234,8 @@ export type StageHostMessage =
   | { type: 'broadcast_narration'; text: string; highlightRegionId?: string };
 
 export type AudienceServerMessage =
-  | {
-      type: 'welcome';
-      participantId: string;
-      phase: ExperiencePhase;
-      plateSlug: string;
-      participantCount: number;
-      bpm: number;
-    }
-  | {
-      type: 'phase_change';
-      phase: ExperiencePhase;
-      plateSlug: string;
-      serverTimeMs: number;
-    }
+  | { type: 'welcome'; participantId: string; phase: ExperiencePhase; plateSlug: string; participantCount: number; bpm: number }
+  | { type: 'phase_change'; phase: ExperiencePhase; plateSlug: string; serverTimeMs: number }
   | { type: 'bpm_change'; bpm: number }
   | { type: 'narration'; text: string; highlightRegionId?: string }
   | { type: 'count'; participantCount: number; activeTouchCount: number }
@@ -362,13 +252,7 @@ export interface StageHandSample {
 }
 
 export type StageServerMessage =
-  | {
-      type: 'auth_ok';
-      phase: ExperiencePhase;
-      plateSlug: string;
-      participantCount: number;
-      bpm: number;
-    }
+  | { type: 'auth_ok'; phase: ExperiencePhase; plateSlug: string; participantCount: number; bpm: number }
   | { type: 'auth_error'; message: string }
   | {
       type: 'constellation_tick';
@@ -382,11 +266,7 @@ export type StageServerMessage =
       hands: StageHandSample[];
     };
 
-export interface HealthzResponse {
-  ok: true;
-  uptimeSeconds: number;
-}
-
+export interface HealthzResponse { ok: true; uptimeSeconds: number }
 export interface ReadyzResponse {
   ok: boolean;
   db: 'ok' | 'error';
